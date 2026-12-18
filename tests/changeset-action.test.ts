@@ -38,7 +38,7 @@ function plantedRoot(changesetPath: string, content: string): string {
   return root;
 }
 
-const packageName = "agent-notebook";
+const packageName = "agent-content-studio";
 const major = `---\n"${packageName}": major\n---\n\n`;
 const minor = `---\n"${packageName}": minor\n---\n\n`;
 

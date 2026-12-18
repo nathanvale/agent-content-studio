@@ -2,7 +2,7 @@ import { commands } from "./commands.ts";
 import { contractFor, runProcess } from "agent-cli-kernel";
 
 const contract = contractFor({
-  cli: "agent-notebook",
+  cli: "agent-content-studio",
   commands,
   installedAddons: [],
 });

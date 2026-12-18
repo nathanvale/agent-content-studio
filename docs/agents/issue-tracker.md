@@ -1,6 +1,6 @@
 # Issue tracker: GitHub
 
-Issues for `<owner>/agent-notebook` live in GitHub Issues. Replace `<owner>` with the repository's GitHub owner, and name any tracker that syncs them.
+Issues for `<owner>/agent-content-studio` live in GitHub Issues. Replace `<owner>` with the repository's GitHub owner, and name any tracker that syncs them.
 
 <!-- BEGIN:agent-repo-template-issue-tracker -->
 
