@@ -1,0 +1,116 @@
+#!/bin/sh
+set -eu
+
+# This hook is template-owned. To add a pre-commit step of your own, put it in
+# .githooks/repository-pre-commit, an executable regular file this repository
+# owns. It runs first, from the repository root (git starts every hook there);
+# a non-zero exit stops the commit, and after a zero exit the template checks
+# below still run.
+repository_hook=.githooks/repository-pre-commit
+if [ -L "$repository_hook" ] || { [ -e "$repository_hook" ] && [ ! -f "$repository_hook" ]; }; then
+  echo "pre-commit: $repository_hook is not a regular file. Repair: replace it with an executable regular file, or remove it, then commit again." >&2
+  exit 1
+fi
+if [ -f "$repository_hook" ]; then
+  if [ ! -x "$repository_hook" ]; then
+    echo "pre-commit: $repository_hook is not executable. Repair: run chmod +x $repository_hook and git add --chmod=+x $repository_hook, or remove it, then commit again." >&2
+    exit 1
+  fi
+  status=0
+  "./$repository_hook" || status=$?
+  if [ "$status" -ne 0 ]; then
+    echo "pre-commit: $repository_hook exited $status, so the commit stops (its output is above). Repair: fix what it reports, then commit again." >&2
+    exit 1
+  fi
+fi
+
+bin=node_modules/.bin
+for tool in biome eslint fallow; do
+  if [ ! -x "$bin/$tool" ]; then
+    echo "pre-commit: node_modules/.bin/$tool is missing. Repair: run bun install --frozen-lockfile, then commit again." >&2
+    exit 1
+  fi
+done
+
+bun run check:names --staged
+bun run check:file-size --staged
+
+staged() {
+  git diff --cached --name-only --diff-filter=ACMR -z -- "$@"
+}
+
+scratch=$(mktemp -d)
+trap 'rm -rf "$scratch"' EXIT
+
+check_staged_blobs() {
+  unformatted=$(staged | BIOME="$bin/biome" SCRATCH="$scratch" xargs -0 sh -c '
+    for file do
+      case "$(GIT_LITERAL_PATHSPECS=1 git diff --cached --numstat -- "$file")" in
+        "-	-	"*) continue ;;
+      esac
+      git show ":$file" > "$SCRATCH/staged"
+      "$BIOME" format --stdin-file-path="$file" < "$SCRATCH/staged" > "$SCRATCH/formatted" 2>/dev/null || true
+      cmp -s "$SCRATCH/staged" "$SCRATCH/formatted" || printf " %s" "$file"
+    done
+  ' sh)
+  if [ -n "$unformatted" ]; then
+    echo "pre-commit: the staged copy of these files is not Biome-formatted:$unformatted. Some staged files also have unstaged edits, so the hook will not rewrite them. Repair: run bun run format, stage the rewritten files, and commit again. Done when bun run format:check passes." >&2
+    exit 1
+  fi
+}
+
+uses_primary_index() {
+  [ -n "${GIT_INDEX_FILE:-}" ] || return 0
+  [ -e "$GIT_INDEX_FILE" ] || return 1
+  git_dir=$(git rev-parse --absolute-git-dir)
+  real_git_dir=$(CDPATH= cd "$git_dir" && pwd -P)
+  current_index=$(bun -e 'import { realpathSync } from "node:fs"; process.stdout.write(realpathSync(process.argv[1]));' "$GIT_INDEX_FILE")
+  [ "$current_index" = "$real_git_dir/index" ] || [ "$current_index" = "$real_git_dir/index.lock" ]
+}
+
+if [ -n "$(staged | tr -d '\0')" ]; then
+  if ! uses_primary_index || ! staged | xargs -0 env GIT_LITERAL_PATHSPECS=1 git diff --quiet --; then
+    check_staged_blobs
+  else
+    "$bin/biome" format --staged --write --no-errors-on-unmatched --files-ignore-unknown=true --reporter=concise --colors=off
+    staged | xargs -0 env GIT_LITERAL_PATHSPECS=1 git add --
+  fi
+fi
+
+eslint_args="--config eslint.config.mjs --max-warnings 0 --no-warn-ignored --suppressions-location recorded-hits/eslint-suppressions.json -f ./config/agent-lint-format.mjs"
+staged '*.ts' '*.mts' '*.cts' '*.mjs' | SCRATCH="$scratch" xargs -0 sh -c '
+  for file do
+    if GIT_LITERAL_PATHSPECS=1 git diff --quiet -- "$file"; then
+      printf "%s\0" "$file" >> "$SCRATCH/whole"
+    else
+      printf "%s\0" "$file" >> "$SCRATCH/partial"
+    fi
+  done
+' sh
+lint_failed=0
+if [ -s "$scratch/whole" ]; then
+  xargs -0 "$bin/eslint" $eslint_args -- < "$scratch/whole" || lint_failed=1
+fi
+if [ -s "$scratch/partial" ]; then
+  ESLINT="$bin/eslint" ESLINT_ARGS="$eslint_args" xargs -0 sh -c '
+    failed=0
+    for file do
+      git show ":$file" | "$ESLINT" $ESLINT_ARGS --stdin --stdin-filename "$file" || failed=1
+    done
+    exit "$failed"
+  ' sh < "$scratch/partial" || lint_failed=1
+fi
+if [ "$lint_failed" -ne 0 ]; then
+  echo "pre-commit: lint errors above (staged copies). Repair: correct each one in code, stage the change, and commit again. Done when bun run lint passes." >&2
+  exit 1
+fi
+
+if ! git diff --cached --no-renames --quiet -- \
+  '*.ts' '*.mts' '*.cts' '*.mjs' '*.js' '*.jsx' '*.tsx' \
+  '.fallowrc.json' '.fallowrc.jsonc' 'fallow.toml' '.fallow.toml' \
+  'package.json' ':(glob)**/package.json' ':(glob)**/tsconfig*.json'; then
+  bun --no-install scripts/check-fallow-gate.ts --staged || {
+    echo "pre-commit: fallow found new problems in the staged changes, compared with their merge base with origin/main (above). Repair: correct each one in code, stage the change, and commit again. Done when this hook passes on the same commit." >&2
+    exit 1
+  }
+fi
