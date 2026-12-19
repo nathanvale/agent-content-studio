@@ -2,8 +2,6 @@ import type { Catalogue } from "../catalogue/catalogue.ts";
 import type { Source } from "../catalogue/source.ts";
 import type { ResolvedSettings } from "../settings/rules.ts";
 import type { JobRequest, StudioPort } from "../shared/ports.ts";
-import { jsonBytes } from "../catalogue/store.ts";
-import { sha256Of } from "../keep/rules.ts";
 import {
   decideJobEnding,
   decideJobRecorded,
@@ -11,6 +9,7 @@ import {
   decideSettingsMatch,
   decideSourceMatch,
   decideWait,
+  studioSettingsOf,
 } from "../studio/rules.ts";
 import type { Job, JobEnding } from "../studio/rules.ts";
 import type { Wiring } from "./wiring.ts";
@@ -48,10 +47,6 @@ type Binding = {
   readonly settings: ResolvedSettings;
 };
 
-function settingsSha256Of(settings: ResolvedSettings): string {
-  return sha256Of(jsonBytes(settings));
-}
-
 export async function admitJob(
   studio: StudioPort,
   catalogue: Catalogue,
@@ -66,8 +61,21 @@ export async function admitJob(
       causeCode: "DOMAIN_STATE_UNREADABLE",
       message: `${recorded.reason}. The Job record of this Run cannot be read, so its Source cannot be checked.`,
     };
+  const found = recorded.kind === "found" ? recorded.value : null;
+  const existing = await studio.findJob(request.requestKey);
+  const bound = decideJobRecorded({
+    recorded: found && { jobKey: found.jobKey?.text ?? null },
+    listed: existing?.key.text,
+  });
+  if (!bound.ok)
+    return {
+      kind: "refused",
+      causeCode: "DOMAIN_JOB_NOT_RECORDED",
+      message: `${bound.cause}. ${bound.repair}`,
+    };
+  const binding = bound.value === "stale" ? null : found;
   const match = decideSourceMatch(
-    recorded.kind === "found" ? recorded.value.sourceSha256 : null,
+    binding?.sourceSha256 ?? null,
     request.sourceSha256,
   );
   if (!match.ok)
@@ -77,25 +85,14 @@ export async function admitJob(
       message: `${match.cause}. ${match.repair}`,
     };
   const settingsMatch = decideSettingsMatch(
-    recorded.kind === "found" ? recorded.value.settingsSha256 : null,
-    settingsSha256Of(request.settings),
+    binding?.studioSettings ?? null,
+    studioSettingsOf(request.settings),
   );
   if (!settingsMatch.ok)
     return {
       kind: "refused",
       causeCode: "DOMAIN_SETTINGS_CHANGED",
       message: `${settingsMatch.cause}. ${settingsMatch.repair}`,
-    };
-  const existing = await studio.findJob(request.requestKey);
-  const bound = decideJobRecorded({
-    recorded: recorded.kind === "found",
-    listed: existing !== undefined,
-  });
-  if (!bound.ok)
-    return {
-      kind: "refused",
-      causeCode: "DOMAIN_JOB_NOT_RECORDED",
-      message: `${bound.cause}. ${bound.repair}`,
     };
   const active = existing ? [] : await studio.activeJobs();
   const decision = decideJobStart({
@@ -128,7 +125,7 @@ async function recordJob(
     requestKey,
     studio: studio.capabilities.studio,
     sourceSha256: source.sha256,
-    settingsSha256: settingsSha256Of(plan.settings),
+    studioSettings: studioSettingsOf(plan.settings),
   };
   let confirmed = false;
   const job = await transaction.record(

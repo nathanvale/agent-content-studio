@@ -280,7 +280,7 @@ export function jobNotRecordedStation<const I extends string>(identity: I) {
     ...words(
       identity,
       "DOMAIN_JOB_NOT_RECORDED",
-      "The Studio lists a Job for this request that user state has no record of.",
+      "The Studio lists a Job for this request that user state does not record.",
       repair,
     ),
     commandIdentity: identity,

@@ -1,5 +1,5 @@
 import type { JobKey } from "../artifact/rules.ts";
-import type { Parsed, Refused } from "../settings/rules.ts";
+import type { Parsed, Refused, ResolvedSettings } from "../settings/rules.ts";
 
 export type SignInState =
   | { readonly kind: "signed-in"; readonly account: string }
@@ -118,26 +118,54 @@ export function decideSourceMatch(
 }
 
 export function decideJobRecorded(job: {
-  readonly recorded: boolean;
-  readonly listed: boolean;
-}): Parsed<"bound"> {
-  return job.recorded || !job.listed
+  readonly recorded: { readonly jobKey: string | null } | null;
+  readonly listed: string | undefined;
+}): Parsed<"bound" | "stale"> {
+  const { recorded, listed } = job;
+  if (recorded === null)
+    return listed === undefined
+      ? { ok: true, value: "bound" }
+      : refuse(
+          "The Studio lists a Job for this request, and user state has no record of it, so nothing proves the Job was made from this Source and these Settings",
+          "Start a new Run: run artifact make without --run, and promote the new Preview.",
+        );
+  if (recorded.jobKey === null)
+    return { ok: true, value: listed === undefined ? "stale" : "bound" };
+  return listed === undefined || listed === recorded.jobKey
     ? { ok: true, value: "bound" }
     : refuse(
-        "The Studio lists a Job for this request, and user state has no record of it, so nothing proves the Job was made from this Source and these Settings",
+        `The Studio lists Job ${listed} for this request, and user state records Job ${recorded.jobKey}, so the listed Job is not the one this Run made`,
         "Start a new Run: run artifact make without --run, and promote the new Preview.",
       );
 }
 
+export type StudioSettings = Readonly<Record<string, string>>;
+
+export function studioSettingsOf(settings: ResolvedSettings): StudioSettings {
+  const pairs: [string, string][] = [
+    ["archetype", settings.archetype],
+    ...settings.values.map((setting): [string, string] => [
+      setting.name,
+      setting.value,
+    ]),
+  ];
+  return Object.fromEntries(pairs);
+}
+
 export function decideSettingsMatch(
-  recorded: string | null,
-  current: string,
+  recorded: StudioSettings | null,
+  current: StudioSettings,
 ): Parsed<"same"> {
-  return recorded === null || recorded === current
+  if (recorded === null) return { ok: true, value: "same" };
+  const names = [
+    ...new Set([...Object.keys(recorded), ...Object.keys(current)]),
+  ].toSorted();
+  const changed = names.filter((name) => recorded[name] !== current[name]);
+  return changed.length === 0
     ? { ok: true, value: "same" }
     : refuse(
-        "The resolved Settings changed since this Studio Job was created, so its audio would not match the Settings recorded with it",
-        "Restore the Pack or Profile that made the Job and run the same command again, or start a new Run with artifact make without --run.",
+        `The Settings the Studio receives changed since this Studio Job was created (${changed.map((name) => `${name}: ${recorded[name] ?? "none"} to ${current[name] ?? "none"}`).join("; ")}), so its audio would not match the Settings recorded with it`,
+        `Restore ${changed.join(", ")} to the value the Job was made with and run the same command again, or start a new Run with artifact make without --run.`,
       );
 }
 
