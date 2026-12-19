@@ -14,10 +14,10 @@ Use `_Avoid_:` for words a name and agent-doc prose must refuse.
 **Account**:
 One signed-in identity at a Studio service, such as one Google account in
 NotebookLM, with its own sign-in and its own notebooks. Accounts are named in
-user config and can be switched per run, so one run can generate in one Account
-and a later run publish from another. NotebookLM's own `--profile` flag is an
+user config and can be switched per Run, so one Run can generate in one Account
+and a later Run download from another. NotebookLM's own `--profile` flag is an
 Account in this language.
-_Avoid_: profile, login, user (for an account)
+_Avoid_: login, user (for an account)
 
 **Archetype**:
 A named composition of Packs, such as a commute digest made of a voice, a format
@@ -25,7 +25,7 @@ and a content Pack.
 _Avoid_: recipe, bundle, preset (for an archetype)
 
 **Artifact**:
-One file a Studio generates from a Notebook's sources: an audio show, an
+One file a Studio generates from a Notebook's Sources: an audio overview, an
 infographic, a comic, a video, a slide deck, a report, flashcards, a quiz, a
 mind map, a data table or a site.
 _Avoid_: asset, output, deliverable (for an artifact)
@@ -43,7 +43,8 @@ an Episode.
 _Avoid_: track, recording (for an episode)
 
 **Feed**:
-Where Episodes are published for listening, such as one private podcast feed.
+The podcast feed that Episodes are published to for listening, such as one
+private feed.
 _Avoid_: channel, show (for a feed)
 
 **Job**:
@@ -51,9 +52,9 @@ One Artifact generation inside a Run, from queued to completed or failed.
 _Avoid_: task, operation (for a job)
 
 **Keyed list**:
-A list setting whose items each carry a Merge key, so a later layer or an
+A list Setting whose items each carry a Merge key, so a later Layer or an
 Overlay can replace or remove one item without restating the rest. Item order
-comes from layer, Overlay depth and key, never from the order packs were loaded.
+comes from Layer, Overlay depth and key, never from the order Packs were loaded.
 _Avoid_: array, ordered list (for a keyed list)
 
 **Layer**:
@@ -63,13 +64,13 @@ that disagree on a single value conflict.
 _Avoid_: scope, level, tier (for a layer)
 
 **Merge key**:
-The key that marks two items of a Keyed list as the same item across packs and
-layers, such as `teaser` on a focus line. Merge keys are shared vocabulary, not
+The key that marks two items of a Keyed list as the same item across Packs and
+Layers, such as `teaser` on a focus line. Merge keys are shared vocabulary, not
 free text.
 _Avoid_: id, slug (for a merge key)
 
 **Notebook**:
-A collection of sources in one Account that a Studio generates Artifacts from. A
+A collection of Sources in one Account that a Studio generates Artifacts from. A
 Notebook is known only within its Account.
 _Avoid_: project, workspace (for a notebook)
 
@@ -79,39 +80,39 @@ or remove them, and it wins over its base without a conflict.
 _Avoid_: child pack, extension (for an overlay)
 
 **Pack**:
-Plain-data setting definitions with a name and a version, publishable on its
-own. A Pack never chooses an Account. A published Pack version never changes;
-a change publishes a new version.
+Plain-data Setting values with a name and a version, released on its own. A
+Pack never chooses an Account. A released Pack version never changes; a change
+releases a new version.
 _Avoid_: plugin, preset, theme (for a pack)
 
 **Pack reference**:
 A Pack named with its version, written `name@version`. Every Episode records
-the Pack references it was made with, so a Series can repeat exactly.
+the Pack references it was made with, so the Episode can be remade exactly.
 _Avoid_: pack ID, pack name (for a pack reference)
 
 **Plan**:
-What a run would do, shown without doing it: the resolved settings with their
+What a Run would do, shown without doing it: the resolved settings with their
 provenance, the Studio commands and the quota they would spend.
 _Avoid_: dry run, simulation (for a plan)
 
 **Preview**:
-An artifact made under a draft Profile to check a show cheaply. A Preview never
+An Artifact made under a draft Profile to check it cheaply. A Preview never
 reaches a Feed.
 _Avoid_: draft artifact, test episode (for a preview)
 
 **Profile**:
-A named set of setting overrides that a run activates explicitly, such as
-`--profile draft`. Profiles sit in the run layer, so they override packs instead
+A named set of Setting overrides that a Run activates explicitly, such as
+`--profile draft`. Profiles sit in the Run Layer, so they override Packs instead
 of conflicting with them, and they may inherit from another Profile.
 _Avoid_: preset, mode, template (for a profile)
 
 **Promote**:
-Regenerate a Preview as a final artifact from the Preview's recorded resolved
+Regenerate a Preview as a final Artifact from the Preview's recorded resolved
 settings, without its draft Profile.
 _Avoid_: publish, finalise (for promote)
 
 **Remove marker**:
-A Keyed list item that removes the item with the same Merge key from the layers
+A Keyed list item that removes the item with the same Merge key from the Layers
 below it. A Remove marker for a key nothing defines is refused, and the removal
 stays in the resolved settings with its provenance.
 _Avoid_: delete, tombstone, null (for a remove marker)
@@ -125,13 +126,6 @@ _Avoid_: session, execution (for a run)
 A named, ordered set of Episodes made from one Archetype.
 _Avoid_: season, playlist (for a series)
 
-**Sign-in**:
-Proving an Account to its Studio, once per Account, through the Sign-in port.
-Each kind of identity is an adapter behind that port: NotebookLM's browser
-sign-in first, others such as a cloud directory or a password manager later.
-Only user config and the Run choose which Account signs in; a Pack never does.
-_Avoid_: auth, login, authentication (for sign-in)
-
 **Setting**:
 One named, typed value that shapes an Artifact, such as its language or its
 length, resolved through the Layers.
@@ -141,8 +135,15 @@ _Avoid_: option, config value, parameter (for a setting)
 The one definition of a Setting: its type, its default and its merge rule.
 _Avoid_: schema entry, option declaration (for a setting declaration)
 
+**Sign-in**:
+Proving an Account to its Studio, once per Account, through the Sign-in port.
+Each kind of identity is an adapter behind that port: NotebookLM's browser
+sign-in first, others such as a cloud directory or a password manager later.
+Only user config and the Run choose which Account signs in; a Pack never does.
+_Avoid_: auth, login, authentication (for sign-in)
+
 **Source**:
-One input added to a Notebook, such as a spec, notes or a web page, known by
+One item added to a Notebook, such as a spec, notes or a web page, known by
 its ID within that Notebook.
 _Avoid_: document, file, input (for a source)
 
@@ -153,6 +154,11 @@ background it supports, and refuses a Setting it cannot honour as unsupported.
 _Avoid_: provider, backend, engine (for a studio)
 
 ## Words that need a qualifier
+
+**Profile (NotebookLM)**:
+NotebookLM's `--profile` flag names an Account, not a Profile. Write
+"NotebookLM profile" for that flag; a bare Profile always means this tool's
+Run overrides.
 
 <!-- BEGIN:agent-repo-template-glossary -->
 
