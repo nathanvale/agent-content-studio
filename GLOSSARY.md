@@ -49,11 +49,10 @@ password-manager Adapter may serve both Ports. See also Sign-in and Account.
 _Avoid_: auth token, token store (for a credential)
 
 **Episode**:
-An audio Artifact that Publish has put in a Feed, at the published or
-withdrawn stage. An Episode is part of a Series and is numbered within it.
-Withdraw moves an Episode to the withdrawn stage, and the Keep Port still holds
-it. An Artifact
-that is never published is not an Episode.
+An audio Artifact that Publish put in a Feed. It stays an Episode at the
+withdrawn stage, after Withdraw removes it from the Feed, and the Keep Port
+still holds it. An Episode is part of a Series and is numbered within it. An
+Artifact that is never published is not an Episode.
 _Avoid_: track, recording (for an episode)
 
 **Feed**:
@@ -71,8 +70,8 @@ _Avoid_: task, operation (for a job)
 
 **Keep**:
 The Port that holds a private copy of every Artifact at every stage, named by
-Series when it has one, and by Episode once it is one, with no duplicate copies. The Keep Port
-never drops a copy when an Episode is withdrawn. Write "Keep Port" in prose,
+Series when it has one, and by Episode once it is one, with no duplicate
+copies. The Keep Port never drops a copy when an Episode is withdrawn. Write "Keep Port" in prose,
 because keep is also an ordinary verb. See also Publish and Artifact.
 _Avoid_: storage (for keep: the private copy), archive (for keep)
 
@@ -151,11 +150,11 @@ Profile overrode returns. See also Preview and Remake.
 _Avoid_: publish (for promoting a preview), finalise (for promote)
 
 **Provenance**:
-The record of what made an Artifact: its Sources (or, for an image Studio, its
-prompt and reference images with their Reference roles), Pack references, Run
-Settings and Studio. Promote and Remake generate again from it. A remake is
-close, not exact: a Studio or a web Source can change after the Artifact was made. See
-also Artifact, Pack reference and Remake.
+The record of what made an Artifact: its Sources, or for an image Studio its
+prompt and reference images with their Reference roles; its Pack references;
+its Run Settings; and its Studio. Promote and Remake generate again from it. A
+remake is close, not exact: a Studio or a web Source can change after the
+Artifact was made. See also Artifact, Pack reference and Remake.
 _Avoid_: lockfile, metadata (for provenance)
 
 **Publish**:
@@ -172,8 +171,8 @@ typography, outfit or expression. Write "style reference" for the role and
 _Avoid_: image type, tag (for a reference role)
 
 **Remake**:
-Generate a final or published Artifact again from its Provenance, with the same
-Packs, Sources and Settings. See also Promote and Provenance.
+Generate a final or published Artifact again from everything its Provenance
+records. See also Promote and Provenance.
 _Avoid_: regenerate, rerun (for remake)
 
 **Remove marker**:
