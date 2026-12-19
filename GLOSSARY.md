@@ -11,6 +11,24 @@ Use `_Avoid_:` for words a name and agent-doc prose must refuse.
 
 ### Domain words
 
+**Keyed list**:
+A list setting whose items each carry a Merge key, so a later layer or an
+Overlay can replace or remove one item without restating the rest. Item order
+comes from layer, Overlay depth and key, never from the order packs were loaded.
+_Avoid_: array, ordered list (for a keyed list)
+
+**Merge key**:
+The key that marks two items of a Keyed list as the same item across packs and
+layers, such as `teaser` on a focus line. Merge keys are shared vocabulary, not
+free text.
+_Avoid_: id, slug (for a merge key)
+
+**Remove marker**:
+A Keyed list item that removes the item with the same Merge key from the layers
+below it. A Remove marker for a key nothing defines is refused, and the removal
+stays in the resolved settings with its provenance.
+_Avoid_: delete, tombstone, null (for a remove marker)
+
 ## Words that need a qualifier
 
 <!-- BEGIN:agent-repo-template-glossary -->
