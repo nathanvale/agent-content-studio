@@ -30,6 +30,12 @@ infographic, a comic, a video, a slide deck, a report, flashcards, a quiz, a
 mind map, a data table or a site.
 _Avoid_: asset, output, deliverable (for an artifact)
 
+**Credential**:
+A stored secret handed to an adapter on each call, such as a storage token or
+an image model key, through the Credentials port. Separate from Sign-in, which
+proves who you are once; one password-manager adapter may serve both ports.
+_Avoid_: auth, token store (for a credential)
+
 **Episode**:
 An audio Artifact published to a Feed, with its title, its number and the
 resolved settings it was made from. An Artifact that is never published is not
@@ -74,8 +80,14 @@ _Avoid_: child pack, extension (for an overlay)
 
 **Pack**:
 Plain-data setting definitions with a name and a version, publishable on its
-own. A Pack never chooses an Account.
+own. A Pack never chooses an Account. A published Pack version never changes;
+a change publishes a new version.
 _Avoid_: plugin, preset, theme (for a pack)
+
+**Pack reference**:
+A Pack named with its version, written `name@version`. Every Episode records
+the Pack references it was made with, so a Series can repeat exactly.
+_Avoid_: pack ID, pack name (for a pack reference)
 
 **Plan**:
 What a run would do, shown without doing it: the resolved settings with their
@@ -128,6 +140,17 @@ _Avoid_: option, config value, parameter (for a setting)
 **Setting declaration**:
 The one definition of a Setting: its type, its default and its merge rule.
 _Avoid_: schema entry, option declaration (for a setting declaration)
+
+**Source**:
+One input added to a Notebook, such as a spec, notes or a web page, known by
+its ID within that Notebook.
+_Avoid_: document, file, input (for a source)
+
+**Studio**:
+A service that makes Artifacts from Sources, behind the Studio port. Each
+Studio declares what it can do, such as which reference roles or a transparent
+background it supports, and refuses a Setting it cannot honour as unsupported.
+_Avoid_: provider, backend, engine (for a studio)
 
 ## Words that need a qualifier
 
