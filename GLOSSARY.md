@@ -14,7 +14,7 @@ Use `_Avoid_:` for words a name and agent-doc prose must refuse.
 **Account**:
 One signed-in identity at a Studio, such as one Google account in NotebookLM,
 with its own Notebooks. It is proved through Sign-in. Accounts are named in user
-config and can be switched per Run. Identities for Publish and Keep are
+config and can be switched per Run. Publish and Keep authenticate with
 Credentials, not Accounts. See also Sign-in, Credential and Profile
 (NotebookLM).
 _Avoid_: a login (the identity, for an account), user (for an account)
@@ -34,10 +34,11 @@ _Avoid_: recipe, bundle, preset (a named composition, for an archetype)
 **Artifact**:
 One file a Studio generates for a request: an audio overview, an infographic, a
 comic, a meme image, a video, a slide deck, a report, flashcards, a quiz, a
-mind map, a data table or a site. Every Artifact is at one stage: preview,
-final, published or withdrawn. A Preview and an Episode are Artifacts at a
-stage. Its Provenance records what made it, and the Keep Port holds a copy at
-every stage.
+mind map, a data table or a site. Every Artifact is at one stage: preview or
+final, and an audio Artifact may also be published or withdrawn. A Preview and
+an Episode are Artifacts at a stage. Promote replaces the preview file. Its
+Provenance records what made it, and the Keep Port holds the latest file at
+each stage. See also Provenance and Keep.
 _Avoid_: asset, output, deliverable, master (for an artifact)
 
 **Credential**:
@@ -56,8 +57,8 @@ _Avoid_: track, recording (for an episode)
 
 **Feed**:
 The podcast that Episodes are published to for listening, such as one private
-podcast. One Feed can hold many Series. Publish puts it; it is not a Port. See
-also Publish.
+podcast. One Feed can hold many Series. The Publish Port puts it on the
+origin; the Feed itself is not a Port. See also Publish.
 _Avoid_: channel, show (for a feed)
 
 **Job**:
@@ -69,7 +70,7 @@ _Avoid_: task, operation (for a job)
 
 **Keep**:
 The Port that holds a private copy of every Artifact at every stage, named by
-Series, and by Episode once it is one, with no duplicate copies. The Keep Port
+Series when it has one, and by Episode once it is one, with no duplicate copies. The Keep Port
 never drops a copy when an Episode is withdrawn. Write "Keep Port" in prose,
 because keep is also an ordinary verb. See also Publish and Artifact.
 _Avoid_: storage (for keep: the private copy), archive (for keep)
@@ -109,7 +110,7 @@ _Avoid_: child pack, extension (for an overlay)
 Plain-data Setting values with a name and a version, released on its own. A
 Pack never chooses an Account. A released Pack version never changes; a change
 releases a new version. An Overlay is a kind of Pack, and Packs are part of an
-Archetype.
+Archetype. See also Pack reference.
 _Avoid_: plugin, theme, preset (a set of values, for a pack), package (for a
 pack; package means an npm package)
 
@@ -120,7 +121,7 @@ _Avoid_: pack ID, pack name (for a pack reference)
 
 **Plan**:
 What a Run would do, shown without doing it: the resolved Settings with their
-provenance, the Studio commands and the quota they would spend.
+source Layer, the Studio commands and the quota they would spend.
 _Avoid_: dry run, simulation (for a plan)
 
 **Port**:
@@ -151,17 +152,19 @@ _Avoid_: publish (for promoting a preview), finalise (for promote)
 **Provenance**:
 The record of what made an Artifact: its Sources, Pack references, Run Settings
 and Studio. Promote and Remake generate again from it. A remake is close, not
-exact: a Studio or a web Source can change after the Artifact was made.
+exact: a Studio or a web Source can change after the Artifact was made. See
+also Artifact, Pack reference and Remake.
 _Avoid_: lockfile, metadata (for provenance)
 
 **Publish**:
 The Port that puts Episodes and the Feed on an origin that podcast apps stream
-from, moving an Artifact from final to published. See also Feed, Keep and
+from, moving an audio Artifact from final to published, where it is an
+Episode. See also Feed, Keep and
 Withdraw.
 _Avoid_: storage (for publish: the streaming origin), host, upload (for publish)
 
 **Reference role**:
-The job an image passed to an image Studio does: style, layout, frame,
+The part an image passed to an image Studio plays: style, layout, frame,
 typography, outfit or expression. Write "style reference" for the role and
 "style Pack" for a Pack. See also Studio.
 _Avoid_: image type, tag (for a reference role)
@@ -174,7 +177,7 @@ _Avoid_: regenerate, rerun (for remake)
 **Remove marker**:
 A Keyed list item that removes the item with the same Merge key from the Layers
 below it. A Remove marker for a key nothing defines is refused, and the removal
-stays in the resolved Settings with its provenance.
+stays in the resolved Settings with its source Layer.
 _Avoid_: delete, tombstone, null (for a remove marker)
 
 **Run**:
@@ -215,12 +218,13 @@ A service that makes Artifacts from a request, behind the Studio Port:
 NotebookLM from a Notebook's Sources, image Studios from a prompt and reference
 images. Each Studio declares what it can do, such as which Reference roles or a
 transparent background it supports, and refuses a Setting it cannot honour as
-unsupported.
+unsupported. See also Reference role.
 _Avoid_: provider, backend, engine (for a studio)
 
 **Withdraw**:
 Remove a published Episode from its Feed, moving it to the withdrawn stage. The
-Keep Port still holds it; nothing is lost.
+Keep Port still holds it; nothing is lost. See also
+Publish.
 _Avoid_: unpublish, take down (for withdraw)
 
 ## Words that need a qualifier
@@ -228,7 +232,7 @@ _Avoid_: unpublish, take down (for withdraw)
 **Profile (NotebookLM)**:
 NotebookLM's `--profile` flag names an Account, not a Profile. Write
 "NotebookLM profile" for that flag; a bare Profile always means this tool's
-Run overrides.
+Run overrides. See also Account and Profile.
 
 <!-- BEGIN:agent-repo-template-glossary -->
 
