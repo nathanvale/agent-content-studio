@@ -22,7 +22,7 @@ function invoke(home: string, ...argv: string[]) {
   };
 }
 
-test("the released CLI, which ships no Adapter yet, refuses each changing command by naming the missing Adapter, and still plans", () => {
+test("the released CLI, which ships no Adapter yet, refuses each changing command by naming the missing Adapter and its repair, and still plans", () => {
   const home = testFolder("cli-adapters-");
   try {
     writeFileSync(join(home, "note.md"), "# A made-up note\n");
@@ -35,19 +35,19 @@ test("the released CLI, which ships no Adapter yet, refuses each changing comman
         exitCode: 3,
         stdout: "",
         stderr:
-          "agent-content-studio: The Sign-in Port has no Adapter in this release: the notebooklm module arrives in a later release. [DOMAIN_ADAPTER_MISSING]\n",
+          "agent-content-studio: The Sign-in Port has no Adapter in this release: the notebooklm module arrives in a later release. [DOMAIN_ADAPTER_MISSING]\nRepair: Use a release that ships the Adapter the message names; plans and state report work without it.\n",
       },
       {
         exitCode: 3,
         stdout: "",
         stderr:
-          "agent-content-studio: No Artifact art-run-none is in user state. [DOMAIN_ARTIFACT_UNKNOWN]\n",
+          "agent-content-studio: No Artifact art-run-none is in user state. [DOMAIN_ARTIFACT_UNKNOWN]\nRepair: Run state report to list Artifact keys, then run this command with one of them.\n",
       },
       {
         exitCode: 3,
         stdout: "",
         stderr:
-          "agent-content-studio: No Artifact art-run-none is in user state. [DOMAIN_ARTIFACT_UNKNOWN]\n",
+          "agent-content-studio: No Artifact art-run-none is in user state. [DOMAIN_ARTIFACT_UNKNOWN]\nRepair: Run state report to list Artifact keys, then run this command with one of them.\n",
       },
     ]);
     const plan = invoke(
