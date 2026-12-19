@@ -16,12 +16,7 @@ function requestFor(label: string): JobRequest {
     requestKey: `contract-${label}-${crypto.randomUUID()}:preview`,
     sourceName: "made-up.md",
     sourceText: "# Made up\n",
-    settings: {
-      archetype: "audio-overview",
-      packReferences: ["audio-overview@1"],
-      profile: "draft",
-      values: [],
-    },
+    settings: { archetype: "audio-overview", length: "short" },
   };
 }
 

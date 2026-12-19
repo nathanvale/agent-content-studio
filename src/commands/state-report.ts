@@ -7,6 +7,7 @@ import {
 } from "agent-cli-kernel";
 import type { commonCauses } from "agent-cli-kernel";
 import type { stateAddon } from "agent-cli-kernel/addons/state";
+import { loadedState } from "../shared/loaded-state.ts";
 import type { Catalogue, Loaded } from "../catalogue/catalogue.ts";
 import { causes } from "./causes.ts";
 import { reportIdentity, stateUnreadableStation } from "./stations.ts";
@@ -68,12 +69,13 @@ export function stateReport(
         );
       const unfinished = await Promise.all(
         (report.ok ? report.unfinished : []).map(async (entry) => {
-          const history = await state.history(entry.operationId);
+          const history = loadedState(await state.history(entry.operationId));
           return {
             operationId: entry.operationId,
             command: entry.commandIdentity,
             effects: [...entry.effects],
-            facts: history.ok ? history.history.facts : null,
+            facts: history.facts,
+            unreadable: history.unreadable,
           };
         }),
       );
