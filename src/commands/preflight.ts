@@ -62,6 +62,7 @@ export async function startStudio(
       | "DOMAIN_JOB_LIMIT_REACHED"
       | "DOMAIN_SOURCE_CHANGED"
       | "DOMAIN_SETTINGS_CHANGED"
+      | "DOMAIN_JOB_NOT_RECORDED"
       | "DOMAIN_STATE_UNREADABLE"
     >
 > {

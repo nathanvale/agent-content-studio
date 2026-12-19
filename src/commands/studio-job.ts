@@ -6,6 +6,7 @@ import { jsonBytes } from "../catalogue/store.ts";
 import { sha256Of } from "../keep/rules.ts";
 import {
   decideJobEnding,
+  decideJobRecorded,
   decideJobStart,
   decideSettingsMatch,
   decideSourceMatch,
@@ -86,6 +87,16 @@ export async function admitJob(
       message: `${settingsMatch.cause}. ${settingsMatch.repair}`,
     };
   const existing = await studio.findJob(request.requestKey);
+  const bound = decideJobRecorded({
+    recorded: recorded.kind === "found",
+    listed: existing !== undefined,
+  });
+  if (!bound.ok)
+    return {
+      kind: "refused",
+      causeCode: "DOMAIN_JOB_NOT_RECORDED",
+      message: `${bound.cause}. ${bound.repair}`,
+    };
   const active = existing ? [] : await studio.activeJobs();
   const decision = decideJobStart({
     existing: existing !== undefined,

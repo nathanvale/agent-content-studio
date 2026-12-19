@@ -273,6 +273,22 @@ export function settingsChangedStation<const I extends string>(identity: I) {
   });
 }
 
+export function jobNotRecordedStation<const I extends string>(identity: I) {
+  const repair =
+    "Start a new Run: run artifact make without --run, and promote the new Preview.";
+  return station(causes, {
+    ...words(
+      identity,
+      "DOMAIN_JOB_NOT_RECORDED",
+      "The Studio lists a Job for this request that user state has no record of.",
+      repair,
+    ),
+    commandIdentity: identity,
+    causeCode: "DOMAIN_JOB_NOT_RECORDED",
+    guidance: next(repair),
+  });
+}
+
 export function packStation<const I extends string>(identity: I) {
   const repair =
     "Upgrade agent-content-studio to a release that reads the Pack's packFormat, or repair the Pack the message names.";

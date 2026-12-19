@@ -77,19 +77,15 @@ export function stateReport(
           };
         }),
       );
-      const listed = await catalogue.list().catch((error: unknown) => {
-        const code: unknown = Reflect.get(Object(error), "code");
-        if (typeof code !== "string") throw error;
-        return code;
-      });
-      if (typeof listed === "string")
+      const listed = await catalogue.list();
+      if (listed.kind === "unlisted")
         return context.result(
           {
             commandIdentity: reportIdentity,
             causeCode: "DOMAIN_STATE_UNREADABLE",
           },
           {
-            message: `A catalogue folder under ${catalogue.root} cannot be listed (${listed}).`,
+            message: `The catalogue folder ${listed.folder} under the state folder cannot be listed (${listed.code}).`,
             data: null,
             effects: unchangedEffects,
           },

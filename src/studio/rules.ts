@@ -35,6 +35,7 @@ export type JobEnding =
         | "DOMAIN_JOB_LIMIT_REACHED"
         | "DOMAIN_SOURCE_CHANGED"
         | "DOMAIN_SETTINGS_CHANGED"
+        | "DOMAIN_JOB_NOT_RECORDED"
         | "DOMAIN_STATE_UNREADABLE";
       readonly message: string;
     }
@@ -113,6 +114,18 @@ export function decideSourceMatch(
     : refuse(
         "The Source changed since this Run's Studio Job was created",
         "Run artifact make without --run to start a new Run for the changed Source, or restore the Source and run the same command again.",
+      );
+}
+
+export function decideJobRecorded(job: {
+  readonly recorded: boolean;
+  readonly listed: boolean;
+}): Parsed<"bound"> {
+  return job.recorded || !job.listed
+    ? { ok: true, value: "bound" }
+    : refuse(
+        "The Studio lists a Job for this request, and user state has no record of it, so nothing proves the Job was made from this Source and these Settings",
+        "Start a new Run: run artifact make without --run, and promote the new Preview.",
       );
 }
 

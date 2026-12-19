@@ -21,6 +21,7 @@ import {
   packStation,
   runKeyStation,
   signInStation,
+  jobNotRecordedStation,
   settingsChangedStation,
   sourceChangedStation,
   sourceStation,
@@ -53,7 +54,8 @@ type MakeRefusal = {
     | "DOMAIN_STATE_UNREADABLE"
     | "DOMAIN_JOB_LIMIT_REACHED"
     | "DOMAIN_SOURCE_CHANGED"
-    | "DOMAIN_SETTINGS_CHANGED";
+    | "DOMAIN_SETTINGS_CHANGED"
+    | "DOMAIN_JOB_NOT_RECORDED";
   readonly message: string;
 };
 
@@ -176,6 +178,7 @@ export function artifactMake(
       sourceStation(identity),
       sourceChangedStation(identity),
       settingsChangedStation(identity),
+      jobNotRecordedStation(identity),
       runKeyStation(identity),
       packStation(identity),
       notPreviewStation(identity),
@@ -194,6 +197,7 @@ export function artifactMake(
           | "DOMAIN_SOURCE_UNREADABLE"
           | "DOMAIN_SOURCE_CHANGED"
           | "DOMAIN_SETTINGS_CHANGED"
+          | "DOMAIN_JOB_NOT_RECORDED"
           | "DOMAIN_RUN_KEY_INVALID"
           | "DOMAIN_PACK_UNREADABLE"
           | "DOMAIN_ARTIFACT_NOT_PREVIEW"

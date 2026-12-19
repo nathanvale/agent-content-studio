@@ -25,6 +25,7 @@ import {
   notPreviewStation,
   packStation,
   signInStation,
+  jobNotRecordedStation,
   settingsChangedStation,
   sourceChangedStation,
   stateUnreadableStation,
@@ -116,7 +117,8 @@ type PromoteRefusal = {
     | "DOMAIN_STATE_UNREADABLE"
     | "DOMAIN_JOB_LIMIT_REACHED"
     | "DOMAIN_SOURCE_CHANGED"
-    | "DOMAIN_SETTINGS_CHANGED";
+    | "DOMAIN_SETTINGS_CHANGED"
+    | "DOMAIN_JOB_NOT_RECORDED";
   readonly message: string;
 };
 
@@ -192,6 +194,7 @@ export function artifactPromote(
       signInStation(identity),
       sourceChangedStation(identity),
       settingsChangedStation(identity),
+      jobNotRecordedStation(identity),
       ...studioJobStations(identity, {
         rerun: "artifact promote <artifact>",
         failedRepair:
@@ -209,6 +212,7 @@ export function artifactPromote(
           | "DOMAIN_SIGN_IN_NEEDED"
           | "DOMAIN_SOURCE_CHANGED"
           | "DOMAIN_SETTINGS_CHANGED"
+          | "DOMAIN_JOB_NOT_RECORDED"
           | "DOMAIN_JOB_LIMIT_REACHED"
           | "DOMAIN_CHANGE_HELD"
           | "DOMAIN_RUN_UNRESOLVED"

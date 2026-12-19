@@ -331,21 +331,33 @@ export class Catalogue {
     );
   }
 
-  async list(): Promise<{
-    readonly jobs: readonly Loaded<JobRecord>[];
-    readonly artifacts: readonly Loaded<ArtifactRecord>[];
-    readonly episodes: readonly Loaded<EpisodeRecord>[];
-  }> {
+  async list(): Promise<
+    | {
+        readonly kind: "listed";
+        readonly jobs: readonly Loaded<JobRecord>[];
+        readonly artifacts: readonly Loaded<ArtifactRecord>[];
+        readonly episodes: readonly Loaded<EpisodeRecord>[];
+      }
+    | {
+        readonly kind: "unlisted";
+        readonly folder: string;
+        readonly code: string;
+      }
+  > {
     const records = async <T>(
-      folder: string,
+      name: string,
       parse: (raw: unknown) => T | undefined,
-    ): Promise<Loaded<T>[]> => {
+    ): Promise<Loaded<T>[] | string> => {
+      const folder = join(this.root, name);
       const entries = await readdir(folder, { recursive: true }).catch(
         (error: unknown) => {
-          if (Reflect.get(Object(error), "code") === "ENOENT") return [];
+          const code: unknown = Reflect.get(Object(error), "code");
+          if (code === "ENOENT") return [];
+          if (typeof code === "string") return code;
           throw error;
         },
       );
+      if (typeof entries === "string") return entries;
       return entries
         .filter(
           (entry) => entry.endsWith(".json") && !entry.endsWith(".guid.json"),
@@ -353,11 +365,15 @@ export class Catalogue {
         .toSorted()
         .map((entry) => this.load(join(folder, entry), parse));
     };
-    return {
-      jobs: await records(join(this.root, "jobs"), parseJob),
-      artifacts: await records(join(this.root, "artifacts"), parseArtifact),
-      episodes: await records(join(this.root, "episodes"), parseEpisode),
-    };
+    const unlisted = (folder: string, code: string) =>
+      ({ kind: "unlisted", folder: `catalogue/${folder}`, code }) as const;
+    const jobs = await records("jobs", parseJob);
+    if (typeof jobs === "string") return unlisted("jobs", jobs);
+    const artifacts = await records("artifacts", parseArtifact);
+    if (typeof artifacts === "string") return unlisted("artifacts", artifacts);
+    const episodes = await records("episodes", parseEpisode);
+    if (typeof episodes === "string") return unlisted("episodes", episodes);
+    return { kind: "listed", jobs, artifacts, episodes };
   }
 }
 

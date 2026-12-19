@@ -1,5 +1,12 @@
 import { describe, expect, test } from "bun:test";
-import { copyFileSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import {
+  copyFileSync,
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { dirname, join } from "node:path";
 import { builtInPacks } from "../src/commands/settings.ts";
 import { uuidFrom } from "../src/commands/uuid.ts";
@@ -234,7 +241,9 @@ describe("stored state must match what it claims", () => {
     writeFileSync(join(studio.stateRoot, "catalogue", "artifacts"), "");
     const report = await studio.run(["state", "report"]);
     expect(report).toMatchObject({ causeCode: "DOMAIN_STATE_UNREADABLE" });
-    expect(report.message).toContain("cannot be listed");
+    expect(report.message).toContain(
+      "catalogue folder catalogue/artifacts under the state folder cannot be listed",
+    );
   });
 });
 
@@ -276,6 +285,36 @@ describe("a Studio Job stays bound to the Source and Settings that made it", () 
     expect(await studio.run(["artifact", "promote", key])).toMatchObject({
       causeCode: "DOMAIN_SETTINGS_CHANGED",
     });
+  });
+
+  test("a Job the Studio lists with no record in user state is refused, not reused or recorded", async () => {
+    const studio = skeleton({
+      studio: new FakeStudio({ ticksToComplete: 5 }),
+    });
+    const argv = [
+      "artifact",
+      "make",
+      "--source",
+      studio.note,
+      "--run",
+      "run-orphan",
+    ];
+    expect(await studio.run([...argv, "--timeout", "2"])).toMatchObject({
+      causeCode: "DOMAIN_JOB_PENDING",
+    });
+    const record = join(
+      studio.stateRoot,
+      "catalogue",
+      "jobs",
+      "run-orphan.preview.json",
+    );
+    rmSync(record);
+    expect(await studio.run(argv)).toMatchObject({
+      causeCode: "DOMAIN_JOB_NOT_RECORDED",
+      transactionState: "unchanged",
+    });
+    expect(existsSync(record)).toBe(false);
+    expect(studio.fakes.studio.created.length).toBe(1);
   });
 
   test("the resume command quotes a Source path with a space", async () => {
