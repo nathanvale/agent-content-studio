@@ -1,7 +1,6 @@
 import type { EpisodeGuid, FeedName } from "../episode/rules.ts";
 import type { KeepCopy } from "../keep/rules.ts";
-import type { ResolvedSettings } from "../settings/rules.ts";
-import type { Job, SignInState } from "../studio/rules.ts";
+import type { Job, SignInState, StudioSettings } from "../studio/rules.ts";
 
 export interface SignInPort {
   check(): Promise<SignInState>;
@@ -11,7 +10,7 @@ export type JobRequest = {
   readonly requestKey: string;
   readonly sourceName: string;
   readonly sourceText: string;
-  readonly settings: ResolvedSettings;
+  readonly settings: StudioSettings;
 };
 
 type StudioCapabilities = {

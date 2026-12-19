@@ -1,7 +1,14 @@
 import { describe, expect, test } from "bun:test";
 import { copyFileSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
+import { contractFor, runInProcess } from "agent-cli-kernel";
+import { stateAddon } from "agent-cli-kernel/addons/state";
+import { Catalogue } from "../src/catalogue/catalogue.ts";
+import { commands } from "../src/commands.ts";
+import { causes } from "../src/commands/causes.ts";
 import { builtInPacks } from "../src/commands/settings.ts";
+import { stateReport } from "../src/commands/state-report.ts";
+import { reportIdentity } from "../src/commands/stations.ts";
 import { parsePack } from "../src/settings/rules.ts";
 import { loadedState } from "../src/shared/loaded-state.ts";
 import { FakeStudio } from "./support/fakes/studio.ts";
@@ -173,5 +180,53 @@ describe("input that must fail closed", () => {
     expect(
       loadedState({ ok: true, history: { facts: { run: "run-x" } } }),
     ).toEqual({ facts: { run: "run-x" }, unreadable: null });
+  });
+});
+
+describe("state report through the command", () => {
+  test("an unfinished change whose history cannot be read is marked unreadable in the report", async () => {
+    const studio = skeleton({
+      studio: new FakeStudio({ loseCreateReplies: 1 }),
+    });
+    await studio.run(makeArgv(studio, "run-history"));
+    const state = stateAddon({
+      root: join(studio.stateRoot, "journal"),
+      report: reportIdentity,
+    });
+    const failingHistory: typeof state = {
+      ...state,
+      history: () => Promise.resolve({ ok: false, reason: "corrupt" }),
+    };
+    const contract = contractFor({
+      cli: "agent-content-studio",
+      commands: [
+        ...commands,
+        stateReport(
+          failingHistory,
+          new Catalogue(join(studio.stateRoot, "catalogue")),
+        ),
+      ],
+      causes,
+      state: state.descriptor,
+      installedAddons: ["state"],
+    });
+    const ran = await runInProcess(contract, {
+      addons: {},
+      emergencyRecord: state.emergencyRecord,
+    })(["state", "report", "--json"]);
+    const envelope = ran.kind === "envelope" ? ran.envelope : undefined;
+    expect(envelope?.result).toMatchObject({
+      causeCode: "SUCCESS_UNCHANGED",
+      data: {
+        unfinished: [
+          {
+            command: "agent-content-studio.artifact-make",
+            facts: null,
+            unreadable:
+              "The history of this change is corrupt; run state report again, and if it stays corrupt, inspect the state journal by hand.",
+          },
+        ],
+      },
+    });
   });
 });

@@ -119,7 +119,7 @@ async function recordJob(
     requestKey,
     sourceName: source.name,
     sourceText: source.text,
-    settings: plan.settings,
+    settings: studioSettingsOf(plan.settings),
   };
   const binding = {
     requestKey,
