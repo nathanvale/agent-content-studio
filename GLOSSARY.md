@@ -87,7 +87,8 @@ _Avoid_: plugin, preset, theme (for a pack)
 
 **Pack reference**:
 A Pack named with its version, written `name@version`. Every Episode records
-the Pack references it was made with, so the Episode can be remade exactly.
+the Pack references it was made with, so a remake uses the same inputs. A remake
+is close, not exact: a Studio or a web Source can change after publication.
 _Avoid_: pack ID, pack name (for a pack reference)
 
 **Plan**:
@@ -107,8 +108,9 @@ of conflicting with them, and they may inherit from another Profile.
 _Avoid_: preset, mode, template (for a profile)
 
 **Promote**:
-Regenerate a Preview as a final Artifact from the Preview's recorded resolved
-settings, without its draft Profile.
+Regenerate a Preview as a final Artifact. A Preview records its Sources, Pack
+references and Run settings, not only the resolved result, so Promote resolves
+the Layers again without the draft Profile and every value it overrode returns.
 _Avoid_: publish, finalise (for promote)
 
 **Remove marker**:
