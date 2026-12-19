@@ -83,6 +83,9 @@ function scrubMap(folder: string, work: string): Map<string, string> {
     [realpathSync.native(tmpdir()), "/made-up/tmp"],
     [tmpdir(), "/made-up/tmp"],
     [homedir(), "/made-up/home"],
+    ...(process.env.GOG_HOME === undefined || process.env.GOG_HOME === ""
+      ? []
+      : [[process.env.GOG_HOME, "/made-up/gog-home"] as const]),
   ]);
 }
 
@@ -99,10 +102,56 @@ function outputName(output: Output): string | undefined {
   return undefined;
 }
 
-function idsIn(text: string): string[] {
-  return [...text.matchAll(/"id"\s*:\s*"([^"]+)"/g)].flatMap(([, id]) =>
-    id === undefined ? [] : [id],
-  );
+const idKeys = new Set([
+  "id",
+  "driveId",
+  "teamDriveId",
+  "resourceKey",
+  "permissionId",
+  "folderId",
+  "fileId",
+  "parents",
+]);
+const personKeys: ReadonlyMap<string, string> = new Map([
+  ["displayName", "made-up person"],
+  ["photoLink", "https://made-up.example/photo"],
+]);
+
+function jsonOf(text: string): unknown {
+  try {
+    return JSON.parse(text);
+  } catch (error) {
+    if (!(error instanceof SyntaxError)) throw error;
+    return undefined;
+  }
+}
+
+function privateFields(
+  value: unknown,
+  found: { ids: Set<string>; people: Map<string, string> },
+  key = "",
+): void {
+  if (typeof value === "string") {
+    if (idKeys.has(key)) found.ids.add(value);
+    const stand = personKeys.get(key);
+    if (stand !== undefined) found.people.set(value, stand);
+    return;
+  }
+  if (Array.isArray(value)) {
+    for (const item of value) privateFields(item, found, key);
+    return;
+  }
+  if (typeof value === "object" && value !== null)
+    for (const [name, item] of Object.entries(value))
+      privateFields(item, found, name);
+}
+
+function idLike(text: string): string[] {
+  return [...text.matchAll(longToken)]
+    .map(([found]) => found)
+    .filter(
+      (found) => !/^[0-9a-f]+$/.test(found) && !found.startsWith("made-up"),
+    );
 }
 
 function scrubbed(
@@ -110,13 +159,32 @@ function scrubbed(
   known: ReadonlyMap<string, string>,
 ): Record<string, Output> {
   const names = new Map(known);
-  for (const output of Object.values(outputs))
-    for (const id of idsIn(output.stdout))
-      if (!names.has(id))
-        names.set(id, `made-up-id-${String(names.size + 1).padStart(2, "0")}`);
+  const madeUp = new Set(known.keys());
+  const found = {
+    ids: new Set<string>(),
+    people: new Map<string, string>(),
+  };
+  for (const output of Object.values(outputs)) {
+    privateFields(jsonOf(output.stdout), found);
+    for (const text of [...output.args, output.stdout, output.stderr])
+      for (const id of idLike(text)) found.ids.add(id);
+  }
+  for (const id of found.ids)
+    if (id !== "" && !madeUp.has(id) && !id.startsWith("made-up"))
+      names.set(
+        id,
+        names.get(id) ??
+          `made-up-id-${String(names.size + 1).padStart(2, "0")}`,
+      );
+  for (const [person, stand] of found.people)
+    names.set(JSON.stringify(person), JSON.stringify(stand));
+  const ordered = [...names].sort(
+    ([left], [right]) => right.length - left.length,
+  );
   const scrub = (text: string) => {
     let clean = text;
-    for (const [real, madeUp] of names) clean = clean.replaceAll(real, madeUp);
+    for (const [real, replacement] of ordered)
+      clean = clean.replaceAll(real, replacement);
     return clean.replaceAll(emailPattern, "<account>");
   };
   return Object.fromEntries(
@@ -132,22 +200,38 @@ function scrubbed(
   );
 }
 
-function leaksIn(text: string): string[] {
-  const driveIds = [...text.matchAll(longToken)]
-    .map(([found]) => found)
-    .filter(
-      (found) => !/^[0-9a-f]+$/.test(found) && !found.startsWith("made-up"),
-    );
+type LeakKind = "email" | "Drive ID pattern" | "private path" | "token prefix";
+
+function leaksOf(text: string): { kind: LeakKind; value: string }[] {
+  const all = (pattern: RegExp, kind: LeakKind) =>
+    [...text.matchAll(pattern)].map(([value]) => ({ kind, value }));
   return [
-    ...[...text.matchAll(emailPattern)].map(([found]) => `email ${found}`),
-    ...driveIds.map((found) => `Drive ID pattern ${found}`),
-    ...[...text.matchAll(privatePath)].map(
-      ([found]) => `private path ${found}`,
-    ),
-    ...[...text.matchAll(tokenPrefix)].map(
-      ([found]) => `token prefix ${found}`,
-    ),
+    ...all(emailPattern, "email"),
+    ...idLike(text).map((value) => ({
+      kind: "Drive ID pattern" as const,
+      value,
+    })),
+    ...all(privatePath, "private path"),
+    ...all(tokenPrefix, "token prefix"),
   ];
+}
+
+function leaksIn(text: string): string[] {
+  return leaksOf(text).map(({ kind, value }) => `${kind} ${value}`);
+}
+
+function leakPlaces(outputs: Readonly<Record<string, Output>>): string[] {
+  return Object.entries(outputs).flatMap(([name, output]) =>
+    (
+      [
+        ["args", output.args.join(" ")],
+        ["stdout", output.stdout],
+        ["stderr", output.stderr],
+      ] as const
+    ).flatMap(([field, text]) =>
+      leaksOf(text).map(({ kind }) => `${kind} in ${name}.${field}`),
+    ),
+  );
 }
 
 function exitProblems(outputs: Readonly<Record<string, unknown>>): string[] {
@@ -166,7 +250,13 @@ function exitProblems(outputs: Readonly<Record<string, unknown>>): string[] {
   });
 }
 
-export const recordDrive = { leaksIn, scrubbed, scrubMap, exitProblems };
+export const recordDrive = {
+  leaksIn,
+  leakPlaces,
+  scrubbed,
+  scrubMap,
+  exitProblems,
+};
 
 async function record(): Promise<number> {
   const { values } = parseArgs({
@@ -310,11 +400,13 @@ async function record(): Promise<number> {
     };
     const text = `${JSON.stringify(fixture, null, 2)}\n`;
     const found = leaksIn(text);
-    if (found.length > 0)
+    if (found.length > 0) {
+      const places = leakPlaces(clean);
       throw refused(
-        `The scrubbed fixture still holds ${String(found.length)} private value(s), so nothing was written`,
+        `The scrubbed fixture still holds ${String(found.length)} private value(s), so nothing was written: ${places.length > 0 ? places.join("; ") : "outside the gog outputs"}`,
         "extend the scrub in scripts/record-drive.ts, then run this again",
       );
+    }
     mkdirSync(join(fixtureRoot, version), { recursive: true });
     writeFileSync(join(fixtureRoot, version, "drive.json"), text);
     process.stdout.write(

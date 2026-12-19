@@ -7,7 +7,7 @@ import { testFolder } from "./support/test-folder.ts";
 
 const fixtureRoot = join(import.meta.dir, "fixtures/gog");
 
-const { leaksIn, scrubbed, scrubMap, exitProblems } = recordDrive;
+const { leaksIn, leakPlaces, scrubbed, scrubMap, exitProblems } = recordDrive;
 
 function fixtureFiles(folder: string): string[] {
   return readdirSync(folder, { withFileTypes: true }).flatMap((entry) =>
@@ -123,6 +123,137 @@ describe("the scrub test for recorded gog output (AC-14)", () => {
       rmSync(work);
       rmSync(real, { recursive: true });
     }
+  });
+
+  test("the recorder's scrub replaces IDs wherever they sit and the owner's display fields, in a Drive upload answer shaped like gog's", () => {
+    const fileId = `1${"Fi9_".repeat(8)}`;
+    const parentId = `1${"Pa8-".repeat(8)}`;
+    const driveId = `0A${"Dr7x".repeat(6)}`;
+    const resourceKey = "0-Rk6yRk6yRk6y";
+    const permissionId = "01234567890123456789";
+    const person = "Made Up Owner";
+    const photo = `https://lh3.googleusercontent.com/a/${"Ph5z".repeat(8)}=s64`;
+    const answer = {
+      file: {
+        id: fileId,
+        name: "manifest-sha256.txt",
+        mimeType: "text/plain",
+        md5Checksum: "0f".repeat(16),
+        parents: [parentId],
+        driveId,
+        resourceKey,
+        webViewLink: `https://drive.google.com/file/d/${fileId}/view?usp=drivesdk`,
+        webContentLink: `https://drive.google.com/uc?id=${fileId}&export=download`,
+        owners: [
+          {
+            kind: "drive#user",
+            displayName: person,
+            emailAddress: "owner@example.com",
+            permissionId,
+            photoLink: photo,
+            me: true,
+          },
+        ],
+        lastModifyingUser: {
+          displayName: person,
+          permissionId,
+          photoLink: photo,
+        },
+      },
+    };
+    const clean = scrubbed(
+      {
+        upload: {
+          args: [
+            "drive",
+            "upload",
+            "/made-up/staged/manifest-sha256.txt",
+            "--parent",
+            parentId,
+          ],
+          exitCode: 0,
+          stdout: `${JSON.stringify(answer, null, 2)}\n`,
+          stderr: "",
+        },
+        rename: {
+          args: ["drive", "rename", fileId, "manifest-sha256.txt"],
+          exitCode: 0,
+          stdout: JSON.stringify({ file: { id: fileId, parents: [parentId] } }),
+          stderr: "",
+        },
+      },
+      new Map(),
+    );
+    const text = JSON.stringify(clean);
+    const sameId = (output: string | undefined) =>
+      /"id": ?"(made-up-id-\d+)"/.exec(output ?? "")?.[1];
+    expect({
+      leaks: leaksIn(text),
+      left: [
+        fileId,
+        parentId,
+        driveId,
+        resourceKey,
+        permissionId,
+        person,
+        photo,
+      ].filter((value) => text.includes(value)),
+      md5Kept: text.includes("0f".repeat(16)),
+      sameIdAcrossOutputs:
+        sameId(clean.upload?.stdout) !== undefined &&
+        sameId(clean.upload?.stdout) === sameId(clean.rename?.stdout),
+      people: clean.upload?.stdout.split('"made-up person"').length,
+    }).toEqual({
+      leaks: [],
+      left: [],
+      md5Kept: true,
+      sameIdAcrossOutputs: true,
+      people: 3,
+    });
+  });
+
+  test("the recorder's scrub replaces the longest known value first, so a work folder inside the temporary folder keeps its own stand-in", () => {
+    const clean = scrubbed(
+      {
+        "signed-out": {
+          args: [],
+          exitCode: 10,
+          stdout: "",
+          stderr: "see /made-up-root/work/x",
+        },
+      },
+      new Map([
+        ["/made-up-root", "/made-up/tmp"],
+        ["/made-up-root/work", "/made-up/staged"],
+      ]),
+    );
+    expect(clean["signed-out"]?.stderr).toBe("see /made-up/staged/x");
+  });
+
+  test("a leak the scrub missed is named by its kind and place, never by its value", () => {
+    const id = `1${"Lk4_".repeat(8)}`;
+    const home = homedir();
+    const values = [id, "owner@example.com", home, "ya29.secret"];
+    const places = leakPlaces({
+      "get-file": {
+        args: ["drive", "get", id],
+        exitCode: 0,
+        stdout: '{"owner":"owner@example.com"}',
+        stderr: `token ya29.secret at ${home}/x`,
+      },
+    });
+    expect({
+      places,
+      values: values.filter((value) => places.join(" ").includes(value)),
+    }).toEqual({
+      places: [
+        "Drive ID pattern in get-file.args",
+        "email in get-file.stdout",
+        "private path in get-file.stderr",
+        "token prefix in get-file.stderr",
+      ],
+      values: [],
+    });
   });
 
   test("the recorder names each gog output whose exit code is not the one gog documents", () => {
