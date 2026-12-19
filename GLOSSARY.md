@@ -11,6 +11,35 @@ Use `_Avoid_:` for words a name and agent-doc prose must refuse.
 
 ### Domain words
 
+**Account**:
+One signed-in identity at a Studio service, such as one Google account in
+NotebookLM, with its own sign-in and its own notebooks. Accounts are named in
+user config and can be switched per run, so one run can generate in one Account
+and a later run publish from another. NotebookLM's own `--profile` flag is an
+Account in this language.
+_Avoid_: profile, login, user (for an account)
+
+**Plan**:
+What a run would do, shown without doing it: the resolved settings with their
+provenance, the Studio commands and the quota they would spend.
+_Avoid_: dry run, simulation (for a plan)
+
+**Preview**:
+An artifact made under a draft Profile to check a show cheaply. A Preview never
+reaches a Feed.
+_Avoid_: draft artifact, test episode (for a preview)
+
+**Profile**:
+A named set of setting overrides that a run activates explicitly, such as
+`--profile draft`. Profiles sit in the run layer, so they override packs instead
+of conflicting with them, and they may inherit from another Profile.
+_Avoid_: preset, mode, template (for a profile)
+
+**Promote**:
+Regenerate a Preview as a final artifact from the Preview's recorded resolved
+settings, without its draft Profile.
+_Avoid_: publish, finalise (for promote)
+
 **Keyed list**:
 A list setting whose items each carry a Merge key, so a later layer or an
 Overlay can replace or remove one item without restating the rest. Item order
