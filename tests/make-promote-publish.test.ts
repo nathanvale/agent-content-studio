@@ -113,9 +113,13 @@ describe("on fakes, a Markdown Source becomes an Episode in the test Feed", () =
       "--feed",
       "test",
     ]);
-    expect(Reflect.get(Object(second.data), "guid")).toBe(
-      Reflect.get(Object(first.data), "guid"),
-    );
+    expect([first.causeCode, second.causeCode]).toEqual([
+      "SUCCESS_COMPLETED",
+      "SUCCESS_COMPLETED",
+    ]);
+    const guid: unknown = Reflect.get(Object(first.data), "guid");
+    expect(guid).toEqual(expect.stringMatching(/^urn:uuid:/));
+    expect(Reflect.get(Object(second.data), "guid")).toBe(guid);
     expect(
       await studio.run(["artifact", "promote", "art-run-again"]),
     ).toMatchObject({

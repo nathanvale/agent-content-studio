@@ -25,6 +25,7 @@ import {
   notPreviewStation,
   packStation,
   signInStation,
+  settingsChangedStation,
   sourceChangedStation,
   stateUnreadableStation,
   studioJobStations,
@@ -114,7 +115,8 @@ type PromoteRefusal = {
     | "DOMAIN_ARTIFACT_NOT_PREVIEW"
     | "DOMAIN_STATE_UNREADABLE"
     | "DOMAIN_JOB_LIMIT_REACHED"
-    | "DOMAIN_SOURCE_CHANGED";
+    | "DOMAIN_SOURCE_CHANGED"
+    | "DOMAIN_SETTINGS_CHANGED";
   readonly message: string;
 };
 
@@ -151,7 +153,9 @@ function sourceOf(
   const snapshot = catalogue.readBytes(catalogue.sourcePath(preview.key));
   if (snapshot.kind !== "read") return undefined;
   const source = sourceFromBytes(preview.provenance.sourceName, snapshot.bytes);
-  return source.ok ? source.value : undefined;
+  return source.ok && source.value.sha256 === preview.provenance.sourceSha256
+    ? source.value
+    : undefined;
 }
 
 export function artifactPromote(
@@ -187,6 +191,7 @@ export function artifactPromote(
       adapterStation(identity),
       signInStation(identity),
       sourceChangedStation(identity),
+      settingsChangedStation(identity),
       ...studioJobStations(identity, {
         rerun: "artifact promote <artifact>",
         failedRepair:
@@ -203,6 +208,7 @@ export function artifactPromote(
           | "DOMAIN_ADAPTER_MISSING"
           | "DOMAIN_SIGN_IN_NEEDED"
           | "DOMAIN_SOURCE_CHANGED"
+          | "DOMAIN_SETTINGS_CHANGED"
           | "DOMAIN_JOB_LIMIT_REACHED"
           | "DOMAIN_CHANGE_HELD"
           | "DOMAIN_RUN_UNRESOLVED"
@@ -220,7 +226,7 @@ export function artifactPromote(
       if (source === undefined)
         return refuse(
           "DOMAIN_STATE_UNREADABLE",
-          `The Source snapshot of ${key.text} cannot be read from user state.`,
+          `The Source snapshot of ${key.text} cannot be read from user state, or its SHA-256 differs from the one recorded with the Preview. Restore the snapshot, or make a new Preview in a new Run with artifact make (leave out --run).`,
         );
       const keep = adapterFor(wiring.ports.keep, "Keep");
       if (!keep.ok) return refuse(keep.causeCode, keep.message);
@@ -228,6 +234,7 @@ export function artifactPromote(
       const start = await startStudio(wiring.ports, catalogue, {
         requestKey,
         sourceSha256: source.sha256,
+        settings,
       });
       if (!start.ok) return refuse(start.causeCode, start.message);
       let promoted: Awaited<ReturnType<typeof promote>> = {};

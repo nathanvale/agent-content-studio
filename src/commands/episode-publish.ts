@@ -2,6 +2,7 @@ import { changing, emptyInput, unchangedEffects } from "agent-cli-kernel";
 import type { commonCauses } from "agent-cli-kernel";
 import type { stateAddon } from "agent-cli-kernel/addons/state";
 import type { ArtifactKey } from "../artifact/rules.ts";
+import { sha256Of } from "../keep/rules.ts";
 import type { Catalogue } from "../catalogue/catalogue.ts";
 import {
   EpisodeGuid,
@@ -139,10 +140,15 @@ async function publishEpisode(
     async () => {
       const listed = await publish.find(feed, guid);
       const back = catalogue.episode(feed, key);
+      const address =
+        listed === undefined
+          ? undefined
+          : decideAudioAddress(listed.audioAddress);
       return (
-        listed !== undefined &&
+        address?.ok === true &&
         back.kind === "found" &&
-        back.value.guid.text === guid.text
+        back.value.guid.text === guid.text &&
+        back.value.audioAddress === address.value
       );
     },
   );
@@ -183,11 +189,11 @@ async function readyToPublish(
       message: `The Publish Port knows no Feed named ${feed.text}.`,
     };
   const audio = catalogue.readBytes(catalogue.audioPath(artifact.key, "final"));
-  if (audio.kind !== "read")
+  if (audio.kind !== "read" || sha256Of(audio.bytes) !== artifact.audioSha256)
     return {
       ok: false,
       causeCode: "DOMAIN_STATE_UNREADABLE",
-      message: `The final audio of ${artifact.key.text} cannot be read from user state.`,
+      message: `The final audio of ${artifact.key.text} cannot be read from user state, or its SHA-256 differs from the one recorded with the final Artifact. Restore the audio, or promote a new Preview.`,
     };
   const granted = await grantFor(credentials.port, publish.port);
   if (!granted.ok) return granted;

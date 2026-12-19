@@ -34,6 +34,7 @@ export type JobEnding =
       readonly causeCode:
         | "DOMAIN_JOB_LIMIT_REACHED"
         | "DOMAIN_SOURCE_CHANGED"
+        | "DOMAIN_SETTINGS_CHANGED"
         | "DOMAIN_STATE_UNREADABLE";
       readonly message: string;
     }
@@ -112,6 +113,18 @@ export function decideSourceMatch(
     : refuse(
         "The Source changed since this Run's Studio Job was created",
         "Run artifact make without --run to start a new Run for the changed Source, or restore the Source and run the same command again.",
+      );
+}
+
+export function decideSettingsMatch(
+  recorded: string | null,
+  current: string,
+): Parsed<"same"> {
+  return recorded === null || recorded === current
+    ? { ok: true, value: "same" }
+    : refuse(
+        "The resolved Settings changed since this Studio Job was created, so its audio would not match the Settings recorded with it",
+        "Restore the Pack or Profile that made the Job and run the same command again, or start a new Run with artifact make without --run.",
       );
 }
 

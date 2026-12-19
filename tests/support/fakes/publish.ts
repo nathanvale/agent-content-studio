@@ -9,6 +9,7 @@ type Script = {
   readonly leakSecretInAddress?: boolean;
   readonly failWithSecret?: boolean;
   readonly answerAddress?: string;
+  readonly listedAddress?: string;
 };
 
 export class FakePublish implements PublishPort {
@@ -62,6 +63,12 @@ export class FakePublish implements PublishPort {
     guid: EpisodeGuid,
   ): Promise<PublishedEpisode | undefined> {
     this.calls.push(`find ${feed.text} ${guid.text}`);
-    return Promise.resolve(this.held.get(`${feed.text} ${guid.text}`));
+    const held = this.held.get(`${feed.text} ${guid.text}`);
+    const listedAddress = this.script.listedAddress;
+    return Promise.resolve(
+      held === undefined || listedAddress === undefined
+        ? held
+        : { ...held, audioAddress: listedAddress },
+    );
   }
 }

@@ -46,6 +46,18 @@ export function episodePublishPlan(catalogue: Catalogue) {
           { message: checked.message, data: null, effects: unchangedEffects },
         );
       const guid = catalogue.guid(checked.feed, checked.artifact.key);
+      if (guid.kind === "unreadable")
+        return context.result(
+          {
+            commandIdentity: identity,
+            causeCode: "DOMAIN_STATE_UNREADABLE",
+          },
+          {
+            message: `${guid.reason}. The guid record of ${checked.artifact.key.text} in Feed ${checked.feed.text} cannot be read, so no Plan can say which guid publish keeps.`,
+            data: null,
+            effects: unchangedEffects,
+          },
+        );
       return context.result(
         {
           commandIdentity: identity,

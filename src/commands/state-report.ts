@@ -77,10 +77,26 @@ export function stateReport(
           };
         }),
       );
-      const listed = await catalogue.list();
+      const listed = await catalogue.list().catch((error: unknown) => {
+        const code: unknown = Reflect.get(Object(error), "code");
+        if (typeof code !== "string") throw error;
+        return code;
+      });
+      if (typeof listed === "string")
+        return context.result(
+          {
+            commandIdentity: reportIdentity,
+            causeCode: "DOMAIN_STATE_UNREADABLE",
+          },
+          {
+            message: `A catalogue folder under ${catalogue.root} cannot be listed (${listed}).`,
+            data: null,
+            effects: unchangedEffects,
+          },
+        );
       const jobs = foundOnly(listed.jobs, (job) => ({
         requestKey: job.requestKey,
-        job: job.jobKey.text,
+        job: job.jobKey?.text ?? null,
         studio: job.studio,
       }));
       const artifacts = foundOnly(listed.artifacts, (artifact) => ({

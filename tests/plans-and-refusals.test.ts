@@ -164,7 +164,12 @@ describe("AC-02: each Plan prints the resolved Settings with each source Layer, 
         guid: { kind: "minted at publish" },
         settings: {
           profile: null,
-          values: [{ name: "language", layer: "declared-default" }, {}, {}, {}],
+          values: [
+            { name: "language", layer: "declared-default" },
+            { name: "format", layer: "pack", from: "audio-overview@1" },
+            { name: "length", layer: "pack", from: "audio-overview@1" },
+            { name: "focus", layer: "pack", from: "audio-overview@1" },
+          ],
         },
       },
     });
@@ -271,50 +276,57 @@ describe("AC-05: every refusal names its cause and repair, and no secret reaches
         studio,
         ["artifact", "make", "--source", join(studio.home, "absent.md")],
         "DOMAIN_SOURCE_UNREADABLE",
+        "absent.md",
       ],
       [
         studio,
         ["artifact", "make", "--source", studio.note, "--run", "Bad Run"],
         "DOMAIN_RUN_KEY_INVALID",
+        "Run key",
       ],
       [
         studio,
         ["artifact", "promote", "art-nothing-here"],
         "DOMAIN_ARTIFACT_UNKNOWN",
+        "art-nothing-here",
       ],
       [
         studio,
         ["artifact", "promote", "plan", id],
         "DOMAIN_ARTIFACT_NOT_PREVIEW",
+        "final",
       ],
       [
         studio,
         ["episode", "publish", id, "--feed", "elsewhere"],
         "DOMAIN_FEED_UNKNOWN",
+        "elsewhere",
       ],
       [
         studio,
         ["episode", "publish", id, "--feed", "test"],
         "DOMAIN_CREDENTIAL_MISSING",
+        "publish-origin",
       ],
       [
         expired,
         ["artifact", "make", "--source", expired.note],
         "DOMAIN_SIGN_IN_NEEDED",
+        "expired",
       ],
     ] as const;
-    for (const [harness, argv, causeCode] of cases) {
+    for (const [harness, argv, causeCode, named] of cases) {
       const result = await harness.run(argv);
       expect({
         argv,
         causeCode: result.causeCode,
         exitCode: result.exitCode,
-        message: result.causeCode === causeCode ? "" : JSON.stringify(result),
+        message: result.message.includes(named) ? named : result.message,
       }).toEqual({
         argv,
         causeCode,
         exitCode: 3,
-        message: "",
+        message: named,
       });
       expect(result.repairAction?.length ?? 0).toBeGreaterThan(20);
       expect(result.next ?? result.handoff).toBeDefined();

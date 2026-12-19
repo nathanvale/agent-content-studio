@@ -21,6 +21,7 @@ import {
   packStation,
   runKeyStation,
   signInStation,
+  settingsChangedStation,
   sourceChangedStation,
   sourceStation,
   stateUnreadableStation,
@@ -31,6 +32,12 @@ import { recordAndWait } from "./studio-job.ts";
 import type { Wiring } from "./wiring.ts";
 
 const identity = "agent-content-studio.artifact-make";
+
+function shellWord(text: string): string {
+  return /^[A-Za-z0-9_./@:+-]+$/.test(text)
+    ? text
+    : `'${text.replaceAll("'", "'\\''")}'`;
+}
 
 type MakeRecorder = {
   record<T>(
@@ -45,7 +52,8 @@ type MakeRefusal = {
     | "DOMAIN_ARTIFACT_NOT_PREVIEW"
     | "DOMAIN_STATE_UNREADABLE"
     | "DOMAIN_JOB_LIMIT_REACHED"
-    | "DOMAIN_SOURCE_CHANGED";
+    | "DOMAIN_SOURCE_CHANGED"
+    | "DOMAIN_SETTINGS_CHANGED";
   readonly message: string;
 };
 
@@ -167,6 +175,7 @@ export function artifactMake(
       signInStation(identity),
       sourceStation(identity),
       sourceChangedStation(identity),
+      settingsChangedStation(identity),
       runKeyStation(identity),
       packStation(identity),
       notPreviewStation(identity),
@@ -184,6 +193,7 @@ export function artifactMake(
           | "DOMAIN_SIGN_IN_NEEDED"
           | "DOMAIN_SOURCE_UNREADABLE"
           | "DOMAIN_SOURCE_CHANGED"
+          | "DOMAIN_SETTINGS_CHANGED"
           | "DOMAIN_RUN_KEY_INVALID"
           | "DOMAIN_PACK_UNREADABLE"
           | "DOMAIN_ARTIFACT_NOT_PREVIEW"
@@ -211,6 +221,7 @@ export function artifactMake(
       const start = await startStudio(wiring.ports, catalogue, {
         requestKey,
         sourceSha256: source.sha256,
+        settings,
       });
       if (!start.ok) return refuse(start.causeCode, start.message);
       let made: Awaited<ReturnType<typeof makePreview>> = {};
@@ -258,7 +269,7 @@ export function artifactMake(
       if (proof.transactionState === "partially-completed") {
         const ended = endingMessage(
           made.ending,
-          `artifact make --source ${input["--source"]} --run ${run.value.text}`,
+          `artifact make --source ${shellWord(input["--source"])} --run ${run.value.text}`,
         );
         return context.result(
           { commandIdentity: identity, causeCode: ended.causeCode },
@@ -274,7 +285,7 @@ export function artifactMake(
         return context.result(
           { commandIdentity: identity, causeCode: "DOMAIN_CHANGE_UNCONFIRMED" },
           {
-            message: `Run ${run.value.text} is not confirmed; run artifact make --source ${input["--source"]} --run ${run.value.text} again to resume it.`,
+            message: `Run ${run.value.text} is not confirmed; run artifact make --source ${shellWord(input["--source"])} --run ${run.value.text} again to resume it.`,
             data: null,
             transaction: proof,
             ...facts,

@@ -27,9 +27,10 @@ export type Loaded<T> =
 
 type JobRecord = {
   readonly requestKey: string;
-  readonly jobKey: JobKey;
+  readonly jobKey: JobKey | null;
   readonly studio: string;
   readonly sourceSha256: string;
+  readonly settingsSha256: string;
 };
 
 type Provenance = {
@@ -75,8 +76,10 @@ function parseReference(raw: unknown): PackReference | undefined {
   if (typeof raw !== "string") return undefined;
   const match = /^([a-z][a-z0-9-]*)@([1-9][0-9]*)$/.exec(raw);
   const name = match?.[1];
-  const version = match?.[2];
-  return name && version ? `${name}@${Number(version)}` : undefined;
+  const version = Number(match?.[2]);
+  return name && Number.isSafeInteger(version)
+    ? `${name}@${version}`
+    : undefined;
 }
 
 function parseSettings(raw: unknown): ResolvedSettings | undefined {
@@ -170,11 +173,26 @@ function parseEpisode(raw: unknown): EpisodeRecord | undefined {
 
 function parseJob(raw: unknown): JobRecord | undefined {
   const requestKey = textOf(raw, "requestKey");
-  const jobKey = JobKey.parse(textOf(raw, "jobKey") ?? "");
+  const rawJobKey = fieldOf(raw, "jobKey");
+  const jobKey = JobKey.parse(typeof rawJobKey === "string" ? rawJobKey : "");
   const studio = textOf(raw, "studio");
   const sourceSha256 = textOf(raw, "sourceSha256");
-  if (!requestKey || !jobKey.ok || !studio || !sourceSha256) return undefined;
-  return { requestKey, jobKey: jobKey.value, studio, sourceSha256 };
+  const settingsSha256 = textOf(raw, "settingsSha256");
+  if (
+    !requestKey ||
+    (rawJobKey !== null && !jobKey.ok) ||
+    !studio ||
+    !sourceSha256 ||
+    !settingsSha256
+  )
+    return undefined;
+  return {
+    requestKey,
+    jobKey: jobKey.ok ? jobKey.value : null,
+    studio,
+    sourceSha256,
+    settingsSha256,
+  };
 }
 
 export class Catalogue {
@@ -186,13 +204,22 @@ export class Catalogue {
   private load<T>(
     path: string,
     parse: (raw: unknown) => T | undefined,
+    belongs: (value: T) => boolean = () => true,
   ): Loaded<T> {
     const read = readCatalogueJson(this.root, path);
     if (read.kind !== "read") return read;
     const value = parse(read.value);
-    return value === undefined
-      ? { kind: "unreadable", reason: `${path} is not a catalogue record` }
-      : { kind: "found", value };
+    if (value === undefined)
+      return {
+        kind: "unreadable",
+        reason: `${path} is not a catalogue record`,
+      };
+    return belongs(value)
+      ? { kind: "found", value }
+      : {
+          kind: "unreadable",
+          reason: `${path} holds the record of a different key`,
+        };
   }
 
   private jobPath(requestKey: string): string {
@@ -215,22 +242,31 @@ export class Catalogue {
   }
 
   job(requestKey: string): Loaded<JobRecord> {
-    return this.load(this.jobPath(requestKey), parseJob);
+    return this.load(
+      this.jobPath(requestKey),
+      parseJob,
+      (job) => job.requestKey === requestKey,
+    );
   }
   writeJob(job: JobRecord): Promise<void> {
     return writeCatalogueBytes(
       this.jobPath(job.requestKey),
       jsonBytes({
         requestKey: job.requestKey,
-        jobKey: job.jobKey.text,
+        jobKey: job.jobKey?.text ?? null,
         studio: job.studio,
         sourceSha256: job.sourceSha256,
+        settingsSha256: job.settingsSha256,
       }),
     );
   }
 
   artifact(id: ArtifactKey): Loaded<ArtifactRecord> {
-    return this.load(this.artifactPath(id), parseArtifact);
+    return this.load(
+      this.artifactPath(id),
+      parseArtifact,
+      (artifact) => artifact.key.text === id.text,
+    );
   }
   writeArtifact(record: ArtifactRecord): Promise<void> {
     return writeCatalogueBytes(
@@ -256,7 +292,11 @@ export class Catalogue {
   guid(feed: FeedName, id: ArtifactKey): Loaded<EpisodeGuid> {
     return this.load(this.guidPath(feed, id), (raw) => {
       const parsed = EpisodeGuid.parse(textOf(raw, "guid") ?? "");
-      return parsed.ok ? parsed.value : undefined;
+      return parsed.ok &&
+        textOf(raw, "feed") === feed.text &&
+        textOf(raw, "artifactKey") === id.text
+        ? parsed.value
+        : undefined;
     });
   }
   createGuid(
@@ -271,7 +311,12 @@ export class Catalogue {
   }
 
   episode(feed: FeedName, id: ArtifactKey): Loaded<EpisodeRecord> {
-    return this.load(this.episodePath(feed, id), parseEpisode);
+    return this.load(
+      this.episodePath(feed, id),
+      parseEpisode,
+      (episode) =>
+        episode.feed.text === feed.text && episode.artifactKey.text === id.text,
+    );
   }
   writeEpisode(record: EpisodeRecord): Promise<void> {
     return writeCatalogueBytes(

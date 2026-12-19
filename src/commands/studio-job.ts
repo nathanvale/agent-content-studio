@@ -2,9 +2,12 @@ import type { Catalogue } from "../catalogue/catalogue.ts";
 import type { Source } from "../catalogue/source.ts";
 import type { ResolvedSettings } from "../settings/rules.ts";
 import type { JobRequest, StudioPort } from "../shared/ports.ts";
+import { jsonBytes } from "../catalogue/store.ts";
+import { sha256Of } from "../keep/rules.ts";
 import {
   decideJobEnding,
   decideJobStart,
+  decideSettingsMatch,
   decideSourceMatch,
   decideWait,
 } from "../studio/rules.ts";
@@ -38,10 +41,20 @@ type JobPlan = {
   readonly signal: AbortSignal;
 };
 
+type Binding = {
+  readonly requestKey: string;
+  readonly sourceSha256: string;
+  readonly settings: ResolvedSettings;
+};
+
+function settingsSha256Of(settings: ResolvedSettings): string {
+  return sha256Of(jsonBytes(settings));
+}
+
 export async function admitJob(
   studio: StudioPort,
   catalogue: Catalogue,
-  request: { readonly requestKey: string; readonly sourceSha256: string },
+  request: Binding,
 ): Promise<
   { readonly kind: "admitted"; readonly existing: Job | undefined } | JobRefused
 > {
@@ -61,6 +74,16 @@ export async function admitJob(
       kind: "refused",
       causeCode: "DOMAIN_SOURCE_CHANGED",
       message: `${match.cause}. ${match.repair}`,
+    };
+  const settingsMatch = decideSettingsMatch(
+    recorded.kind === "found" ? recorded.value.settingsSha256 : null,
+    settingsSha256Of(request.settings),
+  );
+  if (!settingsMatch.ok)
+    return {
+      kind: "refused",
+      causeCode: "DOMAIN_SETTINGS_CHANGED",
+      message: `${settingsMatch.cause}. ${settingsMatch.repair}`,
     };
   const existing = await studio.findJob(request.requestKey);
   const active = existing ? [] : await studio.activeJobs();
@@ -90,17 +113,20 @@ async function recordJob(
     sourceText: source.text,
     settings: plan.settings,
   };
+  const binding = {
+    requestKey,
+    studio: studio.capabilities.studio,
+    sourceSha256: source.sha256,
+    settingsSha256: settingsSha256Of(plan.settings),
+  };
   let confirmed = false;
   const job = await transaction.record(
     "job.start",
     async () => {
+      if (existing === undefined)
+        await catalogue.writeJob({ ...binding, jobKey: null });
       const made = existing ?? (await studio.createJob(request));
-      await catalogue.writeJob({
-        requestKey,
-        jobKey: made.key,
-        studio: studio.capabilities.studio,
-        sourceSha256: source.sha256,
-      });
+      await catalogue.writeJob({ ...binding, jobKey: made.key });
       return made;
     },
     async (made) => {
@@ -108,7 +134,7 @@ async function recordJob(
       const listed = await studio.findJob(requestKey);
       confirmed =
         written.kind === "found" &&
-        written.value.jobKey.text === made.key.text &&
+        written.value.jobKey?.text === made.key.text &&
         listed?.key.text === made.key.text;
       return confirmed;
     },
@@ -123,6 +149,7 @@ export async function recordAndWait(
   const admitted = await admitJob(plan.studio, plan.catalogue, {
     requestKey: plan.requestKey,
     sourceSha256: plan.source.sha256,
+    settings: plan.settings,
   });
   if (admitted.kind === "refused") return admitted;
   const recorded = await recordJob(transaction, plan, admitted.existing);

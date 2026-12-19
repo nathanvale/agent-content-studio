@@ -257,6 +257,22 @@ export function sourceChangedStation<const I extends string>(identity: I) {
   });
 }
 
+export function settingsChangedStation<const I extends string>(identity: I) {
+  const repair =
+    "Restore the Pack or Profile that made the Job and run the same command again, or start a new Run with artifact make without --run.";
+  return station(causes, {
+    ...words(
+      identity,
+      "DOMAIN_SETTINGS_CHANGED",
+      "The resolved Settings differ from those this Studio Job was made with.",
+      repair,
+    ),
+    commandIdentity: identity,
+    causeCode: "DOMAIN_SETTINGS_CHANGED",
+    guidance: next(repair),
+  });
+}
+
 export function packStation<const I extends string>(identity: I) {
   const repair =
     "Upgrade agent-content-studio to a release that reads the Pack's packFormat, or repair the Pack the message names.";

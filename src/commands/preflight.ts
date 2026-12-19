@@ -53,7 +53,7 @@ async function signInRefusal(
 export async function startStudio(
   ports: Ports,
   catalogue: Catalogue,
-  request: { readonly requestKey: string; readonly sourceSha256: string },
+  request: Parameters<typeof admitJob>[2],
 ): Promise<
   | { readonly ok: true; readonly studio: StudioPort }
   | CauseRefused<
@@ -61,6 +61,7 @@ export async function startStudio(
       | "DOMAIN_SIGN_IN_NEEDED"
       | "DOMAIN_JOB_LIMIT_REACHED"
       | "DOMAIN_SOURCE_CHANGED"
+      | "DOMAIN_SETTINGS_CHANGED"
       | "DOMAIN_STATE_UNREADABLE"
     >
 > {

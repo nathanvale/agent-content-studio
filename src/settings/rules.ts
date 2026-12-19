@@ -151,17 +151,20 @@ function parsePackSettings(
   return { ok: true, value: settings };
 }
 
+const packSchema = `urn:agent-content-studio:pack-format:${String(knownPackFormat)}`;
+
 function parsePackHeader(raw: unknown): Parsed<PackReference> {
-  if (typeof fieldOf(raw, "$schema") !== "string")
-    return refuse(
-      "The Pack has no $schema",
-      'Add a "$schema" string to the Pack file.',
-    );
   const format = fieldOf(raw, "packFormat");
   if (format !== knownPackFormat)
     return refuse(
       `The Pack declares packFormat ${JSON.stringify(format ?? null)}, and this release reads only packFormat ${String(knownPackFormat)}`,
       `Upgrade agent-content-studio to a release that reads that packFormat, or rewrite the Pack as packFormat ${String(knownPackFormat)}.`,
+    );
+  const schema = fieldOf(raw, "$schema");
+  if (schema !== packSchema)
+    return refuse(
+      `The Pack declares $schema ${JSON.stringify(schema ?? null)}, not ${packSchema}`,
+      `Set "$schema" to "${packSchema}" in the Pack file.`,
     );
   const name = fieldOf(raw, "name");
   const version = fieldOf(raw, "version");
@@ -169,7 +172,7 @@ function parsePackHeader(raw: unknown): Parsed<PackReference> {
     typeof name !== "string" ||
     !/^[a-z][a-z0-9-]{0,63}$/.test(name) ||
     typeof version !== "number" ||
-    !Number.isInteger(version) ||
+    !Number.isSafeInteger(version) ||
     version < 1
   )
     return refuse(
