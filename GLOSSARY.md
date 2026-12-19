@@ -87,8 +87,9 @@ _Avoid_: plugin, preset, theme (for a pack)
 
 **Pack reference**:
 A Pack named with its version, written `name@version`. Every Episode records
-the Pack references it was made with, so a remake uses the same inputs. A remake
-is close, not exact: a Studio or a web Source can change after publication.
+the Pack references it was made with, so a remake uses the same Packs, with the
+Sources and settings the Episode also records. A remake is close, not exact: a
+Studio or a web Source can change after the Episode was published.
 _Avoid_: pack ID, pack name (for a pack reference)
 
 **Plan**:
