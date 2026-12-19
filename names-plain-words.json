@@ -1,1 +1,296 @@
-{ "words": [] }
+{
+  "words": [
+    {
+      "word": "and",
+      "reason": "Plain English conjunction, as in recordAndWait."
+    },
+    {
+      "word": "argument",
+      "reason": "Plain command-line word for a positional value, as in artifactKeyArgument."
+    },
+    {
+      "word": "audio",
+      "reason": "Plain English for sound output; names the built-in audio-overview Pack and the audio bytes a Job returns."
+    },
+    {
+      "word": "bag",
+      "reason": "BagIt (RFC 8493) word for the packaged folder Keep stores; package is an Avoid word for Pack."
+    },
+    {
+      "word": "built",
+      "reason": "Plain English, as in builtInPacks: the Packs that ship inside the CLI."
+    },
+    {
+      "word": "byte",
+      "reason": "Plain computing word for raw file content, as in readCatalogueBytes."
+    },
+    {
+      "word": "capabilities",
+      "reason": "Plain English for what a Studio supports, such as its concurrent Job limit."
+    },
+    {
+      "word": "catalogue",
+      "reason": "Plain English for the local record of Jobs, Artifacts and Episodes under XDG_STATE_HOME; storage is an Avoid word for Keep and Publish."
+    },
+    {
+      "word": "cause",
+      "reason": "agent-cli-kernel word for a result's cause code, as in causes.ts."
+    },
+    {
+      "word": "clock",
+      "reason": "Plain English for the injected time source the Job wait uses."
+    },
+    {
+      "word": "completed",
+      "reason": "agent-cli-kernel transaction state and Job state word."
+    },
+    {
+      "word": "contract",
+      "reason": "Plain English; the glossary's Adapter entry calls the shared Port test a contract test."
+    },
+    {
+      "word": "coordination",
+      "reason": "Plain English for the kernel's held-lock and unresolved-case stations, which coordinate concurrent Runs."
+    },
+    {
+      "word": "decide",
+      "reason": "Plain English verb for the pure rules in rules.ts files, as in decidePublish."
+    },
+    {
+      "word": "decision",
+      "reason": "Plain English noun for the result of a pure rule, as in WaitDecision."
+    },
+    {
+      "word": "decode",
+      "reason": "Plain computing verb for turning bytes into text, as in decodeStrict."
+    },
+    {
+      "word": "draft",
+      "reason": "Plain English for the built-in draft Profile; the Avoid entry refuses draft only as a name for a Preview Artifact."
+    },
+    {
+      "word": "ending",
+      "reason": "Plain English for how a Studio Job ended, as in JobEnding."
+    },
+    {
+      "word": "failed",
+      "reason": "agent-cli-kernel outcome word and Studio Job state."
+    },
+    {
+      "word": "fake",
+      "reason": "Plain test word; the glossary's Adapter entry names the scripted fake Adapter every Port has."
+    },
+    {
+      "word": "field",
+      "reason": "Plain JSON word for one named value in a record, as in fieldOf."
+    },
+    {
+      "word": "final",
+      "reason": "Plain English for a promoted Artifact's stage, the opposite of a Preview."
+    },
+    {
+      "word": "find",
+      "reason": "Plain English verb for a lookup that may return nothing, as in findJob."
+    },
+    {
+      "word": "flag",
+      "reason": "Plain command-line word for a named option such as --feed; option is an Avoid word for Setting."
+    },
+    {
+      "word": "for",
+      "reason": "Plain English preposition, as in settingsFor."
+    },
+    {
+      "word": "from",
+      "reason": "Plain English preposition, as in sourceFromBytes."
+    },
+    {
+      "word": "grant",
+      "reason": "Plain English for a Credential lent to one Publish call without exposing its secret."
+    },
+    {
+      "word": "guid",
+      "reason": "RSS 2.0 element name for an Episode's permanent identity; externally governed."
+    },
+    {
+      "word": "held",
+      "reason": "agent-cli-kernel word for a held Run lock, as in heldStation."
+    },
+    {
+      "word": "identity",
+      "reason": "agent-cli-kernel word for a command identity, as in reportIdentity."
+    },
+    {
+      "word": "kept",
+      "reason": "Plain English past tense of keep, for a record of what Keep stored."
+    },
+    {
+      "word": "known",
+      "reason": "Plain English, as in knownPackFormat: the one packFormat this release reads."
+    },
+    {
+      "word": "lease",
+      "reason": "Plain English for borrowing a Credential for one call."
+    },
+    {
+      "word": "limit",
+      "reason": "Plain English for the Studio's concurrent Job limit."
+    },
+    {
+      "word": "loaded",
+      "reason": "Plain English for the result of reading a record from the catalogue."
+    },
+    {
+      "word": "make",
+      "reason": "Command verb of artifact make; the user-visible command name."
+    },
+    {
+      "word": "mint",
+      "reason": "Plain English verb for creating a new Run key or Episode guid once."
+    },
+    {
+      "word": "missing",
+      "reason": "Plain English for an absent record, Credential or Adapter."
+    },
+    {
+      "word": "not",
+      "reason": "Plain English negation, as in notPreviewStation."
+    },
+    {
+      "word": "of",
+      "reason": "Plain English preposition, as in timeoutOf."
+    },
+    {
+      "word": "other",
+      "reason": "Plain English, as in other-ports.ts for the Port contracts beside the Studio one."
+    },
+    {
+      "word": "overview",
+      "reason": "Plain English; names the built-in audio-overview Archetype and Pack."
+    },
+    {
+      "word": "parse",
+      "reason": "Plain computing verb for checking untrusted input into a typed value."
+    },
+    {
+      "word": "parsed",
+      "reason": "Plain computing word for the result of a parse."
+    },
+    {
+      "word": "partial",
+      "reason": "agent-cli-kernel partially-completed transaction state."
+    },
+    {
+      "word": "pending",
+      "reason": "Plain English for a Studio Job still running when the wait ends."
+    },
+    {
+      "word": "preflight",
+      "reason": "Plain English for the checks a command makes before it starts a transaction."
+    },
+    {
+      "word": "publishable",
+      "reason": "Plain English for a final Artifact that may be published to a Feed."
+    },
+    {
+      "word": "recorder",
+      "reason": "Plain English for the transaction handle that records one effect."
+    },
+    {
+      "word": "refused",
+      "reason": "agent-cli-kernel outcome word for a refusal that changed nothing."
+    },
+    {
+      "word": "release",
+      "reason": "Plain English for handing an Episode's audio to the Publish Port."
+    },
+    {
+      "word": "released",
+      "reason": "Plain English past tense of release, for an Episode the Publish Port holds."
+    },
+    {
+      "word": "resolve",
+      "reason": "Plain English verb for working out each Setting's value across Layers."
+    },
+    {
+      "word": "resolved",
+      "reason": "Plain English for a Setting value after its Layers are applied."
+    },
+    {
+      "word": "result",
+      "reason": "Plain computing word for a function's tagged return value."
+    },
+    {
+      "word": "sha256",
+      "reason": "SHA-256 hash name (FIPS 180-4), as in sha256Of and the Artifact provenance's sourceSha256."
+    },
+    {
+      "word": "skeleton",
+      "reason": "Plain English for the in-process CLI built from fakes for tests."
+    },
+    {
+      "word": "stage",
+      "reason": "Plain English for an Artifact's preview or final stage and an Episode's published or withdrawn stage."
+    },
+    {
+      "word": "state",
+      "reason": "XDG user state and the kernel's State add-on, as in state report."
+    },
+    {
+      "word": "station",
+      "reason": "agent-cli-kernel word for one declared result row with its cause, repair and next step."
+    },
+    {
+      "word": "store",
+      "reason": "Plain English for the atomic file writes under the catalogue."
+    },
+    {
+      "word": "success",
+      "reason": "agent-cli-kernel outcome word."
+    },
+    {
+      "word": "timeout",
+      "reason": "Plain computing word for the --timeout wait limit in seconds."
+    },
+    {
+      "word": "unavailable",
+      "reason": "agent-cli-kernel word for a State add-on that cannot open its journal."
+    },
+    {
+      "word": "unchanged",
+      "reason": "agent-cli-kernel transaction state for a result that changed nothing."
+    },
+    {
+      "word": "unconfirmed",
+      "reason": "Plain English for an effect whose outcome could not be read back."
+    },
+    {
+      "word": "unknown",
+      "reason": "Plain English for an id that names no record."
+    },
+    {
+      "word": "unreadable",
+      "reason": "Plain English for a record or Pack that cannot be parsed."
+    },
+    {
+      "word": "unresolved",
+      "reason": "agent-cli-kernel word for an unresolved earlier case on the same scope."
+    },
+    {
+      "word": "uuid",
+      "reason": "RFC 9562 identifier format used for the Episode guid."
+    },
+    {
+      "word": "wiring",
+      "reason": "Plain English for the composition root's injected Ports, clock and minters."
+    },
+    {
+      "word": "withdrawn",
+      "reason": "Plain English past tense of the glossary's Withdraw, for an Episode's stage."
+    },
+    {
+      "word": "write",
+      "reason": "Plain computing verb, as in writeCatalogueJson."
+    }
+  ]
+}
