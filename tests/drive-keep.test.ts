@@ -272,7 +272,7 @@ describe(`the drive Keep Adapter over ${RecordedDrive.provisional ? "provisional
     expect(await keep.ready()).toEqual({
       kind: "refused",
       cause:
-        "gog is not signed in to Drive (Error: OAuth client credentials missing (OAuth client ID JSON))",
+        "gog is not signed in to Drive (OAuth client credentials missing (OAuth client ID JSON))",
       repair,
     });
     expect(await refusalOf(keep.put(madeUpCopy()))).toContain(repair);
@@ -295,7 +295,7 @@ describe(`the drive Keep Adapter over ${RecordedDrive.provisional ? "provisional
       {
         kind: "refused",
         cause:
-          "Drive has no folder with the keep-folder Setting's ID (Error: file not found: made-up-missing-01)",
+          "Drive has no folder with the keep-folder Setting's ID (Google API error (404 notFound): File not found: made-up-missing-01)",
         repair:
           "Set the keep-folder Setting to the ID of a Drive folder this gog account can write, then run this command again.",
       },
@@ -448,7 +448,7 @@ describe("artifact promote with the drive Keep Adapter", () => {
       expect(await studio.run(["artifact", "promote", key])).toMatchObject({
         causeCode: "DOMAIN_KEEP_REFUSED",
         exitCode: 3,
-        message: `gog is not signed in to Drive (Error: OAuth client credentials missing (OAuth client ID JSON)). Give gog its OAuth client with gog auth credentials <the OAuth client ID JSON file>, then sign in with gog auth add ${madeUpAccount} --services drive, then run this command again.`,
+        message: `gog is not signed in to Drive (OAuth client credentials missing (OAuth client ID JSON)). Give gog its OAuth client with gog auth credentials <the OAuth client ID JSON file>, then sign in with gog auth add ${madeUpAccount} --services drive, then run this command again.`,
       });
       expect(studio.fakes.studio.created.length).toBe(1);
     } finally {

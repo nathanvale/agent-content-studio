@@ -41,8 +41,22 @@ function refuse(cause: string, repair: string): Refused {
 }
 
 function firstLine(text: string): string {
-  const line = text.trim().split("\n")[0] ?? "";
+  const line = (text.trim().split("\n")[0] ?? "").trim().replace(/\.$/, "");
   return line.length > 200 ? `${line.slice(0, 200)}...` : line;
+}
+
+function errorMessage(exit: GogExit): string {
+  if (exit.exitCode === 0) return exit.stderr;
+  try {
+    const raw: unknown = JSON.parse(exit.stdout);
+    const message = fieldOf(fieldOf(raw, "error"), "message");
+    return typeof message === "string" && message.trim() !== ""
+      ? message
+      : exit.stderr;
+  } catch (error) {
+    if (!(error instanceof SyntaxError)) throw error;
+    return exit.stderr;
+  }
 }
 
 function readJson(stdout: string): Parsed<unknown> {
@@ -59,7 +73,8 @@ function readJson(stdout: string): Parsed<unknown> {
 }
 
 export function decodeDrive(exit: GogExit): GogAnswer {
-  const detail = firstLine(exit.stderr);
+  const message = errorMessage(exit);
+  const detail = firstLine(message);
   switch (exit.exitCode) {
     case 0: {
       const json = readJson(exit.stdout);
@@ -70,7 +85,7 @@ export function decodeDrive(exit: GogExit): GogAnswer {
     case emptyExit:
       return { kind: "answered", json: { files: [] } };
     case usageExit:
-      return missingAccount.test(exit.stderr)
+      return missingAccount.test(message)
         ? { kind: "signed-out", reason: "no-account", cause: detail }
         : { kind: "refused", cause: `gog exited 2: ${detail}` };
     case signedOutExit:

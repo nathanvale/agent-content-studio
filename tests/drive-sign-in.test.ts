@@ -9,13 +9,36 @@ const noWrite = () => Promise.reject(new Error("no write in this test"));
 test.each([
   {
     exit: {
+      exitCode: 10,
+      stdout:
+        '{"error":{"class":"config","code":10,"message":"OAuth client credentials missing (OAuth client ID JSON).\\nThen run: gog auth credentials <credentials.json>"}}\n',
+      stderr: "made-up line that is not gog's error message\n",
+    },
+    cause:
+      "gog is not signed in to Drive (OAuth client credentials missing (OAuth client ID JSON))",
+    repair: `Give gog its OAuth client with gog auth credentials <the OAuth client ID JSON file>, then sign in with gog auth add ${madeUpAccount} --services drive, then run this command again.`,
+  },
+  {
+    exit: {
+      exitCode: 2,
+      stdout:
+        '{"error":{"class":"usage","code":2,"message":"missing --account (or set GOG_ACCOUNT, set default via `gog auth manage`, or store exactly one token)"}}\n',
+      stderr: "",
+    },
+    cause:
+      "gog is not signed in to Drive (missing --account (or set GOG_ACCOUNT, set default via `gog auth manage`, or store exactly one token))",
+    repair:
+      "Set the keep-account Setting in the user Layer to the gog account that owns the keep-folder (gog auth list names them), then run this command again.",
+  },
+  {
+    exit: {
       exitCode: 2,
       stdout: "",
       stderr:
-        "Error: missing --account (or set GOG_ACCOUNT, set default via `gog auth manage`, or store exactly one token)\n",
+        "missing --account (or set GOG_ACCOUNT, set default via `gog auth manage`, or store exactly one token)\n",
     },
     cause:
-      "gog is not signed in to Drive (Error: missing --account (or set GOG_ACCOUNT, set default via `gog auth manage`, or store exactly one token))",
+      "gog is not signed in to Drive (missing --account (or set GOG_ACCOUNT, set default via `gog auth manage`, or store exactly one token))",
     repair:
       "Set the keep-account Setting in the user Layer to the gog account that owns the keep-folder (gog auth list names them), then run this command again.",
   },
@@ -40,7 +63,7 @@ test.each([
       "Wait a minute, check that gog works from a terminal, then run this command again.",
   },
 ])(
-  "ready answers gog exit $exit.exitCode with the repair for its case",
+  "ready answers gog exit $exit.exitCode with the repair for its case, reading gog's JSON error message before stderr",
   async ({ exit, cause, repair }) => {
     const keep = new DriveKeep({
       folder: keepFolder,
