@@ -1,8 +1,7 @@
 {
-  "provisional": true,
-  "provisionalReason": "Written by hand from gog's documented Drive JSON shapes, not recorded. Owed: replace with real recordings by running bun run record:drive.",
+  "provisional": false,
   "gog": "0.48.1",
-  "recordedBy": null,
+  "recordedBy": "scripts/record-drive.ts",
   "outputs": {
     "get-folder": {
       "args": [
@@ -15,21 +14,94 @@
         "--no-input"
       ],
       "exitCode": 0,
-      "stdout": "{\n  \"file\": {\n    \"id\": \"made-up-keep-folder-01\",\n    \"name\": \"made-up keep folder\",\n    \"mimeType\": \"application/vnd.google-apps.folder\"\n  }\n}\n",
+      "stdout": "{\n  \"file\": {\n    \"id\": \"made-up-keep-folder-01\",\n    \"mimeType\": \"application/vnd.google-apps.folder\",\n    \"name\": \"made-up-id-08\"\n  }\n}\n",
+      "stderr": ""
+    },
+    "search-empty": {
+      "args": [
+        "drive",
+        "search",
+        "name = 'de44530760d14e4143f3805a2ea02b4e32e865d523021d8b1915d4889f5a2047' and 'made-up-keep-folder-01' in parents and mimeType = 'application/vnd.google-apps.folder' and trashed = false",
+        "--raw-query",
+        "--max",
+        "10",
+        "--json",
+        "--no-input"
+      ],
+      "exitCode": 0,
+      "stdout": "{\n  \"count\": 0,\n  \"files\": [],\n  \"has_more\": false,\n  \"nextPageToken\": \"\"\n}\n",
+      "stderr": ""
+    },
+    "mkdir": {
+      "args": [
+        "drive",
+        "mkdir",
+        "de44530760d14e4143f3805a2ea02b4e32e865d523021d8b1915d4889f5a2047",
+        "--parent",
+        "made-up-keep-folder-01",
+        "--json",
+        "--no-input"
+      ],
+      "exitCode": 0,
+      "stdout": "{\n  \"folder\": {\n    \"id\": \"made-up-id-09\",\n    \"name\": \"de44530760d14e4143f3805a2ea02b4e32e865d523021d8b1915d4889f5a2047\",\n    \"webViewLink\": \"https://drive.google.com/drive/folders/made-up-id-09\"\n  }\n}\n",
+      "stderr": ""
+    },
+    "upload": {
+      "args": [
+        "drive",
+        "upload",
+        "/made-up/tmp/made-up-id-12/bagit.txt",
+        "--parent",
+        "made-up-id-09",
+        "--name",
+        "bagit.txt",
+        "--json",
+        "--no-input"
+      ],
+      "exitCode": 0,
+      "stdout": "{\n  \"file\": {\n    \"id\": \"made-up-id-10\",\n    \"mimeType\": \"text/plain\",\n    \"name\": \"bagit.txt\",\n    \"size\": \"54\",\n    \"webViewLink\": \"https://drive.google.com/file/d/made-up-id-10/view?usp=drivesdk\"\n  }\n}\n",
       "stderr": ""
     },
     "get-file": {
       "args": [
         "drive",
         "get",
-        "made-up-file-01",
+        "made-up-id-10",
         "--fields",
         "id,name,mimeType,md5Checksum",
         "--json",
         "--no-input"
       ],
       "exitCode": 0,
-      "stdout": "{\n  \"file\": {\n    \"id\": \"made-up-file-01\",\n    \"name\": \"bagit.txt\",\n    \"mimeType\": \"text/plain\",\n    \"md5Checksum\": \"0123456789abcdef0123456789abcdef\"\n  }\n}\n",
+      "stdout": "{\n  \"file\": {\n    \"id\": \"made-up-id-10\",\n    \"md5Checksum\": \"eaa2c609ff6371712f623f5531945b44\",\n    \"mimeType\": \"text/plain\",\n    \"name\": \"bagit.txt\"\n  }\n}\n",
+      "stderr": ""
+    },
+    "rename": {
+      "args": [
+        "drive",
+        "rename",
+        "made-up-id-13",
+        "manifest-sha256.txt",
+        "--json",
+        "--no-input"
+      ],
+      "exitCode": 0,
+      "stdout": "{\n  \"file\": {\n    \"id\": \"made-up-id-13\",\n    \"name\": \"manifest-sha256.txt\"\n  }\n}\n",
+      "stderr": ""
+    },
+    "search-found": {
+      "args": [
+        "drive",
+        "search",
+        "name = 'de44530760d14e4143f3805a2ea02b4e32e865d523021d8b1915d4889f5a2047' and 'made-up-keep-folder-01' in parents and mimeType = 'application/vnd.google-apps.folder' and trashed = false",
+        "--raw-query",
+        "--max",
+        "10",
+        "--json",
+        "--no-input"
+      ],
+      "exitCode": 0,
+      "stdout": "{\n  \"count\": 1,\n  \"files\": [\n    {\n      \"hasThumbnail\": false,\n      \"id\": \"made-up-id-09\",\n      \"mimeType\": \"application/vnd.google-apps.folder\",\n      \"modifiedTime\": \"2026-12-19T19:16:49.308Z\",\n      \"name\": \"de44530760d14e4143f3805a2ea02b4e32e865d523021d8b1915d4889f5a2047\",\n      \"owners\": [\n        {\n          \"emailAddress\": \"<account>\"\n        }\n      ],\n      \"parents\": [\n        \"made-up-keep-folder-01\"\n      ],\n      \"webViewLink\": \"https://drive.google.com/drive/folders/made-up-id-09\"\n    }\n  ],\n  \"has_more\": false,\n  \"nextPageToken\": \"\"\n}\n",
       "stderr": ""
     },
     "get-missing": {
@@ -43,95 +115,8 @@
         "--no-input"
       ],
       "exitCode": 5,
-      "stdout": "",
-      "stderr": "Error: file not found: made-up-missing-01\n"
-    },
-    "search-found": {
-      "args": [
-        "drive",
-        "search",
-        "'made-up-keep-folder-01' in parents and trashed = false",
-        "--raw-query",
-        "--max",
-        "100",
-        "--json",
-        "--no-input"
-      ],
-      "exitCode": 0,
-      "stdout": "{\n  \"files\": [\n    {\n      \"id\": \"made-up-file-01\",\n      \"name\": \"bagit.txt\",\n      \"mimeType\": \"text/plain\",\n      \"size\": \"55\",\n      \"modifiedTime\": \"2026-12-19T00:00:00.000Z\"\n    }\n  ],\n  \"nextPageToken\": \"\"\n}\n",
-      "stderr": ""
-    },
-    "search-empty": {
-      "args": [
-        "drive",
-        "search",
-        "name = 'made-up' and 'made-up-keep-folder-01' in parents and trashed = false",
-        "--raw-query",
-        "--max",
-        "10",
-        "--json",
-        "--no-input"
-      ],
-      "exitCode": 3,
-      "stdout": "",
-      "stderr": "No results\n"
-    },
-    "mkdir": {
-      "args": [
-        "drive",
-        "mkdir",
-        "data",
-        "--parent",
-        "made-up-keep-folder-01",
-        "--json",
-        "--no-input"
-      ],
-      "exitCode": 0,
-      "stdout": "{\n  \"folder\": {\n    \"id\": \"made-up-folder-02\",\n    \"name\": \"data\",\n    \"mimeType\": \"application/vnd.google-apps.folder\"\n  }\n}\n",
-      "stderr": ""
-    },
-    "upload": {
-      "args": [
-        "drive",
-        "upload",
-        "/made-up/staged/bagit.txt",
-        "--parent",
-        "made-up-folder-02",
-        "--name",
-        "bagit.txt",
-        "--json",
-        "--no-input"
-      ],
-      "exitCode": 0,
-      "stdout": "{\n  \"file\": {\n    \"id\": \"made-up-file-01\",\n    \"name\": \"bagit.txt\",\n    \"mimeType\": \"text/plain\",\n    \"size\": \"55\"\n  }\n}\n",
-      "stderr": ""
-    },
-    "rename": {
-      "args": [
-        "drive",
-        "rename",
-        "made-up-file-01",
-        "manifest-sha256.txt",
-        "--json",
-        "--no-input"
-      ],
-      "exitCode": 0,
-      "stdout": "{\n  \"file\": {\n    \"id\": \"made-up-file-01\",\n    \"name\": \"manifest-sha256.txt\",\n    \"mimeType\": \"text/plain\"\n  }\n}\n",
-      "stderr": ""
-    },
-    "missing-account": {
-      "args": [
-        "drive",
-        "get",
-        "made-up-keep-folder-01",
-        "--fields",
-        "id,name,mimeType",
-        "--json",
-        "--no-input"
-      ],
-      "exitCode": 2,
-      "stdout": "",
-      "stderr": "Error: missing --account (or set GOG_ACCOUNT, set default via `gog auth manage`, or store exactly one token)\n"
+      "stdout": "{\"error\":{\"class\":\"not_found\",\"code\":5,\"message\":\"Google API error (404 notFound): File not found: made-up-missing-01.\"}}\n",
+      "stderr": "Google API error (404 notFound): File not found: made-up-missing-01.\n"
     },
     "signed-out": {
       "args": [
@@ -144,8 +129,22 @@
         "--no-input"
       ],
       "exitCode": 10,
-      "stdout": "",
-      "stderr": "Error: OAuth client credentials missing (OAuth client ID JSON)\nSave the client JSON from Google Cloud, then run gog auth credentials <file>; gog keeps it under /made-up/home.\n"
+      "stdout": "{\"error\":{\"class\":\"config\",\"code\":10,\"message\":\"OAuth client credentials missing (OAuth client ID JSON).\\nDownload from: https://console.cloud.google.com/apis/credentials (Create Credentials → OAuth client ID → Desktop app → Download JSON)\\nThen run: gog auth credentials \\u003ccredentials.json\\u003e (expected at /made-up/staged/empty-gog-home/data/credentials.json)\"}}\n",
+      "stderr": "OAuth client credentials missing (OAuth client ID JSON).\nDownload from: https://console.cloud.google.com/apis/credentials (Create Credentials → OAuth client ID → Desktop app → Download JSON)\nThen run: gog auth credentials <credentials.json> (expected at /made-up/staged/empty-gog-home/data/credentials.json)\n"
+    },
+    "missing-account": {
+      "args": [
+        "drive",
+        "get",
+        "made-up-keep-folder-01",
+        "--fields",
+        "id,name,mimeType",
+        "--json",
+        "--no-input"
+      ],
+      "exitCode": 2,
+      "stdout": "{\"error\":{\"class\":\"usage\",\"code\":2,\"message\":\"missing --account (or set GOG_ACCOUNT, set default via `gog auth manage`, or store exactly one token)\"}}\n",
+      "stderr": "missing --account (or set GOG_ACCOUNT, set default via `gog auth manage`, or store exactly one token)\n"
     },
     "rate-limited": {
       "args": [
@@ -153,7 +152,7 @@
         "upload",
         "/made-up/staged/data/audio.m4a",
         "--parent",
-        "made-up-folder-02",
+        "made-up-keep-folder-01",
         "--name",
         "audio.m4a",
         "--json",
