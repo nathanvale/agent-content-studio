@@ -50,6 +50,15 @@ never returns the secret. Separate from Sign-in, which proves an Account; one
 password-manager Adapter may serve both Ports. See also Sign-in and Account.
 _Avoid_: auth token, token store (for a credential)
 
+**Doctor**:
+The command that reports whether this Mac can make and keep Artifacts: it runs
+every Setup check and changes nothing. Each check returns pass, warn, fail, not
+set up (an Extra nobody has asked for) or unknown (it could not tell, or a check
+it needs is not passing). Not the kernel's repository doctor, which checks that
+a checkout can run its gates; write "repository doctor" for that sense here. See
+also Setup and Extra.
+_Avoid_: checkup, self-test (for doctor)
+
 **Episode**:
 One place in one Feed for a final audio Artifact, with an identity that never
 changes; at any time it points at one final Artifact. Publish makes it at the
@@ -60,6 +69,12 @@ Episode is part of a Series and is numbered within it. An Artifact that is never
 published has no Episode. See also Artifact, Feed, Publish, Replace and
 Withdraw.
 _Avoid_: track, recording (for an episode)
+
+**Extra**:
+An optional capability that Setup leaves alone until its first use, such as
+Publish with its Credentials; Doctor shows an Extra nobody has asked for as not
+set up, never as failed. See also Setup and Doctor.
+_Avoid_: optional feature (for an extra)
 
 **Feed**:
 The podcast that Episodes are published to for listening, such as one private
@@ -224,6 +239,15 @@ _Avoid_: option, config value, parameter (for a setting)
 The one definition of a Setting: its type, its default and its merge rule. Its
 default sits in the Declared default Layer. See also Merge key.
 _Avoid_: schema entry, option declaration (for a setting declaration)
+
+**Setup**:
+The command that takes this Mac to the point where it can make and keep
+Artifacts: it runs Doctor's checks in order and fixes only those that fail,
+asking the person only for a Sign-in or a value it cannot find. It records no
+"done" state: the checks are the state, so running it again does only what is
+missing. Its checks are written in Port terms and each Adapter supplies its own.
+See also Doctor, Extra and Sign-in.
+_Avoid_: wizard, onboarding script (for setup)
 
 **Sign-in**:
 Proving an Account to its Studio, or checking that it is still proved, once per
