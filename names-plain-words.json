@@ -1,1 +1,48 @@
-{ "words": [] }
+{
+  "words": [
+    {
+      "word": "animation",
+      "reason": "An image Studio result that moves or is drawn as vectors: an SVG or animated GIF, as opposed to a still image."
+    },
+    {
+      "word": "attribution",
+      "reason": "Who a Studio request is made on behalf of, for the provider's abuse monitoring."
+    },
+    {
+      "word": "cost",
+      "reason": "The money a Studio request spends, worked out from its usage."
+    },
+    {
+      "word": "file",
+      "reason": "A file held by a provider, such as one uploaded to OpenAI's Files API."
+    },
+    {
+      "word": "id",
+      "reason": "The provider's identifier for a held file."
+    },
+    {
+      "word": "identifier",
+      "reason": "Used only in OpenAI's own field name safety identifier."
+    },
+    {
+      "word": "output",
+      "reason": "What an image Studio returns: its file format and the settings that format takes."
+    },
+    {
+      "word": "safety",
+      "reason": "Used only in OpenAI's own field name safety identifier."
+    },
+    {
+      "word": "token",
+      "reason": "The unit an AI provider bills and meters by."
+    },
+    {
+      "word": "tokens",
+      "reason": "Plural of token, the unit an AI provider bills and meters by."
+    },
+    {
+      "word": "usage",
+      "reason": "The tokens a single Studio request consumed, as the provider reports them."
+    }
+  ]
+}
