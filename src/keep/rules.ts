@@ -1,16 +1,25 @@
-import type { ArtifactKey } from "../artifact/rules.ts";
-import type { KeepEntry, KeepBag } from "../shared/ports.ts";
-import type { Provenance } from "./catalogue.ts";
-import { sha256Of } from "./source.ts";
+import { createHash } from "node:crypto";
+
+type KeepEntry = { readonly path: string; readonly bytes: Uint8Array };
+
+export type KeepCopy = {
+  readonly name: string;
+  readonly contentHash: string;
+  readonly files: readonly KeepEntry[];
+};
 
 const encoder = new TextEncoder();
 
-export function keepBagFor(found: {
-  readonly id: ArtifactKey;
+export function sha256Of(bytes: Uint8Array): string {
+  return createHash("sha256").update(bytes).digest("hex");
+}
+
+export function keepCopyFor(found: {
+  readonly artifact: string;
   readonly audio: Uint8Array;
   readonly sourceText: string;
-  readonly provenance: Provenance;
-}): KeepBag {
+  readonly provenance: unknown;
+}): KeepCopy {
   const payload: readonly KeepEntry[] = [
     { path: "data/audio.m4a", bytes: found.audio },
     {
@@ -19,13 +28,12 @@ export function keepBagFor(found: {
     },
     { path: "data/source.md", bytes: encoder.encode(found.sourceText) },
   ];
-  const manifest = payload
-    .map((file) => `${sha256Of(file.bytes)}  ${file.path}\n`)
-    .join("");
-  const manifestBytes = encoder.encode(manifest);
+  const manifestBytes = encoder.encode(
+    payload.map((file) => `${sha256Of(file.bytes)}  ${file.path}\n`).join(""),
+  );
   const contentHash = sha256Of(manifestBytes);
   return {
-    name: `${found.id.text}-${contentHash.slice(0, 12)}`,
+    name: `${found.artifact}-${contentHash.slice(0, 12)}`,
     contentHash,
     files: [
       {

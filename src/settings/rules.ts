@@ -5,9 +5,9 @@ export type Refused = {
 };
 export type Parsed<T> = { readonly ok: true; readonly value: T } | Refused;
 
-export type SettingName = "language" | "format" | "length" | "focus";
+type SettingName = "language" | "format" | "length" | "focus";
 export type PackReference = `${string}@${number}`;
-export type LayerName = "declared-default" | "pack" | "run";
+type LayerName = "declared-default" | "pack" | "run";
 
 type SettingDeclaration =
   | {
@@ -47,6 +47,12 @@ export type ResolvedSettings = {
 };
 
 const knownPackFormat = 1;
+
+const layerNames: readonly LayerName[] = ["declared-default", "pack", "run"];
+
+export function layerNameOf(key: string): LayerName | undefined {
+  return layerNames.find((name) => name === key);
+}
 
 const declarations: Readonly<Record<SettingName, SettingDeclaration>> = {
   language: { kind: "text", maxLength: 16, fallback: "en" },
@@ -88,13 +94,13 @@ function refuse(cause: string, repair: string): Refused {
   return { ok: false, cause, repair };
 }
 
-function fieldOf(value: unknown, key: string): unknown {
+export function fieldOf(value: unknown, key: string): unknown {
   if (typeof value !== "object" || value === null || Array.isArray(value))
     return undefined;
   return Object.hasOwn(value, key) ? Reflect.get(value, key) : undefined;
 }
 
-function settingNameOf(key: string): SettingName | undefined {
+export function settingNameOf(key: string): SettingName | undefined {
   return settingNames.find((name) => name === key);
 }
 

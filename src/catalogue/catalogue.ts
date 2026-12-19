@@ -4,22 +4,21 @@ import { ArtifactKey, JobKey } from "../artifact/rules.ts";
 import type { Stage } from "../artifact/rules.ts";
 import { EpisodeGuid, FeedName } from "../episode/rules.ts";
 import type { EpisodeStage } from "../episode/rules.ts";
+import { fieldOf, layerNameOf, settingNameOf } from "../settings/rules.ts";
 import type {
-  LayerName,
   PackReference,
   ResolvedSetting,
   ResolvedSettings,
-  SettingName,
 } from "../settings/rules.ts";
 import {
-  fieldOf,
+  createCatalogueBytes,
+  jsonBytes,
   readCatalogueBytes,
   readCatalogueJson,
   textOf,
   writeCatalogueBytes,
-  writeCatalogueJson,
-} from "./catalogue-store.ts";
-import type { BytesRead } from "./catalogue-store.ts";
+} from "./store.ts";
+import type { BytesRead } from "./store.ts";
 
 export type Loaded<T> =
   | { readonly kind: "found"; readonly value: T }
@@ -28,11 +27,12 @@ export type Loaded<T> =
 
 type JobRecord = {
   readonly requestKey: string;
-  readonly jobId: JobKey;
+  readonly jobKey: JobKey;
   readonly studio: string;
+  readonly sourceSha256: string;
 };
 
-export type Provenance = {
+type Provenance = {
   readonly sourceName: string;
   readonly sourceSha256: string;
   readonly studio: string;
@@ -45,28 +45,25 @@ type KeptRecord = {
 };
 
 export type ArtifactRecord = {
-  readonly id: ArtifactKey;
+  readonly key: ArtifactKey;
   readonly stage: Stage;
-  readonly jobId: JobKey;
+  readonly jobKey: JobKey;
   readonly audioSha256: string;
   readonly provenance: Provenance;
   readonly kept: KeptRecord | null;
 };
 
-export type EpisodeRecord = {
+type EpisodeRecord = {
   readonly feed: FeedName;
-  readonly artifactId: ArtifactKey;
+  readonly artifactKey: ArtifactKey;
   readonly guid: EpisodeGuid;
   readonly stage: EpisodeStage;
   readonly audioAddress: string;
 };
 
-const layers: readonly LayerName[] = ["declared-default", "pack", "run"];
-const names: readonly SettingName[] = ["language", "format", "length", "focus"];
-
 function parseSetting(raw: unknown): ResolvedSetting | undefined {
-  const name = names.find((item) => item === textOf(raw, "name"));
-  const layer = layers.find((item) => item === textOf(raw, "layer"));
+  const name = settingNameOf(textOf(raw, "name") ?? "");
+  const layer = layerNameOf(textOf(raw, "layer") ?? "");
   const value = textOf(raw, "value");
   const from = textOf(raw, "from");
   if (!name || !layer || value === undefined || from === undefined)
@@ -123,15 +120,15 @@ function parseKept(raw: unknown): KeptRecord | null | undefined {
 }
 
 function parseArtifact(raw: unknown): ArtifactRecord | undefined {
-  const id = ArtifactKey.parse(textOf(raw, "id") ?? "");
-  const jobId = JobKey.parse(textOf(raw, "jobId") ?? "");
+  const key = ArtifactKey.parse(textOf(raw, "key") ?? "");
+  const jobKey = JobKey.parse(textOf(raw, "jobKey") ?? "");
   const stage = textOf(raw, "stage");
   const audioSha256 = textOf(raw, "audioSha256");
   const provenance = parseProvenance(fieldOf(raw, "provenance"));
   const kept = parseKept(fieldOf(raw, "kept"));
   if (
-    !id.ok ||
-    !jobId.ok ||
+    !key.ok ||
+    !jobKey.ok ||
     (stage !== "preview" && stage !== "final") ||
     !audioSha256 ||
     !provenance ||
@@ -139,8 +136,8 @@ function parseArtifact(raw: unknown): ArtifactRecord | undefined {
   )
     return undefined;
   return {
-    id: id.value,
-    jobId: jobId.value,
+    key: key.value,
+    jobKey: jobKey.value,
     stage,
     audioSha256,
     provenance,
@@ -150,13 +147,13 @@ function parseArtifact(raw: unknown): ArtifactRecord | undefined {
 
 function parseEpisode(raw: unknown): EpisodeRecord | undefined {
   const feed = FeedName.parse(textOf(raw, "feed") ?? "");
-  const artifactId = ArtifactKey.parse(textOf(raw, "artifactId") ?? "");
+  const artifactKey = ArtifactKey.parse(textOf(raw, "artifactKey") ?? "");
   const guid = EpisodeGuid.parse(textOf(raw, "guid") ?? "");
   const stage = textOf(raw, "stage");
   const audioAddress = textOf(raw, "audioAddress");
   if (
     !feed.ok ||
-    !artifactId.ok ||
+    !artifactKey.ok ||
     !guid.ok ||
     (stage !== "published" && stage !== "withdrawn") ||
     audioAddress === undefined
@@ -164,7 +161,7 @@ function parseEpisode(raw: unknown): EpisodeRecord | undefined {
     return undefined;
   return {
     feed: feed.value,
-    artifactId: artifactId.value,
+    artifactKey: artifactKey.value,
     guid: guid.value,
     stage,
     audioAddress,
@@ -173,10 +170,11 @@ function parseEpisode(raw: unknown): EpisodeRecord | undefined {
 
 function parseJob(raw: unknown): JobRecord | undefined {
   const requestKey = textOf(raw, "requestKey");
-  const jobId = JobKey.parse(textOf(raw, "jobId") ?? "");
+  const jobKey = JobKey.parse(textOf(raw, "jobKey") ?? "");
   const studio = textOf(raw, "studio");
-  if (!requestKey || !jobId.ok || !studio) return undefined;
-  return { requestKey, jobId: jobId.value, studio };
+  const sourceSha256 = textOf(raw, "sourceSha256");
+  if (!requestKey || !jobKey.ok || !studio || !sourceSha256) return undefined;
+  return { requestKey, jobKey: jobKey.value, studio, sourceSha256 };
 }
 
 export class Catalogue {
@@ -220,25 +218,32 @@ export class Catalogue {
     return this.load(this.jobPath(requestKey), parseJob);
   }
   writeJob(job: JobRecord): Promise<void> {
-    return writeCatalogueJson(this.jobPath(job.requestKey), {
-      requestKey: job.requestKey,
-      jobId: job.jobId.text,
-      studio: job.studio,
-    });
+    return writeCatalogueBytes(
+      this.jobPath(job.requestKey),
+      jsonBytes({
+        requestKey: job.requestKey,
+        jobKey: job.jobKey.text,
+        studio: job.studio,
+        sourceSha256: job.sourceSha256,
+      }),
+    );
   }
 
   artifact(id: ArtifactKey): Loaded<ArtifactRecord> {
     return this.load(this.artifactPath(id), parseArtifact);
   }
   writeArtifact(record: ArtifactRecord): Promise<void> {
-    return writeCatalogueJson(this.artifactPath(record.id), {
-      id: record.id.text,
-      stage: record.stage,
-      jobId: record.jobId.text,
-      audioSha256: record.audioSha256,
-      provenance: record.provenance,
-      kept: record.kept,
-    });
+    return writeCatalogueBytes(
+      this.artifactPath(record.key),
+      jsonBytes({
+        key: record.key.text,
+        stage: record.stage,
+        jobKey: record.jobKey.text,
+        audioSha256: record.audioSha256,
+        provenance: record.provenance,
+        kept: record.kept,
+      }),
+    );
   }
 
   readBytes(path: string): BytesRead {
@@ -254,27 +259,30 @@ export class Catalogue {
       return parsed.ok ? parsed.value : undefined;
     });
   }
-  writeGuid(feed: FeedName, id: ArtifactKey, guid: EpisodeGuid): Promise<void> {
-    return writeCatalogueJson(this.guidPath(feed, id), {
-      feed: feed.text,
-      artifactId: id.text,
-      guid: guid.text,
-    });
+  createGuid(
+    feed: FeedName,
+    key: ArtifactKey,
+    guid: EpisodeGuid,
+  ): Promise<"created" | "exists"> {
+    return createCatalogueBytes(
+      this.guidPath(feed, key),
+      jsonBytes({ feed: feed.text, artifactKey: key.text, guid: guid.text }),
+    );
   }
 
   episode(feed: FeedName, id: ArtifactKey): Loaded<EpisodeRecord> {
     return this.load(this.episodePath(feed, id), parseEpisode);
   }
   writeEpisode(record: EpisodeRecord): Promise<void> {
-    return writeCatalogueJson(
-      this.episodePath(record.feed, record.artifactId),
-      {
+    return writeCatalogueBytes(
+      this.episodePath(record.feed, record.artifactKey),
+      jsonBytes({
         feed: record.feed.text,
-        artifactId: record.artifactId.text,
+        artifactKey: record.artifactKey.text,
         guid: record.guid.text,
         stage: record.stage,
         audioAddress: record.audioAddress,
-      },
+      }),
     );
   }
 

@@ -1,7 +1,7 @@
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { runInProcess } from "agent-cli-kernel";
-import type { SignInState } from "./fakes/ports.ts";
+import type { SignInState } from "../../src/studio/rules.ts";
 import { studioCli } from "../../src/commands/studio-cli.ts";
 import { builtInPacks } from "../../src/commands/settings.ts";
 import { FakeCredentials } from "./fakes/credentials.ts";
@@ -18,6 +18,9 @@ type Options = {
   readonly signIn?: SignInState;
   readonly packs?: readonly unknown[];
   readonly credentials?: ReadonlyMap<string, string>;
+  readonly credentialsScript?: ConstructorParameters<typeof FakeCredentials>[1];
+  readonly publishScript?: ConstructorParameters<typeof FakePublish>[2];
+  readonly keep?: FakeKeep;
 };
 
 export function skeleton(options: Options = {}) {
@@ -26,9 +29,14 @@ export function skeleton(options: Options = {}) {
   const signIn = new FakeSignIn(options.signIn);
   const credentials = new FakeCredentials(
     options.credentials ?? new Map([["publish-origin", publishSecret]]),
+    options.credentialsScript,
   );
-  const publish = new FakePublish(["test"], publishSecret);
-  const keep = new FakeKeep();
+  const publish = new FakePublish(
+    ["test"],
+    publishSecret,
+    options.publishScript,
+  );
+  const keep = options.keep ?? new FakeKeep();
   let now = 0;
   let minted = 0;
   const cli = studioCli({
@@ -45,11 +53,12 @@ export function skeleton(options: Options = {}) {
       now: () => now,
       wait: (milliseconds) => {
         now += milliseconds;
+        studio.tick();
         return Promise.resolve();
       },
     },
     mint: {
-      runId: () => {
+      runKey: () => {
         minted += 1;
         return `run-test-${String(minted)}`;
       },

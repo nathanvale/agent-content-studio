@@ -1,6 +1,10 @@
 {
   "words": [
     {
+      "word": "admit",
+      "reason": "Plain verb for letting a Studio Job start after the source and limit checks, as in admitJob."
+    },
+    {
       "word": "and",
       "reason": "Plain English conjunction, as in recordAndWait."
     },
@@ -13,20 +17,12 @@
       "reason": "Plain English for sound output; names the built-in audio-overview Pack and the audio bytes a Job returns."
     },
     {
-      "word": "bag",
-      "reason": "BagIt (RFC 8493) word for the packaged folder Keep stores; package is an Avoid word for Pack."
-    },
-    {
       "word": "built",
       "reason": "Plain English, as in builtInPacks: the Packs that ship inside the CLI."
     },
     {
       "word": "byte",
       "reason": "Plain computing word for raw file content, as in readCatalogueBytes."
-    },
-    {
-      "word": "capabilities",
-      "reason": "Plain English for what a Studio supports, such as its concurrent Job limit."
     },
     {
       "word": "catalogue",
@@ -37,8 +33,8 @@
       "reason": "agent-cli-kernel word for a result's cause code, as in causes.ts."
     },
     {
-      "word": "clock",
-      "reason": "Plain English for the injected time source the Job wait uses."
+      "word": "changed",
+      "reason": "Plain past tense for a Source that differs from the one its Job was made from, as in sourceChangedStation."
     },
     {
       "word": "completed",
@@ -53,12 +49,16 @@
       "reason": "Plain English for the kernel's held-lock and unresolved-case stations, which coordinate concurrent Runs."
     },
     {
-      "word": "decide",
-      "reason": "Plain English verb for the pure rules in rules.ts files, as in decidePublish."
+      "word": "copy",
+      "reason": "The glossary's word for what the Keep Port holds: a private copy of a final Artifact, as in KeepCopy."
     },
     {
-      "word": "decision",
-      "reason": "Plain English noun for the result of a pure rule, as in WaitDecision."
+      "word": "create",
+      "reason": "Plain verb for writing a record only when none exists, as in createCatalogueBytes."
+    },
+    {
+      "word": "decide",
+      "reason": "Plain English verb for the pure rules in rules.ts files, as in decidePublish."
     },
     {
       "word": "decode",
@@ -71,10 +71,6 @@
     {
       "word": "ending",
       "reason": "Plain English for how a Studio Job ended, as in JobEnding."
-    },
-    {
-      "word": "failed",
-      "reason": "agent-cli-kernel outcome word and Studio Job state."
     },
     {
       "word": "fake",
@@ -113,28 +109,8 @@
       "reason": "RSS 2.0 element name for an Episode's permanent identity; externally governed."
     },
     {
-      "word": "held",
-      "reason": "agent-cli-kernel word for a held Run lock, as in heldStation."
-    },
-    {
       "word": "identity",
       "reason": "agent-cli-kernel word for a command identity, as in reportIdentity."
-    },
-    {
-      "word": "kept",
-      "reason": "Plain English past tense of keep, for a record of what Keep stored."
-    },
-    {
-      "word": "known",
-      "reason": "Plain English, as in knownPackFormat: the one packFormat this release reads."
-    },
-    {
-      "word": "lease",
-      "reason": "Plain English for borrowing a Credential for one call."
-    },
-    {
-      "word": "limit",
-      "reason": "Plain English for the Studio's concurrent Job limit."
     },
     {
       "word": "loaded",
@@ -143,10 +119,6 @@
     {
       "word": "make",
       "reason": "Command verb of artifact make; the user-visible command name."
-    },
-    {
-      "word": "mint",
-      "reason": "Plain English verb for creating a new Run key or Episode guid once."
     },
     {
       "word": "missing",
@@ -181,10 +153,6 @@
       "reason": "agent-cli-kernel partially-completed transaction state."
     },
     {
-      "word": "pending",
-      "reason": "Plain English for a Studio Job still running when the wait ends."
-    },
-    {
       "word": "preflight",
       "reason": "Plain English for the checks a command makes before it starts a transaction."
     },
@@ -193,20 +161,8 @@
       "reason": "Plain English for a final Artifact that may be published to a Feed."
     },
     {
-      "word": "recorder",
-      "reason": "Plain English for the transaction handle that records one effect."
-    },
-    {
       "word": "refused",
       "reason": "agent-cli-kernel outcome word for a refusal that changed nothing."
-    },
-    {
-      "word": "release",
-      "reason": "Plain English for handing an Episode's audio to the Publish Port."
-    },
-    {
-      "word": "released",
-      "reason": "Plain English past tense of release, for an Episode the Publish Port holds."
     },
     {
       "word": "resolve",
@@ -215,10 +171,6 @@
     {
       "word": "resolved",
       "reason": "Plain English for a Setting value after its Layers are applied."
-    },
-    {
-      "word": "result",
-      "reason": "Plain computing word for a function's tagged return value."
     },
     {
       "word": "sha256",
@@ -253,16 +205,8 @@
       "reason": "Plain computing word for the --timeout wait limit in seconds."
     },
     {
-      "word": "unavailable",
-      "reason": "agent-cli-kernel word for a State add-on that cannot open its journal."
-    },
-    {
       "word": "unchanged",
       "reason": "agent-cli-kernel transaction state for a result that changed nothing."
-    },
-    {
-      "word": "unconfirmed",
-      "reason": "Plain English for an effect whose outcome could not be read back."
     },
     {
       "word": "unknown",
@@ -271,10 +215,6 @@
     {
       "word": "unreadable",
       "reason": "Plain English for a record or Pack that cannot be parsed."
-    },
-    {
-      "word": "unresolved",
-      "reason": "agent-cli-kernel word for an unresolved earlier case on the same scope."
     },
     {
       "word": "uuid",

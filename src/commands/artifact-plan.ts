@@ -1,7 +1,7 @@
 import { command, emptyInput, unchangedEffects } from "agent-cli-kernel";
 import type { commonCauses } from "agent-cli-kernel";
 import { draftProfile } from "../settings/rules.ts";
-import type { Catalogue } from "./catalogue.ts";
+import type { Catalogue } from "../catalogue/catalogue.ts";
 import { previewSource, sourceFlag } from "./make-flags.ts";
 import { findPreview } from "./promote-checks.ts";
 import {
@@ -18,8 +18,8 @@ const makeIdentity = "agent-content-studio.artifact-make-plan";
 const promoteIdentity = "agent-content-studio.artifact-promote-plan";
 
 export const artifactKeyArgument = {
-  name: "id",
-  summary: "The Artifact ID that state report lists.",
+  name: "artifact",
+  summary: "The Artifact key that state report lists.",
   required: true,
   value: {
     kind: "string",
@@ -80,7 +80,7 @@ export function artifactPromotePlan(wiring: Wiring, catalogue: Catalogue) {
     identity: promoteIdentity,
     route: ["artifact", "promote", "plan"],
     summary:
-      "Show the Plan for artifact promote: the Settings resolved again without the draft Profile, the Studio Job and the Keep package. Changes nothing.",
+      "Show the Plan for artifact promote: the Settings resolved again without the draft Profile, the Studio Job and the Keep copy. Changes nothing.",
     input: { ...emptyInput, arguments: [artifactKeyArgument] },
     capabilities: {},
     stations: [
@@ -91,25 +91,25 @@ export function artifactPromotePlan(wiring: Wiring, catalogue: Catalogue) {
       packStation(promoteIdentity),
     ],
     run: (input, context) => {
-      const checked = findPreview(catalogue, wiring.packs, input.id);
+      const checked = findPreview(catalogue, wiring.packs, input.artifact);
       if (!checked.ok)
         return context.result(
           { commandIdentity: promoteIdentity, causeCode: checked.causeCode },
           { message: checked.message, data: null, effects: unchangedEffects },
         );
-      const { id, settings } = checked;
+      const { key, settings } = checked;
       return context.result(
         {
           commandIdentity: promoteIdentity,
           causeCode: "SUCCESS_UNCHANGED" satisfies keyof typeof commonCauses,
         },
         {
-          message: `Plan: one Studio Job makes ${id.text} final, then the Keep Port keeps its package.`,
+          message: `Plan: one Studio Job makes ${key.text} final, then the Keep Port keeps its copy.`,
           data: {
-            artifact: id.text,
+            artifact: key.text,
             settings,
             studioCalls: ["create one audio Job", "wait for the Job"],
-            keepCalls: ["put one package of the audio, Source and Provenance"],
+            keepCalls: ["put one copy of the audio, Source and Provenance"],
             quota: { studioJobs: 1 },
           },
           effects: unchangedEffects,

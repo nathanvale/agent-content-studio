@@ -25,11 +25,11 @@ function stateFiles(root: string): Record<string, string> {
 function portCalls(studio: ReturnType<typeof skeleton>) {
   const { fakes } = studio;
   return {
-    signInChecks: fakes.signIn.checks,
-    jobs: fakes.studio.created.length,
-    leases: fakes.credentials.leases.length,
-    releases: fakes.publish.releases.length,
-    keepPuts: fakes.keep.puts.length,
+    signIn: [...fakes.signIn.calls],
+    studio: [...fakes.studio.calls],
+    credentials: [...fakes.credentials.calls],
+    publish: [...fakes.publish.calls],
+    keep: [...fakes.keep.calls],
   };
 }
 
@@ -90,7 +90,13 @@ describe("AC-02: each Plan prints the resolved Settings with each source Layer, 
       calls: portCalls(studio),
     }).toEqual({
       files: {},
-      calls: { signInChecks: 0, jobs: 0, leases: 0, releases: 0, keepPuts: 0 },
+      calls: {
+        signIn: [],
+        studio: [],
+        credentials: [],
+        publish: [],
+        keep: [],
+      },
     });
   });
 
@@ -204,15 +210,31 @@ describe("AC-12: the built-in Pack loads through the Pack parser", () => {
 });
 
 describe("AC-05: every refusal names its cause and repair, and no secret reaches output", () => {
-  test("the whole path's output never holds the Publish Credential", async () => {
-    const studio = skeleton();
-    const id = await finalArtifact(studio);
-    await studio.run(["episode", "publish", id, "--feed", "test"]);
+  const leaked = async (script: { readonly leakSecretInAddress: boolean }) => {
+    const studio = skeleton({ publishScript: script });
+    const key = await finalArtifact(studio);
+    await studio.run(["episode", "publish", key, "--feed", "test"]);
     await studio.run(["state", "report"]);
-    expect(studio.fakes.publish.releases.length).toBe(1);
-    expect(
-      studio.outputs.filter((output) => output.includes(publishSecret)),
-    ).toEqual([]);
+    return {
+      outputs: studio.outputs.length,
+      published: studio.fakes.publish.published.length,
+      leaking: studio.outputs.filter((output) => output.includes(publishSecret))
+        .length,
+    };
+  };
+
+  test("the whole path's output never holds the Publish Credential", async () => {
+    expect(await leaked({ leakSecretInAddress: false })).toEqual({
+      outputs: 4,
+      published: 1,
+      leaking: 0,
+    });
+  });
+
+  test("control: a Publish Adapter that leaks the Credential into its reply is caught by the same check", async () => {
+    const control = await leaked({ leakSecretInAddress: true });
+    expect(control.outputs).toBeGreaterThan(0);
+    expect(control.leaking).toBeGreaterThan(0);
   });
 
   test("each refusal reached on fakes carries its cause in the message and a repair", async () => {
@@ -230,7 +252,7 @@ describe("AC-05: every refusal names its cause and repair, and no secret reaches
       [
         studio,
         ["artifact", "make", "--source", studio.note, "--run", "Bad Run"],
-        "DOMAIN_RUN_ID_INVALID",
+        "DOMAIN_RUN_KEY_INVALID",
       ],
       [
         studio,
@@ -274,7 +296,7 @@ describe("AC-05: every refusal names its cause and repair, and no secret reaches
       expect(result.repairAction?.length ?? 0).toBeGreaterThan(20);
       expect(result.next ?? result.handoff).toBeDefined();
     }
-    expect(studio.fakes.publish.releases.length).toBe(0);
+    expect(studio.fakes.publish.published.length).toBe(0);
   });
 
   test("a Preview is refused at publish with promote first, and a withdrawn Episode is never brought back", async () => {
@@ -301,7 +323,7 @@ describe("AC-05: every refusal names its cause and repair, and no secret reaches
       join(folder, "art-run-w.json"),
       JSON.stringify({
         feed: "test",
-        artifactId: "art-run-w",
+        artifactKey: "art-run-w",
         guid: "urn:uuid:0190a1b2-c3d4-7e5f-8a6b-000000000099",
         stage: "withdrawn",
         audioAddress: "https://origin.example/test/withdrawn.m4a",
@@ -316,6 +338,6 @@ describe("AC-05: every refusal names its cause and repair, and no secret reaches
     ).toMatchObject({
       causeCode: "DOMAIN_STATE_UNREADABLE",
     });
-    expect(studio.fakes.publish.releases.length).toBe(0);
+    expect(studio.fakes.publish.published.length).toBe(0);
   });
 });

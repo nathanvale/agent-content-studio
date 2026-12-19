@@ -1,22 +1,24 @@
 import { JobKey } from "../../../src/artifact/rules.ts";
-import type { Job, JobRequest, StudioPort } from "../../../src/shared/ports.ts";
+import type { JobRequest, StudioPort } from "../../../src/shared/ports.ts";
+import type { Job } from "../../../src/studio/rules.ts";
 import type { StudioCapabilities } from "./ports.ts";
 
 type Script = {
   readonly concurrentJobLimit?: number;
-  readonly pollsToComplete?: number;
+  readonly ticksToComplete?: number;
   readonly failWith?: string;
   readonly loseCreateReplies?: number;
+  readonly rateLimitCreates?: number;
 };
 
 type Held = {
-  readonly id: JobKey;
+  readonly key: JobKey;
   readonly requestKey: string;
-  polls: number;
+  ticks: number;
   readonly request: JobRequest | null;
 };
 
-function jobIdOf(serial: number): JobKey {
+function jobKeyOf(serial: number): JobKey {
   const parsed = JobKey.parse(`fake-job-${String(serial)}`);
   if (!parsed.ok) throw new Error(parsed.cause);
   return parsed.value;
@@ -24,11 +26,13 @@ function jobIdOf(serial: number): JobKey {
 
 export class FakeStudio implements StudioPort {
   readonly capabilities: StudioCapabilities;
+  readonly calls: string[] = [];
   readonly created: JobRequest[] = [];
   private readonly jobs = new Map<string, Held>();
-  private readonly pollsToComplete: number;
-  private readonly failWith: string | undefined;
-  private lostReplies: number;
+  private readonly ticksToComplete: number;
+  failWith: string | undefined;
+  loseCreateReplies: number;
+  rateLimitCreates: number;
   private serial = 0;
 
   constructor(script: Script = {}) {
@@ -36,9 +40,14 @@ export class FakeStudio implements StudioPort {
       studio: "fake-studio",
       concurrentJobLimit: script.concurrentJobLimit ?? 3,
     };
-    this.pollsToComplete = script.pollsToComplete ?? 1;
+    this.ticksToComplete = script.ticksToComplete ?? 1;
     this.failWith = script.failWith;
-    this.lostReplies = script.loseCreateReplies ?? 0;
+    this.loseCreateReplies = script.loseCreateReplies ?? 0;
+    this.rateLimitCreates = script.rateLimitCreates ?? 0;
+  }
+
+  tick(): void {
+    for (const held of this.jobs.values()) held.ticks += 1;
   }
 
   runElsewhere(count: number): void {
@@ -46,18 +55,18 @@ export class FakeStudio implements StudioPort {
       this.serial += 1;
       const requestKey = `elsewhere-${String(this.serial)}:preview`;
       this.jobs.set(requestKey, {
-        id: jobIdOf(this.serial),
+        key: jobKeyOf(this.serial),
         requestKey,
-        polls: Number.NEGATIVE_INFINITY,
+        ticks: Number.NEGATIVE_INFINITY,
         request: null,
       });
     }
   }
 
   private view(held: Held): Job {
-    const base = { id: held.id, requestKey: held.requestKey };
-    if (held.polls < this.pollsToComplete)
-      return { ...base, state: held.polls === 0 ? "queued" : "running" };
+    const base = { key: held.key, requestKey: held.requestKey };
+    if (held.ticks < this.ticksToComplete)
+      return { ...base, state: held.ticks <= 0 ? "queued" : "running" };
     if (this.failWith !== undefined)
       return { ...base, state: "failed", reason: this.failWith };
     return {
@@ -70,6 +79,7 @@ export class FakeStudio implements StudioPort {
   }
 
   activeJobs(): Promise<readonly Job[]> {
+    this.calls.push("activeJobs");
     return Promise.resolve(
       [...this.jobs.values()]
         .map((held) => this.view(held))
@@ -78,25 +88,28 @@ export class FakeStudio implements StudioPort {
   }
 
   findJob(requestKey: string): Promise<Job | undefined> {
+    this.calls.push(`findJob ${requestKey}`);
     const held = this.jobs.get(requestKey);
-    if (held === undefined) return Promise.resolve(undefined);
-    const job = this.view(held);
-    held.polls += 1;
-    return Promise.resolve(job);
+    return Promise.resolve(held === undefined ? undefined : this.view(held));
   }
 
   createJob(request: JobRequest): Promise<Job> {
+    this.calls.push(`createJob ${request.requestKey}`);
+    if (this.rateLimitCreates > 0) {
+      this.rateLimitCreates -= 1;
+      return Promise.reject(new Error("The Studio is rate limited."));
+    }
     this.serial += 1;
     const held: Held = {
-      id: jobIdOf(this.serial),
+      key: jobKeyOf(this.serial),
       requestKey: request.requestKey,
-      polls: 0,
+      ticks: 0,
       request,
     };
     this.jobs.set(request.requestKey, held);
     this.created.push(request);
-    if (this.lostReplies > 0) {
-      this.lostReplies -= 1;
+    if (this.loseCreateReplies > 0) {
+      this.loseCreateReplies -= 1;
       return Promise.reject(
         new Error("The Studio took the Job and the reply was lost."),
       );

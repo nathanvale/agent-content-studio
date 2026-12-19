@@ -7,7 +7,7 @@ import {
 } from "agent-cli-kernel";
 import type { commonCauses } from "agent-cli-kernel";
 import type { stateAddon } from "agent-cli-kernel/addons/state";
-import type { Catalogue, Loaded } from "./catalogue.ts";
+import type { Catalogue, Loaded } from "../catalogue/catalogue.ts";
 import { causes } from "./causes.ts";
 import { reportIdentity, stateUnreadableStation } from "./stations.ts";
 
@@ -80,16 +80,16 @@ export function stateReport(
       const listed = await catalogue.list();
       const jobs = foundOnly(listed.jobs, (job) => ({
         requestKey: job.requestKey,
-        job: job.jobId.text,
+        job: job.jobKey.text,
         studio: job.studio,
       }));
       const artifacts = foundOnly(listed.artifacts, (artifact) => ({
-        artifact: artifact.id.text,
+        artifact: artifact.key.text,
         stage: artifact.stage,
         kept: artifact.kept?.name ?? null,
       }));
       const episodes = foundOnly(listed.episodes, (episode) => ({
-        artifact: episode.artifactId.text,
+        artifact: episode.artifactKey.text,
         feed: episode.feed.text,
         guid: episode.guid.text,
         stage: episode.stage,

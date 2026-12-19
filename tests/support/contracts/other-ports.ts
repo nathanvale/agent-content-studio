@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { EpisodeGuid, FeedName } from "../../../src/episode/rules.ts";
+import { keepCopyFor } from "../../../src/keep/rules.ts";
 import type {
   CredentialsPort,
   KeepPort,
@@ -38,6 +39,12 @@ export function credentialsContract(
       expect(lease.kind).toBe("granted");
       expect(JSON.stringify(lease)).not.toContain(known.secret);
       expect(Bun.inspect(lease)).not.toContain(known.secret);
+      let delivered = "";
+      if (lease.kind === "granted")
+        lease.grant.deliver((secret) => {
+          delivered = secret;
+        });
+      expect(delivered).toBe(known.secret);
       expect(await port.lease("never-stored")).toEqual({
         kind: "missing",
         credential: "never-stored",
@@ -55,7 +62,7 @@ export function publishContract(
   feed: string,
 ): void {
   describe(`Publish Port contract: ${adapter}`, () => {
-    test("a released Episode is found by Feed and guid, and releasing it again keeps one Episode", async () => {
+    test("a published Episode is found by Feed and guid, and publishing it again keeps one Episode", async () => {
       const { port, credentials } = make();
       const lease = await credentials.lease(port.credential);
       if (lease.kind !== "granted")
@@ -74,8 +81,8 @@ export function publishContract(
         title: "made-up",
         audio: new Uint8Array([1, 2, 3]),
       };
-      const first = await port.release(episode, lease.grant);
-      const again = await port.release(episode, lease.grant);
+      const first = await port.publish(episode, lease.grant);
+      const again = await port.publish(episode, lease.grant);
       expect(again.audioAddress).toBe(first.audioAddress);
       expect((await port.find(target, guid))?.guid.text).toBe(guid.text);
     });
@@ -84,22 +91,25 @@ export function publishContract(
 
 export function keepContract(adapter: string, make: () => KeepPort): void {
   describe(`Keep Port contract: ${adapter}`, () => {
-    test("a kept package is found by content hash, and keeping it again keeps one copy", async () => {
+    test("a kept copy is found by the SHA-256 of its manifest, and keeping it again keeps one copy", async () => {
       const keep = make();
-      const pack = {
-        name: "art-contract-000000000000",
-        contentHash: "0".repeat(64),
-        files: [
-          {
-            path: "bagit.txt",
-            bytes: new TextEncoder().encode("BagIt-Version: 1.0\n"),
-          },
-        ],
-      };
-      const first = await keep.put(pack);
-      const again = await keep.put(pack);
+      const copy = keepCopyFor({
+        artifact: `art-contract-${crypto.randomUUID()}`,
+        audio: new TextEncoder().encode("made-up audio bytes"),
+        sourceText: "# Made up\n",
+        provenance: { sourceName: "made-up.md" },
+      });
+      const manifest = copy.files.find(
+        (file) => file.path === "manifest-sha256.txt",
+      );
+      const hash = new Bun.CryptoHasher("sha256")
+        .update(manifest?.bytes ?? new Uint8Array())
+        .digest("hex");
+      expect(copy.contentHash).toBe(hash);
+      const first = await keep.put(copy);
+      const again = await keep.put(copy);
       expect(again).toEqual(first);
-      expect(await keep.find(pack.contentHash)).toEqual(first);
+      expect(await keep.find(hash)).toEqual(first);
       expect(await keep.find("f".repeat(64))).toBeUndefined();
     });
   });

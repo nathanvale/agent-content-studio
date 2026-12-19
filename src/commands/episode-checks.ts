@@ -1,7 +1,7 @@
 import { decidePublish } from "../artifact/rules.ts";
-import { FeedName, decideRelease } from "../episode/rules.ts";
-import { artifactIn } from "./catalogue.ts";
-import type { ArtifactRecord, Catalogue } from "./catalogue.ts";
+import { FeedName, decideEpisodePublish } from "../episode/rules.ts";
+import { artifactIn } from "../catalogue/catalogue.ts";
+import type { ArtifactRecord, Catalogue } from "../catalogue/catalogue.ts";
 import type { CauseRefused } from "./preflight.ts";
 
 export const feedFlag = {
@@ -56,21 +56,21 @@ export function findPublishable(
       causeCode: "DOMAIN_ARTIFACT_NOT_FINAL",
       message: `${decided.cause}. ${decided.repair}`,
     };
-  const episode = catalogue.episode(feed.value, artifact.id);
+  const episode = catalogue.episode(feed.value, artifact.key);
   if (episode.kind === "unreadable")
     return {
       ok: false,
       causeCode: "DOMAIN_STATE_UNREADABLE",
       message: episode.reason,
     };
-  const release = decideRelease(
+  const episodeDecided = decideEpisodePublish(
     episode.kind === "found" ? episode.value.stage : null,
   );
-  if (!release.ok)
+  if (!episodeDecided.ok)
     return {
       ok: false,
       causeCode: "DOMAIN_EPISODE_WITHDRAWN",
-      message: `${release.cause}. ${release.repair}`,
+      message: `${episodeDecided.cause}. ${episodeDecided.repair}`,
     };
   return {
     ok: true,

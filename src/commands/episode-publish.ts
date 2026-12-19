@@ -1,6 +1,8 @@
 import { changing, emptyInput, unchangedEffects } from "agent-cli-kernel";
 import type { commonCauses } from "agent-cli-kernel";
 import type { stateAddon } from "agent-cli-kernel/addons/state";
+import type { ArtifactKey } from "../artifact/rules.ts";
+import type { Catalogue } from "../catalogue/catalogue.ts";
 import { EpisodeGuid, decideGuid } from "../episode/rules.ts";
 import type { FeedName } from "../episode/rules.ts";
 import type {
@@ -8,17 +10,16 @@ import type {
   CredentialsPort,
   PublishPort,
 } from "../shared/ports.ts";
-import type { Catalogue, EpisodeRecord } from "./catalogue.ts";
-import { feedFlag, findPublishable } from "./episode-checks.ts";
 import { artifactKeyArgument } from "./artifact-plan.ts";
+import { feedFlag, findPublishable } from "./episode-checks.ts";
 import { adapterFor, coordinationCause } from "./preflight.ts";
 import type { CauseRefused } from "./preflight.ts";
 import {
+  adapterStation,
   artifactUnknownStation,
   coordinationStations,
   credentialMissingStation,
   feedUnknownStation,
-  adapterStation,
   notFinalStation,
   partialStation,
   stateUnreadableStation,
@@ -29,82 +30,24 @@ import type { Wiring } from "./wiring.ts";
 
 const identity = "agent-content-studio.episode-publish";
 
-type ReleaseRecorder = {
+type PublishRecorder = {
   record<T>(
-    effect: "episode.guid" | "feed.release",
+    effect: "episode.guid" | "feed.publish",
     operation: () => Promise<T>,
     readBack: (result: T) => Promise<boolean>,
   ): Promise<T>;
 };
 
-async function release(
-  transaction: ReleaseRecorder,
-  found: {
-    readonly catalogue: Catalogue;
-    readonly publish: PublishPort;
-    readonly grant: CredentialGrant;
-    readonly episode: Omit<EpisodeRecord, "audioAddress" | "stage">;
-    readonly title: string;
-    readonly audio: Uint8Array;
-  },
-): Promise<void> {
-  const { catalogue, publish, episode } = found;
-  let minted = false;
-  await transaction.record(
-    "episode.guid",
-    () => catalogue.writeGuid(episode.feed, episode.artifactId, episode.guid),
-    () => {
-      const back = catalogue.guid(episode.feed, episode.artifactId);
-      minted = back.kind === "found" && back.value.text === episode.guid.text;
-      return Promise.resolve(minted);
-    },
-  );
-  if (!minted) return;
-  await transaction.record(
-    "feed.release",
-    async () => {
-      const released = await publish.release(
-        {
-          feed: episode.feed,
-          guid: episode.guid,
-          title: found.title,
-          audio: found.audio,
-        },
-        found.grant,
-      );
-      await catalogue.writeEpisode({
-        ...episode,
-        stage: "published",
-        audioAddress: released.audioAddress,
-      });
-    },
-    async () => {
-      const listed = await publish.find(episode.feed, episode.guid);
-      const back = catalogue.episode(episode.feed, episode.artifactId);
-      return (
-        listed !== undefined &&
-        back.kind === "found" &&
-        back.value.guid.text === episode.guid.text
-      );
-    },
-  );
-}
-
-function guidFor(
-  catalogue: Catalogue,
-  feed: FeedName,
-  found: Parameters<Catalogue["guid"]>[1],
-  mint: () => string,
-): EpisodeGuid | { readonly reason: string } {
-  const stored = catalogue.guid(feed, found);
-  if (stored.kind === "unreadable") return { reason: stored.reason };
-  const decision = decideGuid(stored.kind === "found" ? stored.value : null);
-  if (decision.kind === "keep") return decision.guid;
-  const minted = EpisodeGuid.parse(mint());
-  if (!minted.ok)
-    throw new Error(`The guid minter broke its contract: ${minted.cause}`);
-  return minted.value;
-}
+type EpisodePlan = {
+  readonly catalogue: Catalogue;
+  readonly publish: PublishPort;
+  readonly credentials: CredentialsPort;
+  readonly feed: FeedName;
+  readonly key: ArtifactKey;
+  readonly title: string;
+  readonly audio: Uint8Array;
+  readonly mint: () => string;
+};
 
 async function grantFor(
   credentials: CredentialsPort,
@@ -123,12 +66,77 @@ async function grantFor(
   return { ok: true, grant: lease.grant };
 }
 
+async function guidOnce(plan: EpisodePlan): Promise<EpisodeGuid> {
+  const { catalogue, feed, key } = plan;
+  const stored = catalogue.guid(feed, key);
+  if (stored.kind === "unreadable") throw new Error(stored.reason);
+  const decision = decideGuid(stored.kind === "found" ? stored.value : null);
+  if (decision.kind === "keep") return decision.guid;
+  const minted = EpisodeGuid.parse(plan.mint());
+  if (!minted.ok)
+    throw new Error(`The guid minter broke its contract: ${minted.cause}`);
+  if ((await catalogue.createGuid(feed, key, minted.value)) === "created")
+    return minted.value;
+  const adopted = catalogue.guid(feed, key);
+  if (adopted.kind !== "found")
+    throw new Error(`The guid of ${key.text} in ${feed.text} cannot be read.`);
+  return adopted.value;
+}
+
+async function publishEpisode(
+  transaction: PublishRecorder,
+  plan: EpisodePlan,
+): Promise<{
+  readonly guid?: EpisodeGuid;
+  readonly missing?: string;
+}> {
+  const { catalogue, publish, feed, key } = plan;
+  const guid = await transaction.record(
+    "episode.guid",
+    () => guidOnce(plan),
+    (kept) => {
+      const back = catalogue.guid(feed, key);
+      return Promise.resolve(
+        back.kind === "found" && back.value.text === kept.text,
+      );
+    },
+  );
+  const granted = await grantFor(plan.credentials, publish);
+  if (!granted.ok) return { guid, missing: granted.message };
+  await transaction.record(
+    "feed.publish",
+    async () => {
+      const published = await publish.publish(
+        { feed, guid, title: plan.title, audio: plan.audio },
+        granted.grant,
+      );
+      await catalogue.writeEpisode({
+        feed,
+        artifactKey: key,
+        guid,
+        stage: "published",
+        audioAddress: published.audioAddress,
+      });
+    },
+    async () => {
+      const listed = await publish.find(feed, guid);
+      const back = catalogue.episode(feed, key);
+      return (
+        listed !== undefined &&
+        back.kind === "found" &&
+        back.value.guid.text === guid.text
+      );
+    },
+  );
+  return { guid };
+}
+
 type Publishable = Extract<
   ReturnType<typeof findPublishable>,
   { readonly ok: true }
 >;
 
-async function releaseInputs(
+async function readyToPublish(
   wiring: Wiring,
   catalogue: Catalogue,
   { artifact, feed }: Publishable,
@@ -136,8 +144,7 @@ async function releaseInputs(
   | {
       readonly ok: true;
       readonly publish: PublishPort;
-      readonly grant: CredentialGrant;
-      readonly guid: EpisodeGuid;
+      readonly credentials: CredentialsPort;
       readonly audio: Uint8Array;
     }
   | CauseRefused<
@@ -157,29 +164,19 @@ async function releaseInputs(
       causeCode: "DOMAIN_FEED_UNKNOWN",
       message: `The Publish Port knows no Feed named ${feed.text}.`,
     };
-  const guid = guidFor(catalogue, feed, artifact.id, () =>
-    wiring.mint.episodeGuid(),
-  );
-  if (!(guid instanceof EpisodeGuid))
-    return {
-      ok: false,
-      causeCode: "DOMAIN_STATE_UNREADABLE",
-      message: guid.reason,
-    };
-  const audio = catalogue.readBytes(catalogue.audioPath(artifact.id, "final"));
+  const audio = catalogue.readBytes(catalogue.audioPath(artifact.key, "final"));
   if (audio.kind !== "read")
     return {
       ok: false,
       causeCode: "DOMAIN_STATE_UNREADABLE",
-      message: `The final audio of ${artifact.id.text} cannot be read from user state.`,
+      message: `The final audio of ${artifact.key.text} cannot be read from user state.`,
     };
-  const grant = await grantFor(credentials.port, publish.port);
-  if (!grant.ok) return grant;
+  const granted = await grantFor(credentials.port, publish.port);
+  if (!granted.ok) return granted;
   return {
     ok: true,
     publish: publish.port,
-    grant: grant.grant,
-    guid,
+    credentials: credentials.port,
     audio: audio.bytes,
   };
 }
@@ -193,7 +190,7 @@ export function episodePublish(
     identity,
     route: ["episode", "publish"],
     summary:
-      "Publish a final Artifact to a named Feed as an Episode whose guid is minted once per Episode per Feed. There is no default Feed.",
+      "Publish a final Artifact to a named Feed as an Episode whose guid is minted once per Episode. There is no default Feed.",
     input: {
       ...emptyInput,
       arguments: [artifactKeyArgument],
@@ -201,7 +198,7 @@ export function episodePublish(
     },
     capabilities: {},
     effectClass: "external",
-    effects: ["episode.guid", "feed.release"],
+    effects: ["episode.guid", "feed.publish"],
     ifNoResult: state.descriptor.ifNoResult,
     heldLockCause: "DOMAIN_RUN_HELD",
     unresolvedCaseCause: "DOMAIN_RUN_UNRESOLVED",
@@ -214,12 +211,7 @@ export function episodePublish(
       stateUnreadableStation(identity),
       adapterStation(identity),
       credentialMissingStation(identity),
-      {
-        ...partialStation(identity),
-        reachability: "declared-unreachable",
-        unreachableRationale:
-          "The release starts only after the guid is confirmed, so a confirmed guid with an unstarted release cannot end a run.",
-      },
+      partialStation(identity),
       ...coordinationStations(identity),
     ],
     run: async (input, context) => {
@@ -241,30 +233,37 @@ export function episodePublish(
           { commandIdentity: identity, causeCode },
           { message, data: null, effects: unchangedEffects },
         );
-      const checked = findPublishable(catalogue, input.id, input["--feed"]);
+      const checked = findPublishable(
+        catalogue,
+        input.artifact,
+        input["--feed"],
+      );
       if (!checked.ok) return refuse(checked.causeCode, checked.message);
       const { artifact, feed } = checked;
-      const ready = await releaseInputs(wiring, catalogue, checked);
+      const ready = await readyToPublish(wiring, catalogue, checked);
       if (!ready.ok) return refuse(ready.causeCode, ready.message);
-      const { guid } = ready;
-      const episodeKey = `${feed.text}/${artifact.id.text}`;
+      const episodeKey = `${feed.text}/${artifact.key.text}`;
+      let done: Awaited<ReturnType<typeof publishEpisode>> = {};
       const outcome = await state.transaction(
         context.state,
         {
           command: identity,
           scope: { resources: [{ resource: "episode", key: episodeKey }] },
-          facts: { feed: feed.text, artifact: artifact.id.text },
+          facts: { feed: feed.text, artifact: artifact.key.text },
           supersedeUnresolved: true,
         },
-        (transaction) =>
-          release(transaction, {
+        async (transaction) => {
+          done = await publishEpisode(transaction, {
             catalogue,
             publish: ready.publish,
-            grant: ready.grant,
-            episode: { feed, artifactId: artifact.id, guid },
+            credentials: ready.credentials,
+            feed,
+            key: artifact.key,
             title: artifact.provenance.sourceName.replace(/\.[^.]*$/, ""),
             audio: ready.audio,
-          }),
+            mint: () => wiring.mint.episodeGuid(),
+          });
+        },
       );
       if (outcome.kind !== "ran")
         return refuse(
@@ -282,17 +281,17 @@ export function episodePublish(
         return context.result(
           { commandIdentity: identity, causeCode: "DOMAIN_CHANGE_PARTIAL" },
           {
-            message: `Publishing ${episodeKey} stopped before the release.`,
+            message: `The guid of ${episodeKey} is recorded and the Episode is not published: ${done.missing ?? "the publish step never started"}. Run the same command again; it keeps the same guid.`,
             data: null,
             transaction: proof,
             ...facts,
           },
         );
-      if (proof.transactionState === "unknown")
+      if (proof.transactionState === "unknown" || done.guid === undefined)
         return context.result(
           { commandIdentity: identity, causeCode: "DOMAIN_CHANGE_UNCONFIRMED" },
           {
-            message: `Publishing ${episodeKey} is not confirmed; run episode publish ${artifact.id.text} --feed ${feed.text} again; it keeps the same guid.`,
+            message: `Publishing ${episodeKey} is not confirmed; run episode publish ${artifact.key.text} --feed ${feed.text} again; it keeps the same guid.`,
             data: null,
             transaction: proof,
             ...facts,
@@ -304,11 +303,11 @@ export function episodePublish(
           causeCode: "SUCCESS_COMPLETED" satisfies keyof typeof commonCauses,
         },
         {
-          message: `Episode ${guid.text} is published in Feed ${feed.text}.`,
+          message: `Episode ${done.guid.text} is published in Feed ${feed.text}.`,
           data: {
-            artifact: artifact.id.text,
+            artifact: artifact.key.text,
             feed: feed.text,
-            guid: guid.text,
+            guid: done.guid.text,
             guidIsPermaLink: false,
           },
           transaction: proof,

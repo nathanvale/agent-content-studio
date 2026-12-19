@@ -69,7 +69,7 @@ function handoff(reason: string, repair: string) {
 }
 
 const resumeRepair =
-  "Run state report to see the Run, then run the same command again with the same Run or Artifact ID; it looks up the Studio Job before creating one.";
+  "Run state report to see the Run, then run the same command again with the same Run key or Artifact key; it looks up the Studio Job before creating one.";
 
 function heldStation<const I extends string>(identity: I) {
   const repair = "Wait for that change to end, then run this command again.";
@@ -130,19 +130,19 @@ function unconfirmedStation<const I extends string>(identity: I) {
     ...words(
       identity,
       "DOMAIN_CHANGE_UNCONFIRMED",
-      "A change started and was not confirmed, such as a Studio Job whose creation sent no ID back.",
+      "A change started and was not confirmed, such as a Studio Job whose creation sent no reply back.",
       repair,
     ),
     commandIdentity: identity,
     causeCode: "DOMAIN_CHANGE_UNCONFIRMED",
     guidance: handoff(
-      "A change started and was not confirmed, such as a Studio Job whose creation sent no ID back.",
+      "A change started and was not confirmed, such as a Studio Job whose creation sent no reply back.",
       repair,
     ),
   });
 }
 
-export function pendingStation<const I extends string>(identity: I) {
+function pendingStation<const I extends string>(identity: I) {
   const repair = resumeRepair;
   return station(causes, {
     ...words(
@@ -160,7 +160,7 @@ export function pendingStation<const I extends string>(identity: I) {
   });
 }
 
-export function jobFailedStation<const I extends string>(identity: I) {
+function jobFailedStation<const I extends string>(identity: I) {
   const repair =
     "Run state report to see the failed Job, then start a new Run: run artifact make again without --run.";
   return station(causes, {
@@ -242,6 +242,22 @@ export function sourceStation<const I extends string>(identity: I) {
   });
 }
 
+export function sourceChangedStation<const I extends string>(identity: I) {
+  const repair =
+    "Leave out --run to start a new Run for the changed Source, or restore the Source and run the same command again.";
+  return station(causes, {
+    ...words(
+      identity,
+      "DOMAIN_SOURCE_CHANGED",
+      "The Source differs from the one this Run's Studio Job was made from.",
+      repair,
+    ),
+    commandIdentity: identity,
+    causeCode: "DOMAIN_SOURCE_CHANGED",
+    guidance: next(repair),
+  });
+}
+
 export function packStation<const I extends string>(identity: I) {
   const repair =
     "Upgrade agent-content-studio to a release that reads the Pack's packFormat, or repair the Pack the message names.";
@@ -265,7 +281,7 @@ export function artifactUnknownStation<const I extends string>(identity: I) {
     ...words(
       identity,
       "DOMAIN_ARTIFACT_UNKNOWN",
-      "No Artifact with this ID is in user state.",
+      "No Artifact with this key is in user state.",
       repair,
     ),
     commandIdentity: identity,
@@ -274,7 +290,7 @@ export function artifactUnknownStation<const I extends string>(identity: I) {
   });
 }
 
-export function jobLimitStation<const I extends string>(identity: I) {
+function jobLimitStation<const I extends string>(identity: I) {
   const repair =
     "Wait for a running Job to finish (state report lists them), then run this command again.";
   return station(causes, {
@@ -392,14 +408,24 @@ export function runKeyStation<const I extends string>(identity: I) {
   return station(causes, {
     ...words(
       identity,
-      "DOMAIN_RUN_ID_INVALID",
-      "The Run ID is not a Run ID this tool accepts.",
+      "DOMAIN_RUN_KEY_INVALID",
+      "The Run key is not a Run key this tool accepts.",
       repair,
     ),
     commandIdentity: identity,
-    causeCode: "DOMAIN_RUN_ID_INVALID",
+    causeCode: "DOMAIN_RUN_KEY_INVALID",
     guidance: next(repair),
   });
+}
+
+export function studioJobStations<const I extends string>(identity: I) {
+  return [
+    jobLimitStation(identity),
+    pendingStation(identity),
+    jobFailedStation(identity),
+    partialStation(identity),
+    ...coordinationStations(identity),
+  ] as const;
 }
 
 export function coordinationStations<const I extends string>(identity: I) {

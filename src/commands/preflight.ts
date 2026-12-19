@@ -1,12 +1,13 @@
-import { decideJobStart } from "../artifact/rules.ts";
+import type { Catalogue } from "../catalogue/catalogue.ts";
 import type {
   Adapter,
-  Job,
   Ports,
   SignInPort,
   StudioPort,
 } from "../shared/ports.ts";
-import type { JobEnding } from "./studio-job.ts";
+import { decideSignIn } from "../studio/rules.ts";
+import type { JobEnding } from "../studio/rules.ts";
+import { admitJob } from "./studio-job.ts";
 
 export type CauseRefused<C extends string> = {
   readonly ok: false;
@@ -36,86 +37,83 @@ export function adapterFor<P>(
   }
 }
 
-async function signedIn(
-  signIn: SignInPort,
-): Promise<{ readonly ok: true } | CauseRefused<"DOMAIN_SIGN_IN_NEEDED">> {
-  const state = await signIn.check();
-  switch (state.kind) {
-    case "signed-in":
-      return { ok: true };
-    case "expired":
-      return {
+async function signInRefusal(
+  port: SignInPort,
+): Promise<CauseRefused<"DOMAIN_SIGN_IN_NEEDED"> | null> {
+  const proved = decideSignIn(await port.check());
+  return proved.ok
+    ? null
+    : {
         ok: false,
         causeCode: "DOMAIN_SIGN_IN_NEEDED",
-        message: "The Studio Account's sign-in expired. Sign in again.",
+        message: `${proved.cause}. ${proved.repair}`,
       };
-    case "signed-out":
-      return {
-        ok: false,
-        causeCode: "DOMAIN_SIGN_IN_NEEDED",
-        message: "No Studio Account is signed in. Sign in first.",
-      };
-    default: {
-      const unhandled: never = state;
-      return unhandled;
-    }
-  }
 }
 
-type StudioStart =
-  | {
-      readonly ok: true;
-      readonly studio: StudioPort;
-      readonly existing: Job | undefined;
-    }
+export async function startStudio(
+  ports: Ports,
+  catalogue: Catalogue,
+  request: { readonly requestKey: string; readonly sourceSha256: string },
+): Promise<
+  | { readonly ok: true; readonly studio: StudioPort }
   | CauseRefused<
       | "DOMAIN_ADAPTER_MISSING"
       | "DOMAIN_SIGN_IN_NEEDED"
       | "DOMAIN_JOB_LIMIT_REACHED"
-    >;
-
-export async function startStudio(
-  ports: Ports,
-  requestKey: string,
-): Promise<StudioStart> {
+      | "DOMAIN_SOURCE_CHANGED"
+    >
+> {
   const signIn = adapterFor(ports.signIn, "Sign-in");
   if (!signIn.ok) return signIn;
   const studio = adapterFor(ports.studio, "Studio");
   if (!studio.ok) return studio;
-  const proved = await signedIn(signIn.port);
-  if (!proved.ok) return proved;
-  const existing = await studio.port.findJob(requestKey);
-  const active = existing ? [] : await studio.port.activeJobs();
-  const decision = decideJobStart({
-    existing: existing !== undefined,
-    active: active.length,
-    limit: studio.port.capabilities.concurrentJobLimit,
-  });
-  if (decision.kind === "refuse")
+  const refused = await signInRefusal(signIn.port);
+  if (refused !== null) return refused;
+  const admitted = await admitJob(studio.port, catalogue, request);
+  if (admitted.kind === "refused")
     return {
       ok: false,
-      causeCode: "DOMAIN_JOB_LIMIT_REACHED",
-      message: `${decision.cause}. ${decision.repair}`,
+      causeCode: admitted.causeCode,
+      message: admitted.message,
     };
-  return { ok: true, studio: studio.port, existing };
+  return { ok: true, studio: studio.port };
 }
 
 export function endingMessage(ending: JobEnding | undefined): {
-  readonly causeCode: "DOMAIN_JOB_PENDING" | "DOMAIN_JOB_FAILED";
+  readonly causeCode:
+    | "DOMAIN_JOB_PENDING"
+    | "DOMAIN_JOB_FAILED"
+    | "DOMAIN_CHANGE_PARTIAL";
   readonly message: string;
 } {
-  if (ending?.kind === "failed")
-    return {
-      causeCode: "DOMAIN_JOB_FAILED",
-      message: `Studio Job ${ending.job.id.text} failed: ${ending.reason}`,
-    };
-  return {
-    causeCode: "DOMAIN_JOB_PENDING",
-    message:
-      ending?.kind === "pending"
-        ? `Studio Job ${ending.job.id.text} is still ${ending.job.state}; run the same command again to resume the wait.`
-        : "The change stopped before its last step.",
-  };
+  switch (ending?.kind) {
+    case "failed":
+      return {
+        causeCode: "DOMAIN_JOB_FAILED",
+        message: `Studio Job ${ending.job.key.text} failed: ${ending.reason}`,
+      };
+    case "pending":
+      return {
+        causeCode: "DOMAIN_JOB_PENDING",
+        message: `Studio Job ${ending.job.key.text} is still ${ending.job.state}; run the same command again to resume the wait.`,
+      };
+    case "completed":
+      return {
+        causeCode: "DOMAIN_CHANGE_PARTIAL",
+        message: `Studio Job ${ending.job.key.text} completed, and a later step never started; run the same command again to finish it.`,
+      };
+    case "refused":
+    case "unconfirmed":
+    case undefined:
+      return {
+        causeCode: "DOMAIN_CHANGE_PARTIAL",
+        message: "The change stopped before its last step.",
+      };
+    default: {
+      const unhandled: never = ending;
+      return unhandled;
+    }
+  }
 }
 
 export function coordinationCause(

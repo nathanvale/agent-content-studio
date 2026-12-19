@@ -33,7 +33,7 @@ const { contract, setup } = studioCli({
     },
   },
   mint: {
-    runId: () =>
+    runKey: () =>
       `run-${uuidFrom(Date.now(), crypto.getRandomValues(new Uint8Array(10)))}`,
     episodeGuid: () =>
       `urn:uuid:${uuidFrom(Date.now(), crypto.getRandomValues(new Uint8Array(10)))}`,

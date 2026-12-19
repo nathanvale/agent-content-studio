@@ -5,7 +5,7 @@ import { commands } from "../commands.ts";
 import { artifactMake } from "./artifact-make.ts";
 import { artifactMakePlan, artifactPromotePlan } from "./artifact-plan.ts";
 import { artifactPromote } from "./artifact-promote.ts";
-import { Catalogue } from "./catalogue.ts";
+import { Catalogue } from "../catalogue/catalogue.ts";
 import { causes } from "./causes.ts";
 import { episodePublishPlan } from "./episode-plan.ts";
 import { episodePublish } from "./episode-publish.ts";

@@ -2,10 +2,15 @@ import { changing, emptyInput, unchangedEffects } from "agent-cli-kernel";
 import type { commonCauses } from "agent-cli-kernel";
 import type { stateAddon } from "agent-cli-kernel/addons/state";
 import { requestKeyFor } from "../artifact/rules.ts";
-import type { KeepPort } from "../shared/ports.ts";
+import type { ArtifactKey } from "../artifact/rules.ts";
+import type { ArtifactRecord, Catalogue } from "../catalogue/catalogue.ts";
+import type { Source } from "../catalogue/source.ts";
+import { sourceFromBytes } from "../catalogue/source.ts";
+import { keepCopyFor, sha256Of } from "../keep/rules.ts";
+import type { ResolvedSettings } from "../settings/rules.ts";
+import type { KeepPort, StudioPort } from "../shared/ports.ts";
+import type { CompletedJob, JobEnding } from "../studio/rules.ts";
 import { artifactKeyArgument } from "./artifact-plan.ts";
-import type { ArtifactRecord, Catalogue } from "./catalogue.ts";
-import { keepBagFor } from "./keep-bag.ts";
 import { timeoutFlag } from "./make-flags.ts";
 import {
   adapterFor,
@@ -14,81 +19,87 @@ import {
   startStudio,
 } from "./preflight.ts";
 import { findPreview } from "./promote-checks.ts";
-import { sha256Of, sourceFromBytes } from "./source.ts";
 import {
-  artifactUnknownStation,
-  coordinationStations,
   adapterStation,
-  jobFailedStation,
-  jobLimitStation,
+  artifactUnknownStation,
   notPreviewStation,
   packStation,
-  pendingStation,
   signInStation,
+  sourceChangedStation,
   stateUnreadableStation,
+  studioJobStations,
   successStation,
 } from "./stations.ts";
 import { recordAndWait } from "./studio-job.ts";
-import type { CompletedJob, JobEnding } from "./studio-job.ts";
 import type { Wiring } from "./wiring.ts";
 
 const identity = "agent-content-studio.artifact-promote";
 
-type KeepRecorder = {
+type PromoteRecorder = {
   record<T>(
-    effect: "keep.bag" | "record.final",
+    effect: "job.start" | "keep.copy" | "record.final",
     operation: () => Promise<T>,
     readBack: (result: T) => Promise<boolean>,
   ): Promise<T>;
 };
 
+type PromotePlan = {
+  readonly studio: StudioPort;
+  readonly keep: KeepPort;
+  readonly catalogue: Catalogue;
+  readonly wiring: Wiring;
+  readonly preview: ArtifactRecord;
+  readonly requestKey: string;
+  readonly source: Source;
+  readonly settings: ResolvedSettings;
+  readonly timeoutSeconds: number | undefined;
+  readonly signal: AbortSignal;
+};
+
 async function keepAndRecord(
-  transaction: KeepRecorder,
-  found: {
-    readonly catalogue: Catalogue;
-    readonly keep: KeepPort;
-    readonly preview: ArtifactRecord;
-    readonly sourceText: string;
-    readonly job: CompletedJob;
-    readonly provenance: ArtifactRecord["provenance"];
-  },
+  transaction: PromoteRecorder,
+  plan: PromotePlan,
+  job: CompletedJob,
 ): Promise<void> {
-  const { catalogue, keep, preview, job } = found;
-  const pack = keepBagFor({
-    id: preview.id,
+  const { catalogue, keep, preview } = plan;
+  const key: ArtifactKey = preview.key;
+  const provenance = {
+    ...preview.provenance,
+    studio: plan.studio.capabilities.studio,
+    settings: plan.settings,
+  };
+  const copy = keepCopyFor({
+    artifact: key.text,
     audio: job.audio,
-    sourceText: found.sourceText,
-    provenance: found.provenance,
+    sourceText: plan.source.text,
+    provenance,
   });
   let kept = false;
   const stored = await transaction.record(
-    "keep.bag",
-    async () => (await keep.find(pack.contentHash)) ?? (await keep.put(pack)),
+    "keep.copy",
+    async () => (await keep.find(copy.contentHash)) ?? (await keep.put(copy)),
     async () => {
-      kept = (await keep.find(pack.contentHash)) !== undefined;
+      kept = (await keep.find(copy.contentHash)) !== undefined;
       return kept;
     },
   );
   if (!kept) return;
   const record: ArtifactRecord = {
-    id: preview.id,
+    key,
     stage: "final",
-    jobId: job.id,
+    jobKey: job.key,
     audioSha256: sha256Of(job.audio),
-    provenance: found.provenance,
+    provenance,
     kept: { name: stored.name, contentHash: stored.contentHash },
   };
   await transaction.record(
     "record.final",
     async () => {
-      await catalogue.writeBytes(
-        catalogue.audioPath(preview.id, "final"),
-        job.audio,
-      );
+      await catalogue.writeBytes(catalogue.audioPath(key, "final"), job.audio);
       await catalogue.writeArtifact(record);
     },
     () => {
-      const back = catalogue.artifact(preview.id);
+      const back = catalogue.artifact(key);
       return Promise.resolve(
         back.kind === "found" &&
           back.value.stage === "final" &&
@@ -96,6 +107,43 @@ async function keepAndRecord(
       );
     },
   );
+}
+
+type PromoteRefusal = {
+  readonly causeCode:
+    | "DOMAIN_ARTIFACT_NOT_PREVIEW"
+    | "DOMAIN_JOB_LIMIT_REACHED"
+    | "DOMAIN_SOURCE_CHANGED";
+  readonly message: string;
+};
+
+async function promote(
+  transaction: PromoteRecorder,
+  plan: PromotePlan,
+): Promise<{ readonly ending?: JobEnding; readonly refusal?: PromoteRefusal }> {
+  const again = plan.catalogue.artifact(plan.preview.key);
+  if (again.kind === "found" && again.value.stage === "final")
+    return {
+      refusal: {
+        causeCode: "DOMAIN_ARTIFACT_NOT_PREVIEW",
+        message: `${plan.preview.key.text} became final while this command waited for its lock.`,
+      },
+    };
+  const ending = await recordAndWait(transaction, plan);
+  if (ending.kind === "refused") return { refusal: ending };
+  if (ending.kind === "completed")
+    await keepAndRecord(transaction, plan, ending.job);
+  return { ending };
+}
+
+function sourceOf(
+  catalogue: Catalogue,
+  preview: ArtifactRecord,
+): Source | undefined {
+  const snapshot = catalogue.readBytes(catalogue.sourcePath(preview.key));
+  if (snapshot.kind !== "read") return undefined;
+  const source = sourceFromBytes(preview.provenance.sourceName, snapshot.bytes);
+  return source.ok ? source.value : undefined;
 }
 
 export function artifactPromote(
@@ -107,7 +155,7 @@ export function artifactPromote(
     identity,
     route: ["artifact", "promote"],
     summary:
-      "Promote a Preview: a Studio Job makes it again without the draft Profile, then the Keep Port keeps the final Artifact's package.",
+      "Promote a Preview: a Studio Job makes it again without the draft Profile, then the Keep Port keeps the final Artifact's copy.",
     input: {
       ...emptyInput,
       arguments: [artifactKeyArgument],
@@ -115,14 +163,14 @@ export function artifactPromote(
     },
     capabilities: {},
     effectClass: "external",
-    effects: ["job.start", "keep.bag", "record.final"],
+    effects: ["job.start", "keep.copy", "record.final"],
     ifNoResult: state.descriptor.ifNoResult,
     heldLockCause: "DOMAIN_RUN_HELD",
     unresolvedCaseCause: "DOMAIN_RUN_UNRESOLVED",
     stations: [
       successStation(
         identity,
-        "The Artifact is final and the Keep Port holds its package.",
+        "The Artifact is final and the Keep Port holds its copy.",
       ),
       artifactUnknownStation(identity),
       notPreviewStation(identity),
@@ -130,10 +178,8 @@ export function artifactPromote(
       packStation(identity),
       adapterStation(identity),
       signInStation(identity),
-      jobLimitStation(identity),
-      pendingStation(identity),
-      jobFailedStation(identity),
-      ...coordinationStations(identity),
+      sourceChangedStation(identity),
+      ...studioJobStations(identity),
     ],
     run: async (input, context) => {
       const refuse = (
@@ -144,6 +190,7 @@ export function artifactPromote(
           | "DOMAIN_PACK_UNREADABLE"
           | "DOMAIN_ADAPTER_MISSING"
           | "DOMAIN_SIGN_IN_NEEDED"
+          | "DOMAIN_SOURCE_CHANGED"
           | "DOMAIN_JOB_LIMIT_REACHED"
           | "DOMAIN_RUN_HELD"
           | "DOMAIN_RUN_UNRESOLVED"
@@ -154,82 +201,70 @@ export function artifactPromote(
           { commandIdentity: identity, causeCode },
           { message, data: null, effects: unchangedEffects },
         );
-      const checked = findPreview(catalogue, wiring.packs, input.id);
+      const checked = findPreview(catalogue, wiring.packs, input.artifact);
       if (!checked.ok) return refuse(checked.causeCode, checked.message);
-      const { id, preview, settings } = checked;
-      const snapshot = catalogue.readBytes(catalogue.sourcePath(id));
-      const source =
-        snapshot.kind === "read"
-          ? sourceFromBytes(preview.provenance.sourceName, snapshot.bytes)
-          : undefined;
-      if (!source?.ok)
+      const { key, preview, settings } = checked;
+      const source = sourceOf(catalogue, preview);
+      if (source === undefined)
         return refuse(
           "DOMAIN_STATE_UNREADABLE",
-          `The Source snapshot of ${id.text} cannot be read from user state.`,
+          `The Source snapshot of ${key.text} cannot be read from user state.`,
         );
       const keep = adapterFor(wiring.ports.keep, "Keep");
       if (!keep.ok) return refuse(keep.causeCode, keep.message);
-      const requestKey = requestKeyFor(id.text, "final");
-      const start = await startStudio(wiring.ports, requestKey);
+      const requestKey = requestKeyFor(key.text, "final");
+      const start = await startStudio(wiring.ports, catalogue, {
+        requestKey,
+        sourceSha256: source.sha256,
+      });
       if (!start.ok) return refuse(start.causeCode, start.message);
-      const provenance = {
-        ...preview.provenance,
-        studio: start.studio.capabilities.studio,
-        settings,
-      };
-      let ending: JobEnding | undefined;
+      let promoted: Awaited<ReturnType<typeof promote>> = {};
       const outcome = await state.transaction(
         context.state,
         {
           command: identity,
-          scope: {
-            resources: [{ resource: "artifact", key: id.text }],
-          },
-          facts: { artifact: id.text },
+          scope: { resources: [{ resource: "artifact", key: key.text }] },
+          facts: { artifact: key.text },
           supersedeUnresolved: true,
         },
         async (transaction) => {
-          ending = await recordAndWait(transaction, {
-            start,
+          promoted = await promote(transaction, {
+            studio: start.studio,
+            keep: keep.port,
             catalogue,
             wiring,
+            preview,
             requestKey,
-            source: source.value,
+            source,
             settings,
             timeoutSeconds: input["--timeout"],
             signal: context.signal,
-          });
-          if (ending.kind !== "completed") return;
-          await keepAndRecord(transaction, {
-            catalogue,
-            keep: keep.port,
-            preview,
-            sourceText: source.value.text,
-            job: ending.job,
-            provenance,
           });
         },
       );
       if (outcome.kind !== "ran")
         return refuse(
           coordinationCause(outcome.kind),
-          `Nothing was promoted for ${id.text}: ${outcome.kind}.`,
+          `Nothing was promoted for ${key.text}: ${outcome.kind}.`,
         );
       const proof = outcome.proof;
+      const facts = { idempotencyKey: key.text };
       if (proof.transactionState === "unchanged")
-        return refuse(
-          "DOMAIN_STATE_UNAVAILABLE",
-          `Nothing was promoted for ${id.text}.`,
-        );
+        return promoted.refusal
+          ? refuse(promoted.refusal.causeCode, promoted.refusal.message)
+          : refuse(
+              "DOMAIN_STATE_UNAVAILABLE",
+              `Nothing was promoted for ${key.text}.`,
+            );
       if (proof.transactionState === "partially-completed") {
-        const ended = endingMessage(ending);
+        const ended = endingMessage(promoted.ending);
         return context.result(
           { commandIdentity: identity, causeCode: ended.causeCode },
           {
-            message: `${id.text}: ${ended.message}`,
+            message: `${key.text}: ${ended.message}`,
             data: null,
             transaction: proof,
-            idempotencyKey: id.text,
+            ...facts,
           },
         );
       }
@@ -237,10 +272,10 @@ export function artifactPromote(
         return context.result(
           { commandIdentity: identity, causeCode: "DOMAIN_CHANGE_UNCONFIRMED" },
           {
-            message: `Promoting ${id.text} is not confirmed; run artifact promote ${id.text} again to resume it.`,
+            message: `Promoting ${key.text} is not confirmed; run artifact promote ${key.text} again to resume it.`,
             data: null,
             transaction: proof,
-            idempotencyKey: id.text,
+            ...facts,
           },
         );
       return context.result(
@@ -249,14 +284,10 @@ export function artifactPromote(
           causeCode: "SUCCESS_COMPLETED" satisfies keyof typeof commonCauses,
         },
         {
-          message: `${id.text} is final, and the Keep Port holds its package.`,
-          data: {
-            artifact: id.text,
-            stage: "final",
-            settings,
-          },
+          message: `${key.text} is final, and the Keep Port holds its copy.`,
+          data: { artifact: key.text, stage: "final", settings },
           transaction: proof,
-          idempotencyKey: id.text,
+          ...facts,
         },
       );
     },

@@ -3,43 +3,55 @@ import type {
   CredentialGrant,
   PublishPort,
 } from "../../../src/shared/ports.ts";
-import type { EpisodeRelease, ReleasedEpisode } from "./ports.ts";
-import { FakeGrant } from "./credentials.ts";
+import type { EpisodeAudio, PublishedEpisode } from "./ports.ts";
+
+type Script = { readonly leakSecretInAddress?: boolean };
 
 export class FakePublish implements PublishPort {
   readonly credential = "publish-origin";
-  readonly releases: EpisodeRelease[] = [];
+  readonly calls: string[] = [];
+  readonly published: EpisodeAudio[] = [];
   private readonly feeds: ReadonlySet<string>;
   private readonly secret: string;
-  private readonly released = new Map<string, ReleasedEpisode>();
-  constructor(feeds: readonly string[], secret: string) {
+  private readonly script: Script;
+  private readonly held = new Map<string, PublishedEpisode>();
+  constructor(feeds: readonly string[], secret: string, script: Script = {}) {
     this.feeds = new Set(feeds);
     this.secret = secret;
+    this.script = script;
   }
   hasFeed(feed: FeedName): Promise<boolean> {
+    this.calls.push(`hasFeed ${feed.text}`);
     return Promise.resolve(this.feeds.has(feed.text));
   }
-  release(
-    episode: EpisodeRelease,
+  publish(
+    episode: EpisodeAudio,
     grant: CredentialGrant,
-  ): Promise<ReleasedEpisode> {
-    if (!(grant instanceof FakeGrant) || !grant.opens(this.secret))
+  ): Promise<PublishedEpisode> {
+    this.calls.push(`publish ${episode.feed.text} ${episode.guid.text}`);
+    let delivered = "";
+    grant.deliver((secret) => {
+      delivered = secret;
+    });
+    if (delivered !== this.secret)
       return Promise.reject(new Error("The origin refused the Credential."));
     if (!this.feeds.has(episode.feed.text))
       return Promise.reject(new Error("The origin has no such Feed."));
-    this.releases.push(episode);
-    const released: ReleasedEpisode = {
+    this.published.push(episode);
+    const leak = this.script.leakSecretInAddress ? `?key=${delivered}` : "";
+    const done: PublishedEpisode = {
       feed: episode.feed,
       guid: episode.guid,
-      audioAddress: `https://origin.example/${episode.feed.text}/${episode.guid.text.slice("urn:uuid:".length)}.m4a`,
+      audioAddress: `https://origin.example/${episode.feed.text}/${episode.guid.text.slice("urn:uuid:".length)}.m4a${leak}`,
     };
-    this.released.set(`${episode.feed.text} ${episode.guid.text}`, released);
-    return Promise.resolve(released);
+    this.held.set(`${episode.feed.text} ${episode.guid.text}`, done);
+    return Promise.resolve(done);
   }
   find(
     feed: FeedName,
     guid: EpisodeGuid,
-  ): Promise<ReleasedEpisode | undefined> {
-    return Promise.resolve(this.released.get(`${feed.text} ${guid.text}`));
+  ): Promise<PublishedEpisode | undefined> {
+    this.calls.push(`find ${feed.text} ${guid.text}`);
+    return Promise.resolve(this.held.get(`${feed.text} ${guid.text}`));
   }
 }

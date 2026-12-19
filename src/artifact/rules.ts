@@ -1,6 +1,6 @@
 import type { Parsed, Refused } from "../settings/rules.ts";
 
-const idPattern = /^[a-z0-9][a-z0-9-]{2,63}$/;
+const keyPattern = /^[a-z0-9][a-z0-9-]{2,63}$/;
 
 function refuse(cause: string, repair: string): Refused {
   return { ok: false, cause, repair };
@@ -13,11 +13,11 @@ export class RunKey {
     this.text = text;
   }
   static parse(raw: string): Parsed<RunKey> {
-    return idPattern.test(raw)
+    return keyPattern.test(raw)
       ? { ok: true, value: new RunKey(raw) }
       : refuse(
-          `The Run ID ${JSON.stringify(raw)} is not 3 to 64 lower-case letters, digits or dashes`,
-          "Pass a Run ID such as run-2026-001, or leave out --run to start a new Run.",
+          `The Run key ${JSON.stringify(raw)} is not 3 to 64 lower-case letters, digits or dashes`,
+          "Pass a Run key such as run-2026-001, or leave out --run to start a new Run.",
         );
   }
 }
@@ -32,8 +32,8 @@ export class ArtifactKey {
     return /^art-[a-z0-9][a-z0-9-]{2,63}$/.test(raw)
       ? { ok: true, value: new ArtifactKey(raw) }
       : refuse(
-          `The Artifact ID ${JSON.stringify(raw)} is not an ID this tool gives`,
-          "Use an Artifact ID that state report lists, such as art-run-2026-001.",
+          `The Artifact key ${JSON.stringify(raw)} is not a key this tool gives`,
+          "Use an Artifact key that state report lists, such as art-run-2026-001.",
         );
   }
   static forRun(run: RunKey): ArtifactKey {
@@ -51,7 +51,7 @@ export class JobKey {
     return /^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$/.test(raw)
       ? { ok: true, value: new JobKey(raw) }
       : refuse(
-          `The Studio returned the Job ID ${JSON.stringify(raw)}, which is not a Job ID`,
+          `The Studio returned the Job key ${JSON.stringify(raw)}, which is not a Job key`,
           "Run state report, then check the Studio's Jobs by hand.",
         );
   }
@@ -63,25 +63,21 @@ export function requestKeyFor(owner: string, stage: Stage): string {
   return `${owner}:${stage}`;
 }
 
-type JobLimitDecision =
-  | { readonly kind: "create" }
-  | { readonly kind: "resume" }
-  | ({ readonly kind: "refuse" } & Refused);
-
-export function decideJobStart(found: {
-  readonly existing: boolean;
-  readonly active: number;
-  readonly limit: number;
-}): JobLimitDecision {
-  if (found.existing) return { kind: "resume" };
-  if (found.active < found.limit) return { kind: "create" };
-  return {
-    kind: "refuse",
-    ...refuse(
-      `The Studio already runs ${String(found.active)} Jobs, its limit of ${String(found.limit)}`,
-      "Wait for a running Job to finish (state report lists them), then run this command again.",
-    ),
-  };
+export function decideMake(stage: Stage | null): Parsed<"preview"> {
+  switch (stage) {
+    case null:
+    case "preview":
+      return { ok: true, value: "preview" };
+    case "final":
+      return refuse(
+        "This Run's Artifact is already final, and a final Artifact never changes",
+        "Leave out --run to make a new Preview in a new Run.",
+      );
+    default: {
+      const unhandled: never = stage;
+      return unhandled;
+    }
+  }
 }
 
 export function decidePromote(stage: Stage): Parsed<"final"> {
@@ -114,22 +110,4 @@ export function decidePublish(stage: Stage): Parsed<"final"> {
       return unhandled;
     }
   }
-}
-
-type WaitDecision =
-  | { readonly kind: "poll"; readonly afterMilliseconds: number }
-  | { readonly kind: "stop" };
-
-export function decideWait(clock: {
-  readonly started: number;
-  readonly now: number;
-  readonly timeoutMilliseconds: number;
-  readonly pollMilliseconds: number;
-}): WaitDecision {
-  const left = clock.started + clock.timeoutMilliseconds - clock.now;
-  if (left <= 0) return { kind: "stop" };
-  return {
-    kind: "poll",
-    afterMilliseconds: Math.min(left, clock.pollMilliseconds),
-  };
 }

@@ -2,8 +2,8 @@ import { draftProfile } from "../settings/rules.ts";
 import type { ResolvedSettings } from "../settings/rules.ts";
 import type { CauseRefused } from "./preflight.ts";
 import { settingsFor } from "./settings.ts";
-import { readSource } from "./source.ts";
-import type { Source } from "./source.ts";
+import { readSource } from "../catalogue/source.ts";
+import type { Source } from "../catalogue/source.ts";
 import type { Wiring } from "./wiring.ts";
 
 export const sourceFlag = {
@@ -30,12 +30,6 @@ export const timeoutFlag = {
   repeatable: false,
   value: { kind: "integer", minimum: 0, maximum: 7200 },
 } as const;
-
-const defaultTimeoutSeconds = 900;
-
-export function timeoutOf(seconds: number | undefined): number {
-  return (seconds ?? defaultTimeoutSeconds) * 1000;
-}
 
 type PreviewSource =
   | {

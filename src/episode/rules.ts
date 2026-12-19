@@ -50,7 +50,9 @@ export function decideGuid(existing: EpisodeGuid | null): GuidDecision {
     : { kind: "keep", guid: existing };
 }
 
-export function decideRelease(stage: EpisodeStage | null): Parsed<"published"> {
+export function decideEpisodePublish(
+  stage: EpisodeStage | null,
+): Parsed<"published"> {
   switch (stage) {
     case null:
     case "published":

@@ -1,11 +1,7 @@
-import type { JobKey } from "../artifact/rules.ts";
 import type { EpisodeGuid, FeedName } from "../episode/rules.ts";
+import type { KeepCopy } from "../keep/rules.ts";
 import type { ResolvedSettings } from "../settings/rules.ts";
-
-type SignInState =
-  | { readonly kind: "signed-in"; readonly account: string }
-  | { readonly kind: "expired"; readonly account: string }
-  | { readonly kind: "signed-out" };
+import type { Job, SignInState } from "../studio/rules.ts";
 
 export interface SignInPort {
   check(): Promise<SignInState>;
@@ -17,25 +13,6 @@ export type JobRequest = {
   readonly sourceText: string;
   readonly settings: ResolvedSettings;
 };
-
-export type Job =
-  | {
-      readonly state: "queued" | "running";
-      readonly id: JobKey;
-      readonly requestKey: string;
-    }
-  | {
-      readonly state: "completed";
-      readonly id: JobKey;
-      readonly requestKey: string;
-      readonly audio: Uint8Array;
-    }
-  | {
-      readonly state: "failed";
-      readonly id: JobKey;
-      readonly requestKey: string;
-      readonly reason: string;
-    };
 
 type StudioCapabilities = {
   readonly studio: string;
@@ -51,6 +28,7 @@ export interface StudioPort {
 
 export interface CredentialGrant {
   readonly credential: string;
+  deliver(into: (secret: string) => void): void;
 }
 
 type CredentialLease =
@@ -61,14 +39,14 @@ export interface CredentialsPort {
   lease(credential: string): Promise<CredentialLease>;
 }
 
-type EpisodeRelease = {
+type EpisodeAudio = {
   readonly feed: FeedName;
   readonly guid: EpisodeGuid;
   readonly title: string;
   readonly audio: Uint8Array;
 };
 
-type ReleasedEpisode = {
+type PublishedEpisode = {
   readonly feed: FeedName;
   readonly guid: EpisodeGuid;
   readonly audioAddress: string;
@@ -77,29 +55,24 @@ type ReleasedEpisode = {
 export interface PublishPort {
   readonly credential: string;
   hasFeed(feed: FeedName): Promise<boolean>;
-  release(
-    episode: EpisodeRelease,
+  publish(
+    episode: EpisodeAudio,
     grant: CredentialGrant,
-  ): Promise<ReleasedEpisode>;
-  find(feed: FeedName, guid: EpisodeGuid): Promise<ReleasedEpisode | undefined>;
+  ): Promise<PublishedEpisode>;
+  find(
+    feed: FeedName,
+    guid: EpisodeGuid,
+  ): Promise<PublishedEpisode | undefined>;
 }
 
-export type KeepEntry = { readonly path: string; readonly bytes: Uint8Array };
-
-export type KeepBag = {
-  readonly name: string;
-  readonly contentHash: string;
-  readonly files: readonly KeepEntry[];
-};
-
-type KeptBag = {
+type KeptCopy = {
   readonly name: string;
   readonly contentHash: string;
 };
 
 export interface KeepPort {
-  put(pack: KeepBag): Promise<KeptBag>;
-  find(contentHash: string): Promise<KeptBag | undefined>;
+  put(copy: KeepCopy): Promise<KeptCopy>;
+  find(contentHash: string): Promise<KeptCopy | undefined>;
 }
 
 export type Adapter<P> =

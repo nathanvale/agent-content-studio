@@ -6,7 +6,7 @@ type Clock = {
 };
 
 type Mint = {
-  runId(): string;
+  runKey(): string;
   episodeGuid(): string;
 };
 

@@ -1,18 +1,21 @@
-import { decideWait } from "../artifact/rules.ts";
+import type { Catalogue } from "../catalogue/catalogue.ts";
+import type { Source } from "../catalogue/source.ts";
 import type { ResolvedSettings } from "../settings/rules.ts";
-import type { Job, JobRequest, StudioPort } from "../shared/ports.ts";
-import type { Catalogue } from "./catalogue.ts";
-import { timeoutOf } from "./make-flags.ts";
-import type { Source } from "./source.ts";
+import type { JobRequest, StudioPort } from "../shared/ports.ts";
+import {
+  decideJobEnding,
+  decideJobStart,
+  decideSourceMatch,
+  decideWait,
+} from "../studio/rules.ts";
+import type { Job, JobEnding } from "../studio/rules.ts";
 import type { Wiring } from "./wiring.ts";
 
-export type CompletedJob = Extract<Job, { readonly state: "completed" }>;
+const defaultTimeoutSeconds = 900;
 
-export type JobEnding =
-  | { readonly kind: "unconfirmed" }
-  | { readonly kind: "pending"; readonly job: Job }
-  | { readonly kind: "failed"; readonly job: Job; readonly reason: string }
-  | { readonly kind: "completed"; readonly job: CompletedJob };
+function timeoutOf(seconds: number | undefined): number {
+  return (seconds ?? defaultTimeoutSeconds) * 1000;
+}
 
 type JobRecorder = {
   record<T>(
@@ -22,11 +25,10 @@ type JobRecorder = {
   ): Promise<T>;
 };
 
+type JobRefused = Extract<JobEnding, { readonly kind: "refused" }>;
+
 type JobPlan = {
-  readonly start: {
-    readonly studio: StudioPort;
-    readonly existing: Job | undefined;
-  };
+  readonly studio: StudioPort;
   readonly catalogue: Catalogue;
   readonly wiring: Pick<Wiring, "clock" | "pollMilliseconds">;
   readonly requestKey: string;
@@ -36,31 +38,62 @@ type JobPlan = {
   readonly signal: AbortSignal;
 };
 
-function requestOf(plan: JobPlan): JobRequest {
-  return {
-    requestKey: plan.requestKey,
-    sourceName: plan.source.name,
-    sourceText: plan.source.text,
-    settings: plan.settings,
-  };
+export async function admitJob(
+  studio: StudioPort,
+  catalogue: Catalogue,
+  request: { readonly requestKey: string; readonly sourceSha256: string },
+): Promise<
+  { readonly kind: "admitted"; readonly existing: Job | undefined } | JobRefused
+> {
+  const recorded = catalogue.job(request.requestKey);
+  const match = decideSourceMatch(
+    recorded.kind === "found" ? recorded.value.sourceSha256 : null,
+    request.sourceSha256,
+  );
+  if (!match.ok)
+    return {
+      kind: "refused",
+      causeCode: "DOMAIN_SOURCE_CHANGED",
+      message: `${match.cause}. ${match.repair}`,
+    };
+  const existing = await studio.findJob(request.requestKey);
+  const active = existing ? [] : await studio.activeJobs();
+  const decision = decideJobStart({
+    existing: existing !== undefined,
+    active: active.length,
+    limit: studio.capabilities.concurrentJobLimit,
+  });
+  if (decision.kind === "refuse")
+    return {
+      kind: "refused",
+      causeCode: "DOMAIN_JOB_LIMIT_REACHED",
+      message: `${decision.cause}. ${decision.repair}`,
+    };
+  return { kind: "admitted", existing };
 }
 
 async function recordJob(
   transaction: JobRecorder,
   plan: JobPlan,
+  existing: Job | undefined,
 ): Promise<Job | undefined> {
-  const { catalogue, requestKey } = plan;
-  const { studio } = plan.start;
+  const { studio, catalogue, requestKey, source } = plan;
+  const request: JobRequest = {
+    requestKey,
+    sourceName: source.name,
+    sourceText: source.text,
+    settings: plan.settings,
+  };
   let confirmed = false;
   const job = await transaction.record(
     "job.start",
     async () => {
-      const made =
-        plan.start.existing ?? (await studio.createJob(requestOf(plan)));
+      const made = existing ?? (await studio.createJob(request));
       await catalogue.writeJob({
         requestKey,
-        jobId: made.id,
+        jobKey: made.key,
         studio: studio.capabilities.studio,
+        sourceSha256: source.sha256,
       });
       return made;
     },
@@ -69,42 +102,31 @@ async function recordJob(
       const listed = await studio.findJob(requestKey);
       confirmed =
         written.kind === "found" &&
-        written.value.jobId.text === made.id.text &&
-        listed?.id.text === made.id.text;
+        written.value.jobKey.text === made.key.text &&
+        listed?.key.text === made.key.text;
       return confirmed;
     },
   );
   return confirmed ? job : undefined;
 }
 
-function settled(job: Job): JobEnding | undefined {
-  switch (job.state) {
-    case "queued":
-    case "running":
-      return undefined;
-    case "completed":
-      return { kind: "completed", job };
-    case "failed":
-      return { kind: "failed", job, reason: job.reason };
-    default: {
-      const unhandled: never = job;
-      return unhandled;
-    }
-  }
-}
-
 export async function recordAndWait(
   transaction: JobRecorder,
   plan: JobPlan,
 ): Promise<JobEnding> {
-  const recorded = await recordJob(transaction, plan);
+  const admitted = await admitJob(plan.studio, plan.catalogue, {
+    requestKey: plan.requestKey,
+    sourceSha256: plan.source.sha256,
+  });
+  if (admitted.kind === "refused") return admitted;
+  const recorded = await recordJob(transaction, plan, admitted.existing);
   if (recorded === undefined) return { kind: "unconfirmed" };
   const { clock, pollMilliseconds } = plan.wiring;
   const timeoutMilliseconds = timeoutOf(plan.timeoutSeconds);
   const started = clock.now();
   let job = recorded;
   for (;;) {
-    const ending = settled(job);
+    const ending = decideJobEnding(job);
     if (ending !== undefined) return ending;
     const decision = decideWait({
       started,
@@ -115,7 +137,8 @@ export async function recordAndWait(
     if (decision.kind === "stop" || plan.signal.aborted)
       return { kind: "pending", job };
     await clock.wait(decision.afterMilliseconds, plan.signal);
-    const polled = await plan.start.studio.findJob(plan.requestKey);
+    if (plan.signal.aborted) return { kind: "pending", job };
+    const polled = await plan.studio.findJob(plan.requestKey);
     if (polled === undefined)
       return {
         kind: "failed",

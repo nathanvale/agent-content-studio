@@ -1,6 +1,6 @@
-import { createHash } from "node:crypto";
 import { basename, dirname, resolve } from "node:path";
 import { readRootedFile } from "agent-cli-kernel/rooted-file";
+import { sha256Of } from "../keep/rules.ts";
 import type { Parsed } from "../settings/rules.ts";
 import { decodeStrict } from "./strict-text.ts";
 
@@ -11,10 +11,6 @@ export type Source = {
 };
 
 const sourceLimitBytes = 1024 * 1024;
-
-export function sha256Of(bytes: Uint8Array): string {
-  return createHash("sha256").update(bytes).digest("hex");
-}
 
 export function sourceFromBytes(
   name: string,

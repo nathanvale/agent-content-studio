@@ -15,8 +15,19 @@ const secret = "made-up-contract-secret-77";
 
 studioContract({
   adapter: "fake",
-  make: () => new FakeStudio({ pollsToComplete: 2 }),
-  betweenPolls: () => Promise.resolve(),
+  make: ({ loseCreateReply }) => {
+    const port = new FakeStudio({
+      ticksToComplete: 2,
+      loseCreateReplies: loseCreateReply ? 1 : 0,
+    });
+    return {
+      port,
+      advance: () => {
+        port.tick();
+        return Promise.resolve();
+      },
+    };
+  },
   maximumPolls: 10,
 });
 signInContract("fake", () => new FakeSignIn());

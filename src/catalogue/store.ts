@@ -1,5 +1,6 @@
+import { fieldOf } from "../settings/rules.ts";
 import { randomBytes } from "node:crypto";
-import { mkdir, open, rename, rm } from "node:fs/promises";
+import { link, mkdir, open, rename, rm } from "node:fs/promises";
 import { dirname, join, relative } from "node:path";
 import { readRootedFile } from "agent-cli-kernel/rooted-file";
 import { parseStrictJson } from "./strict-text.ts";
@@ -14,10 +15,10 @@ type JsonRead =
   | { readonly kind: "missing" }
   | { readonly kind: "unreadable"; readonly reason: string };
 
-const recordLimitBytes = 64 * 1024 * 1024;
+const bytesLimit = 64 * 1024 * 1024;
 
 export function readCatalogueBytes(root: string, path: string): BytesRead {
-  const read = readRootedFile(root, relative(root, path), recordLimitBytes);
+  const read = readRootedFile(root, relative(root, path), bytesLimit);
   switch (read.kind) {
     case "read":
       return { kind: "read", bytes: read.bytes };
@@ -44,48 +45,74 @@ export function readCatalogueJson(root: string, path: string): JsonRead {
       };
 }
 
-export async function writeCatalogueBytes(
-  path: string,
-  bytes: Uint8Array,
-): Promise<void> {
-  const folder = dirname(path);
-  await mkdir(folder, { recursive: true });
-  const temporary = join(folder, `.${randomBytes(6).toString("hex")}.writing`);
-  const handle = await open(temporary, "wx", 0o600);
+async function syncFolder(folder: string): Promise<void> {
+  const handle = await open(folder, "r");
   try {
-    await handle.writeFile(bytes);
     await handle.sync();
   } finally {
     await handle.close();
   }
+}
+
+async function writeTemporary(
+  path: string,
+  bytes: Uint8Array,
+): Promise<string> {
+  if (bytes.length > bytesLimit)
+    throw new Error(
+      `${path} would hold ${String(bytes.length)} bytes, over the catalogue limit of ${String(bytesLimit)}.`,
+    );
+  const folder = dirname(path);
+  await mkdir(folder, { recursive: true });
+  const temporary = join(folder, `.${randomBytes(6).toString("hex")}.writing`);
+  try {
+    const handle = await open(temporary, "wx", 0o600);
+    try {
+      await handle.writeFile(bytes);
+      await handle.sync();
+    } finally {
+      await handle.close();
+    }
+  } catch (error) {
+    await rm(temporary, { force: true });
+    throw error;
+  }
+  return temporary;
+}
+
+export async function writeCatalogueBytes(
+  path: string,
+  bytes: Uint8Array,
+): Promise<void> {
+  const temporary = await writeTemporary(path, bytes);
   try {
     await rename(temporary, path);
   } catch (error) {
     await rm(temporary, { force: true });
     throw error;
   }
-  const folderHandle = await open(folder, "r");
-  try {
-    await folderHandle.sync();
-  } finally {
-    await folderHandle.close();
-  }
+  await syncFolder(dirname(path));
 }
 
-export function writeCatalogueJson(
+export async function createCatalogueBytes(
   path: string,
-  value: unknown,
-): Promise<void> {
-  return writeCatalogueBytes(
-    path,
-    new TextEncoder().encode(`${JSON.stringify(value, null, 2)}\n`),
-  );
+  bytes: Uint8Array,
+): Promise<"created" | "exists"> {
+  const temporary = await writeTemporary(path, bytes);
+  try {
+    await link(temporary, path);
+  } catch (error) {
+    if (Reflect.get(Object(error), "code") === "EEXIST") return "exists";
+    throw error;
+  } finally {
+    await rm(temporary, { force: true });
+  }
+  await syncFolder(dirname(path));
+  return "created";
 }
 
-export function fieldOf(value: unknown, key: string): unknown {
-  if (typeof value !== "object" || value === null || Array.isArray(value))
-    return undefined;
-  return Object.hasOwn(value, key) ? Reflect.get(value, key) : undefined;
+export function jsonBytes(value: unknown): Uint8Array {
+  return new TextEncoder().encode(`${JSON.stringify(value, null, 2)}\n`);
 }
 
 export function textOf(value: unknown, key: string): string | undefined {

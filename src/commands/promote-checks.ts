@@ -1,15 +1,15 @@
 import type { ArtifactKey } from "../artifact/rules.ts";
 import { decidePromote } from "../artifact/rules.ts";
 import type { ResolvedSettings } from "../settings/rules.ts";
-import { artifactIn } from "./catalogue.ts";
-import type { ArtifactRecord, Catalogue } from "./catalogue.ts";
+import { artifactIn } from "../catalogue/catalogue.ts";
+import type { ArtifactRecord, Catalogue } from "../catalogue/catalogue.ts";
 import type { CauseRefused } from "./preflight.ts";
 import { settingsFor } from "./settings.ts";
 
 type FoundPreview =
   | {
       readonly ok: true;
-      readonly id: ArtifactKey;
+      readonly key: ArtifactKey;
       readonly preview: ArtifactRecord;
       readonly settings: ResolvedSettings;
     }
@@ -43,7 +43,7 @@ export function findPreview(
     };
   return {
     ok: true,
-    id: found.artifact.id,
+    key: found.artifact.key,
     preview: found.artifact,
     settings: settings.value,
   };
