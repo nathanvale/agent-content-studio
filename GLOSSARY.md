@@ -113,6 +113,13 @@ _Avoid_: session, execution (for a run)
 A named, ordered set of Episodes made from one Archetype.
 _Avoid_: season, playlist (for a series)
 
+**Sign-in**:
+Proving an Account to its Studio, once per Account, through the Sign-in port.
+Each kind of identity is an adapter behind that port: NotebookLM's browser
+sign-in first, others such as a cloud directory or a password manager later.
+Only user config and the Run choose which Account signs in; a Pack never does.
+_Avoid_: auth, login, authentication (for sign-in)
+
 **Setting**:
 One named, typed value that shapes an Artifact, such as its language or its
 length, resolved through the Layers.
