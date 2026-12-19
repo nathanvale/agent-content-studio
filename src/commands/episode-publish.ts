@@ -3,7 +3,11 @@ import type { commonCauses } from "agent-cli-kernel";
 import type { stateAddon } from "agent-cli-kernel/addons/state";
 import type { ArtifactKey } from "../artifact/rules.ts";
 import type { Catalogue } from "../catalogue/catalogue.ts";
-import { EpisodeGuid, decideGuid } from "../episode/rules.ts";
+import {
+  EpisodeGuid,
+  decideAudioAddress,
+  decideGuid,
+} from "../episode/rules.ts";
 import type { FeedName } from "../episode/rules.ts";
 import type {
   CredentialGrant,
@@ -29,6 +33,7 @@ import {
 import type { Wiring } from "./wiring.ts";
 
 const identity = "agent-content-studio.episode-publish";
+const publishRerun = "episode publish <artifact> --feed <name>";
 
 type PublishRecorder = {
   record<T>(
@@ -66,11 +71,12 @@ async function grantFor(
   return { ok: true, grant: lease.grant };
 }
 
-async function guidOnce(plan: EpisodePlan): Promise<EpisodeGuid> {
+async function guidOnce(
+  plan: EpisodePlan,
+  stored: EpisodeGuid | null,
+): Promise<EpisodeGuid> {
   const { catalogue, feed, key } = plan;
-  const stored = catalogue.guid(feed, key);
-  if (stored.kind === "unreadable") throw new Error(stored.reason);
-  const decision = decideGuid(stored.kind === "found" ? stored.value : null);
+  const decision = decideGuid(stored);
   if (decision.kind === "keep") return decision.guid;
   const minted = EpisodeGuid.parse(plan.mint());
   if (!minted.ok)
@@ -89,11 +95,15 @@ async function publishEpisode(
 ): Promise<{
   readonly guid?: EpisodeGuid;
   readonly missing?: string;
+  readonly unreadable?: string;
+  readonly addressRefused?: string;
 }> {
   const { catalogue, publish, feed, key } = plan;
+  const stored = catalogue.guid(feed, key);
+  if (stored.kind === "unreadable") return { unreadable: stored.reason };
   const guid = await transaction.record(
     "episode.guid",
-    () => guidOnce(plan),
+    () => guidOnce(plan, stored.kind === "found" ? stored.value : null),
     (kept) => {
       const back = catalogue.guid(feed, key);
       return Promise.resolve(
@@ -103,19 +113,27 @@ async function publishEpisode(
   );
   const granted = await grantFor(plan.credentials, publish);
   if (!granted.ok) return { guid, missing: granted.message };
+  let addressRefused: string | undefined;
   await transaction.record(
     "feed.publish",
     async () => {
-      const published = await publish.publish(
-        { feed, guid, title: plan.title, audio: plan.audio },
-        granted.grant,
-      );
+      const published =
+        (await publish.find(feed, guid)) ??
+        (await publish.publish(
+          { feed, guid, title: plan.title, audio: plan.audio },
+          granted.grant,
+        ));
+      const address = decideAudioAddress(published.audioAddress);
+      if (!address.ok) {
+        addressRefused = `${address.cause}. ${address.repair}`;
+        return;
+      }
       await catalogue.writeEpisode({
         feed,
         artifactKey: key,
         guid,
         stage: "published",
-        audioAddress: published.audioAddress,
+        audioAddress: address.value,
       });
     },
     async () => {
@@ -128,7 +146,7 @@ async function publishEpisode(
       );
     },
   );
-  return { guid };
+  return addressRefused === undefined ? { guid } : { guid, addressRefused };
 }
 
 type Publishable = Extract<
@@ -200,7 +218,7 @@ export function episodePublish(
     effectClass: "external",
     effects: ["episode.guid", "feed.publish"],
     ifNoResult: state.descriptor.ifNoResult,
-    heldLockCause: "DOMAIN_RUN_HELD",
+    heldLockCause: "DOMAIN_CHANGE_HELD",
     unresolvedCaseCause: "DOMAIN_RUN_UNRESOLVED",
     stations: [
       successStation(identity, "The Episode is in the Feed and the catalogue."),
@@ -211,8 +229,8 @@ export function episodePublish(
       stateUnreadableStation(identity),
       adapterStation(identity),
       credentialMissingStation(identity),
-      partialStation(identity),
-      ...coordinationStations(identity),
+      partialStation(identity, publishRerun),
+      ...coordinationStations(identity, publishRerun),
     ],
     run: async (input, context) => {
       const refuse = (
@@ -224,7 +242,7 @@ export function episodePublish(
           | "DOMAIN_STATE_UNREADABLE"
           | "DOMAIN_ADAPTER_MISSING"
           | "DOMAIN_CREDENTIAL_MISSING"
-          | "DOMAIN_RUN_HELD"
+          | "DOMAIN_CHANGE_HELD"
           | "DOMAIN_RUN_UNRESOLVED"
           | "DOMAIN_STATE_UNAVAILABLE",
         message: string,
@@ -259,7 +277,9 @@ export function episodePublish(
             credentials: ready.credentials,
             feed,
             key: artifact.key,
-            title: artifact.provenance.sourceName.replace(/\.[^.]*$/, ""),
+            title:
+              artifact.provenance.sourceName.replace(/\.[^.]*$/, "") ||
+              artifact.key.text,
             audio: ready.audio,
             mint: () => wiring.mint.episodeGuid(),
           });
@@ -273,10 +293,15 @@ export function episodePublish(
       const proof = outcome.proof;
       const facts = { idempotencyKey: episodeKey };
       if (proof.transactionState === "unchanged")
-        return refuse(
-          "DOMAIN_STATE_UNAVAILABLE",
-          `Nothing was published for ${episodeKey}.`,
-        );
+        return done.unreadable === undefined
+          ? refuse(
+              "DOMAIN_STATE_UNAVAILABLE",
+              `Nothing was published for ${episodeKey}.`,
+            )
+          : refuse(
+              "DOMAIN_STATE_UNREADABLE",
+              `${done.unreadable}. The guid record of ${episodeKey} cannot be read, so nothing was published.`,
+            );
       if (proof.transactionState === "partially-completed")
         return context.result(
           { commandIdentity: identity, causeCode: "DOMAIN_CHANGE_PARTIAL" },
@@ -291,7 +316,7 @@ export function episodePublish(
         return context.result(
           { commandIdentity: identity, causeCode: "DOMAIN_CHANGE_UNCONFIRMED" },
           {
-            message: `Publishing ${episodeKey} is not confirmed; run episode publish ${artifact.key.text} --feed ${feed.text} again; it keeps the same guid.`,
+            message: `Publishing ${episodeKey} is not confirmed: ${done.addressRefused ?? "a step did not confirm"}. Run episode publish ${artifact.key.text} --feed ${feed.text} again; it keeps the same guid.`,
             data: null,
             transaction: proof,
             ...facts,

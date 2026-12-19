@@ -1,6 +1,10 @@
 {
   "words": [
     {
+      "word": "address",
+      "reason": "Plain noun for the URL a Publish Port answers with, as in decideAudioAddress."
+    },
+    {
       "word": "admit",
       "reason": "Plain verb for letting a Studio Job start after the source and limit checks, as in admitJob."
     },

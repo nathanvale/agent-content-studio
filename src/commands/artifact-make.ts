@@ -156,7 +156,7 @@ export function artifactMake(
     effectClass: "external",
     effects: ["job.start", "record.preview"],
     ifNoResult: state.descriptor.ifNoResult,
-    heldLockCause: "DOMAIN_RUN_HELD",
+    heldLockCause: "DOMAIN_CHANGE_HELD",
     unresolvedCaseCause: "DOMAIN_RUN_UNRESOLVED",
     stations: [
       successStation(
@@ -171,7 +171,11 @@ export function artifactMake(
       packStation(identity),
       notPreviewStation(identity),
       stateUnreadableStation(identity),
-      ...studioJobStations(identity),
+      ...studioJobStations(identity, {
+        rerun: "artifact make --source <file> --run <key>",
+        failedRepair:
+          "Run state report to see the failed Job, then start a new Run: run artifact make again without --run.",
+      }),
     ],
     run: async (input, context) => {
       const refuse = (
@@ -185,7 +189,7 @@ export function artifactMake(
           | "DOMAIN_ARTIFACT_NOT_PREVIEW"
           | "DOMAIN_STATE_UNREADABLE"
           | "DOMAIN_JOB_LIMIT_REACHED"
-          | "DOMAIN_RUN_HELD"
+          | "DOMAIN_CHANGE_HELD"
           | "DOMAIN_RUN_UNRESOLVED"
           | "DOMAIN_STATE_UNAVAILABLE",
         message: string,
@@ -214,7 +218,12 @@ export function artifactMake(
         context.state,
         {
           command: identity,
-          scope: { resources: [{ resource: "artifact", key: key.text }] },
+          scope: {
+            resources: [
+              { resource: "artifact", key: key.text },
+              { resource: "studio", key: start.studio.capabilities.studio },
+            ],
+          },
           facts: { run: run.value.text, artifact: key.text },
           supersedeUnresolved: true,
         },
@@ -247,7 +256,10 @@ export function artifactMake(
               `Nothing was made for Run ${run.value.text}.`,
             );
       if (proof.transactionState === "partially-completed") {
-        const ended = endingMessage(made.ending);
+        const ended = endingMessage(
+          made.ending,
+          `artifact make --source ${input["--source"]} --run ${run.value.text}`,
+        );
         return context.result(
           { commandIdentity: identity, causeCode: ended.causeCode },
           {

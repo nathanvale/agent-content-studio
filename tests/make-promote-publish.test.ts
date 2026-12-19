@@ -3,7 +3,7 @@ import { writeFileSync } from "node:fs";
 import { uuidFrom } from "../src/commands/uuid.ts";
 import { FakeKeep } from "./support/fakes/keep.ts";
 import { FakeStudio } from "./support/fakes/studio.ts";
-import { skeleton } from "./support/skeleton.ts";
+import { makePreview, skeleton } from "./support/skeleton.ts";
 
 describe("on fakes, a Markdown Source becomes an Episode in the test Feed", () => {
   test("AC-01: make, then promote, then publish --feed test succeed, and state report shows the Episode", async () => {
@@ -240,26 +240,10 @@ describe("a Studio Job outlives the Run that started it", () => {
   });
 });
 
-async function preview(
-  studio: ReturnType<typeof skeleton>,
-  run: string,
-): Promise<string> {
-  const made = await studio.run([
-    "artifact",
-    "make",
-    "--source",
-    studio.note,
-    "--run",
-    run,
-  ]);
-  expect(made).toMatchObject({ causeCode: "SUCCESS_COMPLETED" });
-  return `art-${run}`;
-}
-
 describe("a final Artifact never changes", () => {
   test("make, promote, then make with the same --run is refused, and the Artifact stays final with no new Job", async () => {
     const studio = skeleton();
-    const key = await preview(studio, "run-final");
+    const key = await makePreview(studio, "run-final");
     await studio.run(["artifact", "promote", key]);
     const again = await studio.run([
       "artifact",
@@ -289,7 +273,7 @@ describe("one Episode keeps one guid", () => {
     const studio = skeleton({
       credentialsScript: { holdLease: { at: 1, until: held } },
     });
-    const key = await preview(studio, "run-race");
+    const key = await makePreview(studio, "run-race");
     await studio.run(["artifact", "promote", key]);
     const argv = ["episode", "publish", key, "--feed", "test"];
     const second = studio.run(argv);
@@ -313,7 +297,7 @@ describe("one Episode keeps one guid", () => {
 
   test("a Credential gone between the check and the publish leaves the guid recorded and the change partial", async () => {
     const studio = skeleton({ credentialsScript: { forgetAfterLeases: 1 } });
-    const key = await preview(studio, "run-gone");
+    const key = await makePreview(studio, "run-gone");
     await studio.run(["artifact", "promote", key]);
     expect(
       await studio.run(["episode", "publish", key, "--feed", "test"]),
@@ -329,7 +313,7 @@ describe("one Episode keeps one guid", () => {
 describe("promote reaches each Studio ending", () => {
   test("a full Studio refuses promote with the Job limit and creates no Job", async () => {
     const studio = skeleton();
-    const key = await preview(studio, "run-limit");
+    const key = await makePreview(studio, "run-limit");
     studio.fakes.studio.runElsewhere(3);
     expect(await studio.run(["artifact", "promote", key])).toMatchObject({
       causeCode: "DOMAIN_JOB_LIMIT_REACHED",
@@ -342,7 +326,7 @@ describe("promote reaches each Studio ending", () => {
     const studio = skeleton({
       studio: new FakeStudio({ ticksToComplete: 5 }),
     });
-    const key = await preview(studio, "run-wait");
+    const key = await makePreview(studio, "run-wait");
     expect(
       await studio.run(["artifact", "promote", key, "--timeout", "2"]),
     ).toMatchObject({
@@ -357,7 +341,7 @@ describe("promote reaches each Studio ending", () => {
 
   test("a failed promote Job is reported as failed, and the Artifact stays a Preview", async () => {
     const studio = skeleton();
-    const key = await preview(studio, "run-fail");
+    const key = await makePreview(studio, "run-fail");
     studio.fakes.studio.failWith = "The Studio refused the Source.";
     expect(await studio.run(["artifact", "promote", key])).toMatchObject({
       causeCode: "DOMAIN_JOB_FAILED",
@@ -369,7 +353,7 @@ describe("promote reaches each Studio ending", () => {
 
   test("a lost create reply leaves promote unconfirmed, and the rerun resumes the same Job", async () => {
     const studio = skeleton();
-    const key = await preview(studio, "run-lost");
+    const key = await makePreview(studio, "run-lost");
     studio.fakes.studio.loseCreateReplies = 1;
     expect(await studio.run(["artifact", "promote", key])).toMatchObject({
       causeCode: "DOMAIN_CHANGE_UNCONFIRMED",
@@ -383,7 +367,7 @@ describe("promote reaches each Studio ending", () => {
 
   test("a rate-limited Studio leaves promote unconfirmed, and the rerun creates the Job once", async () => {
     const studio = skeleton();
-    const key = await preview(studio, "run-busy");
+    const key = await makePreview(studio, "run-busy");
     studio.fakes.studio.rateLimitCreates = 1;
     expect(await studio.run(["artifact", "promote", key])).toMatchObject({
       causeCode: "DOMAIN_CHANGE_UNCONFIRMED",
@@ -396,7 +380,7 @@ describe("promote reaches each Studio ending", () => {
 
   test("a rate-limited Keep Port leaves promote unconfirmed, not pending, and the rerun keeps one copy with no second Job", async () => {
     const studio = skeleton({ keep: new FakeKeep({ rateLimitPuts: 1 }) });
-    const key = await preview(studio, "run-keep");
+    const key = await makePreview(studio, "run-keep");
     expect(await studio.run(["artifact", "promote", key])).toMatchObject({
       causeCode: "DOMAIN_CHANGE_UNCONFIRMED",
       transactionState: "unknown",

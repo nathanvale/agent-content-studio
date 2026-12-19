@@ -61,6 +61,7 @@ export async function startStudio(
       | "DOMAIN_SIGN_IN_NEEDED"
       | "DOMAIN_JOB_LIMIT_REACHED"
       | "DOMAIN_SOURCE_CHANGED"
+      | "DOMAIN_STATE_UNREADABLE"
     >
 > {
   const signIn = adapterFor(ports.signIn, "Sign-in");
@@ -79,7 +80,10 @@ export async function startStudio(
   return { ok: true, studio: studio.port };
 }
 
-export function endingMessage(ending: JobEnding | undefined): {
+export function endingMessage(
+  ending: JobEnding | undefined,
+  rerun: string,
+): {
   readonly causeCode:
     | "DOMAIN_JOB_PENDING"
     | "DOMAIN_JOB_FAILED"
@@ -95,19 +99,19 @@ export function endingMessage(ending: JobEnding | undefined): {
     case "pending":
       return {
         causeCode: "DOMAIN_JOB_PENDING",
-        message: `Studio Job ${ending.job.key.text} is still ${ending.job.state}; run the same command again to resume the wait.`,
+        message: `Studio Job ${ending.job.key.text} is still ${ending.job.state}; run ${rerun} to resume the wait.`,
       };
     case "completed":
       return {
         causeCode: "DOMAIN_CHANGE_PARTIAL",
-        message: `Studio Job ${ending.job.key.text} completed, and a later step never started; run the same command again to finish it.`,
+        message: `Studio Job ${ending.job.key.text} completed, and a later step never started; run ${rerun} to finish it.`,
       };
     case "refused":
     case "unconfirmed":
     case undefined:
       return {
         causeCode: "DOMAIN_CHANGE_PARTIAL",
-        message: "The change stopped before its last step.",
+        message: `The change stopped before its last step; run ${rerun} to finish it.`,
       };
     default: {
       const unhandled: never = ending;
@@ -118,8 +122,8 @@ export function endingMessage(ending: JobEnding | undefined): {
 
 export function coordinationCause(
   kind: string,
-): "DOMAIN_RUN_HELD" | "DOMAIN_RUN_UNRESOLVED" | "DOMAIN_STATE_UNAVAILABLE" {
-  if (kind === "held-lock") return "DOMAIN_RUN_HELD";
+): "DOMAIN_CHANGE_HELD" | "DOMAIN_RUN_UNRESOLVED" | "DOMAIN_STATE_UNAVAILABLE" {
+  if (kind === "held-lock") return "DOMAIN_CHANGE_HELD";
   if (kind === "unresolved-case") return "DOMAIN_RUN_UNRESOLVED";
   return "DOMAIN_STATE_UNAVAILABLE";
 }

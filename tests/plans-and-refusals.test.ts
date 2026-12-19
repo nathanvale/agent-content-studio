@@ -210,29 +210,52 @@ describe("AC-12: the built-in Pack loads through the Pack parser", () => {
 });
 
 describe("AC-05: every refusal names its cause and repair, and no secret reaches output", () => {
-  const leaked = async (script: { readonly leakSecretInAddress: boolean }) => {
-    const studio = skeleton({ publishScript: script });
+  const leaked = async (options: Parameters<typeof skeleton>[0]) => {
+    const studio = skeleton(options);
     const key = await finalArtifact(studio);
-    await studio.run(["episode", "publish", key, "--feed", "test"]);
+    const published = await studio.run([
+      "episode",
+      "publish",
+      key,
+      "--feed",
+      "test",
+    ]);
     await studio.run(["state", "report"]);
     return {
+      causeCode: published.causeCode,
       outputs: studio.outputs.length,
-      published: studio.fakes.publish.published.length,
       leaking: studio.outputs.filter((output) => output.includes(publishSecret))
         .length,
     };
   };
 
-  test("the whole path's output never holds the Publish Credential", async () => {
-    expect(await leaked({ leakSecretInAddress: false })).toEqual({
-      outputs: 4,
-      published: 1,
-      leaking: 0,
-    });
-  });
+  test.each([
+    ["published", {}, "SUCCESS_COMPLETED"],
+    [
+      "unconfirmed by an Adapter error that carries the secret",
+      { publishScript: { failWithSecret: true } },
+      "DOMAIN_CHANGE_UNCONFIRMED",
+    ],
+    [
+      "partial after the Credential disappears",
+      { credentialsScript: { forgetAfterLeases: 1 } },
+      "DOMAIN_CHANGE_PARTIAL",
+    ],
+  ] as const)(
+    "the output of a publish that ends %s never holds the Publish Credential",
+    async (_ending, options, causeCode) => {
+      expect(await leaked(options)).toEqual({
+        causeCode,
+        outputs: 4,
+        leaking: 0,
+      });
+    },
+  );
 
   test("control: a Publish Adapter that leaks the Credential into its reply is caught by the same check", async () => {
-    const control = await leaked({ leakSecretInAddress: true });
+    const control = await leaked({
+      publishScript: { leakSecretInAddress: true },
+    });
     expect(control.outputs).toBeGreaterThan(0);
     expect(control.leaking).toBeGreaterThan(0);
   });

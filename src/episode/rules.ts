@@ -68,3 +68,29 @@ export function decideEpisodePublish(
     }
   }
 }
+
+export function decideAudioAddress(raw: string): Parsed<string> {
+  const repair =
+    "Fix the Publish Adapter so it answers with a plain https address, then run episode publish again; it keeps the same guid.";
+  if (!URL.canParse(raw))
+    return refuse(
+      "The Publish Port answered with an audio address that is not a URL",
+      repair,
+    );
+  const address = new URL(raw);
+  if (address.protocol !== "https:")
+    return refuse(
+      "The Publish Port answered with an audio address that is not https",
+      repair,
+    );
+  if (
+    address.search !== "" ||
+    address.username !== "" ||
+    address.password !== ""
+  )
+    return refuse(
+      "The Publish Port answered with an audio address that carries a query string or user info, which could hold a secret",
+      repair,
+    );
+  return { ok: true, value: address.href };
+}

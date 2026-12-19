@@ -112,6 +112,7 @@ async function keepAndRecord(
 type PromoteRefusal = {
   readonly causeCode:
     | "DOMAIN_ARTIFACT_NOT_PREVIEW"
+    | "DOMAIN_STATE_UNREADABLE"
     | "DOMAIN_JOB_LIMIT_REACHED"
     | "DOMAIN_SOURCE_CHANGED";
   readonly message: string;
@@ -122,11 +123,18 @@ async function promote(
   plan: PromotePlan,
 ): Promise<{ readonly ending?: JobEnding; readonly refusal?: PromoteRefusal }> {
   const again = plan.catalogue.artifact(plan.preview.key);
-  if (again.kind === "found" && again.value.stage === "final")
+  if (again.kind !== "found")
+    return {
+      refusal: {
+        causeCode: "DOMAIN_STATE_UNREADABLE",
+        message: `The record of ${plan.preview.key.text} cannot be read inside its lock. Repair the record that state report names, then run artifact promote ${plan.preview.key.text} again.`,
+      },
+    };
+  if (again.value.stage === "final")
     return {
       refusal: {
         causeCode: "DOMAIN_ARTIFACT_NOT_PREVIEW",
-        message: `${plan.preview.key.text} became final while this command waited for its lock.`,
+        message: `${plan.preview.key.text} became final while this command waited for its lock. Publish it with episode publish ${plan.preview.key.text} --feed <name>.`,
       },
     };
   const ending = await recordAndWait(transaction, plan);
@@ -165,7 +173,7 @@ export function artifactPromote(
     effectClass: "external",
     effects: ["job.start", "keep.copy", "record.final"],
     ifNoResult: state.descriptor.ifNoResult,
-    heldLockCause: "DOMAIN_RUN_HELD",
+    heldLockCause: "DOMAIN_CHANGE_HELD",
     unresolvedCaseCause: "DOMAIN_RUN_UNRESOLVED",
     stations: [
       successStation(
@@ -179,7 +187,11 @@ export function artifactPromote(
       adapterStation(identity),
       signInStation(identity),
       sourceChangedStation(identity),
-      ...studioJobStations(identity),
+      ...studioJobStations(identity, {
+        rerun: "artifact promote <artifact>",
+        failedRepair:
+          "The Preview stays as it is. Run state report to see the failed Job, then make a new Preview in a new Run with artifact make (leave out --run) and promote that one.",
+      }),
     ],
     run: async (input, context) => {
       const refuse = (
@@ -192,7 +204,7 @@ export function artifactPromote(
           | "DOMAIN_SIGN_IN_NEEDED"
           | "DOMAIN_SOURCE_CHANGED"
           | "DOMAIN_JOB_LIMIT_REACHED"
-          | "DOMAIN_RUN_HELD"
+          | "DOMAIN_CHANGE_HELD"
           | "DOMAIN_RUN_UNRESOLVED"
           | "DOMAIN_STATE_UNAVAILABLE",
         message: string,
@@ -223,7 +235,12 @@ export function artifactPromote(
         context.state,
         {
           command: identity,
-          scope: { resources: [{ resource: "artifact", key: key.text }] },
+          scope: {
+            resources: [
+              { resource: "artifact", key: key.text },
+              { resource: "studio", key: start.studio.capabilities.studio },
+            ],
+          },
           facts: { artifact: key.text },
           supersedeUnresolved: true,
         },
@@ -257,7 +274,10 @@ export function artifactPromote(
               `Nothing was promoted for ${key.text}.`,
             );
       if (proof.transactionState === "partially-completed") {
-        const ended = endingMessage(promoted.ending);
+        const ended = endingMessage(
+          promoted.ending,
+          `artifact promote ${key.text}`,
+        );
         return context.result(
           { commandIdentity: identity, causeCode: ended.causeCode },
           {

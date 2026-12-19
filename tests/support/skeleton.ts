@@ -1,3 +1,4 @@
+import { expect } from "bun:test";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { runInProcess } from "agent-cli-kernel";
@@ -79,7 +80,7 @@ export function skeleton(options: Options = {}) {
         `Expected an envelope from ${argv.join(" ")}, got ${ran.kind}.`,
       );
     outputs.push(JSON.stringify(ran.envelope));
-    return ran.envelope.result;
+    return { ...ran.envelope.result, message: ran.envelope.message };
   };
   const note = join(home, "note.md");
   writeFileSync(note, "# A made-up note\n\nTwo ideas worth a short talk.\n");
@@ -91,4 +92,20 @@ export function skeleton(options: Options = {}) {
     outputs,
     fakes: { studio, signIn, credentials, publish, keep },
   };
+}
+
+export async function makePreview(
+  studio: ReturnType<typeof skeleton>,
+  run: string,
+): Promise<string> {
+  const made = await studio.run([
+    "artifact",
+    "make",
+    "--source",
+    studio.note,
+    "--run",
+    run,
+  ]);
+  expect(made).toMatchObject({ causeCode: "SUCCESS_COMPLETED" });
+  return `art-${run}`;
 }

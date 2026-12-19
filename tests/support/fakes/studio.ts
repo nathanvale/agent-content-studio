@@ -33,6 +33,9 @@ export class FakeStudio implements StudioPort {
   failWith: string | undefined;
   loseCreateReplies: number;
   rateLimitCreates: number;
+  private createGate:
+    | { readonly reached: () => void; readonly released: Promise<void> }
+    | undefined;
   private serial = 0;
 
   constructor(script: Script = {}) {
@@ -44,6 +47,23 @@ export class FakeStudio implements StudioPort {
     this.failWith = script.failWith;
     this.loseCreateReplies = script.loseCreateReplies ?? 0;
     this.rateLimitCreates = script.rateLimitCreates ?? 0;
+    this.createGate = undefined;
+  }
+
+  holdNextCreate(): {
+    readonly reached: Promise<void>;
+    readonly release: () => void;
+  } {
+    let reached = () => {};
+    let release = () => {};
+    const reachedEvent = new Promise<void>((resolve) => {
+      reached = resolve;
+    });
+    const released = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    this.createGate = { reached, released };
+    return { reached: reachedEvent, release };
   }
 
   tick(): void {
@@ -93,11 +113,17 @@ export class FakeStudio implements StudioPort {
     return Promise.resolve(held === undefined ? undefined : this.view(held));
   }
 
-  createJob(request: JobRequest): Promise<Job> {
+  async createJob(request: JobRequest): Promise<Job> {
     this.calls.push(`createJob ${request.requestKey}`);
+    const gate = this.createGate;
+    this.createGate = undefined;
+    if (gate !== undefined) {
+      gate.reached();
+      await gate.released;
+    }
     if (this.rateLimitCreates > 0) {
       this.rateLimitCreates -= 1;
-      return Promise.reject(new Error("The Studio is rate limited."));
+      throw new Error("The Studio is rate limited.");
     }
     this.serial += 1;
     const held: Held = {
@@ -110,10 +136,8 @@ export class FakeStudio implements StudioPort {
     this.created.push(request);
     if (this.loseCreateReplies > 0) {
       this.loseCreateReplies -= 1;
-      return Promise.reject(
-        new Error("The Studio took the Job and the reply was lost."),
-      );
+      throw new Error("The Studio took the Job and the reply was lost.");
     }
-    return Promise.resolve(this.view(held));
+    return this.view(held);
   }
 }

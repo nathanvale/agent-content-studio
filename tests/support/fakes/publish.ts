@@ -5,7 +5,11 @@ import type {
 } from "../../../src/shared/ports.ts";
 import type { EpisodeAudio, PublishedEpisode } from "./ports.ts";
 
-type Script = { readonly leakSecretInAddress?: boolean };
+type Script = {
+  readonly leakSecretInAddress?: boolean;
+  readonly failWithSecret?: boolean;
+  readonly answerAddress?: string;
+};
 
 export class FakePublish implements PublishPort {
   readonly credential = "publish-origin";
@@ -37,12 +41,18 @@ export class FakePublish implements PublishPort {
       return Promise.reject(new Error("The origin refused the Credential."));
     if (!this.feeds.has(episode.feed.text))
       return Promise.reject(new Error("The origin has no such Feed."));
+    if (this.script.failWithSecret)
+      return Promise.reject(
+        new Error(`The origin refused the upload signed with ${delivered}.`),
+      );
     this.published.push(episode);
-    const leak = this.script.leakSecretInAddress ? `?key=${delivered}` : "";
+    const leak = this.script.leakSecretInAddress ? `${delivered}/` : "";
     const done: PublishedEpisode = {
       feed: episode.feed,
       guid: episode.guid,
-      audioAddress: `https://origin.example/${episode.feed.text}/${episode.guid.text.slice("urn:uuid:".length)}.m4a${leak}`,
+      audioAddress:
+        this.script.answerAddress ??
+        `https://origin.example/${leak}${episode.feed.text}/${episode.guid.text.slice("urn:uuid:".length)}.m4a`,
     };
     this.held.set(`${episode.feed.text} ${episode.guid.text}`, done);
     return Promise.resolve(done);

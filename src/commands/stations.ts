@@ -68,24 +68,19 @@ function handoff(reason: string, repair: string) {
   } as const;
 }
 
-const resumeRepair =
-  "Run state report to see the Run, then run the same command again with the same Run key or Artifact key; it looks up the Studio Job before creating one.";
+function resumeRepair(rerun: string): string {
+  return `Run state report to see the change, then run ${rerun} with the same key; it finds what was done before doing anything again.`;
+}
 
 function heldStation<const I extends string>(identity: I) {
   const repair = "Wait for that change to end, then run this command again.";
+  const cause =
+    "Another change holds a lock this command needs: its Artifact, its Episode or the Studio's Job admission.";
   return station(causes, {
-    ...words(
-      identity,
-      "DOMAIN_RUN_HELD",
-      "Another change to this Run, Artifact or Episode is running.",
-      repair,
-    ),
+    ...words(identity, "DOMAIN_CHANGE_HELD", cause, repair),
     commandIdentity: identity,
-    causeCode: "DOMAIN_RUN_HELD",
-    guidance: handoff(
-      "Another change to this Run, Artifact or Episode is running.",
-      repair,
-    ),
+    causeCode: "DOMAIN_CHANGE_HELD",
+    guidance: handoff(cause, repair),
   });
 }
 
@@ -124,8 +119,11 @@ function unavailableStation<const I extends string>(identity: I) {
   });
 }
 
-function unconfirmedStation<const I extends string>(identity: I) {
-  const repair = resumeRepair;
+function unconfirmedStation<const I extends string>(
+  identity: I,
+  rerun: string,
+) {
+  const repair = resumeRepair(rerun);
   return station(causes, {
     ...words(
       identity,
@@ -142,8 +140,8 @@ function unconfirmedStation<const I extends string>(identity: I) {
   });
 }
 
-function pendingStation<const I extends string>(identity: I) {
-  const repair = resumeRepair;
+function pendingStation<const I extends string>(identity: I, rerun: string) {
+  const repair = resumeRepair(rerun);
   return station(causes, {
     ...words(
       identity,
@@ -160,9 +158,7 @@ function pendingStation<const I extends string>(identity: I) {
   });
 }
 
-function jobFailedStation<const I extends string>(identity: I) {
-  const repair =
-    "Run state report to see the failed Job, then start a new Run: run artifact make again without --run.";
+function jobFailedStation<const I extends string>(identity: I, repair: string) {
   return station(causes, {
     ...words(
       identity,
@@ -176,8 +172,11 @@ function jobFailedStation<const I extends string>(identity: I) {
   });
 }
 
-export function partialStation<const I extends string>(identity: I) {
-  const repair = resumeRepair;
+export function partialStation<const I extends string>(
+  identity: I,
+  rerun: string,
+) {
+  const repair = resumeRepair(rerun);
   return station(causes, {
     ...words(
       identity,
@@ -276,7 +275,7 @@ export function packStation<const I extends string>(identity: I) {
 
 export function artifactUnknownStation<const I extends string>(identity: I) {
   const repair =
-    "Run state report to list Artifact IDs, then run this command with one of them.";
+    "Run state report to list Artifact keys, then run this command with one of them.";
   return station(causes, {
     ...words(
       identity,
@@ -418,21 +417,27 @@ export function runKeyStation<const I extends string>(identity: I) {
   });
 }
 
-export function studioJobStations<const I extends string>(identity: I) {
+export function studioJobStations<const I extends string>(
+  identity: I,
+  wording: { readonly rerun: string; readonly failedRepair: string },
+) {
   return [
     jobLimitStation(identity),
-    pendingStation(identity),
-    jobFailedStation(identity),
-    partialStation(identity),
-    ...coordinationStations(identity),
+    pendingStation(identity, wording.rerun),
+    jobFailedStation(identity, wording.failedRepair),
+    partialStation(identity, wording.rerun),
+    ...coordinationStations(identity, wording.rerun),
   ] as const;
 }
 
-export function coordinationStations<const I extends string>(identity: I) {
+export function coordinationStations<const I extends string>(
+  identity: I,
+  rerun: string,
+) {
   return [
     heldStation(identity),
     unresolvedStation(identity),
     unavailableStation(identity),
-    unconfirmedStation(identity),
+    unconfirmedStation(identity, rerun),
   ] as const;
 }

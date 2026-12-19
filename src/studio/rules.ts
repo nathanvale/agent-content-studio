@@ -31,7 +31,10 @@ export type JobEnding =
   | { readonly kind: "unconfirmed" }
   | {
       readonly kind: "refused";
-      readonly causeCode: "DOMAIN_JOB_LIMIT_REACHED" | "DOMAIN_SOURCE_CHANGED";
+      readonly causeCode:
+        | "DOMAIN_JOB_LIMIT_REACHED"
+        | "DOMAIN_SOURCE_CHANGED"
+        | "DOMAIN_STATE_UNREADABLE";
       readonly message: string;
     }
   | { readonly kind: "pending"; readonly job: Job }

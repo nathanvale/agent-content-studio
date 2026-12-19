@@ -42,13 +42,13 @@ export function studioContract(runner: StudioRunner): void {
     test("when the create reply is lost, findJob still finds the Job by its request key", async () => {
       const { port } = make({ loseCreateReply: true });
       const request = requestFor("lost");
-      const reply = await port.createJob(request).then(
-        (job) => job.requestKey,
-        (error: unknown) => String(error),
+      const rejected = await port.createJob(request).then(
+        () => false,
+        () => true,
       );
       const found = await port.findJob(request.requestKey);
-      expect({ reply: typeof reply, found: found?.requestKey }).toEqual({
-        reply: "string",
+      expect({ rejected, found: found?.requestKey }).toEqual({
+        rejected: true,
         found: request.requestKey,
       });
     });

@@ -46,6 +46,12 @@ export async function admitJob(
   { readonly kind: "admitted"; readonly existing: Job | undefined } | JobRefused
 > {
   const recorded = catalogue.job(request.requestKey);
+  if (recorded.kind === "unreadable")
+    return {
+      kind: "refused",
+      causeCode: "DOMAIN_STATE_UNREADABLE",
+      message: `${recorded.reason}. The Job record of this Run cannot be read, so its Source cannot be checked.`,
+    };
   const match = decideSourceMatch(
     recorded.kind === "found" ? recorded.value.sourceSha256 : null,
     request.sourceSha256,
