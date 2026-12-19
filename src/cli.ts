@@ -1,10 +1,45 @@
-import { commands } from "./commands.ts";
-import { contractFor, runProcess } from "agent-cli-kernel";
+import { homedir } from "node:os";
+import { join } from "node:path";
+import { setTimeout as delay } from "node:timers/promises";
+import { runProcess } from "agent-cli-kernel";
+import { xdgBaseFolder } from "agent-cli-kernel/xdg-base";
+import { studioCli } from "./commands/studio-cli.ts";
+import { builtInPacks } from "./commands/settings.ts";
+import { uuidFrom } from "./commands/uuid.ts";
 
-const contract = contractFor({
-  cli: "agent-content-studio",
-  commands,
-  installedAddons: [],
+const stateHome =
+  xdgBaseFolder(process.env, "state") ?? join(homedir(), ".local", "state");
+
+const missing = (module: string) => ({ kind: "missing", module }) as const;
+
+const { contract, setup } = studioCli({
+  stateRoot: join(stateHome, "agent-content-studio"),
+  workingFolder: process.cwd(),
+  ports: {
+    signIn: missing("notebooklm"),
+    studio: missing("notebooklm"),
+    credentials: missing("credentials"),
+    publish: missing("r2"),
+    keep: missing("drive"),
+  },
+  clock: {
+    now: () => Date.now(),
+    wait: async (milliseconds, signal) => {
+      try {
+        await delay(milliseconds, undefined, { signal });
+      } catch (error) {
+        if (!signal.aborted) throw error;
+      }
+    },
+  },
+  mint: {
+    runId: () =>
+      `run-${uuidFrom(Date.now(), crypto.getRandomValues(new Uint8Array(10)))}`,
+    episodeGuid: () =>
+      `urn:uuid:${uuidFrom(Date.now(), crypto.getRandomValues(new Uint8Array(10)))}`,
+  },
+  packs: builtInPacks,
+  pollMilliseconds: 10_000,
 });
 
-if (import.meta.main) await runProcess(contract)(process.argv.slice(2));
+if (import.meta.main) await runProcess(contract, setup)(process.argv.slice(2));

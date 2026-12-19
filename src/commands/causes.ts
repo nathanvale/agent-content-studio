@@ -1,0 +1,53 @@
+import { commonCauses } from "agent-cli-kernel";
+import type { CauseTable } from "agent-cli-kernel";
+
+const nextRow = {
+  outcome: "refused",
+  transactionState: "unchanged",
+  failureClass: "domain",
+  exitCode: 3,
+  retryable: false,
+  guidance: "next",
+} as const;
+
+const handoffRow = { ...nextRow, guidance: "handoff" } as const;
+
+export const causes = {
+  ...commonCauses,
+  DOMAIN_ADAPTER_MISSING: nextRow,
+  DOMAIN_SIGN_IN_NEEDED: nextRow,
+  DOMAIN_SOURCE_UNREADABLE: nextRow,
+  DOMAIN_RUN_ID_INVALID: nextRow,
+  DOMAIN_PACK_UNREADABLE: nextRow,
+  DOMAIN_ARTIFACT_UNKNOWN: nextRow,
+  DOMAIN_JOB_LIMIT_REACHED: nextRow,
+  DOMAIN_ARTIFACT_NOT_PREVIEW: nextRow,
+  DOMAIN_ARTIFACT_NOT_FINAL: nextRow,
+  DOMAIN_FEED_UNKNOWN: nextRow,
+  DOMAIN_CREDENTIAL_MISSING: nextRow,
+  DOMAIN_EPISODE_WITHDRAWN: nextRow,
+  DOMAIN_STATE_UNREADABLE: nextRow,
+  DOMAIN_RUN_HELD: handoffRow,
+  DOMAIN_RUN_UNRESOLVED: handoffRow,
+  DOMAIN_STATE_UNAVAILABLE: handoffRow,
+  DOMAIN_JOB_PENDING: {
+    ...handoffRow,
+    outcome: "failed",
+    transactionState: "partially-completed",
+  },
+  DOMAIN_JOB_FAILED: {
+    ...handoffRow,
+    outcome: "failed",
+    transactionState: "partially-completed",
+  },
+  DOMAIN_CHANGE_PARTIAL: {
+    ...handoffRow,
+    outcome: "failed",
+    transactionState: "partially-completed",
+  },
+  DOMAIN_CHANGE_UNCONFIRMED: {
+    ...handoffRow,
+    outcome: "failed",
+    transactionState: "unknown",
+  },
+} as const satisfies CauseTable;

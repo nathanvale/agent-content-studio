@@ -1,0 +1,11 @@
+{
+  "$schema": "urn:agent-content-studio:pack-format:1",
+  "packFormat": 1,
+  "name": "audio-overview",
+  "version": 1,
+  "settings": {
+    "format": "deep-dive",
+    "length": "default",
+    "focus": "Explain the main ideas of the Source for a general listener."
+  }
+}

@@ -1,0 +1,244 @@
+export type Refused = {
+  readonly ok: false;
+  readonly cause: string;
+  readonly repair: string;
+};
+export type Parsed<T> = { readonly ok: true; readonly value: T } | Refused;
+
+export type SettingName = "language" | "format" | "length" | "focus";
+export type PackReference = `${string}@${number}`;
+export type LayerName = "declared-default" | "pack" | "run";
+
+type SettingDeclaration =
+  | {
+      readonly kind: "choice";
+      readonly choices: readonly [string, ...string[]];
+      readonly fallback: string;
+    }
+  | {
+      readonly kind: "text";
+      readonly maxLength: number;
+      readonly fallback: string;
+    };
+
+export type Pack = {
+  readonly reference: PackReference;
+  readonly settings: Readonly<Partial<Record<SettingName, string>>>;
+};
+
+export type Profile = {
+  readonly name: string;
+  readonly draft: boolean;
+  readonly settings: Readonly<Partial<Record<SettingName, string>>>;
+};
+
+export type ResolvedSetting = {
+  readonly name: SettingName;
+  readonly value: string;
+  readonly layer: LayerName;
+  readonly from: string;
+};
+
+export type ResolvedSettings = {
+  readonly archetype: string;
+  readonly packReferences: readonly PackReference[];
+  readonly profile: string | null;
+  readonly values: readonly ResolvedSetting[];
+};
+
+const knownPackFormat = 1;
+
+const declarations: Readonly<Record<SettingName, SettingDeclaration>> = {
+  language: { kind: "text", maxLength: 16, fallback: "en" },
+  format: {
+    kind: "choice",
+    choices: ["deep-dive", "brief", "critique", "debate"],
+    fallback: "deep-dive",
+  },
+  length: {
+    kind: "choice",
+    choices: ["short", "default", "long"],
+    fallback: "default",
+  },
+  focus: { kind: "text", maxLength: 500, fallback: "" },
+};
+
+const settingNames: readonly SettingName[] = [
+  "language",
+  "format",
+  "length",
+  "focus",
+];
+
+const audioOverviewArchetype = {
+  name: "audio-overview",
+  packReferences: ["audio-overview@1"],
+} as const satisfies {
+  readonly name: string;
+  readonly packReferences: readonly PackReference[];
+};
+
+export const draftProfile: Profile = {
+  name: "draft",
+  draft: true,
+  settings: { length: "short" },
+};
+
+function refuse(cause: string, repair: string): Refused {
+  return { ok: false, cause, repair };
+}
+
+function fieldOf(value: unknown, key: string): unknown {
+  if (typeof value !== "object" || value === null || Array.isArray(value))
+    return undefined;
+  return Object.hasOwn(value, key) ? Reflect.get(value, key) : undefined;
+}
+
+function settingNameOf(key: string): SettingName | undefined {
+  return settingNames.find((name) => name === key);
+}
+
+function checkSettingValue(name: SettingName, value: unknown): string | null {
+  const declaration = declarations[name];
+  if (typeof value !== "string") return `Setting ${name} is not text`;
+  switch (declaration.kind) {
+    case "choice":
+      return declaration.choices.includes(value)
+        ? null
+        : `Setting ${name} is ${JSON.stringify(value)}, not one of ${declaration.choices.join(", ")}`;
+    case "text":
+      return value.length <= declaration.maxLength
+        ? null
+        : `Setting ${name} is longer than ${String(declaration.maxLength)} characters`;
+    default: {
+      const unhandled: never = declaration;
+      return unhandled;
+    }
+  }
+}
+
+function parsePackSettings(
+  reference: PackReference,
+  raw: unknown,
+): Parsed<Partial<Record<SettingName, string>>> {
+  if (typeof raw !== "object" || raw === null || Array.isArray(raw))
+    return refuse(
+      `Pack ${reference} has no settings object`,
+      `Give Pack ${reference} a "settings" object of Setting values.`,
+    );
+  const settings: Partial<Record<SettingName, string>> = {};
+  for (const [key, value] of Object.entries(raw)) {
+    const name = settingNameOf(key);
+    if (name === undefined)
+      return refuse(
+        `Pack ${reference} sets ${key}, which the ${audioOverviewArchetype.name} Archetype does not declare`,
+        `Remove ${key} from Pack ${reference}; a Pack may set only ${settingNames.join(", ")}.`,
+      );
+    const problem = checkSettingValue(name, value);
+    if (problem !== null)
+      return refuse(
+        `${problem} in Pack ${reference}`,
+        `Correct ${name} in Pack ${reference}.`,
+      );
+    if (typeof value === "string") settings[name] = value;
+  }
+  return { ok: true, value: settings };
+}
+
+function parsePackHeader(raw: unknown): Parsed<PackReference> {
+  if (typeof fieldOf(raw, "$schema") !== "string")
+    return refuse(
+      "The Pack has no $schema",
+      'Add a "$schema" string to the Pack file.',
+    );
+  const format = fieldOf(raw, "packFormat");
+  if (format !== knownPackFormat)
+    return refuse(
+      `The Pack declares packFormat ${JSON.stringify(format ?? null)}, and this release reads only packFormat ${String(knownPackFormat)}`,
+      `Upgrade agent-content-studio to a release that reads that packFormat, or rewrite the Pack as packFormat ${String(knownPackFormat)}.`,
+    );
+  const name = fieldOf(raw, "name");
+  const version = fieldOf(raw, "version");
+  if (
+    typeof name !== "string" ||
+    !/^[a-z][a-z0-9-]{0,63}$/.test(name) ||
+    typeof version !== "number" ||
+    !Number.isInteger(version) ||
+    version < 1
+  )
+    return refuse(
+      "The Pack has no valid name and version",
+      'Give the Pack a lower-case "name" and a whole-number "version" of 1 or more.',
+    );
+  return { ok: true, value: `${name}@${version}` };
+}
+
+export function parsePack(raw: unknown): Parsed<Pack> {
+  const header = parsePackHeader(raw);
+  if (!header.ok) return header;
+  const settings = parsePackSettings(header.value, fieldOf(raw, "settings"));
+  if (!settings.ok) return settings;
+  return {
+    ok: true,
+    value: { reference: header.value, settings: settings.value },
+  };
+}
+
+function packFor(
+  reference: PackReference,
+  packs: readonly Pack[],
+): Parsed<Pack> {
+  const pack = packs.find((item) => item.reference === reference);
+  return pack === undefined
+    ? refuse(
+        `The ${audioOverviewArchetype.name} Archetype names Pack ${reference}, which no loaded Pack provides`,
+        `Restore Pack ${reference} in this release's packs folder.`,
+      )
+    : { ok: true, value: pack };
+}
+
+function resolveOne(
+  name: SettingName,
+  packs: readonly Pack[],
+  profile: Profile | null,
+): ResolvedSetting {
+  const fromProfile = profile?.settings[name];
+  if (profile !== null && fromProfile !== undefined)
+    return {
+      name,
+      value: fromProfile,
+      layer: "run",
+      from: `profile ${profile.name}`,
+    };
+  const fromPack = packs.findLast((pack) => pack.settings[name] !== undefined);
+  const packValue = fromPack?.settings[name];
+  if (fromPack !== undefined && packValue !== undefined)
+    return { name, value: packValue, layer: "pack", from: fromPack.reference };
+  return {
+    name,
+    value: declarations[name].fallback,
+    layer: "declared-default",
+    from: `${audioOverviewArchetype.name} Setting declaration`,
+  };
+}
+
+export function resolveSettings(
+  packs: readonly Pack[],
+  profile: Profile | null,
+): Parsed<ResolvedSettings> {
+  const composed: Pack[] = [];
+  for (const reference of audioOverviewArchetype.packReferences) {
+    const pack = packFor(reference, packs);
+    if (!pack.ok) return pack;
+    composed.push(pack.value);
+  }
+  return {
+    ok: true,
+    value: {
+      archetype: audioOverviewArchetype.name,
+      packReferences: composed.map((pack) => pack.reference),
+      profile: profile?.name ?? null,
+      values: settingNames.map((name) => resolveOne(name, composed, profile)),
+    },
+  };
+}
