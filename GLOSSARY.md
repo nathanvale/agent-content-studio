@@ -49,9 +49,10 @@ password-manager Adapter may serve both Ports. See also Sign-in and Account.
 _Avoid_: auth token, token store (for a credential)
 
 **Episode**:
-An audio Artifact at the published stage: Publish has put it in a Feed. An
-Episode is part of a Series and is numbered within it. Withdraw moves an
-Episode to the withdrawn stage, and the Keep Port still holds it. An Artifact
+An audio Artifact that Publish has put in a Feed, at the published or
+withdrawn stage. An Episode is part of a Series and is numbered within it.
+Withdraw moves an Episode to the withdrawn stage, and the Keep Port still holds
+it. An Artifact
 that is never published is not an Episode.
 _Avoid_: track, recording (for an episode)
 
@@ -150,9 +151,10 @@ Profile overrode returns. See also Preview and Remake.
 _Avoid_: publish (for promoting a preview), finalise (for promote)
 
 **Provenance**:
-The record of what made an Artifact: its Sources, Pack references, Run Settings
-and Studio. Promote and Remake generate again from it. A remake is close, not
-exact: a Studio or a web Source can change after the Artifact was made. See
+The record of what made an Artifact: its Sources (or, for an image Studio, its
+prompt and reference images with their Reference roles), Pack references, Run
+Settings and Studio. Promote and Remake generate again from it. A remake is
+close, not exact: a Studio or a web Source can change after the Artifact was made. See
 also Artifact, Pack reference and Remake.
 _Avoid_: lockfile, metadata (for provenance)
 
