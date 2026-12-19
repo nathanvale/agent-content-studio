@@ -19,6 +19,64 @@ and a later run publish from another. NotebookLM's own `--profile` flag is an
 Account in this language.
 _Avoid_: profile, login, user (for an account)
 
+**Archetype**:
+A named composition of Packs, such as a commute digest made of a voice, a format
+and a content Pack.
+_Avoid_: recipe, bundle, preset (for an archetype)
+
+**Artifact**:
+One file a Studio generates from a Notebook's sources: an audio show, an
+infographic, a comic, a video, a slide deck, a report, flashcards, a quiz, a
+mind map, a data table or a site.
+_Avoid_: asset, output, deliverable (for an artifact)
+
+**Episode**:
+An audio Artifact published to a Feed, with its title, its number and the
+resolved settings it was made from. An Artifact that is never published is not
+an Episode.
+_Avoid_: track, recording (for an episode)
+
+**Feed**:
+Where Episodes are published for listening, such as one private podcast feed.
+_Avoid_: channel, show (for a feed)
+
+**Job**:
+One Artifact generation inside a Run, from queued to completed or failed.
+_Avoid_: task, operation (for a job)
+
+**Keyed list**:
+A list setting whose items each carry a Merge key, so a later layer or an
+Overlay can replace or remove one item without restating the rest. Item order
+comes from layer, Overlay depth and key, never from the order packs were loaded.
+_Avoid_: array, ordered list (for a keyed list)
+
+**Layer**:
+One level of setting resolution. From lowest to highest: Studio default, user,
+Pack and Run. A higher Layer overrides a lower one; within one Layer, two Packs
+that disagree on a single value conflict.
+_Avoid_: scope, level, tier (for a layer)
+
+**Merge key**:
+The key that marks two items of a Keyed list as the same item across packs and
+layers, such as `teaser` on a focus line. Merge keys are shared vocabulary, not
+free text.
+_Avoid_: id, slug (for a merge key)
+
+**Notebook**:
+A collection of sources in one Account that a Studio generates Artifacts from. A
+Notebook is known only within its Account.
+_Avoid_: project, workspace (for a notebook)
+
+**Overlay**:
+A Pack built on one base Pack: it inherits the base's settings and may replace
+or remove them, and it wins over its base without a conflict.
+_Avoid_: child pack, extension (for an overlay)
+
+**Pack**:
+Plain-data setting definitions with a name and a version, publishable on its
+own. A Pack never chooses an Account.
+_Avoid_: plugin, preset, theme (for a pack)
+
 **Plan**:
 What a run would do, shown without doing it: the resolved settings with their
 provenance, the Studio commands and the quota they would spend.
@@ -40,23 +98,29 @@ Regenerate a Preview as a final artifact from the Preview's recorded resolved
 settings, without its draft Profile.
 _Avoid_: publish, finalise (for promote)
 
-**Keyed list**:
-A list setting whose items each carry a Merge key, so a later layer or an
-Overlay can replace or remove one item without restating the rest. Item order
-comes from layer, Overlay depth and key, never from the order packs were loaded.
-_Avoid_: array, ordered list (for a keyed list)
-
-**Merge key**:
-The key that marks two items of a Keyed list as the same item across packs and
-layers, such as `teaser` on a focus line. Merge keys are shared vocabulary, not
-free text.
-_Avoid_: id, slug (for a merge key)
-
 **Remove marker**:
 A Keyed list item that removes the item with the same Merge key from the layers
 below it. A Remove marker for a key nothing defines is refused, and the removal
 stays in the resolved settings with its provenance.
 _Avoid_: delete, tombstone, null (for a remove marker)
+
+**Run**:
+One invocation of the command-line tool. Its flags and its Profile form the Run
+Layer.
+_Avoid_: session, execution (for a run)
+
+**Series**:
+A named, ordered set of Episodes made from one Archetype.
+_Avoid_: season, playlist (for a series)
+
+**Setting**:
+One named, typed value that shapes an Artifact, such as its language or its
+length, resolved through the Layers.
+_Avoid_: option, config value, parameter (for a setting)
+
+**Setting declaration**:
+The one definition of a Setting: its type, its default and its merge rule.
+_Avoid_: schema entry, option declaration (for a setting declaration)
 
 ## Words that need a qualifier
 
