@@ -1,8 +1,8 @@
-# `agent-notebook`
+# `agent-content-studio`
 
 A Bun command-line tool on the CLI kernel.
 
-Source packet: `https://github.com/nathanvale/agent-notebook`
+Source packet: `https://github.com/nathanvale/agent-content-studio`
 
 ```sh
 git init -b main

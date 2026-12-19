@@ -15,7 +15,7 @@ Names check: bun run check:names --staged, or --against <base> for a pull reques
 Check command, before handing back or pushing: bun run check (it runs the branch gates; override the base with BASE=<commit>).
 Every pull request that changes the package needs a changeset that names the package and its version level: run bunx changeset add and choose patch, minor or major. An empty changeset passes only when every gated path the branch changes is a package.json.
 Smoke: bun run start --help
-Source packet: https://github.com/nathanvale/agent-notebook
+Source packet: https://github.com/nathanvale/agent-content-studio
 
 ## First commit
 
