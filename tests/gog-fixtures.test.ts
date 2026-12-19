@@ -1,32 +1,12 @@
 import { describe, expect, test } from "bun:test";
 import { readdirSync, readFileSync } from "node:fs";
+import { homedir } from "node:os";
 import { join, relative } from "node:path";
+import { recordDrive } from "../scripts/record-drive.ts";
 
 const fixtureRoot = join(import.meta.dir, "fixtures/gog");
 
-const emailPattern =
-  /[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}/g;
-const longTokenPattern = /[A-Za-z0-9_-]{25,}/g;
-const privatePathPattern = /\/(?:Users|home)\/[^/\s"]+/g;
-const tokenPrefixPattern = /ya29\.|1\/\/0/g;
-
-function leaksIn(text: string): string[] {
-  const driveIds = [...text.matchAll(longTokenPattern)]
-    .map(([token]) => token)
-    .filter(
-      (token) => !/^[0-9a-f]+$/.test(token) && !token.startsWith("made-up"),
-    );
-  return [
-    ...[...text.matchAll(emailPattern)].map(([found]) => `email ${found}`),
-    ...driveIds.map((found) => `Drive ID pattern ${found}`),
-    ...[...text.matchAll(privatePathPattern)].map(
-      ([found]) => `private path ${found}`,
-    ),
-    ...[...text.matchAll(tokenPrefixPattern)].map(
-      ([found]) => `token prefix ${found}`,
-    ),
-  ];
-}
+const { leaksIn, scrubbed, exitProblems } = recordDrive;
 
 function fixtureFiles(folder: string): string[] {
   return readdirSync(folder, { withFileTypes: true }).flatMap((entry) =>
@@ -65,13 +45,71 @@ describe("the scrub test for recorded gog output (AC-14)", () => {
     const plantedId = `1${"Ab3_".repeat(8)}`;
     expect(
       leaksIn(
-        `owner@example.com ${plantedId} /Users/someone/x ya29.made "made-up-keep-folder-01" ${"0f".repeat(32)}`,
+        `owner@example.com ${plantedId} /Users/someone/x /var/folders/ab/x ya29.made "made-up-keep-folder-01" ${"0f".repeat(32)}`,
       ),
     ).toEqual([
       "email owner@example.com",
       `Drive ID pattern ${plantedId}`,
       "private path /Users/someone",
+      "private path /var/folders/ab",
       "token prefix ya29.",
+    ]);
+  });
+
+  test("the recorder's scrub replaces Drive IDs, the scratch folder, local paths and emails with made-up values that pass the scrub", () => {
+    const realId = `1${"Xy9-".repeat(8)}`;
+    const scratch = `0${"Qr7_".repeat(8)}`;
+    const home = join(homedir(), "made-up-scratch");
+    const clean = scrubbed(
+      {
+        upload: {
+          args: ["drive", "upload", `${home}/a/bagit.txt`, "--parent", scratch],
+          exitCode: 0,
+          stdout: `{"file":{"id":"${realId}","name":"bagit.txt"}}`,
+          stderr: `Uploaded for owner@example.com to ${realId}`,
+        },
+      },
+      new Map([
+        [scratch, "made-up-keep-folder-01"],
+        [home, "/made-up/tmp"],
+      ]),
+    );
+    expect({ clean, leaks: leaksIn(JSON.stringify(clean)) }).toEqual({
+      clean: {
+        upload: {
+          args: [
+            "drive",
+            "upload",
+            "/made-up/tmp/a/bagit.txt",
+            "--parent",
+            "made-up-keep-folder-01",
+          ],
+          exitCode: 0,
+          stdout: '{"file":{"id":"made-up-id-03","name":"bagit.txt"}}',
+          stderr: "Uploaded for <account> to made-up-id-03",
+        },
+      },
+      leaks: [],
+    });
+  });
+
+  test("the recorder names each gog output whose exit code is not the one gog documents", () => {
+    expect(
+      exitProblems({
+        "get-folder": { exitCode: 0 },
+        "get-file": { exitCode: 0 },
+        "get-missing": { exitCode: 1 },
+        "search-found": { exitCode: 0 },
+        "search-empty": { exitCode: 3 },
+        mkdir: { exitCode: 0 },
+        upload: { exitCode: 0 },
+        "signed-out": { exitCode: 0 },
+        "rate-limited": { exitCode: 7 },
+      }),
+    ).toEqual([
+      "the get-missing output exited 1, not 5",
+      "gog gave no rename output",
+      "the signed-out output exited 0, not 4",
     ]);
   });
 
@@ -112,20 +150,30 @@ describe("the scrub test for recorded gog output (AC-14)", () => {
   });
 
   test.skipIf(provisional)(
-    "the gog fixtures are real recordings by scripts/record-drive.ts [skip: owed: tests/fixtures/gog holds provisional fixtures until the owner runs bun run record:drive]",
+    "every gog fixture is a real recording: each output exits as gog documents, and only the rate limit is synthesized [skip: owed: tests/fixtures/gog holds provisional fixtures until the owner runs bun run record:drive]",
     () => {
       expect(
-        fixtures().map((fixture) => [
-          fixture.path,
-          fixture.raw.provisional,
-          fixture.raw.recordedBy,
-        ]),
+        fixtures().map((fixture) => {
+          const raw = fixture.raw.outputs;
+          const outputs: [string, unknown][] =
+            typeof raw === "object" && raw !== null ? Object.entries(raw) : [];
+          return {
+            path: fixture.path,
+            exits: exitProblems(Object.fromEntries(outputs)),
+            synthesized: outputs
+              .filter(
+                ([, output]) =>
+                  Reflect.get(Object(output), "synthesized") !== undefined,
+              )
+              .map(([name]) => name),
+          };
+        }),
       ).toEqual(
-        fixtures().map((fixture) => [
-          fixture.path,
-          false,
-          "scripts/record-drive.ts",
-        ]),
+        fixtures().map((fixture) => ({
+          path: fixture.path,
+          exits: [],
+          synthesized: ["rate-limited"],
+        })),
       );
     },
   );

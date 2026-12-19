@@ -19,10 +19,12 @@ type Staged = {
 type DriveTools = {
   readonly folder: string;
   gog(args: readonly string[]): Promise<GogExit>;
+  write(args: readonly string[]): Promise<GogExit>;
   stage(files: KeepCopy["files"]): Promise<Staged>;
 };
 
 const manifestPath = "manifest-sha256.txt";
+const pendingManifest = `${manifestPath}.pending`;
 const contentHashPattern = /^[0-9a-f]{64}$/;
 const rerun = "artifact promote <artifact>";
 
@@ -59,9 +61,15 @@ export class DriveKeep implements KeepPort {
     this.tools = tools;
   }
 
-  private async items(args: readonly string[]): Promise<readonly DriveItem[]> {
+  private async items(
+    args: readonly string[],
+    channel: "read" | "write" = "read",
+  ): Promise<readonly DriveItem[]> {
+    const full = [...args, "--json", "--no-input"];
     const answer = decodeDrive(
-      await this.tools.gog([...args, "--json", "--no-input"]),
+      await (channel === "write"
+        ? this.tools.write(full)
+        : this.tools.gog(full)),
     );
     switch (answer.kind) {
       case "answered": {
@@ -131,13 +139,10 @@ export class DriveKeep implements KeepPort {
   }
 
   private async makeFolder(name: string, parent: string): Promise<DriveItem> {
-    const [made] = await this.items([
-      "drive",
-      "mkdir",
-      name,
-      "--parent",
-      parent,
-    ]);
+    const [made] = await this.items(
+      ["drive", "mkdir", name, "--parent", parent],
+      "write",
+    );
     if (made === undefined)
       throw refusedWith(
         `gog made the Drive folder ${name} and named no ID for it`,
@@ -228,13 +233,16 @@ export class DriveKeep implements KeepPort {
       (await this.makeFolder(copy.contentHash, this.tools.folder));
     const staged = await this.tools.stage(copy.files);
     try {
-      const ordered = [
-        ...copy.files.filter((file) => file.path !== manifestPath),
-        ...copy.files.filter((file) => file.path === manifestPath),
-      ];
       const folders = new Map<string, string>([["", bag.id]]);
       const listings = new Map<string, readonly DriveItem[]>();
-      for (const file of ordered) {
+      const payload = copy.files.filter((file) => file.path !== manifestPath);
+      const manifest = copy.files.find((file) => file.path === manifestPath);
+      if (manifest === undefined)
+        throw refusedWith(
+          `The Keep copy ${copy.name} has no ${manifestPath}`,
+          "Make the copy with keepCopyFor",
+        );
+      for (const file of [...payload, manifest]) {
         const local = staged.paths.get(file.path);
         if (local === undefined)
           throw refusedWith(
@@ -246,13 +254,14 @@ export class DriveKeep implements KeepPort {
           folders,
           listings,
         );
-        await this.keepFile(
-          file.path,
-          md5Of(file.bytes),
-          local,
+        const name = file === manifest ? pendingManifest : baseOf(file.path);
+        const kept = await this.keepFile(
+          { path: file.path, name, localMd5: md5Of(file.bytes), local },
           parent,
           listings,
         );
+        if (file === manifest)
+          await this.items(["drive", "rename", kept.id, manifestPath], "write");
       }
     } finally {
       await staged.release();
@@ -289,25 +298,29 @@ export class DriveKeep implements KeepPort {
   }
 
   private async keepFile(
-    path: string,
-    localMd5: string,
-    local: string,
+    file: {
+      readonly path: string;
+      readonly name: string;
+      readonly localMd5: string;
+      readonly local: string;
+    },
     parent: string,
     listings: Map<string, readonly DriveItem[]>,
-  ): Promise<void> {
-    const name = baseOf(path);
+  ): Promise<DriveItem> {
+    const { path, name, localMd5, local } = file;
     const existing = (await this.listing(parent, listings)).find(
       (item) => !item.folder && item.name === name,
     );
     if (existing !== undefined) {
       const before = await this.checked(existing.id);
       if (before !== undefined && decideContent(path, localMd5, before).ok)
-        return;
+        return before;
     }
     const [uploaded] = await this.items(
       existing === undefined
         ? ["drive", "upload", local, "--parent", parent, "--name", name]
         : ["drive", "upload", local, "--replace", existing.id],
+      "write",
     );
     if (uploaded === undefined)
       throw refusedWith(
@@ -315,10 +328,12 @@ export class DriveKeep implements KeepPort {
         `Run ${rerun} again`,
       );
     const after = await this.checked(uploaded.id);
-    const verdict =
-      after === undefined
-        ? decideContent(path, localMd5, { ...uploaded, md5: undefined })
-        : decideContent(path, localMd5, after);
+    const verdict = decideContent(
+      path,
+      localMd5,
+      after ?? { ...uploaded, md5: undefined },
+    );
     if (!verdict.ok) throw refusedWith(verdict.cause, verdict.repair);
+    return after ?? uploaded;
   }
 }

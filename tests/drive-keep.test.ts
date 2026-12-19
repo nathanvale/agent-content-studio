@@ -7,13 +7,16 @@ import { keepContract } from "./support/contracts/other-ports.ts";
 import { RecordedDrive, keepFolder } from "./support/fakes/drive.ts";
 import { makePreview, skeleton } from "./support/skeleton.ts";
 
-function driveKeep(drive: RecordedDrive): DriveKeep {
+function driveKeep(drive: RecordedDrive, folder = keepFolder): DriveKeep {
   return new DriveKeep({
-    folder: keepFolder,
+    folder,
     gog: drive.gog,
+    write: drive.write,
     stage: drive.stage,
   });
 }
+
+const noWrite = () => Promise.reject(new Error("no write in this test"));
 
 function madeUpCopy(artifact = "art-run-drive") {
   return keepCopyFor({
@@ -40,11 +43,12 @@ function md5Of(bytes: Uint8Array): string {
   return createHash("md5").update(bytes).digest("hex");
 }
 
-keepContract("drive over recorded gog 0.48.1 output (provisional)", () =>
-  driveKeep(new RecordedDrive()),
+keepContract(
+  `drive over ${RecordedDrive.provisional ? "provisional" : "recorded"} gog ${RecordedDrive.version} output`,
+  () => driveKeep(new RecordedDrive()),
 );
 
-describe("the drive Keep Adapter over recorded gog output", () => {
+describe(`the drive Keep Adapter over ${RecordedDrive.provisional ? "provisional" : "recorded"} gog output`, () => {
   test("it keeps a BagIt bag in the keep-folder, and every file's md5Checksum on Drive matches the local MD5", async () => {
     const drive = new RecordedDrive();
     const copy = madeUpCopy();
@@ -76,14 +80,21 @@ describe("the drive Keep Adapter over recorded gog output", () => {
     });
     const uploads = drive.calls.filter(([, verb]) => verb === "upload");
     const lastUpload = drive.calls.lastIndexOf(uploads.at(-1) ?? []);
+    const writeVerbs = new Set(["mkdir", "upload", "rename"]);
     expect({
       lastUploaded: uploads.at(-1)?.at(-3),
-      checkedAfter: drive.calls[lastUpload + 1]?.slice(0, 2),
+      afterIt: drive.calls.slice(lastUpload).map(([, verb]) => verb),
       released: drive.released.length,
+      writesOnWriteChannel:
+        drive.written.length > 0 &&
+        drive.written.every(([, verb]) => writeVerbs.has(verb ?? "")) &&
+        drive.calls.filter(([, verb]) => writeVerbs.has(verb ?? "")).length ===
+          drive.written.length,
     }).toEqual({
-      lastUploaded: "manifest-sha256.txt",
-      checkedAfter: ["drive", "get"],
+      lastUploaded: "manifest-sha256.txt.pending",
+      afterIt: ["upload", "get", "rename"],
       released: 1,
+      writesOnWriteChannel: true,
     });
   });
 
@@ -117,10 +128,86 @@ describe("the drive Keep Adapter over recorded gog output", () => {
       again: [
         ["--replace", "true"],
         ["--parent", "bagit.txt"],
-        ["--parent", "manifest-sha256.txt"],
+        ["--parent", "manifest-sha256.txt.pending"],
       ],
       released: 2,
     });
+  });
+
+  test("a manifest whose Drive md5Checksum differs stays pending, so the bag is not kept, and the next put replaces it and only then names it", async () => {
+    const drive = new RecordedDrive({
+      wrongMd5For: ["manifest-sha256.txt.pending"],
+    });
+    const copy = madeUpCopy();
+    expect(await refusalOf(driveKeep(drive).put(copy))).toMatch(
+      /^Drive's md5Checksum for manifest-sha256\.txt is f{32}/,
+    );
+    const names = () =>
+      [...drive.entries.values()]
+        .filter((entry) => entry.name.startsWith("manifest"))
+        .map((entry) => entry.name);
+    expect({
+      found: await driveKeep(drive).find(copy.contentHash),
+      names: names(),
+    }).toEqual({ found: undefined, names: ["manifest-sha256.txt.pending"] });
+    drive.heal();
+    const before = drive.calls.length;
+    await driveKeep(drive).put(copy);
+    expect({
+      found: await driveKeep(drive).find(copy.contentHash),
+      names: names(),
+      writes: drive.calls
+        .slice(before)
+        .filter(([, verb]) => verb === "upload" || verb === "rename")
+        .map(([, verb, , flag]) => `${verb ?? ""} ${flag ?? ""}`),
+    }).toEqual({
+      found: { name: copy.contentHash, contentHash: copy.contentHash },
+      names: ["manifest-sha256.txt"],
+      writes: ["upload --replace", "rename manifest-sha256.txt"],
+    });
+  });
+
+  test("a rate-limited md5Checksum check of the manifest leaves it pending, and the next put checks it and names it without uploading it again", async () => {
+    const drive = new RecordedDrive({
+      rateLimitGetsOf: ["manifest-sha256.txt.pending"],
+    });
+    const copy = madeUpCopy();
+    expect(await refusalOf(driveKeep(drive).put(copy))).toMatch(
+      /^Drive rate limited the Keep Port/,
+    );
+    expect(await driveKeep(drive).find(copy.contentHash)).toBeUndefined();
+    const before = drive.calls.length;
+    await driveKeep(drive).put(copy);
+    expect({
+      found: await driveKeep(drive).find(copy.contentHash),
+      writes: drive.calls
+        .slice(before)
+        .filter(([, verb]) => verb === "upload" || verb === "rename")
+        .map(([, verb]) => verb),
+    }).toEqual({
+      found: { name: copy.contentHash, contentHash: copy.contentHash },
+      writes: ["rename"],
+    });
+  });
+
+  test("a trashed bag, or a bag whose manifest is trashed, is not kept", async () => {
+    const drive = new RecordedDrive();
+    const copy = madeUpCopy();
+    await driveKeep(drive).put(copy);
+    for (const entry of drive.entries.values())
+      if (entry.name === copy.contentHash) entry.trashed = true;
+    const trashedBag = await driveKeep(drive).find(copy.contentHash);
+    await driveKeep(drive).put(copy);
+    const live = [...drive.entries.values()].find(
+      (entry) => entry.name === copy.contentHash && entry.trashed !== true,
+    );
+    for (const entry of drive.entries.values())
+      if (entry.parent === live?.id && entry.name === "manifest-sha256.txt")
+        entry.trashed = true;
+    expect({
+      trashedBag,
+      trashedManifest: await driveKeep(drive).find(copy.contentHash),
+    }).toEqual({ trashedBag: undefined, trashedManifest: undefined });
   });
 
   test("keeping the same copy again changes nothing on Drive", async () => {
@@ -169,7 +256,7 @@ describe("the drive Keep Adapter over recorded gog output", () => {
         "provenance.json",
         "provenance.json",
         "source.md",
-        "manifest-sha256.txt",
+        "manifest-sha256.txt.pending",
       ],
       bags: 1,
     });
@@ -191,11 +278,7 @@ describe("the drive Keep Adapter over recorded gog output", () => {
 
   test("ready refuses a keep-folder that Drive does not have, and accepts the made-up keep-folder", async () => {
     const drive = new RecordedDrive();
-    const missing = new DriveKeep({
-      folder: "made-up-missing-01",
-      gog: drive.gog,
-      stage: drive.stage,
-    });
+    const missing = driveKeep(drive, "made-up-missing-01");
     expect([await missing.ready(), await driveKeep(drive).ready()]).toEqual([
       {
         kind: "refused",
@@ -247,6 +330,7 @@ describe("the drive Keep Adapter over recorded gog output", () => {
       const keep = new DriveKeep({
         folder: keepFolder,
         gog: () => Promise.resolve(exit),
+        write: noWrite,
         stage: new RecordedDrive().stage,
       });
       expect(await keep.ready()).toEqual({
@@ -267,11 +351,7 @@ describe("the drive Keep Adapter over recorded gog output", () => {
       folder: false,
       md5: "0".repeat(32),
     });
-    const keep = new DriveKeep({
-      folder: "made-up-file-99",
-      gog: drive.gog,
-      stage: drive.stage,
-    });
+    const keep = driveKeep(drive, "made-up-file-99");
     expect(await keep.ready()).toEqual({
       kind: "refused",
       cause: "The keep-folder Setting names a Drive item that is not a folder",
@@ -289,6 +369,7 @@ describe("the drive Keep Adapter over recorded gog output", () => {
           stdout: '{"files":[{"name":3}]}',
           stderr: "",
         }),
+      write: noWrite,
       stage: new RecordedDrive().stage,
     });
     expect(await refusalOf(keep.find("a".repeat(64)))).toContain(
@@ -298,7 +379,7 @@ describe("the drive Keep Adapter over recorded gog output", () => {
 });
 
 describe("artifact promote with the drive Keep Adapter", () => {
-  test("a rate-limited Drive leaves promote unconfirmed, the next promote finishes it, and promoting again changes nothing on Drive", async () => {
+  test("a rate-limited Drive leaves promote unconfirmed, and the next promote finishes it", async () => {
     const drive = new RecordedDrive({ rateLimitUploads: [2] });
     const studio = skeleton({ keepPort: driveKeep(drive) });
     try {
@@ -310,18 +391,37 @@ describe("artifact promote with the drive Keep Adapter", () => {
       expect(await studio.run(["artifact", "promote", key])).toMatchObject({
         causeCode: "SUCCESS_COMPLETED",
       });
-      const writes = drive.writes.length;
-      expect(await studio.run(["artifact", "promote", key])).toMatchObject({
-        causeCode: "DOMAIN_ARTIFACT_NOT_PREVIEW",
-      });
-      expect({
-        writesAfter: drive.writes.length,
-        manifests: [...drive.entries.values()].filter(
+      expect(
+        [...drive.entries.values()].filter(
           (entry) => entry.name === "manifest-sha256.txt",
         ).length,
-      }).toEqual({ writesAfter: writes, manifests: 1 });
+      ).toBe(1);
     } finally {
       rmSync(studio.home, { recursive: true });
+    }
+  });
+
+  test("promoting the same Preview again from another user state reaches the Keep Port and changes nothing on Drive", async () => {
+    const drive = new RecordedDrive();
+    const first = skeleton({ keepPort: driveKeep(drive) });
+    const again = skeleton({ keepPort: driveKeep(drive) });
+    try {
+      for (const studio of [first, again]) {
+        const key = await makePreview(studio, "run-drive-same");
+        const writes = drive.writes.length;
+        const asked = drive.calls.length;
+        expect(await studio.run(["artifact", "promote", key])).toMatchObject({
+          causeCode: "SUCCESS_COMPLETED",
+        });
+        if (studio === again)
+          expect({
+            writes: drive.writes.length - writes,
+            reachedKeep: drive.calls.length > asked,
+          }).toEqual({ writes: 0, reachedKeep: true });
+      }
+    } finally {
+      rmSync(first.home, { recursive: true });
+      rmSync(again.home, { recursive: true });
     }
   });
 

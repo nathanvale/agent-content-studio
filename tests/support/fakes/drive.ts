@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import type { KeepCopy } from "../../../src/keep/rules.ts";
 
@@ -17,26 +17,29 @@ type OutputName =
   | "search-empty"
   | "mkdir"
   | "upload"
+  | "rename"
   | "signed-out"
   | "rate-limited";
 
 type DriveEntry = {
   readonly id: string;
-  readonly name: string;
+  name: string;
   readonly parent: string;
   readonly folder: boolean;
   md5: string | undefined;
+  trashed?: boolean;
 };
 
 type Script = {
   readonly signedOut?: boolean;
   readonly rateLimitUploads?: readonly number[];
   readonly wrongMd5For?: readonly string[];
+  readonly rateLimitGetsOf?: readonly string[];
 };
 
 const folderType = "application/vnd.google-apps.folder";
 
-const gogVersion = "0.48.1";
+const fixtureRoot = join(import.meta.dir, "../../fixtures/gog");
 export const keepFolder = "made-up-keep-folder-01";
 
 function recordedOf(raw: unknown, name: string): Recorded {
@@ -53,29 +56,41 @@ function recordedOf(raw: unknown, name: string): Recorded {
   return { exitCode, stdout, stderr };
 }
 
-function recordedOutputs(
-  version: string,
-): Readonly<Record<OutputName, Recorded>> {
+function onlyFixture(): {
+  readonly version: string;
+  readonly provisional: boolean;
+  readonly outputs: Readonly<Record<OutputName, Recorded>>;
+} {
+  const versions = readdirSync(fixtureRoot);
+  const [version] = versions;
+  if (version === undefined || versions.length !== 1)
+    throw new Error(
+      `tests/fixtures/gog holds ${String(versions.length)} gog versions; keep exactly one recording.`,
+    );
   const raw: unknown = JSON.parse(
-    readFileSync(
-      join(import.meta.dir, "../../fixtures/gog", version, "drive.json"),
-      "utf8",
-    ),
+    readFileSync(join(fixtureRoot, version, "drive.json"), "utf8"),
   );
   const outputs = fieldsOf(fieldsOf(raw).outputs);
   const read = (name: OutputName) => recordedOf(outputs[name], name);
   return {
-    "get-folder": read("get-folder"),
-    "get-file": read("get-file"),
-    "get-missing": read("get-missing"),
-    "search-found": read("search-found"),
-    "search-empty": read("search-empty"),
-    mkdir: read("mkdir"),
-    upload: read("upload"),
-    "signed-out": read("signed-out"),
-    "rate-limited": read("rate-limited"),
+    version,
+    provisional: fieldsOf(raw).provisional !== false,
+    outputs: {
+      "get-folder": read("get-folder"),
+      "get-file": read("get-file"),
+      "get-missing": read("get-missing"),
+      "search-found": read("search-found"),
+      "search-empty": read("search-empty"),
+      mkdir: read("mkdir"),
+      upload: read("upload"),
+      rename: read("rename"),
+      "signed-out": read("signed-out"),
+      "rate-limited": read("rate-limited"),
+    },
   };
 }
+
+const fixture = onlyFixture();
 
 function fieldsOf(value: unknown): Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value)
@@ -93,20 +108,25 @@ function flagAfter(args: readonly string[], flag: string): string | undefined {
 }
 
 export class RecordedDrive {
+  static readonly version = fixture.version;
+  static readonly provisional = fixture.provisional;
   readonly calls: string[][] = [];
+  readonly written: string[][] = [];
   readonly entries = new Map<string, DriveEntry>();
   readonly released: string[] = [];
   private readonly outputs: Readonly<Record<OutputName, Recorded>>;
   private readonly script: Script;
   private readonly wrongMd5: Set<string>;
+  private readonly rateLimitGets: Set<string>;
   private readonly staged = new Map<string, Uint8Array>();
   private minted = 0;
   private uploads = 0;
 
-  constructor(script: Script = {}, version = gogVersion) {
-    this.outputs = recordedOutputs(version);
+  constructor(script: Script = {}) {
+    this.outputs = fixture.outputs;
     this.script = script;
     this.wrongMd5 = new Set(script.wrongMd5For);
+    this.rateLimitGets = new Set(script.rateLimitGetsOf);
     this.entries.set(keepFolder, {
       id: keepFolder,
       name: "made-up keep folder",
@@ -122,9 +142,14 @@ export class RecordedDrive {
 
   get writes(): string[][] {
     return this.calls.filter(
-      ([, verb]) => verb === "upload" || verb === "mkdir",
+      ([, verb]) => verb === "upload" || verb === "mkdir" || verb === "rename",
     );
   }
+
+  readonly write = (args: readonly string[]): Promise<Recorded> => {
+    this.written.push([...args]);
+    return this.gog(args);
+  };
 
   readonly stage = (files: KeepCopy["files"]) => {
     this.minted += 1;
@@ -159,6 +184,8 @@ export class RecordedDrive {
         );
       case "upload":
         return Promise.resolve(this.upload(args));
+      case "rename":
+        return Promise.resolve(this.renamed(args[2] ?? "", args[3] ?? ""));
       case undefined:
       default:
         throw new Error(
@@ -208,6 +235,8 @@ export class RecordedDrive {
   private get(id: string): Recorded {
     const entry = this.entries.get(id);
     if (entry === undefined) return this.outputs["get-missing"];
+    if (this.rateLimitGets.delete(entry.name))
+      return this.outputs["rate-limited"];
     const template = entry.folder
       ? this.outputs["get-folder"]
       : this.outputs["get-file"];
@@ -217,13 +246,23 @@ export class RecordedDrive {
   private search(query: string): Recorded {
     const parent = /'([^']+)' in parents/.exec(query)?.[1];
     const name = /name = '([^']+)'/.exec(query)?.[1];
+    const live = query.includes("trashed = false");
     const found = [...this.entries.values()].filter(
       (entry) =>
-        entry.parent === parent && (name === undefined || entry.name === name),
+        entry.parent === parent &&
+        (name === undefined || entry.name === name) &&
+        !(live && entry.trashed === true),
     );
     return found.length === 0
       ? this.outputs["search-empty"]
       : this.shaped(this.outputs["search-found"], found);
+  }
+
+  private renamed(id: string, name: string): Recorded {
+    const entry = this.entries.get(id);
+    if (entry === undefined) return this.outputs["get-missing"];
+    entry.name = name;
+    return this.shaped(this.outputs.rename, [entry]);
   }
 
   private made(name: string, parent: string): Recorded {

@@ -106,6 +106,19 @@
       "stdout": "{\n  \"file\": {\n    \"id\": \"made-up-file-01\",\n    \"name\": \"bagit.txt\",\n    \"mimeType\": \"text/plain\",\n    \"size\": \"55\"\n  }\n}\n",
       "stderr": ""
     },
+    "rename": {
+      "args": [
+        "drive",
+        "rename",
+        "made-up-file-01",
+        "manifest-sha256.txt",
+        "--json",
+        "--no-input"
+      ],
+      "exitCode": 0,
+      "stdout": "{\n  \"file\": {\n    \"id\": \"made-up-file-01\",\n    \"name\": \"manifest-sha256.txt\",\n    \"mimeType\": \"text/plain\"\n  }\n}\n",
+      "stderr": ""
+    },
     "signed-out": {
       "args": [
         "drive",
@@ -134,7 +147,8 @@
       ],
       "exitCode": 7,
       "stdout": "",
-      "stderr": "Error: googleapi: Error 429: Rate Limit Exceeded, rateLimitExceeded\n"
+      "stderr": "Error: googleapi: Error 429: Rate Limit Exceeded, rateLimitExceeded\n",
+      "synthesized": "gog documents exit 7 for a rate limit; Drive cannot be made to rate limit on demand, so this output keeps the documented exit code."
     }
   }
 }

@@ -2,7 +2,7 @@ import { expect } from "bun:test";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { runInProcess } from "agent-cli-kernel";
-import type { KeepPort } from "../../src/shared/ports.ts";
+import type { KeepPort, Ports } from "../../src/shared/ports.ts";
 import type { SignInState } from "../../src/studio/rules.ts";
 import { studioCli } from "../../src/commands/studio-cli.ts";
 import { builtInPacks } from "../../src/commands/settings.ts";
@@ -24,6 +24,7 @@ type Options = {
   readonly publishScript?: ConstructorParameters<typeof FakePublish>[2];
   readonly keep?: FakeKeep;
   readonly keepPort?: KeepPort;
+  readonly keepAdapter?: (stateRoot: string) => Ports["keep"];
   readonly stateFolder?: string;
 };
 
@@ -52,7 +53,10 @@ export function skeleton(options: Options = {}) {
       studio: { kind: "ready", port: studio },
       credentials: { kind: "ready", port: credentials },
       publish: { kind: "ready", port: publish },
-      keep: { kind: "ready", port: options.keepPort ?? keep },
+      keep: options.keepAdapter?.(stateRoot) ?? {
+        kind: "ready",
+        port: options.keepPort ?? keep,
+      },
     },
     clock: {
       now: () => now,

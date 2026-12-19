@@ -1,4 +1,10 @@
-import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import {
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
@@ -34,16 +40,21 @@ function readUserLayer(where: string): UserLayer {
 function stage(files: KeepFiles) {
   const root = mkdtempSync(join(tmpdir(), "agent-content-studio-keep-"));
   const paths = new Map<string, string>();
-  for (const file of files) {
-    const local = join(root, file.path);
-    mkdirSync(dirname(local), { recursive: true });
-    writeFileSync(local, file.bytes);
-    paths.set(file.path, local);
+  const release = () => rm(root, { recursive: true, force: true });
+  try {
+    for (const file of files) {
+      const local = join(root, file.path);
+      mkdirSync(dirname(local), { recursive: true });
+      writeFileSync(local, file.bytes);
+      paths.set(file.path, local);
+    }
+  } catch (error) {
+    rmSync(root, { recursive: true, force: true });
+    return Promise.reject(
+      error instanceof Error ? error : new Error(String(error)),
+    );
   }
-  return Promise.resolve({
-    paths,
-    release: () => rm(root, { recursive: true, force: true }),
-  });
+  return Promise.resolve({ paths, release });
 }
 
 export function driveKeepFor(
@@ -51,18 +62,22 @@ export function driveKeepFor(
   gogPath: string | null,
 ): Ports["keep"] {
   const where = join(stateRoot, "settings.json");
+  const setting = () => {
+    const userLayer = readUserLayer(where);
+    if (userLayer.kind === "unreadable")
+      return {
+        ok: false,
+        cause: `The user Layer at ${where} is not UTF-8 JSON (${userLayer.cause})`,
+        repair: `Rewrite ${where} as a JSON object such as { "keep-folder": "<the ID of a Drive folder you own>" }, then run this command again.`,
+      } as const;
+    return resolveKeepSetting(userLayer.value, where);
+  };
   return {
     kind: "per-run",
     module: "drive",
-    make(inspect) {
-      const userLayer = readUserLayer(where);
-      if (userLayer.kind === "unreadable")
-        return {
-          ok: false,
-          cause: `The user Layer at ${where} is not UTF-8 JSON (${userLayer.cause})`,
-          repair: `Rewrite ${where} as a JSON object such as { "keep-folder": "<the ID of a Drive folder you own>" }, then run this command again.`,
-        };
-      const folder = resolveKeepSetting(userLayer.value, where);
+    setting,
+    make(programs) {
+      const folder = setting();
       if (!folder.ok) return folder;
       if (gogPath === null)
         return {
@@ -72,26 +87,29 @@ export function driveKeepFor(
             "Install gog, sign it in with gog auth add <your Google account> --services drive, then run this command again.",
         };
       const executable = boundary.path(gogPath);
+      const through =
+        (start: typeof programs.inspect) => async (args: readonly string[]) => {
+          const ran = await start({
+            executable,
+            args,
+            timeoutMilliseconds: 300_000,
+            outputLimitBytes: 4_194_304,
+            shutdownMilliseconds: 2_000,
+          });
+          return {
+            exitCode: ran.outputTruncated ? null : ran.exitCode,
+            stdout: ran.stdout,
+            stderr: ran.outputTruncated
+              ? "gog wrote more output than the Keep Port reads"
+              : ran.stderr,
+          };
+        };
       return {
         ok: true,
         value: new DriveKeep({
           folder: folder.value.value,
-          gog: async (args) => {
-            const ran = await inspect({
-              executable,
-              args,
-              timeoutMilliseconds: 300_000,
-              outputLimitBytes: 4_194_304,
-              shutdownMilliseconds: 2_000,
-            });
-            return {
-              exitCode: ran.outputTruncated ? null : ran.exitCode,
-              stdout: ran.stdout,
-              stderr: ran.outputTruncated
-                ? "gog wrote more output than the Keep Port reads"
-                : ran.stderr,
-            };
-          },
+          gog: through(programs.inspect),
+          write: through(programs.write),
           stage,
         }),
       };

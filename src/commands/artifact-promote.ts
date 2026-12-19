@@ -1,5 +1,5 @@
 import { changing, emptyInput, unchangedEffects } from "agent-cli-kernel";
-import type { commonCauses } from "agent-cli-kernel";
+import type { commonCauses, RecordedEffect } from "agent-cli-kernel";
 import type { stateAddon } from "agent-cli-kernel/addons/state";
 import { requestKeyFor } from "../artifact/rules.ts";
 import type { ArtifactKey } from "../artifact/rules.ts";
@@ -18,6 +18,7 @@ import {
   keepFor,
   startStudio,
 } from "./preflight.ts";
+
 import { findPreview } from "./promote-checks.ts";
 import {
   adapterStation,
@@ -41,7 +42,9 @@ const identity = "agent-content-studio.artifact-promote";
 type PromoteRecorder = {
   record<T>(
     effect: "job.start" | "keep.copy" | "record.final",
-    operation: () => Promise<T>,
+    operation: (
+      recorded: RecordedEffect<"job.start" | "keep.copy" | "record.final">,
+    ) => Promise<T>,
     readBack: (result: T) => Promise<boolean>,
   ): Promise<T>;
 };
@@ -49,6 +52,7 @@ type PromoteRecorder = {
 type PromotePlan = {
   readonly studio: StudioPort;
   readonly keep: KeepPort;
+  readonly keepEffect: Parameters<typeof keepFor>[2];
   readonly catalogue: Catalogue;
   readonly wiring: Wiring;
   readonly preview: ArtifactRecord;
@@ -80,7 +84,14 @@ async function keepAndRecord(
   let kept = false;
   const stored = await transaction.record(
     "keep.copy",
-    async () => (await keep.find(copy.contentHash)) ?? (await keep.put(copy)),
+    async (recorded) => {
+      plan.keepEffect.current = recorded;
+      try {
+        return (await keep.find(copy.contentHash)) ?? (await keep.put(copy));
+      } finally {
+        plan.keepEffect.current = undefined;
+      }
+    },
     async () => {
       kept = (await keep.find(copy.contentHash)) !== undefined;
       return kept;
@@ -235,7 +246,14 @@ export function artifactPromote(
           "DOMAIN_STATE_UNREADABLE",
           `The Source snapshot of ${key.text} cannot be read from user state, or its SHA-256 differs from the one recorded with the Preview. Restore the snapshot, or make a new Preview in a new Run with artifact make (leave out --run).`,
         );
-      const keep = await keepFor(wiring.ports.keep, context.programs);
+      const keepEffect: Parameters<typeof keepFor>[2] = {
+        current: undefined,
+      };
+      const keep = await keepFor(
+        wiring.ports.keep,
+        context.programs,
+        keepEffect,
+      );
       if (!keep.ok) return refuse(keep.causeCode, keep.message);
       const requestKey = requestKeyFor(key.text, "final");
       const start = await startStudio(wiring.ports, catalogue, {
@@ -262,6 +280,7 @@ export function artifactPromote(
           promoted = await promote(transaction, {
             studio: start.studio,
             keep: keep.port,
+            keepEffect,
             catalogue,
             wiring,
             preview,

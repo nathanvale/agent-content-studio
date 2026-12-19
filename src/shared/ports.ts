@@ -107,8 +107,15 @@ export type Ports = {
     | {
         readonly kind: "per-run";
         readonly module: string;
-        make(
-          inspect: (request: ProgramRequest) => Promise<ProgramResult>,
-        ): Parsed<KeepPort>;
+        setting(): Parsed<{
+          readonly name: string;
+          readonly value: string;
+          readonly layer: "user";
+          readonly from: string;
+        }>;
+        make(programs: {
+          readonly inspect: (request: ProgramRequest) => Promise<ProgramResult>;
+          readonly write: (request: ProgramRequest) => Promise<ProgramResult>;
+        }): Parsed<KeepPort>;
       };
 };

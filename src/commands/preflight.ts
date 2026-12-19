@@ -1,5 +1,5 @@
 import type { Catalogue } from "../catalogue/catalogue.ts";
-import type { ProgramsCapability } from "agent-cli-kernel";
+import type { ProgramsCapability, RecordedEffect } from "agent-cli-kernel";
 import type {
   Adapter,
   KeepPort,
@@ -39,16 +39,33 @@ export function adapterFor<P>(
   }
 }
 
+type KeepEffect = {
+  current:
+    | RecordedEffect<"job.start" | "keep.copy" | "record.final">
+    | undefined;
+};
+
 export async function keepFor(
   adapter: Ports["keep"],
-  programs: Pick<ProgramsCapability, "inspect">,
+  programs: Pick<ProgramsCapability, "inspect" | "domain">,
+  effect: KeepEffect,
 ): Promise<
   | { readonly ok: true; readonly port: KeepPort }
   | CauseRefused<"DOMAIN_ADAPTER_MISSING" | "DOMAIN_KEEP_REFUSED">
 > {
   let port: KeepPort;
   if (adapter.kind === "per-run") {
-    const made = adapter.make(programs.inspect);
+    const made = adapter.make({
+      inspect: programs.inspect,
+      write: (request) =>
+        effect.current === undefined
+          ? Promise.reject(
+              new Error(
+                "The Keep Port writes to Drive only inside the keep.copy effect.",
+              ),
+            )
+          : programs.domain(effect.current).start(request),
+    });
     if (!made.ok)
       return {
         ok: false,

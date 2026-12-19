@@ -1,4 +1,10 @@
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import {
+  mkdirSync,
+  mkdtempSync,
+  realpathSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import { parseArgs } from "node:util";
@@ -29,6 +35,21 @@ const fixtureRoot = join(import.meta.dir, "../tests/fixtures/gog");
 const emailPattern =
   /[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}/g;
 const longToken = /[A-Za-z0-9_-]{25,}/g;
+const privatePath = /\/(?:Users|home|private|var\/folders)\/[^/\s"]+/g;
+const tokenPrefix = /ya29\.|1\/\/0/g;
+
+const expectedExits: Readonly<Record<string, readonly number[]>> = {
+  "get-folder": [0],
+  "get-file": [0],
+  "get-missing": [5],
+  "search-found": [0],
+  "search-empty": [0, 3],
+  mkdir: [0],
+  upload: [0],
+  rename: [0],
+  "signed-out": [4],
+  "rate-limited": [7],
+};
 
 function runGog(gog: string, args: readonly string[]): Output {
   const ran = runChildAndWait([gog, ...args], {
@@ -58,7 +79,7 @@ function outputName(output: Output): string | undefined {
     return fields.includes("md5Checksum") ? "get-file" : "get-folder";
   if (verb === "search")
     return output.stdout.includes('"id"') ? "search-found" : "search-empty";
-  if (verb === "mkdir" || verb === "upload") return verb;
+  if (verb === "mkdir" || verb === "upload" || verb === "rename") return verb;
   return undefined;
 }
 
@@ -95,16 +116,41 @@ function scrubbed(
   );
 }
 
-function leaks(text: string): string[] {
+function leaksIn(text: string): string[] {
+  const driveIds = [...text.matchAll(longToken)]
+    .map(([found]) => found)
+    .filter(
+      (found) => !/^[0-9a-f]+$/.test(found) && !found.startsWith("made-up"),
+    );
   return [
-    ...[...text.matchAll(emailPattern)].map(([found]) => found),
-    ...[...text.matchAll(longToken)]
-      .map(([found]) => found)
-      .filter(
-        (found) => !/^[0-9a-f]+$/.test(found) && !found.startsWith("made-up"),
-      ),
+    ...[...text.matchAll(emailPattern)].map(([found]) => `email ${found}`),
+    ...driveIds.map((found) => `Drive ID pattern ${found}`),
+    ...[...text.matchAll(privatePath)].map(
+      ([found]) => `private path ${found}`,
+    ),
+    ...[...text.matchAll(tokenPrefix)].map(
+      ([found]) => `token prefix ${found}`,
+    ),
   ];
 }
+
+function exitProblems(outputs: Readonly<Record<string, unknown>>): string[] {
+  return Object.entries(expectedExits).flatMap(([name, exits]) => {
+    const output = outputs[name];
+    const exitCode: unknown =
+      typeof output === "object" && output !== null
+        ? Object.getOwnPropertyDescriptor(output, "exitCode")?.value
+        : undefined;
+    if (output === undefined) return [`gog gave no ${name} output`];
+    return typeof exitCode === "number" && exits.includes(exitCode)
+      ? []
+      : [
+          `the ${name} output exited ${String(exitCode)}, not ${exits.join(" or ")}`,
+        ];
+  });
+}
+
+export const recordDrive = { leaksIn, scrubbed, exitProblems };
 
 async function record(): Promise<number> {
   const { values } = parseArgs({
@@ -148,7 +194,7 @@ async function record(): Promise<number> {
         "The drive Keep Adapter is not per-run",
         "restore driveKeepFor in src/commands/keep-wiring.ts",
       );
-    const inspect = (request: ProgramRequest): Promise<ProgramResult> => {
+    const run = (request: ProgramRequest): Promise<ProgramResult> => {
       const ran = runGog(gog, [...account, ...request.args]);
       keep({ ...ran, args: request.args });
       return Promise.resolve({
@@ -159,7 +205,7 @@ async function record(): Promise<number> {
         outputTruncated: false,
       });
     };
-    const made = adapter.make(inspect);
+    const made = adapter.make({ inspect: run, write: run });
     if (!made.ok) throw refused(made.cause, made.repair);
     const ready = await made.value.ready();
     if (ready.kind !== "ready") throw refused(ready.cause, ready.repair);
@@ -222,28 +268,18 @@ async function record(): Promise<number> {
       synthesized:
         "gog documents exit 7 for a rate limit; Drive cannot be made to rate limit on demand, so this output keeps the documented exit code.",
     };
-    const needed = [
-      "get-folder",
-      "get-file",
-      "get-missing",
-      "search-found",
-      "search-empty",
-      "mkdir",
-      "upload",
-      "signed-out",
-      "rate-limited",
-    ];
-    const absent = needed.filter((name) => outputs[name] === undefined);
-    if (absent.length > 0)
+    const problems = exitProblems(outputs);
+    if (problems.length > 0)
       throw refused(
-        `gog gave no output for ${absent.join(", ")}`,
-        "run this again against an empty scratch folder",
+        `gog did not answer as expected: ${problems.join("; ")}`,
+        "run this again against an empty scratch folder, and check that gog is signed in",
       );
     const clean = scrubbed(
       outputs,
       new Map([
         [folder, "made-up-keep-folder-01"],
         [work, "/made-up/staged"],
+        [realpathSync.native(tmpdir()), "/made-up/tmp"],
         [tmpdir(), "/made-up/tmp"],
         [homedir(), "/made-up/home"],
       ]),
@@ -255,7 +291,7 @@ async function record(): Promise<number> {
       outputs: clean,
     };
     const text = `${JSON.stringify(fixture, null, 2)}\n`;
-    const found = leaks(text);
+    const found = leaksIn(text);
     if (found.length > 0)
       throw refused(
         `The scrubbed fixture still holds ${String(found.length)} private value(s), so nothing was written`,

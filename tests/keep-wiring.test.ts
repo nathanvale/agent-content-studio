@@ -1,7 +1,17 @@
 import { describe, expect, setDefaultTimeout, test } from "bun:test";
-import { existsSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  readdirSync,
+  readFileSync,
+  statSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { join } from "node:path";
+import { boundary } from "agent-cli-kernel";
 import type { ProgramRequest } from "agent-cli-kernel";
+import { DriveKeep } from "../src/drive/keep.ts";
 import { driveKeepFor } from "../src/commands/keep-wiring.ts";
 import { keepCopyFor } from "../src/keep/rules.ts";
 import { RecordedDrive, keepFolder } from "./support/fakes/drive.ts";
@@ -55,16 +65,25 @@ test("the Keep manifest of a made-up final Artifact", () => {
   `);
 });
 
-function inspectOver(drive: RecordedDrive, seen: ProgramRequest[]) {
-  return (request: ProgramRequest) => {
-    seen.push(request);
+function programsOver(
+  drive: RecordedDrive,
+  seen: { channel: string; request: ProgramRequest }[],
+) {
+  const over = (channel: string) => (request: ProgramRequest) => {
+    seen.push({ channel, request });
     return drive.gog(request.args).then((answer) => ({
       ...answer,
       terminationConfirmed: true,
       outputTruncated: false,
     }));
   };
+  return { inspect: over("inspect"), write: over("write") };
 }
+
+const refuseAll = {
+  inspect: () => Promise.reject(new Error("no program runs here")),
+  write: () => Promise.reject(new Error("no program runs here")),
+};
 
 describe("the drive Keep Adapter in the composition root", () => {
   test("gog output past the read limit is refused, not parsed", async () => {
@@ -76,15 +95,15 @@ describe("the drive Keep Adapter in the composition root", () => {
       );
       const adapter = driveKeepFor(home, "/made-up/bin/gog");
       if (adapter.kind !== "per-run") throw new Error("not per-run");
-      const made = adapter.make(() =>
+      const truncated = () =>
         Promise.resolve({
           stdout: '{"file":',
           stderr: "",
           exitCode: 0,
           terminationConfirmed: true,
           outputTruncated: true,
-        }),
-      );
+        });
+      const made = adapter.make({ inspect: truncated, write: truncated });
       if (!made.ok) throw new Error(made.cause);
       expect(await made.value.ready()).toMatchObject({
         kind: "refused",
@@ -103,9 +122,7 @@ describe("the drive Keep Adapter in the composition root", () => {
       const make = () => {
         const adapter = driveKeepFor(home, "/made-up/bin/gog");
         if (adapter.kind !== "per-run") return adapter.kind;
-        const made = adapter.make(() =>
-          Promise.reject(new Error("no program runs here")),
-        );
+        const made = adapter.make(refuseAll);
         return made.ok ? "made" : `${made.cause}. ${made.repair}`;
       };
       const unset = make();
@@ -135,9 +152,7 @@ describe("the drive Keep Adapter in the composition root", () => {
       );
       const adapter = driveKeepFor(home, null);
       const made =
-        adapter.kind === "per-run"
-          ? adapter.make(() => Promise.reject(new Error("no program runs")))
-          : undefined;
+        adapter.kind === "per-run" ? adapter.make(refuseAll) : undefined;
       expect(made).toEqual({
         ok: false,
         cause: "The Keep Port runs gog, and gog is not on PATH",
@@ -157,10 +172,10 @@ describe("the drive Keep Adapter in the composition root", () => {
         JSON.stringify({ "keep-folder": keepFolder }),
       );
       const drive = new RecordedDrive();
-      const seen: ProgramRequest[] = [];
+      const seen: { channel: string; request: ProgramRequest }[] = [];
       const adapter = driveKeepFor(home, "/made-up/bin/gog");
       if (adapter.kind !== "per-run") throw new Error("not per-run");
-      const made = adapter.make(inspectOver(drive, seen));
+      const made = adapter.make(programsOver(drive, seen));
       if (!made.ok) throw new Error(made.cause);
       const copy = keepCopyFor({
         artifact: "art-run-wiring",
@@ -175,17 +190,33 @@ describe("the drive Keep Adapter in the composition root", () => {
         .map((call) => call[2] ?? "");
       expect({
         executables: [
-          ...new Set(seen.map((request) => String(request.executable))),
+          ...new Set(seen.map(({ request }) => String(request.executable))),
         ],
         flags: [
-          ...new Set(seen.map((request) => request.args.slice(-2).join(" "))),
+          ...new Set(
+            seen.map(({ request }) => request.args.slice(-2).join(" ")),
+          ),
         ],
+        channels: [
+          ...new Set(
+            seen.map(
+              ({ channel, request }) => `${channel} ${request.args[1] ?? ""}`,
+            ),
+          ),
+        ].sort(),
         staged: staged.length,
         left: staged.filter((path) => existsSync(path)),
         found: await made.value.find(copy.contentHash),
       }).toEqual({
         executables: ["/made-up/bin/gog"],
         flags: ["--json --no-input"],
+        channels: [
+          "inspect get",
+          "inspect search",
+          "write mkdir",
+          "write rename",
+          "write upload",
+        ],
         staged: 5,
         left: [],
         found: { name: copy.contentHash, contentHash: copy.contentHash },
@@ -232,6 +263,152 @@ test("the released CLI promotes through the drive Keep Adapter: it reads keep-fo
         exitCode: 3,
         stderr:
           "agent-content-studio: The Keep Port runs gog, and gog is not on PATH. Install gog, sign it in with gog auth add <your Google account> --services drive, then run this command again. [DOMAIN_KEEP_REFUSED]\nRepair: Do what the message names: sign gog in to Drive, or set the keep-folder Setting in user state. Then run this command again.\n",
+      },
+    });
+  } finally {
+    rmSync(studio.home, { recursive: true });
+  }
+});
+
+test("staging that fails part-way removes its temporary folder", async () => {
+  const home = testFolder("keep-wiring-");
+  try {
+    writeFileSync(
+      join(home, "settings.json"),
+      JSON.stringify({ "keep-folder": keepFolder }),
+    );
+    const adapter = driveKeepFor(home, "/made-up/bin/gog");
+    if (adapter.kind !== "per-run") throw new Error("not per-run");
+    const made = adapter.make(programsOver(new RecordedDrive(), []));
+    if (!made.ok) throw new Error(made.cause);
+    const copy = keepCopyFor({
+      artifact: "art-run-clash",
+      audio: new TextEncoder().encode("made-up audio bytes"),
+      sourceText: "# Made up\n",
+      provenance: {},
+    });
+    const staging = testFolder("keep-staging-");
+    const before = process.env.TMPDIR;
+    process.env.TMPDIR = staging;
+    const clash = {
+      ...copy,
+      files: [{ path: "data", bytes: new Uint8Array([1]) }, ...copy.files],
+    };
+    const refused = await made.value
+      .put(clash)
+      .then(
+        () => "kept",
+        (error: unknown) => (error instanceof Error ? error.name : "thrown"),
+      )
+      .finally(() => {
+        process.env.TMPDIR = before;
+      });
+    expect({ refused, left: readdirSync(staging) }).toEqual({
+      refused: "Error",
+      left: [],
+    });
+  } finally {
+    rmSync(home, { recursive: true });
+  }
+});
+
+test("artifact promote runs the Keep Port's Drive writes through the kernel's programs add-on inside the keep.copy effect", async () => {
+  const drive = new RecordedDrive();
+  const cat = boundary.path("/bin/cat");
+  let written = 0;
+  const studio = skeleton({
+    keepAdapter: () => ({
+      kind: "per-run",
+      module: "drive",
+      setting: () => ({
+        ok: true,
+        value: {
+          name: "keep-folder",
+          value: keepFolder,
+          layer: "user",
+          from: "made-up",
+        },
+      }),
+      make: (programs) => ({
+        ok: true,
+        value: new DriveKeep({
+          folder: keepFolder,
+          gog: drive.gog,
+          write: async (args) => {
+            const answer = await drive.write(args);
+            const echoed = await programs.write({
+              executable: cat,
+              args: [],
+              input: new TextEncoder().encode(answer.stdout),
+              timeoutMilliseconds: 10_000,
+              outputLimitBytes: 1_048_576,
+              shutdownMilliseconds: 1_000,
+            });
+            written += 1;
+            return { ...answer, stdout: echoed.stdout };
+          },
+          stage: drive.stage,
+        }),
+      }),
+    }),
+  });
+  try {
+    const key = await makePreview(studio, "run-effect");
+    expect(await studio.run(["artifact", "promote", key])).toMatchObject({
+      causeCode: "SUCCESS_COMPLETED",
+    });
+    const admitted = readdirSync(studio.stateRoot, { recursive: true })
+      .map((name) => join(studio.stateRoot, String(name)))
+      .filter((path) => statSync(path).isFile())
+      .flatMap((path) =>
+        readFileSync(path, "utf8")
+          .split("\n")
+          .filter(
+            (line) =>
+              line.includes('"delegate-admitted"') &&
+              line.includes('"keep.copy"'),
+          ),
+      );
+    expect({
+      written,
+      writes: drive.writes.length,
+      admitted: admitted.length,
+    }).toEqual({
+      written: drive.writes.length,
+      writes: 8,
+      admitted: 8,
+    });
+  } finally {
+    rmSync(studio.home, { recursive: true });
+  }
+});
+
+test("artifact promote plan prints the keep-folder Setting with its user Layer, or why it is unset", async () => {
+  const studio = skeleton({
+    keepAdapter: (stateRoot) => driveKeepFor(stateRoot, null),
+  });
+  try {
+    const key = await makePreview(studio, "run-plan-keep");
+    const plan = async (): Promise<unknown> => {
+      const { data } = await studio.run(["artifact", "promote", "plan", key]);
+      return typeof data === "object" && data !== null
+        ? Object.getOwnPropertyDescriptor(data, "keepSetting")?.value
+        : undefined;
+    };
+    const where = join(studio.stateRoot, "settings.json");
+    const unset: unknown = await plan();
+    writeFileSync(where, JSON.stringify({ "keep-folder": keepFolder }));
+    expect({ unset, set: await plan() }).toEqual({
+      unset: {
+        name: "keep-folder",
+        layer: "user",
+        refused: `The keep-folder Setting is not set in the user Layer at ${where}. Write { "keep-folder": "<the ID of a Drive folder you own>" } to ${where}, then run this command again.`,
+      },
+      set: {
+        name: "keep-folder",
+        value: keepFolder,
+        layer: "user",
+        from: where,
       },
     });
   } finally {
