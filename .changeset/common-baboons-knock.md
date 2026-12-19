@@ -1,0 +1,6 @@
+---
+agent-content-studio: minor
+
+---
+
+Added the drive Keep Adapter: artifact promote keeps each final Artifact as a BagIt bag in a Drive folder through gog, checks every file against Drive's md5Checksum, keeps one copy per content hash, and finishes a rate-limited copy on the next promote. The folder is the keep-folder Setting in the user Layer.

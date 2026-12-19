@@ -1,0 +1,324 @@
+import { createHash } from "node:crypto";
+import type { KeepCopy } from "../keep/rules.ts";
+import type { KeepPort } from "../shared/ports.ts";
+import { decideContent, decodeDrive, parseDrive } from "./rules.ts";
+
+type GogExit = Parameters<typeof decodeDrive>[0];
+type DriveItem = Extract<
+  ReturnType<typeof parseDrive>,
+  { readonly ok: true }
+>["value"][number];
+type KeptCopy = Awaited<ReturnType<KeepPort["put"]>>;
+type KeepReadiness = Awaited<ReturnType<KeepPort["ready"]>>;
+
+type Staged = {
+  readonly paths: ReadonlyMap<string, string>;
+  release(): Promise<void>;
+};
+
+type DriveTools = {
+  readonly folder: string;
+  gog(args: readonly string[]): Promise<GogExit>;
+  stage(files: KeepCopy["files"]): Promise<Staged>;
+};
+
+const manifestPath = "manifest-sha256.txt";
+const contentHashPattern = /^[0-9a-f]{64}$/;
+const rerun = "artifact promote <artifact>";
+
+const signedOutRepair =
+  "Sign gog in with gog auth add <your Google account> --services drive, check it with gog auth list --check, then run this command again.";
+
+function md5Of(bytes: Uint8Array): string {
+  return createHash("md5").update(bytes).digest("hex");
+}
+
+function refusedWith(cause: string, repair: string): Error {
+  return new Error(`${cause}. ${repair}`);
+}
+
+function parentOf(path: string): string {
+  const slash = path.lastIndexOf("/");
+  return slash < 0 ? "" : path.slice(0, slash);
+}
+
+function baseOf(path: string): string {
+  return path.slice(path.lastIndexOf("/") + 1);
+}
+
+export class DriveKeep implements KeepPort {
+  readonly capabilities = {
+    keep: "drive",
+    contentHash: "sha256",
+    checksum: "md5",
+    bagIt: true,
+  } as const;
+  private readonly tools: DriveTools;
+
+  constructor(tools: DriveTools) {
+    this.tools = tools;
+  }
+
+  private async items(args: readonly string[]): Promise<readonly DriveItem[]> {
+    const answer = decodeDrive(
+      await this.tools.gog([...args, "--json", "--no-input"]),
+    );
+    switch (answer.kind) {
+      case "answered": {
+        const parsed = parseDrive(answer.json);
+        if (!parsed.ok) throw refusedWith(parsed.cause, parsed.repair);
+        return parsed.value;
+      }
+      case "signed-out":
+        throw refusedWith(
+          `gog is not signed in to Drive (${answer.cause})`,
+          signedOutRepair,
+        );
+      case "rate-limited":
+        throw refusedWith(
+          `Drive rate limited the Keep Port (${answer.cause})`,
+          `Wait a minute, then run ${rerun} again; it finishes the copy and uploads no file that Drive already holds`,
+        );
+      case "missing":
+        throw refusedWith(
+          `Drive has no item that the Keep Port asked for (${answer.cause})`,
+          `Run ${rerun} again; if it repeats, check the keep-folder Setting`,
+        );
+      case "refused":
+        throw refusedWith(
+          answer.cause,
+          `Run ${rerun} again once gog works from a terminal`,
+        );
+      default: {
+        const unhandled: never = answer;
+        return unhandled;
+      }
+    }
+  }
+
+  private children(parent: string): Promise<readonly DriveItem[]> {
+    return this.items([
+      "drive",
+      "search",
+      `'${parent}' in parents and trashed = false`,
+      "--raw-query",
+      "--max",
+      "100",
+    ]);
+  }
+
+  private async checked(id: string): Promise<DriveItem | undefined> {
+    const [item] = await this.items([
+      "drive",
+      "get",
+      id,
+      "--fields",
+      "id,name,mimeType,md5Checksum",
+    ]);
+    return item;
+  }
+
+  private async bagFolder(contentHash: string): Promise<DriveItem | undefined> {
+    const found = await this.items([
+      "drive",
+      "search",
+      `name = '${contentHash}' and '${this.tools.folder}' in parents and mimeType = 'application/vnd.google-apps.folder' and trashed = false`,
+      "--raw-query",
+      "--max",
+      "10",
+    ]);
+    return found.find((item) => item.folder && item.name === contentHash);
+  }
+
+  private async makeFolder(name: string, parent: string): Promise<DriveItem> {
+    const [made] = await this.items([
+      "drive",
+      "mkdir",
+      name,
+      "--parent",
+      parent,
+    ]);
+    if (made === undefined)
+      throw refusedWith(
+        `gog made the Drive folder ${name} and named no ID for it`,
+        `Run ${rerun} again`,
+      );
+    return made;
+  }
+
+  async ready(): Promise<KeepReadiness> {
+    const folder = this.tools.folder;
+    const answer = decodeDrive(
+      await this.tools.gog([
+        "drive",
+        "get",
+        folder,
+        "--fields",
+        "id,name,mimeType",
+        "--json",
+        "--no-input",
+      ]),
+    );
+    const setRepair =
+      "Set the keep-folder Setting to the ID of a Drive folder this gog account can write, then run this command again.";
+    switch (answer.kind) {
+      case "answered": {
+        const parsed = parseDrive(answer.json);
+        if (!parsed.ok)
+          return {
+            kind: "refused",
+            cause: parsed.cause,
+            repair: parsed.repair,
+          };
+        return parsed.value[0]?.folder === true
+          ? { kind: "ready" }
+          : {
+              kind: "refused",
+              cause: `The keep-folder Setting names a Drive item that is not a folder`,
+              repair: setRepair,
+            };
+      }
+      case "signed-out":
+        return {
+          kind: "refused",
+          cause: `gog is not signed in to Drive (${answer.cause})`,
+          repair: signedOutRepair,
+        };
+      case "missing":
+        return {
+          kind: "refused",
+          cause: `Drive has no folder with the keep-folder Setting's ID (${answer.cause})`,
+          repair: setRepair,
+        };
+      case "rate-limited":
+      case "refused":
+        return {
+          kind: "refused",
+          cause: `The Keep Port cannot reach Drive (${answer.cause})`,
+          repair:
+            "Wait a minute, check that gog works from a terminal, then run this command again.",
+        };
+      default: {
+        const unhandled: never = answer;
+        return unhandled;
+      }
+    }
+  }
+
+  async find(contentHash: string): Promise<KeptCopy | undefined> {
+    if (!contentHashPattern.test(contentHash)) return undefined;
+    const bag = await this.bagFolder(contentHash);
+    if (bag === undefined) return undefined;
+    const inside = await this.children(bag.id);
+    return inside.some((item) => !item.folder && item.name === manifestPath)
+      ? { name: bag.name, contentHash }
+      : undefined;
+  }
+
+  async put(copy: KeepCopy): Promise<KeptCopy> {
+    if (!contentHashPattern.test(copy.contentHash))
+      throw refusedWith(
+        `The Keep copy ${copy.name} has no SHA-256 content hash`,
+        "Make the copy with keepCopyFor",
+      );
+    const kept = await this.find(copy.contentHash);
+    if (kept !== undefined) return kept;
+    const bag =
+      (await this.bagFolder(copy.contentHash)) ??
+      (await this.makeFolder(copy.contentHash, this.tools.folder));
+    const staged = await this.tools.stage(copy.files);
+    try {
+      const ordered = [
+        ...copy.files.filter((file) => file.path !== manifestPath),
+        ...copy.files.filter((file) => file.path === manifestPath),
+      ];
+      const folders = new Map<string, string>([["", bag.id]]);
+      const listings = new Map<string, readonly DriveItem[]>();
+      for (const file of ordered) {
+        const local = staged.paths.get(file.path);
+        if (local === undefined)
+          throw refusedWith(
+            `The Keep copy ${copy.name} staged no local file for ${file.path}`,
+            `Run ${rerun} again`,
+          );
+        const parent = await this.folderFor(
+          parentOf(file.path),
+          folders,
+          listings,
+        );
+        await this.keepFile(
+          file.path,
+          md5Of(file.bytes),
+          local,
+          parent,
+          listings,
+        );
+      }
+    } finally {
+      await staged.release();
+    }
+    return { name: bag.name, contentHash: copy.contentHash };
+  }
+
+  private async listing(
+    parent: string,
+    listings: Map<string, readonly DriveItem[]>,
+  ): Promise<readonly DriveItem[]> {
+    const known = listings.get(parent);
+    if (known !== undefined) return known;
+    const found = await this.children(parent);
+    listings.set(parent, found);
+    return found;
+  }
+
+  private async folderFor(
+    path: string,
+    folders: Map<string, string>,
+    listings: Map<string, readonly DriveItem[]>,
+  ): Promise<string> {
+    const known = folders.get(path);
+    if (known !== undefined) return known;
+    const above = await this.folderFor(parentOf(path), folders, listings);
+    const name = baseOf(path);
+    const existing = (await this.listing(above, listings)).find(
+      (item) => item.folder && item.name === name,
+    );
+    const id = existing?.id ?? (await this.makeFolder(name, above)).id;
+    folders.set(path, id);
+    return id;
+  }
+
+  private async keepFile(
+    path: string,
+    localMd5: string,
+    local: string,
+    parent: string,
+    listings: Map<string, readonly DriveItem[]>,
+  ): Promise<void> {
+    const name = baseOf(path);
+    const existing = (await this.listing(parent, listings)).find(
+      (item) => !item.folder && item.name === name,
+    );
+    if (existing !== undefined) {
+      const before = await this.checked(existing.id);
+      if (before !== undefined && decideContent(path, localMd5, before).ok)
+        return;
+    }
+    const [uploaded] = await this.items(
+      existing === undefined
+        ? ["drive", "upload", local, "--parent", parent, "--name", name]
+        : ["drive", "upload", local, "--replace", existing.id],
+    );
+    if (uploaded === undefined)
+      throw refusedWith(
+        `gog uploaded ${path} and named no Drive ID for it`,
+        `Run ${rerun} again`,
+      );
+    const after = await this.checked(uploaded.id);
+    const verdict =
+      after === undefined
+        ? decideContent(path, localMd5, { ...uploaded, md5: undefined })
+        : decideContent(path, localMd5, after);
+    if (!verdict.ok) throw refusedWith(verdict.cause, verdict.repair);
+  }
+}

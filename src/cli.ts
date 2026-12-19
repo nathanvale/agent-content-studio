@@ -3,6 +3,7 @@ import { join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { runProcess } from "agent-cli-kernel";
 import { xdgBaseFolder } from "agent-cli-kernel/xdg-base";
+import { driveKeepFor } from "./commands/keep-wiring.ts";
 import { studioCli } from "./commands/studio-cli.ts";
 import { builtInPacks } from "./commands/settings.ts";
 import { uuidFrom } from "./commands/uuid.ts";
@@ -10,17 +11,19 @@ import { uuidFrom } from "./commands/uuid.ts";
 const stateHome =
   xdgBaseFolder(process.env, "state") ?? join(homedir(), ".local", "state");
 
+const stateRoot = join(stateHome, "agent-content-studio");
+
 const missing = (module: string) => ({ kind: "missing", module }) as const;
 
 const { contract, setup } = studioCli({
-  stateRoot: join(stateHome, "agent-content-studio"),
+  stateRoot,
   workingFolder: process.cwd(),
   ports: {
     signIn: missing("notebooklm"),
     studio: missing("notebooklm"),
     credentials: missing("credentials"),
     publish: missing("r2"),
-    keep: missing("drive"),
+    keep: driveKeepFor(stateRoot, Bun.which("gog")),
   },
   clock: {
     now: () => Date.now(),

@@ -101,6 +101,10 @@
       "approved": "PR #30: owner approved in review, 2026-12-19"
     },
     {
+      "word": "drive",
+      "reason": "Name of the outside system the Keep Port's Adapter writes to (Google Drive), as in the drive module, DriveKeep and record-drive; spec #21 names the module drive."
+    },
+    {
       "word": "ending",
       "reason": "Plain English for how a Studio Job ended, as in JobEnding.",
       "approved": "PR #30: owner approved in review, 2026-12-19"
@@ -139,6 +143,10 @@
       "word": "from",
       "reason": "Plain English preposition, as in sourceFromBytes.",
       "approved": "PR #30: owner approved in review, 2026-12-19"
+    },
+    {
+      "word": "gog",
+      "reason": "Name of the command-line tool the drive Adapter runs, as in tests/fixtures/gog/<version>, the recorded gog output named by its version."
     },
     {
       "word": "grant",

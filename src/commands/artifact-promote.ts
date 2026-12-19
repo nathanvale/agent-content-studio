@@ -13,9 +13,9 @@ import type { CompletedJob, JobEnding } from "../studio/rules.ts";
 import { artifactKeyArgument } from "./artifact-plan.ts";
 import { timeoutFlag } from "./make-flags.ts";
 import {
-  adapterFor,
   coordinationCause,
   endingMessage,
+  keepFor,
   startStudio,
 } from "./preflight.ts";
 import { findPreview } from "./promote-checks.ts";
@@ -26,6 +26,7 @@ import {
   packStation,
   signInStation,
   jobNotRecordedStation,
+  keepRefusedStation,
   settingsChangedStation,
   sourceChangedStation,
   stateUnreadableStation,
@@ -175,7 +176,7 @@ export function artifactPromote(
       arguments: [artifactKeyArgument],
       options: [timeoutFlag],
     },
-    capabilities: {},
+    capabilities: { programs: true },
     effectClass: "external",
     effects: ["job.start", "keep.copy", "record.final"],
     ifNoResult: state.descriptor.ifNoResult,
@@ -191,6 +192,7 @@ export function artifactPromote(
       stateUnreadableStation(identity),
       packStation(identity),
       adapterStation(identity),
+      keepRefusedStation(identity),
       signInStation(identity),
       sourceChangedStation(identity),
       settingsChangedStation(identity),
@@ -209,6 +211,7 @@ export function artifactPromote(
           | "DOMAIN_STATE_UNREADABLE"
           | "DOMAIN_PACK_UNREADABLE"
           | "DOMAIN_ADAPTER_MISSING"
+          | "DOMAIN_KEEP_REFUSED"
           | "DOMAIN_SIGN_IN_NEEDED"
           | "DOMAIN_SOURCE_CHANGED"
           | "DOMAIN_SETTINGS_CHANGED"
@@ -232,7 +235,7 @@ export function artifactPromote(
           "DOMAIN_STATE_UNREADABLE",
           `The Source snapshot of ${key.text} cannot be read from user state, or its SHA-256 differs from the one recorded with the Preview. Restore the snapshot, or make a new Preview in a new Run with artifact make (leave out --run).`,
         );
-      const keep = adapterFor(wiring.ports.keep, "Keep");
+      const keep = await keepFor(wiring.ports.keep, context.programs);
       if (!keep.ok) return refuse(keep.causeCode, keep.message);
       const requestKey = requestKeyFor(key.text, "final");
       const start = await startStudio(wiring.ports, catalogue, {

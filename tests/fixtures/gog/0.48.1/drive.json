@@ -1,0 +1,140 @@
+{
+  "provisional": true,
+  "provisionalReason": "Written by hand from gog's documented Drive JSON shapes, not recorded. Owed: replace with real recordings by running bun run record:drive.",
+  "gog": "0.48.1",
+  "recordedBy": null,
+  "outputs": {
+    "get-folder": {
+      "args": [
+        "drive",
+        "get",
+        "made-up-keep-folder-01",
+        "--fields",
+        "id,name,mimeType",
+        "--json",
+        "--no-input"
+      ],
+      "exitCode": 0,
+      "stdout": "{\n  \"file\": {\n    \"id\": \"made-up-keep-folder-01\",\n    \"name\": \"made-up keep folder\",\n    \"mimeType\": \"application/vnd.google-apps.folder\"\n  }\n}\n",
+      "stderr": ""
+    },
+    "get-file": {
+      "args": [
+        "drive",
+        "get",
+        "made-up-file-01",
+        "--fields",
+        "id,name,mimeType,md5Checksum",
+        "--json",
+        "--no-input"
+      ],
+      "exitCode": 0,
+      "stdout": "{\n  \"file\": {\n    \"id\": \"made-up-file-01\",\n    \"name\": \"bagit.txt\",\n    \"mimeType\": \"text/plain\",\n    \"md5Checksum\": \"0123456789abcdef0123456789abcdef\"\n  }\n}\n",
+      "stderr": ""
+    },
+    "get-missing": {
+      "args": [
+        "drive",
+        "get",
+        "made-up-missing-01",
+        "--fields",
+        "id,name,mimeType",
+        "--json",
+        "--no-input"
+      ],
+      "exitCode": 5,
+      "stdout": "",
+      "stderr": "Error: file not found: made-up-missing-01\n"
+    },
+    "search-found": {
+      "args": [
+        "drive",
+        "search",
+        "'made-up-keep-folder-01' in parents and trashed = false",
+        "--raw-query",
+        "--max",
+        "100",
+        "--json",
+        "--no-input"
+      ],
+      "exitCode": 0,
+      "stdout": "{\n  \"files\": [\n    {\n      \"id\": \"made-up-file-01\",\n      \"name\": \"bagit.txt\",\n      \"mimeType\": \"text/plain\",\n      \"size\": \"55\",\n      \"modifiedTime\": \"2026-12-19T00:00:00.000Z\"\n    }\n  ],\n  \"nextPageToken\": \"\"\n}\n",
+      "stderr": ""
+    },
+    "search-empty": {
+      "args": [
+        "drive",
+        "search",
+        "name = 'made-up' and 'made-up-keep-folder-01' in parents and trashed = false",
+        "--raw-query",
+        "--max",
+        "10",
+        "--json",
+        "--no-input"
+      ],
+      "exitCode": 3,
+      "stdout": "",
+      "stderr": "No results\n"
+    },
+    "mkdir": {
+      "args": [
+        "drive",
+        "mkdir",
+        "data",
+        "--parent",
+        "made-up-keep-folder-01",
+        "--json",
+        "--no-input"
+      ],
+      "exitCode": 0,
+      "stdout": "{\n  \"folder\": {\n    \"id\": \"made-up-folder-02\",\n    \"name\": \"data\",\n    \"mimeType\": \"application/vnd.google-apps.folder\"\n  }\n}\n",
+      "stderr": ""
+    },
+    "upload": {
+      "args": [
+        "drive",
+        "upload",
+        "/made-up/staged/bagit.txt",
+        "--parent",
+        "made-up-folder-02",
+        "--name",
+        "bagit.txt",
+        "--json",
+        "--no-input"
+      ],
+      "exitCode": 0,
+      "stdout": "{\n  \"file\": {\n    \"id\": \"made-up-file-01\",\n    \"name\": \"bagit.txt\",\n    \"mimeType\": \"text/plain\",\n    \"size\": \"55\"\n  }\n}\n",
+      "stderr": ""
+    },
+    "signed-out": {
+      "args": [
+        "drive",
+        "get",
+        "made-up-keep-folder-01",
+        "--fields",
+        "id,name,mimeType",
+        "--json",
+        "--no-input"
+      ],
+      "exitCode": 4,
+      "stdout": "",
+      "stderr": "Error: no authenticated account; run gog auth add <account>\n"
+    },
+    "rate-limited": {
+      "args": [
+        "drive",
+        "upload",
+        "/made-up/staged/data/audio.m4a",
+        "--parent",
+        "made-up-folder-02",
+        "--name",
+        "audio.m4a",
+        "--json",
+        "--no-input"
+      ],
+      "exitCode": 7,
+      "stdout": "",
+      "stderr": "Error: googleapi: Error 429: Rate Limit Exceeded, rateLimitExceeded\n"
+    }
+  }
+}

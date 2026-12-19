@@ -1,0 +1,145 @@
+import type { Parsed, Refused } from "../settings/rules.ts";
+import { fieldOf } from "../settings/rules.ts";
+
+type GogExit = {
+  readonly exitCode: number | null;
+  readonly stdout: string;
+  readonly stderr: string;
+};
+
+type GogAnswer =
+  | { readonly kind: "answered"; readonly json: unknown }
+  | { readonly kind: "signed-out"; readonly cause: string }
+  | { readonly kind: "rate-limited"; readonly cause: string }
+  | { readonly kind: "missing"; readonly cause: string }
+  | { readonly kind: "refused"; readonly cause: string };
+
+type DriveItem = {
+  readonly id: string;
+  readonly name: string;
+  readonly folder: boolean;
+  readonly md5: string | undefined;
+};
+
+const folderType = "application/vnd.google-apps.folder";
+const emptyExit = 3;
+const signedOutExit = 4;
+const notFoundExit = 5;
+const deniedExit = 6;
+const rateLimitedExit = 7;
+const retryableExit = 8;
+
+function refuse(cause: string, repair: string): Refused {
+  return { ok: false, cause, repair };
+}
+
+function firstLine(text: string): string {
+  const line = text.trim().split("\n")[0] ?? "";
+  return line.length > 200 ? `${line.slice(0, 200)}...` : line;
+}
+
+function readJson(stdout: string): Parsed<unknown> {
+  try {
+    const value: unknown = JSON.parse(stdout);
+    return { ok: true, value };
+  } catch (error) {
+    if (!(error instanceof SyntaxError)) throw error;
+    return refuse(
+      `gog answered with output that is not JSON (${error.message})`,
+      "Check that gog is the version the recorded fixtures name, then run this command again.",
+    );
+  }
+}
+
+export function decodeDrive(exit: GogExit): GogAnswer {
+  const detail = firstLine(exit.stderr);
+  switch (exit.exitCode) {
+    case 0: {
+      const json = readJson(exit.stdout);
+      return json.ok
+        ? { kind: "answered", json: json.value }
+        : { kind: "refused", cause: json.cause };
+    }
+    case emptyExit:
+      return { kind: "answered", json: { files: [] } };
+    case signedOutExit:
+      return { kind: "signed-out", cause: detail };
+    case rateLimitedExit:
+    case retryableExit:
+      return { kind: "rate-limited", cause: detail };
+    case notFoundExit:
+      return { kind: "missing", cause: detail };
+    case deniedExit:
+      return { kind: "refused", cause: `Drive denied the request: ${detail}` };
+    case null:
+      return {
+        kind: "refused",
+        cause: `gog did not finish, or wrote more than the Keep Port reads: ${detail}`,
+      };
+    default:
+      return {
+        kind: "refused",
+        cause: `gog exited ${String(exit.exitCode)}: ${detail}`,
+      };
+  }
+}
+
+function itemOf(raw: unknown): DriveItem | undefined {
+  const id = fieldOf(raw, "id");
+  const name = fieldOf(raw, "name");
+  const mimeType = fieldOf(raw, "mimeType");
+  const md5 = fieldOf(raw, "md5Checksum");
+  if (typeof id !== "string" || id === "" || typeof name !== "string")
+    return undefined;
+  if (
+    md5 !== undefined &&
+    (typeof md5 !== "string" || !/^[0-9a-f]{32}$/.test(md5))
+  )
+    return undefined;
+  return { id, name, folder: mimeType === folderType, md5 };
+}
+
+const shapeRepair =
+  "Record the gog fixtures again with bun run record:drive, then update the drive gateway parser to the shape they show.";
+
+export function parseDrive(raw: unknown): Parsed<readonly DriveItem[]> {
+  const listed = Array.isArray(raw) ? raw : fieldOf(raw, "files");
+  if (Array.isArray(listed)) {
+    const items: DriveItem[] = [];
+    for (const entry of listed) {
+      const item = itemOf(entry);
+      if (item === undefined)
+        return refuse(
+          "gog listed a Drive item without a text id and name, or with a malformed md5Checksum",
+          shapeRepair,
+        );
+      items.push(item);
+    }
+    return { ok: true, value: items };
+  }
+  const single = itemOf(fieldOf(raw, "file") ?? fieldOf(raw, "folder") ?? raw);
+  return single === undefined
+    ? refuse(
+        "gog answered with no Drive item: no files list, and no text id and name",
+        shapeRepair,
+      )
+    : { ok: true, value: [single] };
+}
+
+export function decideContent(
+  path: string,
+  localMd5: string,
+  kept: DriveItem,
+): Parsed<"match"> {
+  if (kept.md5 === undefined)
+    return refuse(
+      `Drive gave no md5Checksum for ${path}`,
+      "Run artifact promote again; the Keep Port checks each file before it marks the copy kept.",
+    );
+  return kept.md5 === localMd5
+    ? { ok: true, value: "match" }
+    : refuse(
+        `Drive's md5Checksum for ${path} is ${kept.md5}, and the local copy's MD5 is ${localMd5}`,
+        "Run artifact promote again; the Keep Port uploads that file again and checks it before it marks the copy kept.",
+      );
+}

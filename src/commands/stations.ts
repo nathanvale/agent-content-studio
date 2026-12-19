@@ -209,6 +209,22 @@ export function adapterStation<const I extends string>(identity: I) {
   });
 }
 
+export function keepRefusedStation<const I extends string>(identity: I) {
+  const repair =
+    "Do what the message names: sign gog in to Drive, or set the keep-folder Setting in user state. Then run this command again.";
+  return station(causes, {
+    ...words(
+      identity,
+      "DOMAIN_KEEP_REFUSED",
+      "The Keep Port cannot take a copy: gog is missing or not signed in, or the keep-folder Setting is unset or names no Drive folder.",
+      repair,
+    ),
+    commandIdentity: identity,
+    causeCode: "DOMAIN_KEEP_REFUSED",
+    guidance: next(repair),
+  });
+}
+
 export function signInStation<const I extends string>(identity: I) {
   const repair =
     "Sign in to the Studio Account again, then run this command again.";
