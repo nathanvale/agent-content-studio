@@ -41,6 +41,10 @@
       "reason": "agent-cli-kernel transaction state and Job state word."
     },
     {
+      "word": "content",
+      "reason": "Part of the tool and repository name agent-content-studio, which the executable bundle dist/agent-content-studio.mjs carries."
+    },
+    {
       "word": "contract",
       "reason": "Plain English; the glossary's Adapter entry calls the shared Port test a contract test."
     },
