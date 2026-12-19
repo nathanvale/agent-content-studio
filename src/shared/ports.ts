@@ -1,0 +1,88 @@
+import type { EpisodeGuid, FeedName } from "../episode/rules.ts";
+import type { KeepCopy } from "../keep/rules.ts";
+import type { ResolvedSettings } from "../settings/rules.ts";
+import type { Job, SignInState } from "../studio/rules.ts";
+
+export interface SignInPort {
+  check(): Promise<SignInState>;
+}
+
+export type JobRequest = {
+  readonly requestKey: string;
+  readonly sourceName: string;
+  readonly sourceText: string;
+  readonly settings: ResolvedSettings;
+};
+
+type StudioCapabilities = {
+  readonly studio: string;
+  readonly concurrentJobLimit: number;
+};
+
+export interface StudioPort {
+  readonly capabilities: StudioCapabilities;
+  activeJobs(): Promise<readonly Job[]>;
+  findJob(requestKey: string): Promise<Job | undefined>;
+  createJob(request: JobRequest): Promise<Job>;
+}
+
+export interface CredentialGrant {
+  readonly credential: string;
+  deliver(into: (secret: string) => void): void;
+}
+
+type CredentialLease =
+  | { readonly kind: "granted"; readonly grant: CredentialGrant }
+  | { readonly kind: "missing"; readonly credential: string };
+
+export interface CredentialsPort {
+  lease(credential: string): Promise<CredentialLease>;
+}
+
+type EpisodeAudio = {
+  readonly feed: FeedName;
+  readonly guid: EpisodeGuid;
+  readonly title: string;
+  readonly audio: Uint8Array;
+};
+
+type PublishedEpisode = {
+  readonly feed: FeedName;
+  readonly guid: EpisodeGuid;
+  readonly audioAddress: string;
+};
+
+export interface PublishPort {
+  readonly credential: string;
+  hasFeed(feed: FeedName): Promise<boolean>;
+  publish(
+    episode: EpisodeAudio,
+    grant: CredentialGrant,
+  ): Promise<PublishedEpisode>;
+  find(
+    feed: FeedName,
+    guid: EpisodeGuid,
+  ): Promise<PublishedEpisode | undefined>;
+}
+
+type KeptCopy = {
+  readonly name: string;
+  readonly contentHash: string;
+};
+
+export interface KeepPort {
+  put(copy: KeepCopy): Promise<KeptCopy>;
+  find(contentHash: string): Promise<KeptCopy | undefined>;
+}
+
+export type Adapter<P> =
+  | { readonly kind: "ready"; readonly port: P }
+  | { readonly kind: "missing"; readonly module: string };
+
+export type Ports = {
+  readonly signIn: Adapter<SignInPort>;
+  readonly studio: Adapter<StudioPort>;
+  readonly credentials: Adapter<CredentialsPort>;
+  readonly publish: Adapter<PublishPort>;
+  readonly keep: Adapter<KeepPort>;
+};

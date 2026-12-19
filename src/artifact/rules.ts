@@ -1,0 +1,113 @@
+import type { Parsed, Refused } from "../settings/rules.ts";
+
+const keyPattern = /^[a-z0-9][a-z0-9-]{2,63}$/;
+
+function refuse(cause: string, repair: string): Refused {
+  return { ok: false, cause, repair };
+}
+
+export class RunKey {
+  private readonly brand = "run";
+  readonly text: string;
+  private constructor(text: string) {
+    this.text = text;
+  }
+  static parse(raw: string): Parsed<RunKey> {
+    return keyPattern.test(raw)
+      ? { ok: true, value: new RunKey(raw) }
+      : refuse(
+          `The Run key ${JSON.stringify(raw)} is not 3 to 64 lower-case letters, digits or dashes`,
+          "Pass a Run key such as run-2026-001, or leave out --run to start a new Run.",
+        );
+  }
+}
+
+export class ArtifactKey {
+  private readonly brand = "artifact";
+  readonly text: string;
+  private constructor(text: string) {
+    this.text = text;
+  }
+  static parse(raw: string): Parsed<ArtifactKey> {
+    return /^art-[a-z0-9][a-z0-9-]{2,63}$/.test(raw)
+      ? { ok: true, value: new ArtifactKey(raw) }
+      : refuse(
+          `The Artifact key ${JSON.stringify(raw)} is not a key this tool gives`,
+          "Use an Artifact key that state report lists, such as art-run-2026-001.",
+        );
+  }
+  static forRun(run: RunKey): ArtifactKey {
+    return new ArtifactKey(`art-${run.text}`);
+  }
+}
+
+export class JobKey {
+  private readonly brand = "job";
+  readonly text: string;
+  private constructor(text: string) {
+    this.text = text;
+  }
+  static parse(raw: string): Parsed<JobKey> {
+    return /^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$/.test(raw)
+      ? { ok: true, value: new JobKey(raw) }
+      : refuse(
+          `The Studio returned the Job key ${JSON.stringify(raw)}, which is not a Job key`,
+          "Run state report, then check the Studio's Jobs by hand.",
+        );
+  }
+}
+
+export type Stage = "preview" | "final";
+
+export function requestKeyFor(owner: string, stage: Stage): string {
+  return `${owner}:${stage}`;
+}
+
+export function decideMake(stage: Stage | null): Parsed<"preview"> {
+  switch (stage) {
+    case null:
+    case "preview":
+      return { ok: true, value: "preview" };
+    case "final":
+      return refuse(
+        "This Run's Artifact is already final, and a final Artifact never changes",
+        "Leave out --run to make a new Preview in a new Run.",
+      );
+    default: {
+      const unhandled: never = stage;
+      return unhandled;
+    }
+  }
+}
+
+export function decidePromote(stage: Stage): Parsed<"final"> {
+  switch (stage) {
+    case "preview":
+      return { ok: true, value: "final" };
+    case "final":
+      return refuse(
+        "The Artifact is already final, and a final Artifact never changes",
+        "Publish it with episode publish, or make a new Preview with artifact make.",
+      );
+    default: {
+      const unhandled: never = stage;
+      return unhandled;
+    }
+  }
+}
+
+export function decidePublish(stage: Stage): Parsed<"final"> {
+  switch (stage) {
+    case "final":
+      return { ok: true, value: "final" };
+    case "preview":
+      return refuse(
+        "The Artifact is a Preview, and a Preview never reaches a Feed",
+        "Promote it first with artifact promote, then publish the final Artifact.",
+      );
+    default: {
+      const unhandled: never = stage;
+      return unhandled;
+    }
+  }
+}

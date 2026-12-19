@@ -1,4 +1,9 @@
 {
+  "dist/agent-content-studio.mjs": {
+    "lifetime": "standing",
+    "reason": "The executable bundle that build:bundles writes from src/cli.ts and the pinned kernel; check:bundles proves it matches its source, and it is minified, so it cannot be shortened or split by hand.",
+    "approved": "PR #30: owner approved in review, 2026-12-19"
+  },
   "recorded-hits/eslint-suppressions.json": {
     "lifetime": "standing",
     "reason": "ESLint writes this list, one entry per suppressed file with its approval, and the file shrinks as recorded hits are fixed.",
