@@ -93,7 +93,7 @@ export class FakeStudio implements StudioPort {
       ...base,
       state: "completed",
       audio: new TextEncoder().encode(
-        `audio for ${held.request?.sourceName ?? "nothing"} at length ${held.request?.settings.values.find((setting) => setting.name === "length")?.value ?? "none"}`,
+        `audio for ${held.request?.sourceName ?? "nothing"} at length ${held.request?.settings["length"] ?? "none"}`,
       ),
     };
   }

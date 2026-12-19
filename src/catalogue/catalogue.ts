@@ -4,6 +4,7 @@ import { ArtifactKey, JobKey } from "../artifact/rules.ts";
 import type { Stage } from "../artifact/rules.ts";
 import { EpisodeGuid, FeedName } from "../episode/rules.ts";
 import type { EpisodeStage } from "../episode/rules.ts";
+import type { StudioSettings } from "../studio/rules.ts";
 import { fieldOf, layerNameOf, settingNameOf } from "../settings/rules.ts";
 import type {
   PackReference,
@@ -30,7 +31,7 @@ type JobRecord = {
   readonly jobKey: JobKey | null;
   readonly studio: string;
   readonly sourceSha256: string;
-  readonly settingsSha256: string;
+  readonly studioSettings: StudioSettings;
 };
 
 type Provenance = {
@@ -171,19 +172,28 @@ function parseEpisode(raw: unknown): EpisodeRecord | undefined {
   };
 }
 
+function parseStudioSettings(raw: unknown): StudioSettings | undefined {
+  if (typeof raw !== "object" || raw === null || Array.isArray(raw))
+    return undefined;
+  const entries = Object.entries(raw);
+  return entries.every(([, value]) => typeof value === "string")
+    ? Object.fromEntries(entries.map(([name, value]) => [name, String(value)]))
+    : undefined;
+}
+
 function parseJob(raw: unknown): JobRecord | undefined {
   const requestKey = textOf(raw, "requestKey");
   const rawJobKey = fieldOf(raw, "jobKey");
   const jobKey = JobKey.parse(typeof rawJobKey === "string" ? rawJobKey : "");
   const studio = textOf(raw, "studio");
   const sourceSha256 = textOf(raw, "sourceSha256");
-  const settingsSha256 = textOf(raw, "settingsSha256");
+  const studioSettings = parseStudioSettings(fieldOf(raw, "studioSettings"));
   if (
     !requestKey ||
     (rawJobKey !== null && !jobKey.ok) ||
     !studio ||
     !sourceSha256 ||
-    !settingsSha256
+    !studioSettings
   )
     return undefined;
   return {
@@ -191,7 +201,7 @@ function parseJob(raw: unknown): JobRecord | undefined {
     jobKey: jobKey.ok ? jobKey.value : null,
     studio,
     sourceSha256,
-    settingsSha256,
+    studioSettings,
   };
 }
 
@@ -256,7 +266,7 @@ export class Catalogue {
         jobKey: job.jobKey?.text ?? null,
         studio: job.studio,
         sourceSha256: job.sourceSha256,
-        settingsSha256: job.settingsSha256,
+        studioSettings: job.studioSettings,
       }),
     );
   }
@@ -347,6 +357,7 @@ export class Catalogue {
     const records = async <T>(
       name: string,
       parse: (raw: unknown) => T | undefined,
+      pathOf: (value: T) => string,
     ): Promise<Loaded<T>[] | string> => {
       const folder = join(this.root, name);
       const entries = await readdir(folder, { recursive: true }).catch(
@@ -363,15 +374,24 @@ export class Catalogue {
           (entry) => entry.endsWith(".json") && !entry.endsWith(".guid.json"),
         )
         .toSorted()
-        .map((entry) => this.load(join(folder, entry), parse));
+        .map((entry) => {
+          const path = join(folder, entry);
+          return this.load(path, parse, (value) => pathOf(value) === path);
+        });
     };
     const unlisted = (folder: string, code: string) =>
       ({ kind: "unlisted", folder: `catalogue/${folder}`, code }) as const;
-    const jobs = await records("jobs", parseJob);
+    const jobs = await records("jobs", parseJob, (job) =>
+      this.jobPath(job.requestKey),
+    );
     if (typeof jobs === "string") return unlisted("jobs", jobs);
-    const artifacts = await records("artifacts", parseArtifact);
+    const artifacts = await records("artifacts", parseArtifact, (artifact) =>
+      this.artifactPath(artifact.key),
+    );
     if (typeof artifacts === "string") return unlisted("artifacts", artifacts);
-    const episodes = await records("episodes", parseEpisode);
+    const episodes = await records("episodes", parseEpisode, (episode) =>
+      this.episodePath(episode.feed, episode.artifactKey),
+    );
     if (typeof episodes === "string") return unlisted("episodes", episodes);
     return { kind: "listed", jobs, artifacts, episodes };
   }

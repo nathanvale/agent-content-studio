@@ -35,7 +35,7 @@ import type { Wiring } from "./wiring.ts";
 const identity = "agent-content-studio.artifact-make";
 
 function shellWord(text: string): string {
-  return /^[A-Za-z0-9_./@:+-]+$/.test(text)
+  return /^[A-Za-z0-9_./@:+][A-Za-z0-9_./@:+-]*$/.test(text)
     ? text
     : `'${text.replaceAll("'", "'\\''")}'`;
 }

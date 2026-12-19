@@ -60,7 +60,7 @@ describe("on fakes, a Markdown Source becomes an Episode in the test Feed", () =
     expect({
       jobs: studio.fakes.studio.created.map((request) => [
         request.requestKey,
-        request.settings.profile,
+        request.settings["length"],
       ]),
       keepPuts: studio.fakes.keep.puts.map((copy) =>
         copy.files.map((entry) => entry.path),
@@ -72,8 +72,8 @@ describe("on fakes, a Markdown Source becomes an Episode in the test Feed", () =
       ]),
     }).toEqual({
       jobs: [
-        ["run-ac-01:preview", "draft"],
-        ["art-run-ac-01:final", null],
+        ["run-ac-01:preview", "short"],
+        ["art-run-ac-01:final", "default"],
       ],
       keepPuts: [
         [
