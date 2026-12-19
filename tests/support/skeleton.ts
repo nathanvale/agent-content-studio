@@ -1,0 +1,85 @@
+import { writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { runInProcess } from "agent-cli-kernel";
+import type { SignInState } from "./fakes/ports.ts";
+import { studioCli } from "../../src/commands/studio-cli.ts";
+import { builtInPacks } from "../../src/commands/settings.ts";
+import { FakeCredentials } from "./fakes/credentials.ts";
+import { FakeKeep } from "./fakes/keep.ts";
+import { FakePublish } from "./fakes/publish.ts";
+import { FakeSignIn } from "./fakes/sign-in.ts";
+import { FakeStudio } from "./fakes/studio.ts";
+import { testFolder } from "./test-folder.ts";
+
+export const publishSecret = "made-up-origin-secret-4f9c2a";
+
+type Options = {
+  readonly studio?: FakeStudio;
+  readonly signIn?: SignInState;
+  readonly packs?: readonly unknown[];
+  readonly credentials?: ReadonlyMap<string, string>;
+};
+
+export function skeleton(options: Options = {}) {
+  const home = testFolder("skeleton-");
+  const studio = options.studio ?? new FakeStudio();
+  const signIn = new FakeSignIn(options.signIn);
+  const credentials = new FakeCredentials(
+    options.credentials ?? new Map([["publish-origin", publishSecret]]),
+  );
+  const publish = new FakePublish(["test"], publishSecret);
+  const keep = new FakeKeep();
+  let now = 0;
+  let minted = 0;
+  const cli = studioCli({
+    stateRoot: join(home, "state"),
+    workingFolder: home,
+    ports: {
+      signIn: { kind: "ready", port: signIn },
+      studio: { kind: "ready", port: studio },
+      credentials: { kind: "ready", port: credentials },
+      publish: { kind: "ready", port: publish },
+      keep: { kind: "ready", port: keep },
+    },
+    clock: {
+      now: () => now,
+      wait: (milliseconds) => {
+        now += milliseconds;
+        return Promise.resolve();
+      },
+    },
+    mint: {
+      runId: () => {
+        minted += 1;
+        return `run-test-${String(minted)}`;
+      },
+      episodeGuid: () => {
+        minted += 1;
+        return `urn:uuid:0190a1b2-c3d4-7e5f-8a6b-${String(minted).padStart(12, "0")}`;
+      },
+    },
+    packs: options.packs ?? builtInPacks,
+    pollMilliseconds: 1000,
+  });
+  const invoke = runInProcess(cli.contract, cli.setup);
+  const outputs: string[] = [];
+  const run = async (argv: readonly string[]) => {
+    const ran = await invoke([...argv, "--json"]);
+    if (ran.kind !== "envelope")
+      throw new Error(
+        `Expected an envelope from ${argv.join(" ")}, got ${ran.kind}.`,
+      );
+    outputs.push(JSON.stringify(ran.envelope));
+    return ran.envelope.result;
+  };
+  const note = join(home, "note.md");
+  writeFileSync(note, "# A made-up note\n\nTwo ideas worth a short talk.\n");
+  return {
+    home,
+    stateRoot: join(home, "state"),
+    note,
+    run,
+    outputs,
+    fakes: { studio, signIn, credentials, publish, keep },
+  };
+}
