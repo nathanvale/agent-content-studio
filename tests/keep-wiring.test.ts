@@ -291,6 +291,56 @@ test("the released CLI promotes through the drive Keep Adapter: it reads keep-fo
   }
 });
 
+test("a user Layer the user cannot open is refused with a permission repair, not thrown", () => {
+  const home = testFolder("keep-wiring-");
+  const where = join(home, "settings.json");
+  try {
+    mkdirSync(where);
+    const adapter = driveKeepFor(home, "/made-up/bin/gog");
+    const made =
+      adapter.kind === "per-run" ? adapter.make(refuseAll) : undefined;
+    expect(made).toEqual({
+      ok: false,
+      cause: `The user Layer at ${where} cannot be read (EISDIR)`,
+      repair: `Give your user read permission on ${where} (or move it aside), then run this command again.`,
+    });
+  } finally {
+    rmSync(home, { recursive: true });
+  }
+});
+
+test("a gog answer whose process group did not end is refused, not read as finished", async () => {
+  const home = testFolder("keep-wiring-");
+  try {
+    writeFileSync(join(home, "settings.json"), bothSettings);
+    const adapter = driveKeepFor(home, "/made-up/bin/gog");
+    if (adapter.kind !== "per-run") throw new Error("not per-run");
+    const lingering = () =>
+      Promise.resolve({
+        stdout: JSON.stringify({
+          file: {
+            id: keepFolder,
+            name: "made-up keep folder",
+            mimeType: "application/vnd.google-apps.folder",
+          },
+        }),
+        stderr: "",
+        exitCode: 0,
+        terminationConfirmed: false,
+        outputTruncated: false,
+      });
+    const made = adapter.make({ inspect: lingering, write: lingering });
+    if (!made.ok) throw new Error(made.cause);
+    expect(await made.value.ready()).toMatchObject({
+      kind: "refused",
+      cause:
+        "The Keep Port cannot reach Drive (gog did not finish, or wrote more than the Keep Port reads: gog left a process running after it exited, so the Keep Port cannot trust its answer)",
+    });
+  } finally {
+    rmSync(home, { recursive: true });
+  }
+});
+
 test("staging that fails part-way removes its temporary folder", async () => {
   const home = testFolder("keep-wiring-");
   try {
@@ -306,6 +356,8 @@ test("staging that fails part-way removes its temporary folder", async () => {
       provenance: {},
     });
     const staging = testFolder("keep-staging-");
+    const outer = process.env.TMPDIR;
+    delete process.env.TMPDIR;
     const before = process.env.TMPDIR;
     process.env.TMPDIR = staging;
     const clash = {
@@ -319,11 +371,15 @@ test("staging that fails part-way removes its temporary folder", async () => {
         (error: unknown) => (error instanceof Error ? error.name : "thrown"),
       )
       .finally(() => {
-        process.env.TMPDIR = before;
+        if (before === undefined) delete process.env.TMPDIR;
+        else process.env.TMPDIR = before;
       });
-    expect({ refused, left: readdirSync(staging) }).toEqual({
+    const restoredAbsent = !Object.hasOwn(process.env, "TMPDIR");
+    if (outer !== undefined) process.env.TMPDIR = outer;
+    expect({ refused, left: readdirSync(staging), restoredAbsent }).toEqual({
       refused: "Error",
       left: [],
+      restoredAbsent: true,
     });
   } finally {
     rmSync(home, { recursive: true });

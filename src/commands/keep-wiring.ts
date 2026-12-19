@@ -20,16 +20,20 @@ type KeepFiles = Parameters<
 
 type UserLayer =
   | { readonly kind: "read"; readonly value: unknown }
-  | { readonly kind: "unreadable"; readonly cause: string };
+  | { readonly kind: "unreadable"; readonly cause: string }
+  | { readonly kind: "unopened"; readonly cause: string };
 
 function readUserLayer(where: string): UserLayer {
   let bytes: Uint8Array;
   try {
     bytes = readFileSync(where);
   } catch (error) {
-    if (Reflect.get(Object(error), "code") === "ENOENT")
-      return { kind: "read", value: undefined };
-    throw error;
+    const code: unknown = Reflect.get(Object(error), "code");
+    if (code === "ENOENT") return { kind: "read", value: undefined };
+    return {
+      kind: "unopened",
+      cause: typeof code === "string" ? code : String(error),
+    };
   }
   const parsed = parseStrictJson(bytes);
   return parsed.kind === "ok"
@@ -64,6 +68,14 @@ export function driveKeepFor(
   const where = join(stateRoot, "settings.json");
   const settings = () => {
     const userLayer = readUserLayer(where);
+    if (userLayer.kind === "unopened") {
+      const unopened = {
+        ok: false,
+        cause: `The user Layer at ${where} cannot be read (${userLayer.cause})`,
+        repair: `Give your user read permission on ${where} (or move it aside), then run this command again.`,
+      } as const;
+      return [unopened, unopened] as const;
+    }
     if (userLayer.kind === "unreadable") {
       const unreadable = {
         ok: false,
@@ -101,12 +113,15 @@ export function driveKeepFor(
             outputLimitBytes: 4_194_304,
             shutdownMilliseconds: 2_000,
           });
+          const unfinished = ran.outputTruncated
+            ? "gog wrote more output than the Keep Port reads"
+            : ran.terminationConfirmed
+              ? undefined
+              : "gog left a process running after it exited, so the Keep Port cannot trust its answer";
           return {
-            exitCode: ran.outputTruncated ? null : ran.exitCode,
+            exitCode: unfinished === undefined ? ran.exitCode : null,
             stdout: ran.stdout,
-            stderr: ran.outputTruncated
-              ? "gog wrote more output than the Keep Port reads"
-              : ran.stderr,
+            stderr: unfinished ?? ran.stderr,
           };
         };
       return {

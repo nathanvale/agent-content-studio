@@ -230,6 +230,30 @@ describe("the scrub test for recorded gog output (AC-14)", () => {
     expect(clean["signed-out"]?.stderr).toBe("see /made-up/staged/x");
   });
 
+  test("the recorder's scrub removes a display name from plain stderr text and a real-shaped ID that sits only in args and stderr", () => {
+    const loose = `1${"Zq2-".repeat(8)}`;
+    const person = "Made Up Owner";
+    const clean = scrubbed(
+      {
+        "get-file": {
+          args: ["drive", "get", loose],
+          exitCode: 1,
+          stdout: JSON.stringify({ error: { owner: { displayName: person } } }),
+          stderr: `Owner: ${person}; file ${loose} is locked\n`,
+        },
+      },
+      new Map(),
+    );
+    const text = JSON.stringify(clean);
+    expect({
+      left: [loose, person].filter((value) => text.includes(value)),
+      stderr: clean["get-file"]?.stderr,
+    }).toEqual({
+      left: [],
+      stderr: "Owner: made-up person; file made-up-id-01 is locked\n",
+    });
+  });
+
   test("a leak the scrub missed is named by its kind and place, never by its value", () => {
     const id = `1${"Lk4_".repeat(8)}`;
     const home = homedir();

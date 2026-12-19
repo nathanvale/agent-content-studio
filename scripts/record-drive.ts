@@ -176,8 +176,10 @@ function scrubbed(
         names.get(id) ??
           `made-up-id-${String(names.size + 1).padStart(2, "0")}`,
       );
-  for (const [person, stand] of found.people)
+  for (const [person, stand] of found.people) {
     names.set(JSON.stringify(person), JSON.stringify(stand));
+    names.set(person, stand);
+  }
   const ordered = [...names].sort(
     ([left], [right]) => right.length - left.length,
   );
