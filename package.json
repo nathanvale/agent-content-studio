@@ -4,6 +4,12 @@
   "private": true,
   "type": "module",
   "main": "src/cli.ts",
+  "bundles": {
+    "dist/agent-content-studio.mjs": {
+      "entry": "src/cli.ts",
+      "executable": true
+    }
+  },
   "devEngines": {
     "packageManager": {
       "name": "bun",

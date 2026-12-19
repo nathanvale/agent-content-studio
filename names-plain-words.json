@@ -65,6 +65,10 @@
       "reason": "Plain computing verb for turning bytes into text, as in decodeStrict."
     },
     {
+      "word": "dist",
+      "reason": "The conventional build output folder, as in dist/agent-content-studio.mjs, the executable bundle that package.json declares."
+    },
+    {
       "word": "draft",
       "reason": "Plain English for the built-in draft Profile; the Avoid entry refuses draft only as a name for a Preview Artifact."
     },
