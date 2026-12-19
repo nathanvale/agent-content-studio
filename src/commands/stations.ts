@@ -211,7 +211,7 @@ export function adapterStation<const I extends string>(identity: I) {
 
 export function keepRefusedStation<const I extends string>(identity: I) {
   const repair =
-    "Do what the message names: sign gog in to Drive, or set the keep-folder Setting in user state. Then run this command again.";
+    "Do what the message names: sign gog in to Drive, or set the keep-folder or keep-account Setting in user state. Then run this command again.";
   return station(causes, {
     ...words(
       identity,

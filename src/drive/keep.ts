@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
 import type { KeepCopy } from "../keep/rules.ts";
+import type { Parsed } from "../settings/rules.ts";
 import type { KeepPort } from "../shared/ports.ts";
 import { decideContent, decodeDrive, parseDrive } from "./rules.ts";
 
@@ -18,6 +19,7 @@ type Staged = {
 
 type DriveTools = {
   readonly folder: string;
+  readonly account: Parsed<string>;
   gog(args: readonly string[]): Promise<GogExit>;
   write(args: readonly string[]): Promise<GogExit>;
   stage(files: KeepCopy["files"]): Promise<Staged>;
@@ -28,8 +30,23 @@ const pendingManifest = `${manifestPath}.pending`;
 const contentHashPattern = /^[0-9a-f]{64}$/;
 const rerun = "artifact promote <artifact>";
 
-const signedOutRepair =
-  "Sign gog in with gog auth add <your Google account> --services drive, check it with gog auth list --check, then run this command again.";
+function signInRepair(
+  reason: "no-account" | "no-credentials" | "no-token",
+  account: string,
+): string {
+  switch (reason) {
+    case "no-account":
+      return "Set the keep-account Setting in the user Layer to the gog account that owns the keep-folder (gog auth list names them), then run this command again.";
+    case "no-credentials":
+      return `Give gog its OAuth client with gog auth credentials <the OAuth client ID JSON file>, then sign in with gog auth add ${account} --services drive, then run this command again.`;
+    case "no-token":
+      return `Sign gog in again with gog auth add ${account} --services drive, check it with gog auth list --check, then run this command again.`;
+    default: {
+      const unhandled: never = reason;
+      return unhandled;
+    }
+  }
+}
 
 function md5Of(bytes: Uint8Array): string {
   return createHash("md5").update(bytes).digest("hex");
@@ -65,7 +82,9 @@ export class DriveKeep implements KeepPort {
     args: readonly string[],
     channel: "read" | "write" = "read",
   ): Promise<readonly DriveItem[]> {
-    const full = [...args, "--json", "--no-input"];
+    const { account } = this.tools;
+    if (!account.ok) throw refusedWith(account.cause, account.repair);
+    const full = ["--account", account.value, ...args, "--json", "--no-input"];
     const answer = decodeDrive(
       await (channel === "write"
         ? this.tools.write(full)
@@ -80,7 +99,7 @@ export class DriveKeep implements KeepPort {
       case "signed-out":
         throw refusedWith(
           `gog is not signed in to Drive (${answer.cause})`,
-          signedOutRepair,
+          signInRepair(answer.reason, account.value),
         );
       case "rate-limited":
         throw refusedWith(
@@ -152,9 +171,14 @@ export class DriveKeep implements KeepPort {
   }
 
   async ready(): Promise<KeepReadiness> {
-    const folder = this.tools.folder;
+    const { folder, account: chosen } = this.tools;
+    if (!chosen.ok)
+      return { kind: "refused", cause: chosen.cause, repair: chosen.repair };
+    const account = chosen.value;
     const answer = decodeDrive(
       await this.tools.gog([
+        "--account",
+        account,
         "drive",
         "get",
         folder,
@@ -187,7 +211,7 @@ export class DriveKeep implements KeepPort {
         return {
           kind: "refused",
           cause: `gog is not signed in to Drive (${answer.cause})`,
-          repair: signedOutRepair,
+          repair: signInRepair(answer.reason, account),
         };
       case "missing":
         return {

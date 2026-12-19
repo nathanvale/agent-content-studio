@@ -9,7 +9,11 @@ type GogExit = {
 
 type GogAnswer =
   | { readonly kind: "answered"; readonly json: unknown }
-  | { readonly kind: "signed-out"; readonly cause: string }
+  | {
+      readonly kind: "signed-out";
+      readonly reason: "no-account" | "no-credentials" | "no-token";
+      readonly cause: string;
+    }
   | { readonly kind: "rate-limited"; readonly cause: string }
   | { readonly kind: "missing"; readonly cause: string }
   | { readonly kind: "refused"; readonly cause: string };
@@ -22,7 +26,10 @@ type DriveItem = {
 };
 
 const folderType = "application/vnd.google-apps.folder";
+const usageExit = 2;
 const emptyExit = 3;
+const noCredentialsExit = 10;
+const missingAccount = /missing --account/;
 const signedOutExit = 4;
 const notFoundExit = 5;
 const deniedExit = 6;
@@ -62,8 +69,14 @@ export function decodeDrive(exit: GogExit): GogAnswer {
     }
     case emptyExit:
       return { kind: "answered", json: { files: [] } };
+    case usageExit:
+      return missingAccount.test(exit.stderr)
+        ? { kind: "signed-out", reason: "no-account", cause: detail }
+        : { kind: "refused", cause: `gog exited 2: ${detail}` };
     case signedOutExit:
-      return { kind: "signed-out", cause: detail };
+      return { kind: "signed-out", reason: "no-token", cause: detail };
+    case noCredentialsExit:
+      return { kind: "signed-out", reason: "no-credentials", cause: detail };
     case rateLimitedExit:
     case retryableExit:
       return { kind: "rate-limited", cause: detail };

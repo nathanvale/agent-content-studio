@@ -18,6 +18,7 @@ type OutputName =
   | "mkdir"
   | "upload"
   | "rename"
+  | "missing-account"
   | "signed-out"
   | "rate-limited";
 
@@ -84,6 +85,7 @@ function onlyFixture(): {
       mkdir: read("mkdir"),
       upload: read("upload"),
       rename: read("rename"),
+      "missing-account": read("missing-account"),
       "signed-out": read("signed-out"),
       "rate-limited": read("rate-limited"),
     },
@@ -112,6 +114,7 @@ export class RecordedDrive {
   static readonly provisional = fixture.provisional;
   readonly calls: string[][] = [];
   readonly written: string[][] = [];
+  readonly accounts: string[] = [];
   readonly entries = new Map<string, DriveEntry>();
   readonly released: string[] = [];
   private readonly outputs: Readonly<Record<OutputName, Recorded>>;
@@ -147,7 +150,7 @@ export class RecordedDrive {
   }
 
   readonly write = (args: readonly string[]): Promise<Recorded> => {
-    this.written.push([...args]);
+    this.written.push(args[0] === "--account" ? args.slice(2) : [...args]);
     return this.gog(args);
   };
 
@@ -168,7 +171,14 @@ export class RecordedDrive {
     });
   };
 
-  readonly gog = (args: readonly string[]): Promise<Recorded> => {
+  readonly gog = (given: readonly string[]): Promise<Recorded> => {
+    const [flag, account] = given;
+    if (flag !== "--account" || account === undefined) {
+      this.calls.push([...given]);
+      return Promise.resolve(this.outputs["missing-account"]);
+    }
+    this.accounts.push(account);
+    const args = given.slice(2);
     this.calls.push([...args]);
     if (this.script.signedOut === true)
       return Promise.resolve(this.outputs["signed-out"]);

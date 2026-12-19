@@ -11,7 +11,7 @@ import { dirname, join } from "node:path";
 import { boundary } from "agent-cli-kernel";
 import { parseStrictJson } from "../catalogue/strict-text.ts";
 import { DriveKeep } from "../drive/keep.ts";
-import { resolveKeepSetting } from "../settings/rules.ts";
+import { resolveKeepAccount, resolveKeepSetting } from "../settings/rules.ts";
 import type { Ports } from "../shared/ports.ts";
 
 type KeepFiles = Parameters<
@@ -62,22 +62,27 @@ export function driveKeepFor(
   gogPath: string | null,
 ): Ports["keep"] {
   const where = join(stateRoot, "settings.json");
-  const setting = () => {
+  const settings = () => {
     const userLayer = readUserLayer(where);
-    if (userLayer.kind === "unreadable")
-      return {
+    if (userLayer.kind === "unreadable") {
+      const unreadable = {
         ok: false,
         cause: `The user Layer at ${where} is not UTF-8 JSON (${userLayer.cause})`,
         repair: `Rewrite ${where} as a JSON object such as { "keep-folder": "<the ID of a Drive folder you own>" }, then run this command again.`,
       } as const;
-    return resolveKeepSetting(userLayer.value, where);
+      return [unreadable, unreadable] as const;
+    }
+    return [
+      resolveKeepSetting(userLayer.value, where),
+      resolveKeepAccount(userLayer.value, where),
+    ] as const;
   };
   return {
     kind: "per-run",
     module: "drive",
-    setting,
+    settings,
     make(programs) {
-      const folder = setting();
+      const [folder, account] = settings();
       if (!folder.ok) return folder;
       if (gogPath === null)
         return {
@@ -108,6 +113,9 @@ export function driveKeepFor(
         ok: true,
         value: new DriveKeep({
           folder: folder.value.value,
+          account: account.ok
+            ? { ok: true, value: account.value.value }
+            : account,
           gog: through(programs.inspect),
           write: through(programs.write),
           stage,

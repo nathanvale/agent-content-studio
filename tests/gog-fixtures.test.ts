@@ -1,12 +1,13 @@
 import { describe, expect, test } from "bun:test";
-import { readdirSync, readFileSync } from "node:fs";
+import { readdirSync, readFileSync, rmSync, symlinkSync } from "node:fs";
 import { homedir } from "node:os";
 import { join, relative } from "node:path";
 import { recordDrive } from "../scripts/record-drive.ts";
+import { testFolder } from "./support/test-folder.ts";
 
 const fixtureRoot = join(import.meta.dir, "fixtures/gog");
 
-const { leaksIn, scrubbed, exitProblems } = recordDrive;
+const { leaksIn, scrubbed, scrubMap, exitProblems } = recordDrive;
 
 function fixtureFiles(folder: string): string[] {
   return readdirSync(folder, { withFileTypes: true }).flatMap((entry) =>
@@ -93,6 +94,37 @@ describe("the scrub test for recorded gog output (AC-14)", () => {
     });
   });
 
+  test("the recorder's scrub map hides the empty gog home that gog names in its exit 10 instructions, even by its resolved path", () => {
+    const real = testFolder("record-drive-");
+    const work = `${real}-link`;
+    symlinkSync(real, work);
+    try {
+      const stderr = `Error: OAuth client credentials missing (OAuth client ID JSON)\nSave it to ${join(real, "empty-gog-home", ".config", "gogcli", "credentials.json")}\n`;
+      const clean = scrubbed(
+        {
+          "signed-out": {
+            args: ["drive", "get", "made-up-keep-folder-01"],
+            exitCode: 10,
+            stdout: "",
+            stderr,
+          },
+        },
+        scrubMap("made-up-keep-folder-01", work),
+      );
+      expect({
+        stderr: clean["signed-out"]?.stderr,
+        leaks: leaksIn(JSON.stringify(clean)),
+      }).toEqual({
+        stderr:
+          "Error: OAuth client credentials missing (OAuth client ID JSON)\nSave it to /made-up/staged/empty-gog-home/.config/gogcli/credentials.json\n",
+        leaks: [],
+      });
+    } finally {
+      rmSync(work);
+      rmSync(real, { recursive: true });
+    }
+  });
+
   test("the recorder names each gog output whose exit code is not the one gog documents", () => {
     expect(
       exitProblems({
@@ -103,14 +135,34 @@ describe("the scrub test for recorded gog output (AC-14)", () => {
         "search-empty": { exitCode: 3 },
         mkdir: { exitCode: 0 },
         upload: { exitCode: 0 },
-        "signed-out": { exitCode: 0 },
+        "missing-account": { exitCode: 2 },
+        "signed-out": { exitCode: 4 },
         "rate-limited": { exitCode: 7 },
       }),
     ).toEqual([
       "the get-missing output exited 1, not 5",
       "gog gave no rename output",
-      "the signed-out output exited 0, not 4",
     ]);
+    const answered = Object.fromEntries(
+      [
+        "get-folder",
+        "get-file",
+        "search-found",
+        "mkdir",
+        "upload",
+        "rename",
+      ].map((name) => [name, { exitCode: 0 }]),
+    );
+    expect(
+      exitProblems({
+        ...answered,
+        "get-missing": { exitCode: 5 },
+        "search-empty": { exitCode: 0 },
+        "missing-account": { exitCode: 2 },
+        "signed-out": { exitCode: 10 },
+        "rate-limited": { exitCode: 7 },
+      }),
+    ).toEqual([]);
   });
 
   test("no gog fixture holds an email address, a real Drive ID pattern, a private path or a token", () => {

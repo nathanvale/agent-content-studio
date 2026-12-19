@@ -65,6 +65,12 @@ test("the Keep manifest of a made-up final Artifact", () => {
   `);
 });
 
+const madeUpAccount = "made-up@example.com";
+const bothSettings = JSON.stringify({
+  "keep-folder": keepFolder,
+  "keep-account": madeUpAccount,
+});
+
 function programsOver(
   drive: RecordedDrive,
   seen: { channel: string; request: ProgramRequest }[],
@@ -89,10 +95,7 @@ describe("the drive Keep Adapter in the composition root", () => {
   test("gog output past the read limit is refused, not parsed", async () => {
     const home = testFolder("keep-wiring-");
     try {
-      writeFileSync(
-        join(home, "settings.json"),
-        JSON.stringify({ "keep-folder": keepFolder }),
-      );
+      writeFileSync(join(home, "settings.json"), bothSettings);
       const adapter = driveKeepFor(home, "/made-up/bin/gog");
       if (adapter.kind !== "per-run") throw new Error("not per-run");
       const truncated = () =>
@@ -115,7 +118,7 @@ describe("the drive Keep Adapter in the composition root", () => {
     }
   });
 
-  test("the keep-folder Setting comes from the user Layer in user state, and is refused with a made-up example when unset or malformed", () => {
+  test("the keep-folder and keep-account Settings come from the user Layer in user state, and are refused with a made-up example when unset or malformed", async () => {
     const home = testFolder("keep-wiring-");
     try {
       const where = join(home, "settings.json");
@@ -132,6 +135,26 @@ describe("the drive Keep Adapter in the composition root", () => {
       const malformed = make();
       writeFileSync(where, JSON.stringify({ "keep-folder": keepFolder }));
       const set = make();
+      const ready = async () => {
+        const adapter = driveKeepFor(home, "/made-up/bin/gog");
+        if (adapter.kind !== "per-run") return adapter.kind;
+        const made = adapter.make(refuseAll);
+        if (!made.ok) return made.cause;
+        const answer = await made.value.ready();
+        return answer.kind === "ready"
+          ? "ready"
+          : `${answer.cause}. ${answer.repair}`;
+      };
+      const noAccount = await ready();
+      writeFileSync(
+        where,
+        JSON.stringify({ "keep-folder": keepFolder, "keep-account": "no at" }),
+      );
+      const badAccount = await ready();
+      expect({ noAccount, badAccount }).toEqual({
+        noAccount: `The keep-account Setting is not set in the user Layer at ${where}. Add { "keep-account": "<the gog account that owns the keep-folder>" } to ${where} (gog auth list names your accounts), then run this command again.`,
+        badAccount: `The keep-account Setting in ${where} is not a gog account: one email address. Copy the account from gog auth list into ${where} as { "keep-account": "<the gog account that owns the keep-folder>" }.`,
+      });
       expect({ unset, unreadable, malformed, set }).toEqual({
         unset: `The keep-folder Setting is not set in the user Layer at ${where}. Write { "keep-folder": "<the ID of a Drive folder you own>" } to ${where}, then run this command again.`,
         unreadable: `The user Layer at ${where} is not UTF-8 JSON (JSON Parse error: Unexpected identifier "not"). Rewrite ${where} as a JSON object such as { "keep-folder": "<the ID of a Drive folder you own>" }, then run this command again.`,
@@ -146,10 +169,7 @@ describe("the drive Keep Adapter in the composition root", () => {
   test("with no gog on PATH the Keep Port is refused with the install repair", () => {
     const home = testFolder("keep-wiring-");
     try {
-      writeFileSync(
-        join(home, "settings.json"),
-        JSON.stringify({ "keep-folder": keepFolder }),
-      );
+      writeFileSync(join(home, "settings.json"), bothSettings);
       const adapter = driveKeepFor(home, null);
       const made =
         adapter.kind === "per-run" ? adapter.make(refuseAll) : undefined;
@@ -167,10 +187,7 @@ describe("the drive Keep Adapter in the composition root", () => {
   test("the composed Adapter runs gog through the run's programs add-on, stages the bag in a temporary folder and removes it after the put", async () => {
     const home = testFolder("keep-wiring-");
     try {
-      writeFileSync(
-        join(home, "settings.json"),
-        JSON.stringify({ "keep-folder": keepFolder }),
-      );
+      writeFileSync(join(home, "settings.json"), bothSettings);
       const drive = new RecordedDrive();
       const seen: { channel: string; request: ProgramRequest }[] = [];
       const adapter = driveKeepFor(home, "/made-up/bin/gog");
@@ -194,13 +211,17 @@ describe("the drive Keep Adapter in the composition root", () => {
         ],
         flags: [
           ...new Set(
-            seen.map(({ request }) => request.args.slice(-2).join(" ")),
+            seen.map(({ request }) =>
+              [...request.args.slice(0, 2), ...request.args.slice(-2)].join(
+                " ",
+              ),
+            ),
           ),
         ],
         channels: [
           ...new Set(
             seen.map(
-              ({ channel, request }) => `${channel} ${request.args[1] ?? ""}`,
+              ({ channel, request }) => `${channel} ${request.args[3] ?? ""}`,
             ),
           ),
         ].sort(),
@@ -209,7 +230,7 @@ describe("the drive Keep Adapter in the composition root", () => {
         found: await made.value.find(copy.contentHash),
       }).toEqual({
         executables: ["/made-up/bin/gog"],
-        flags: ["--json --no-input"],
+        flags: [`--account ${madeUpAccount} --json --no-input`],
         channels: [
           "inspect get",
           "inspect search",
@@ -257,12 +278,12 @@ test("the released CLI promotes through the drive Keep Adapter: it reads keep-fo
     expect({ unset, noGog }).toEqual({
       unset: {
         exitCode: 3,
-        stderr: `agent-content-studio: The keep-folder Setting is not set in the user Layer at ${where}. Write { "keep-folder": "<the ID of a Drive folder you own>" } to ${where}, then run this command again. [DOMAIN_KEEP_REFUSED]\nRepair: Do what the message names: sign gog in to Drive, or set the keep-folder Setting in user state. Then run this command again.\n`,
+        stderr: `agent-content-studio: The keep-folder Setting is not set in the user Layer at ${where}. Write { "keep-folder": "<the ID of a Drive folder you own>" } to ${where}, then run this command again. [DOMAIN_KEEP_REFUSED]\nRepair: Do what the message names: sign gog in to Drive, or set the keep-folder or keep-account Setting in user state. Then run this command again.\n`,
       },
       noGog: {
         exitCode: 3,
         stderr:
-          "agent-content-studio: The Keep Port runs gog, and gog is not on PATH. Install gog, sign it in with gog auth add <your Google account> --services drive, then run this command again. [DOMAIN_KEEP_REFUSED]\nRepair: Do what the message names: sign gog in to Drive, or set the keep-folder Setting in user state. Then run this command again.\n",
+          "agent-content-studio: The Keep Port runs gog, and gog is not on PATH. Install gog, sign it in with gog auth add <your Google account> --services drive, then run this command again. [DOMAIN_KEEP_REFUSED]\nRepair: Do what the message names: sign gog in to Drive, or set the keep-folder or keep-account Setting in user state. Then run this command again.\n",
       },
     });
   } finally {
@@ -273,10 +294,7 @@ test("the released CLI promotes through the drive Keep Adapter: it reads keep-fo
 test("staging that fails part-way removes its temporary folder", async () => {
   const home = testFolder("keep-wiring-");
   try {
-    writeFileSync(
-      join(home, "settings.json"),
-      JSON.stringify({ "keep-folder": keepFolder }),
-    );
+    writeFileSync(join(home, "settings.json"), bothSettings);
     const adapter = driveKeepFor(home, "/made-up/bin/gog");
     if (adapter.kind !== "per-run") throw new Error("not per-run");
     const made = adapter.make(programsOver(new RecordedDrive(), []));
@@ -320,19 +338,12 @@ test("artifact promote runs the Keep Port's Drive writes through the kernel's pr
     keepAdapter: () => ({
       kind: "per-run",
       module: "drive",
-      setting: () => ({
-        ok: true,
-        value: {
-          name: "keep-folder",
-          value: keepFolder,
-          layer: "user",
-          from: "made-up",
-        },
-      }),
+      settings: () => [],
       make: (programs) => ({
         ok: true,
         value: new DriveKeep({
           folder: keepFolder,
+          account: { ok: true, value: "made-up@example.com" },
           gog: drive.gog,
           write: async (args) => {
             const answer = await drive.write(args);
@@ -383,7 +394,7 @@ test("artifact promote runs the Keep Port's Drive writes through the kernel's pr
   }
 });
 
-test("artifact promote plan prints the keep-folder Setting with its user Layer, or why it is unset", async () => {
+test("artifact promote plan prints the keep-folder and keep-account Settings with their user Layer, or why each is unset", async () => {
   const studio = skeleton({
     keepAdapter: (stateRoot) => driveKeepFor(stateRoot, null),
   });
@@ -392,24 +403,34 @@ test("artifact promote plan prints the keep-folder Setting with its user Layer, 
     const plan = async (): Promise<unknown> => {
       const { data } = await studio.run(["artifact", "promote", "plan", key]);
       return typeof data === "object" && data !== null
-        ? Object.getOwnPropertyDescriptor(data, "keepSetting")?.value
+        ? Object.getOwnPropertyDescriptor(data, "keepSettings")?.value
         : undefined;
     };
     const where = join(studio.stateRoot, "settings.json");
     const unset: unknown = await plan();
-    writeFileSync(where, JSON.stringify({ "keep-folder": keepFolder }));
+    writeFileSync(where, bothSettings);
     expect({ unset, set: await plan() }).toEqual({
-      unset: {
-        name: "keep-folder",
-        layer: "user",
-        refused: `The keep-folder Setting is not set in the user Layer at ${where}. Write { "keep-folder": "<the ID of a Drive folder you own>" } to ${where}, then run this command again.`,
-      },
-      set: {
-        name: "keep-folder",
-        value: keepFolder,
-        layer: "user",
-        from: where,
-      },
+      unset: [
+        {
+          name: "keep-folder",
+          layer: "user",
+          refused: `The keep-folder Setting is not set in the user Layer at ${where}. Write { "keep-folder": "<the ID of a Drive folder you own>" } to ${where}, then run this command again.`,
+        },
+        {
+          name: "keep-account",
+          layer: "user",
+          refused: `The keep-account Setting is not set in the user Layer at ${where}. Add { "keep-account": "<the gog account that owns the keep-folder>" } to ${where} (gog auth list names your accounts), then run this command again.`,
+        },
+      ],
+      set: [
+        { name: "keep-folder", value: keepFolder, layer: "user", from: where },
+        {
+          name: "keep-account",
+          value: madeUpAccount,
+          layer: "user",
+          from: where,
+        },
+      ],
     });
   } finally {
     rmSync(studio.home, { recursive: true });

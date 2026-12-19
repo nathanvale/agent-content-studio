@@ -10,11 +10,14 @@ import { makePreview, skeleton } from "./support/skeleton.ts";
 function driveKeep(drive: RecordedDrive, folder = keepFolder): DriveKeep {
   return new DriveKeep({
     folder,
+    account: { ok: true, value: madeUpAccount },
     gog: drive.gog,
     write: drive.write,
     stage: drive.stage,
   });
 }
+
+const madeUpAccount = "made-up@example.com";
 
 const noWrite = () => Promise.reject(new Error("no write in this test"));
 
@@ -262,18 +265,27 @@ describe(`the drive Keep Adapter over ${RecordedDrive.provisional ? "provisional
     });
   });
 
-  test("gog not signed in is refused with the gog sign-in repair, by ready and by put", async () => {
+  test("gog without its OAuth client is refused with the gog auth credentials repair, by ready and by put", async () => {
     const drive = new RecordedDrive({ signedOut: true });
     const keep = driveKeep(drive);
-    const repair =
-      "Sign gog in with gog auth add <your Google account> --services drive, check it with gog auth list --check, then run this command again.";
+    const repair = `Give gog its OAuth client with gog auth credentials <the OAuth client ID JSON file>, then sign in with gog auth add ${madeUpAccount} --services drive, then run this command again.`;
     expect(await keep.ready()).toEqual({
       kind: "refused",
       cause:
-        "gog is not signed in to Drive (Error: no authenticated account; run gog auth add <account>)",
+        "gog is not signed in to Drive (Error: OAuth client credentials missing (OAuth client ID JSON))",
       repair,
     });
     expect(await refusalOf(keep.put(madeUpCopy()))).toContain(repair);
+  });
+
+  test("every gog call names the keep-account, so gog with several accounts and no default still answers", async () => {
+    const drive = new RecordedDrive();
+    await driveKeep(drive).put(madeUpCopy());
+    expect({
+      calls: drive.calls.length > 0,
+      accounts: [...new Set(drive.accounts)],
+      unnamed: drive.accounts.length - drive.calls.length,
+    }).toEqual({ calls: true, accounts: [madeUpAccount], unnamed: 0 });
   });
 
   test("ready refuses a keep-folder that Drive does not have, and accepts the made-up keep-folder", async () => {
@@ -329,6 +341,7 @@ describe(`the drive Keep Adapter over ${RecordedDrive.provisional ? "provisional
     async ({ exit, cause }) => {
       const keep = new DriveKeep({
         folder: keepFolder,
+        account: { ok: true, value: madeUpAccount },
         gog: () => Promise.resolve(exit),
         write: noWrite,
         stage: new RecordedDrive().stage,
@@ -363,6 +376,7 @@ describe(`the drive Keep Adapter over ${RecordedDrive.provisional ? "provisional
   test("output that is not the recorded shape is refused with the record-again repair", async () => {
     const keep = new DriveKeep({
       folder: keepFolder,
+      account: { ok: true, value: madeUpAccount },
       gog: () =>
         Promise.resolve({
           exitCode: 0,
@@ -434,8 +448,7 @@ describe("artifact promote with the drive Keep Adapter", () => {
       expect(await studio.run(["artifact", "promote", key])).toMatchObject({
         causeCode: "DOMAIN_KEEP_REFUSED",
         exitCode: 3,
-        message:
-          "gog is not signed in to Drive (Error: no authenticated account; run gog auth add <account>). Sign gog in with gog auth add <your Google account> --services drive, check it with gog auth list --check, then run this command again.",
+        message: `gog is not signed in to Drive (Error: OAuth client credentials missing (OAuth client ID JSON)). Give gog its OAuth client with gog auth credentials <the OAuth client ID JSON file>, then sign in with gog auth add ${madeUpAccount} --services drive, then run this command again.`,
       });
       expect(studio.fakes.studio.created.length).toBe(1);
     } finally {

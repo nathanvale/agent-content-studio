@@ -15,7 +15,7 @@ import { runChildAndWait } from "./process-runner.ts";
 import { refusalDocsUrl, refusalLine, runEntry } from "./refusal-entry.ts";
 
 const usage =
-  "Usage: bun run record:drive --scratch-folder <Drive folder ID> [--account <gog account>]. The folder must be a scratch folder: this uploads one made-up BagIt bag into it.";
+  "Usage: bun run record:drive --scratch-folder <Drive folder ID> --account <gog account>. The folder must be a scratch folder: this uploads one made-up BagIt bag into it.";
 
 type Output = {
   readonly args: readonly string[];
@@ -47,13 +47,18 @@ const expectedExits: Readonly<Record<string, readonly number[]>> = {
   mkdir: [0],
   upload: [0],
   rename: [0],
-  "signed-out": [4],
+  "missing-account": [2],
+  "signed-out": [4, 10],
   "rate-limited": [7],
 };
 
-function runGog(gog: string, args: readonly string[]): Output {
+function runGog(
+  gog: string,
+  args: readonly string[],
+  env: NodeJS.ProcessEnv = process.env,
+): Output {
   const ran = runChildAndWait([gog, ...args], {
-    env: process.env,
+    env,
     limitMilliseconds: 300_000,
     outputLimitBytes: 4_194_304,
   });
@@ -68,6 +73,17 @@ function runGog(gog: string, args: readonly string[]): Output {
     stdout: ran.stdout,
     stderr: ran.stderr,
   };
+}
+
+function scrubMap(folder: string, work: string): Map<string, string> {
+  return new Map([
+    [folder, "made-up-keep-folder-01"],
+    [realpathSync.native(work), "/made-up/staged"],
+    [work, "/made-up/staged"],
+    [realpathSync.native(tmpdir()), "/made-up/tmp"],
+    [tmpdir(), "/made-up/tmp"],
+    [homedir(), "/made-up/home"],
+  ]);
 }
 
 function outputName(output: Output): string | undefined {
@@ -150,7 +166,7 @@ function exitProblems(outputs: Readonly<Record<string, unknown>>): string[] {
   });
 }
 
-export const recordDrive = { leaksIn, scrubbed, exitProblems };
+export const recordDrive = { leaksIn, scrubbed, scrubMap, exitProblems };
 
 async function record(): Promise<number> {
   const { values } = parseArgs({
@@ -174,8 +190,10 @@ async function record(): Promise<number> {
   )?.[1];
   if (version === undefined)
     throw refused("gog --version named no version", "install a released gog");
-  const account =
-    values.account === undefined ? [] : ["--account", values.account];
+  const chosen = values.account;
+  if (chosen === undefined || !/^[^\s@]+@[^\s@]+$/.test(chosen))
+    throw refused("--account is missing or not a gog account", usage);
+  const account = ["--account", chosen];
   const work = mkdtempSync(join(tmpdir(), "record-drive-"));
   const outputs: Record<string, Output> = {};
   const keep = (output: Output) => {
@@ -186,7 +204,7 @@ async function record(): Promise<number> {
   try {
     writeFileSync(
       join(work, "settings.json"),
-      JSON.stringify({ "keep-folder": folder }),
+      JSON.stringify({ "keep-folder": folder, "keep-account": chosen }),
     );
     const adapter = driveKeepFor(work, gog);
     if (adapter.kind !== "per-run")
@@ -195,8 +213,10 @@ async function record(): Promise<number> {
         "restore driveKeepFor in src/commands/keep-wiring.ts",
       );
     const run = (request: ProgramRequest): Promise<ProgramResult> => {
-      const ran = runGog(gog, [...account, ...request.args]);
-      keep({ ...ran, args: request.args });
+      const ran = runGog(gog, request.args);
+      const args =
+        request.args[0] === "--account" ? request.args.slice(2) : request.args;
+      keep({ ...ran, args });
       return Promise.resolve({
         stdout: ran.stdout,
         stderr: ran.stderr,
@@ -246,7 +266,14 @@ async function record(): Promise<number> {
       "--no-input",
     ];
     outputs["signed-out"] = {
-      ...runGog(gog, ["--home", signedOutHome, ...signedOutArgs]),
+      ...runGog(gog, ["--home", signedOutHome, ...account, ...signedOutArgs]),
+      args: signedOutArgs,
+    };
+    const noDefault = Object.fromEntries(
+      Object.entries(process.env).filter(([name]) => name !== "GOG_ACCOUNT"),
+    );
+    outputs["missing-account"] = {
+      ...runGog(gog, signedOutArgs, noDefault),
       args: signedOutArgs,
     };
     outputs["rate-limited"] = {
@@ -274,16 +301,7 @@ async function record(): Promise<number> {
         `gog did not answer as expected: ${problems.join("; ")}`,
         "run this again against an empty scratch folder, and check that gog is signed in",
       );
-    const clean = scrubbed(
-      outputs,
-      new Map([
-        [folder, "made-up-keep-folder-01"],
-        [work, "/made-up/staged"],
-        [realpathSync.native(tmpdir()), "/made-up/tmp"],
-        [tmpdir(), "/made-up/tmp"],
-        [homedir(), "/made-up/home"],
-      ]),
-    );
+    const clean = scrubbed(outputs, scrubMap(folder, work));
     const fixture = {
       provisional: false,
       gog: version,

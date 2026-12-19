@@ -286,3 +286,33 @@ export function resolveKeepSetting(
     value: { name: keepFolderSetting, value, layer: "user", from: where },
   };
 }
+
+const keepAccountSetting = "keep-account";
+const gogAccountPattern = /^[^\s@]+@[^\s@]+$/;
+
+export function resolveKeepAccount(
+  userLayer: unknown,
+  where: string,
+): Parsed<{
+  readonly name: typeof keepAccountSetting;
+  readonly value: string;
+  readonly layer: "user";
+  readonly from: string;
+}> {
+  const example = `{ "${keepAccountSetting}": "<the gog account that owns the keep-folder>" }`;
+  const value = fieldOf(userLayer, keepAccountSetting);
+  if (value === undefined)
+    return refuse(
+      `The ${keepAccountSetting} Setting is not set in the user Layer at ${where}`,
+      `Add ${example} to ${where} (gog auth list names your accounts), then run this command again.`,
+    );
+  if (typeof value !== "string" || !gogAccountPattern.test(value))
+    return refuse(
+      `The ${keepAccountSetting} Setting in ${where} is not a gog account: one email address`,
+      `Copy the account from gog auth list into ${where} as ${example}.`,
+    );
+  return {
+    ok: true,
+    value: { name: keepAccountSetting, value, layer: "user", from: where },
+  };
+}

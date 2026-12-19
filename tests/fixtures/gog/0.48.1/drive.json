@@ -119,6 +119,20 @@
       "stdout": "{\n  \"file\": {\n    \"id\": \"made-up-file-01\",\n    \"name\": \"manifest-sha256.txt\",\n    \"mimeType\": \"text/plain\"\n  }\n}\n",
       "stderr": ""
     },
+    "missing-account": {
+      "args": [
+        "drive",
+        "get",
+        "made-up-keep-folder-01",
+        "--fields",
+        "id,name,mimeType",
+        "--json",
+        "--no-input"
+      ],
+      "exitCode": 2,
+      "stdout": "",
+      "stderr": "Error: missing --account (or set GOG_ACCOUNT, set default via `gog auth manage`, or store exactly one token)\n"
+    },
     "signed-out": {
       "args": [
         "drive",
@@ -129,9 +143,9 @@
         "--json",
         "--no-input"
       ],
-      "exitCode": 4,
+      "exitCode": 10,
       "stdout": "",
-      "stderr": "Error: no authenticated account; run gog auth add <account>\n"
+      "stderr": "Error: OAuth client credentials missing (OAuth client ID JSON)\nSave the client JSON from Google Cloud, then run gog auth credentials <file>; gog keeps it under /made-up/home.\n"
     },
     "rate-limited": {
       "args": [

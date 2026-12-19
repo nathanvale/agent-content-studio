@@ -102,7 +102,8 @@
     },
     {
       "word": "drive",
-      "reason": "Name of the outside system the Keep Port's Adapter writes to (Google Drive), as in the drive module, DriveKeep and record-drive; spec #21 names the module drive."
+      "reason": "Name of the outside system the Keep Port's Adapter writes to (Google Drive), as in the drive module, DriveKeep and record-drive; spec #21 names the module drive.",
+      "approved": "Keep PR: owner approved, 2026-12-20"
     },
     {
       "word": "ending",
@@ -146,7 +147,8 @@
     },
     {
       "word": "gog",
-      "reason": "Name of the command-line tool the drive Adapter runs, as in tests/fixtures/gog/<version>, the recorded gog output named by its version."
+      "reason": "Name of the command-line tool the drive Adapter runs, as in tests/fixtures/gog/<version>, the recorded gog output named by its version.",
+      "approved": "Keep PR: owner approved, 2026-12-20"
     },
     {
       "word": "grant",

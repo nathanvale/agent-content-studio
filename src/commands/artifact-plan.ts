@@ -99,17 +99,19 @@ export function artifactPromotePlan(wiring: Wiring, catalogue: Catalogue) {
         );
       const { key, settings } = checked;
       const adapter = wiring.ports.keep;
-      const kept = adapter.kind === "per-run" ? adapter.setting() : undefined;
-      const keepSetting =
-        kept === undefined
-          ? null
-          : kept.ok
-            ? kept.value
-            : {
-                name: "keep-folder",
-                layer: "user",
-                refused: `${kept.cause}. ${kept.repair}`,
-              };
+      const keepNames = ["keep-folder", "keep-account"];
+      const keepSettings =
+        adapter.kind === "per-run"
+          ? adapter.settings().map((kept, at) =>
+              kept.ok
+                ? { ...kept.value }
+                : {
+                    name: keepNames[at] ?? "keep",
+                    layer: "user",
+                    refused: `${kept.cause}. ${kept.repair}`,
+                  },
+            )
+          : [];
       return context.result(
         {
           commandIdentity: promoteIdentity,
@@ -122,7 +124,7 @@ export function artifactPromotePlan(wiring: Wiring, catalogue: Catalogue) {
             settings,
             studioCalls: ["create one audio Job", "wait for the Job"],
             keepCalls: ["put one copy of the audio, Source and Provenance"],
-            keepSetting,
+            keepSettings,
             quota: { studioJobs: 1 },
           },
           effects: unchangedEffects,
