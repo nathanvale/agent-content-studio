@@ -25,6 +25,7 @@
     "build:bundles": "bun scripts/build-bundles.ts",
     "check:bundles": "bun scripts/build-bundles.ts --check",
     "regenerate": "bun run build:bundles",
+    "record:drive": "bun scripts/record-drive.ts",
     "check:skip-branch-gates": "bun scripts/skip-branch-gates.ts",
     "check:changesets": "bun scripts/check-gated-paths.ts && bun run --bun changeset status --since \"${BASE:-origin/main}\"",
     "check:recorded-health-sizes": "bun scripts/check-recorded-health-sizes.ts",

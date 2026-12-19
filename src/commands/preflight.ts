@@ -1,6 +1,8 @@
 import type { Catalogue } from "../catalogue/catalogue.ts";
+import type { ProgramsCapability, RecordedEffect } from "agent-cli-kernel";
 import type {
   Adapter,
+  KeepPort,
   Ports,
   SignInPort,
   StudioPort,
@@ -35,6 +37,55 @@ export function adapterFor<P>(
       return unhandled;
     }
   }
+}
+
+type KeepEffect = {
+  current:
+    | RecordedEffect<"job.start" | "keep.copy" | "record.final">
+    | undefined;
+};
+
+export async function keepFor(
+  adapter: Ports["keep"],
+  programs: Pick<ProgramsCapability, "inspect" | "domain">,
+  effect: KeepEffect,
+): Promise<
+  | { readonly ok: true; readonly port: KeepPort }
+  | CauseRefused<"DOMAIN_ADAPTER_MISSING" | "DOMAIN_KEEP_REFUSED">
+> {
+  let port: KeepPort;
+  if (adapter.kind === "per-run") {
+    const made = adapter.make({
+      inspect: programs.inspect,
+      write: (request) =>
+        effect.current === undefined
+          ? Promise.reject(
+              new Error(
+                "The Keep Port writes to Drive only inside the keep.copy effect.",
+              ),
+            )
+          : programs.domain(effect.current).start(request),
+    });
+    if (!made.ok)
+      return {
+        ok: false,
+        causeCode: "DOMAIN_KEEP_REFUSED",
+        message: `${made.cause}. ${made.repair}`,
+      };
+    port = made.value;
+  } else {
+    const found = adapterFor(adapter, "Keep");
+    if (!found.ok) return found;
+    port = found.port;
+  }
+  const readiness = await port.ready();
+  return readiness.kind === "ready"
+    ? { ok: true, port }
+    : {
+        ok: false,
+        causeCode: "DOMAIN_KEEP_REFUSED",
+        message: `${readiness.cause}. ${readiness.repair}`,
+      };
 }
 
 async function signInRefusal(

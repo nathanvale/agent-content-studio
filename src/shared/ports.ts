@@ -1,5 +1,7 @@
+import type { ProgramRequest, ProgramResult } from "agent-cli-kernel";
 import type { EpisodeGuid, FeedName } from "../episode/rules.ts";
 import type { KeepCopy } from "../keep/rules.ts";
+import type { Parsed } from "../settings/rules.ts";
 import type { Job, SignInState, StudioSettings } from "../studio/rules.ts";
 
 export interface SignInPort {
@@ -69,7 +71,24 @@ type KeptCopy = {
   readonly contentHash: string;
 };
 
+type KeepCapabilities = {
+  readonly keep: string;
+  readonly contentHash: "sha256";
+  readonly checksum: "md5" | "none";
+  readonly bagIt: boolean;
+};
+
+type KeepReadiness =
+  | { readonly kind: "ready" }
+  | {
+      readonly kind: "refused";
+      readonly cause: string;
+      readonly repair: string;
+    };
+
 export interface KeepPort {
+  readonly capabilities: KeepCapabilities;
+  ready(): Promise<KeepReadiness>;
   put(copy: KeepCopy): Promise<KeptCopy>;
   find(contentHash: string): Promise<KeptCopy | undefined>;
 }
@@ -83,5 +102,20 @@ export type Ports = {
   readonly studio: Adapter<StudioPort>;
   readonly credentials: Adapter<CredentialsPort>;
   readonly publish: Adapter<PublishPort>;
-  readonly keep: Adapter<KeepPort>;
+  readonly keep:
+    | Adapter<KeepPort>
+    | {
+        readonly kind: "per-run";
+        readonly module: string;
+        settings(): readonly Parsed<{
+          readonly name: string;
+          readonly value: string;
+          readonly layer: "user";
+          readonly from: string;
+        }>[];
+        make(programs: {
+          readonly inspect: (request: ProgramRequest) => Promise<ProgramResult>;
+          readonly write: (request: ProgramRequest) => Promise<ProgramResult>;
+        }): Parsed<KeepPort>;
+      };
 };

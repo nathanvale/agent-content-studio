@@ -7,7 +7,7 @@ export type Parsed<T> = { readonly ok: true; readonly value: T } | Refused;
 
 type SettingName = "language" | "format" | "length" | "focus";
 export type PackReference = `${string}@${number}`;
-type LayerName = "declared-default" | "pack" | "run";
+type LayerName = "declared-default" | "user" | "pack" | "run";
 
 type SettingDeclaration =
   | {
@@ -48,7 +48,12 @@ export type ResolvedSettings = {
 
 const knownPackFormat = 1;
 
-const layerNames: readonly LayerName[] = ["declared-default", "pack", "run"];
+const layerNames: readonly LayerName[] = [
+  "declared-default",
+  "user",
+  "pack",
+  "run",
+];
 
 export function layerNameOf(key: string): LayerName | undefined {
   return layerNames.find((name) => name === key);
@@ -249,5 +254,65 @@ export function resolveSettings(
       profile: profile?.name ?? null,
       values: settingNames.map((name) => resolveOne(name, composed, profile)),
     },
+  };
+}
+
+const keepFolderSetting = "keep-folder";
+const driveFolderPattern = /^[A-Za-z0-9_-]{10,128}$/;
+
+export function resolveKeepSetting(
+  userLayer: unknown,
+  where: string,
+): Parsed<{
+  readonly name: typeof keepFolderSetting;
+  readonly value: string;
+  readonly layer: "user";
+  readonly from: string;
+}> {
+  const example = `{ "${keepFolderSetting}": "<the ID of a Drive folder you own>" }`;
+  const value = fieldOf(userLayer, keepFolderSetting);
+  if (value === undefined)
+    return refuse(
+      `The ${keepFolderSetting} Setting is not set in the user Layer at ${where}`,
+      `Write ${example} to ${where}, then run this command again.`,
+    );
+  if (typeof value !== "string" || !driveFolderPattern.test(value))
+    return refuse(
+      `The ${keepFolderSetting} Setting in ${where} is not a Drive folder ID: 10 to 128 letters, digits, dashes or underscores`,
+      `Copy the folder ID from the folder's Drive address into ${where} as ${example}.`,
+    );
+  return {
+    ok: true,
+    value: { name: keepFolderSetting, value, layer: "user", from: where },
+  };
+}
+
+const keepAccountSetting = "keep-account";
+const gogAccountPattern = /^[^\s@]+@[^\s@]+$/;
+
+export function resolveKeepAccount(
+  userLayer: unknown,
+  where: string,
+): Parsed<{
+  readonly name: typeof keepAccountSetting;
+  readonly value: string;
+  readonly layer: "user";
+  readonly from: string;
+}> {
+  const example = `{ "${keepAccountSetting}": "<the gog account that owns the keep-folder>" }`;
+  const value = fieldOf(userLayer, keepAccountSetting);
+  if (value === undefined)
+    return refuse(
+      `The ${keepAccountSetting} Setting is not set in the user Layer at ${where}`,
+      `Add ${example} to ${where} (gog auth list names your accounts), then run this command again.`,
+    );
+  if (typeof value !== "string" || !gogAccountPattern.test(value))
+    return refuse(
+      `The ${keepAccountSetting} Setting in ${where} is not a gog account: one email address`,
+      `Copy the account from gog auth list into ${where} as ${example}.`,
+    );
+  return {
+    ok: true,
+    value: { name: keepAccountSetting, value, layer: "user", from: where },
   };
 }

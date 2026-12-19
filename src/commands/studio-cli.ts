@@ -1,5 +1,6 @@
 import { join } from "node:path";
 import { contractFor } from "agent-cli-kernel";
+import { programsAddon } from "agent-cli-kernel/addons/programs";
 import { stateAddon } from "agent-cli-kernel/addons/state";
 import { commands } from "../commands.ts";
 import { artifactMake } from "./artifact-make.ts";
@@ -33,10 +34,13 @@ export function studioCli(wiring: Wiring) {
     ],
     causes,
     state: state.descriptor,
-    installedAddons: ["state"],
+    installedAddons: ["state", "programs"],
   });
   return {
     contract,
-    setup: { addons: {}, emergencyRecord: state.emergencyRecord },
+    setup: {
+      addons: { programs: programsAddon() },
+      emergencyRecord: state.emergencyRecord,
+    },
   };
 }

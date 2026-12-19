@@ -106,6 +106,10 @@ export function keepContract(adapter: string, make: () => KeepPort): void {
         .update(manifest?.bytes ?? new Uint8Array())
         .digest("hex");
       expect(copy.contentHash).toBe(hash);
+      expect({
+        ready: await keep.ready(),
+        contentHash: keep.capabilities.contentHash,
+      }).toEqual({ ready: { kind: "ready" }, contentHash: "sha256" });
       const first = await keep.put(copy);
       const again = await keep.put(copy);
       expect(again).toEqual(first);

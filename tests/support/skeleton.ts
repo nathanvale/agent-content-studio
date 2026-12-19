@@ -2,6 +2,7 @@ import { expect } from "bun:test";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { runInProcess } from "agent-cli-kernel";
+import type { KeepPort, Ports } from "../../src/shared/ports.ts";
 import type { SignInState } from "../../src/studio/rules.ts";
 import { studioCli } from "../../src/commands/studio-cli.ts";
 import { builtInPacks } from "../../src/commands/settings.ts";
@@ -22,6 +23,9 @@ type Options = {
   readonly credentialsScript?: ConstructorParameters<typeof FakeCredentials>[1];
   readonly publishScript?: ConstructorParameters<typeof FakePublish>[2];
   readonly keep?: FakeKeep;
+  readonly keepPort?: KeepPort;
+  readonly keepAdapter?: (stateRoot: string) => Ports["keep"];
+  readonly stateFolder?: string;
 };
 
 export function skeleton(options: Options = {}) {
@@ -38,17 +42,21 @@ export function skeleton(options: Options = {}) {
     options.publishScript,
   );
   const keep = options.keep ?? new FakeKeep();
+  const stateRoot = join(home, options.stateFolder ?? "state");
   let now = 0;
   let minted = 0;
   const cli = studioCli({
-    stateRoot: join(home, "state"),
+    stateRoot,
     workingFolder: home,
     ports: {
       signIn: { kind: "ready", port: signIn },
       studio: { kind: "ready", port: studio },
       credentials: { kind: "ready", port: credentials },
       publish: { kind: "ready", port: publish },
-      keep: { kind: "ready", port: keep },
+      keep: options.keepAdapter?.(stateRoot) ?? {
+        kind: "ready",
+        port: options.keepPort ?? keep,
+      },
     },
     clock: {
       now: () => now,
@@ -86,7 +94,7 @@ export function skeleton(options: Options = {}) {
   writeFileSync(note, "# A made-up note\n\nTwo ideas worth a short talk.\n");
   return {
     home,
-    stateRoot: join(home, "state"),
+    stateRoot,
     note,
     run,
     outputs,

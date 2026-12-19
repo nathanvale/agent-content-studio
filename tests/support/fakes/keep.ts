@@ -5,12 +5,21 @@ import type { KeptCopy } from "./ports.ts";
 type Script = { readonly rateLimitPuts?: number };
 
 export class FakeKeep implements KeepPort {
+  readonly capabilities = {
+    keep: "fake",
+    contentHash: "sha256",
+    checksum: "none",
+    bagIt: true,
+  } as const;
   readonly calls: string[] = [];
   readonly puts: KeepCopy[] = [];
   private readonly kept = new Map<string, KeptCopy>();
   private rateLimited: number;
   constructor(script: Script = {}) {
     this.rateLimited = script.rateLimitPuts ?? 0;
+  }
+  ready(): Promise<Awaited<ReturnType<KeepPort["ready"]>>> {
+    return Promise.resolve({ kind: "ready" });
   }
   put(copy: KeepCopy): Promise<KeptCopy> {
     this.calls.push(`put ${copy.name}`);
