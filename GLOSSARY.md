@@ -35,10 +35,12 @@ _Avoid_: recipe, bundle, preset (a named composition, for an archetype)
 One file a Studio generates for a request: an audio overview, an infographic, a
 comic, a meme image, a video, a slide deck, a report, flashcards, a quiz, a
 mind map, a data table or a site. Every Artifact is at one stage: preview or
-final, and an audio Artifact may also be published or withdrawn. A Preview and
-an Episode are Artifacts at a stage. Promote replaces the preview file. Its
-Provenance records what made it, and the Keep Port holds the latest file at
-each stage. See also Provenance and Keep.
+final. A Preview is an Artifact at the preview stage, and Promote moves a
+Preview to final. A final Artifact never changes. Publishing a final audio
+Artifact makes an Episode, which points at the Artifact; being published is a
+stage of the Episode, not of the Artifact. An Artifact's Provenance records
+what made it, and the Keep Port holds every final Artifact. See also Episode,
+Provenance and Keep.
 _Avoid_: asset, output, deliverable, master (for an artifact)
 
 **Credential**:
@@ -49,18 +51,21 @@ password-manager Adapter may serve both Ports. See also Sign-in and Account.
 _Avoid_: auth token, token store (for a credential)
 
 **Episode**:
-An audio Artifact that Publish put in a Feed. It stays an Episode at the
-withdrawn stage, after Withdraw removes it from the Feed, and the Keep Port
-still holds it. An Episode is part of a Series and is numbered within it. An
-Artifact that is never published is not an Episode.
+One place in one Feed for a final audio Artifact, with an identity that never
+changes; at any time it points at one final Artifact. Publish makes it at the
+published stage; Withdraw moves it to the withdrawn stage; Replace gives it a
+new final Artifact and retains its identity, so podcast apps show it as the
+same Episode. One Artifact published to two Feeds makes two Episodes. An
+Episode is part of a Series and is numbered within it. An Artifact that is never
+published has no Episode. See also Artifact, Feed and Replace.
 _Avoid_: track, recording (for an episode)
-
 **Feed**:
 The podcast that Episodes are published to for listening, such as one private
-podcast. One Feed can hold many Series. The Publish Port puts it on the
-origin; the Feed itself is not a Port. See also Publish.
+podcast. Series and Episodes are part of a Feed. Each Feed is separate: a test
+Feed, for trying a change apart from the real one, holds its own Episodes. The
+Publish Port puts the Feed on the origin; the Feed itself is not a Port. See
+also Episode, Series and Publish.
 _Avoid_: channel, show (for a feed)
-
 **Job**:
 One generation that a Studio queues, from queued to running to completed or
 failed. A Job can outlive the Run that started it: after a crash, the Job
@@ -69,15 +74,18 @@ queue work have Jobs.
 _Avoid_: task, operation (for a job)
 
 **Keep**:
-The Port that holds a private copy of every Artifact at every stage, named by
-Series when it has one, and by Episode once it is one, with no duplicate
-copies. The Keep Port never drops a copy when an Episode is withdrawn. Write "Keep Port" in prose,
-because keep is also an ordinary verb. See also Publish and Artifact.
+The Port that holds a private copy of every final Artifact, together with its
+Provenance and a copy of the inputs it records (its Sources, or its prompt and
+reference images), so Remake still works after a Source changes. The Keep Port
+holds no Previews, and holds each final Artifact once, however many Episodes
+point at it. It never drops a copy when an Episode is withdrawn or its Artifact
+is replaced; it drops one only when one of its Sources is deleted at the
+owner's request. Write "Keep Port" in prose, because keep is also an ordinary
+verb. See also Publish and Artifact.
 _Avoid_: storage (for keep: the private copy), archive (for keep)
-
 **Keyed list**:
 A list Setting whose items each carry a Merge key, so a higher Layer or an
-Overlay can replace one item, or remove it with a Remove marker, without
+Overlay can override one item, or remove it with a Remove marker, without
 restating the rest. Item order comes from Layer, Overlay depth and key, never
 from the order Packs were loaded. A Keyed list is a kind of Setting.
 _Avoid_: array, ordered list (for a keyed list)
@@ -103,7 +111,7 @@ _Avoid_: project, workspace (for a notebook)
 
 **Overlay**:
 A kind of Pack built on one base Pack: it inherits the base's Settings and may
-replace or remove them, and it wins over its base without a conflict.
+override or remove them, and it wins over its base without a conflict.
 _Avoid_: child pack, extension (for an overlay)
 
 **Pack**:
@@ -134,7 +142,8 @@ _Avoid_: integration, interface (for a port)
 An Artifact at the preview stage, made under a Profile marked draft to check it
 cheaply. A Preview never reaches a Feed; Promote moves it to final. See also
 Promote.
-_Avoid_: draft artifact, test episode (for a preview)
+_Avoid_: draft artifact (for a preview); test episode (write "Episode in a test
+Feed")
 
 **Profile**:
 A named set of Setting overrides that a Run activates explicitly, such as
@@ -153,15 +162,16 @@ _Avoid_: publish (for promoting a preview), finalise (for promote)
 The record of what made an Artifact: its Sources, or for an image Studio its
 prompt and reference images with their Reference roles; its Pack references;
 its Run Settings; and its Studio. Promote and Remake generate again from it. A
-remake is close, not exact: a Studio or a web Source can change after the
-Artifact was made. See also Artifact, Pack reference and Remake.
+remake is close, not exact: a Studio can change after the Artifact was made.
+Remake uses the Keep Port's copy of its inputs. See also Artifact, Keep, Pack
+reference and Remake.
 _Avoid_: lockfile, metadata (for provenance)
 
 **Publish**:
 The Port that puts Episodes and the Feed on an origin that podcast apps stream
-from, moving an audio Artifact from final to published, where it is an
-Episode. See also Feed, Keep and
-Withdraw.
+from. Publishing a final audio Artifact to a named Feed makes an Episode at the
+published stage. Publish names both the Port and its action. See also Feed,
+Keep, Replace and Withdraw.
 _Avoid_: storage (for publish: the streaming origin), host, upload (for publish)
 
 **Reference role**:
@@ -171,26 +181,32 @@ typography, outfit or expression. Write "style reference" for the role and
 _Avoid_: image type, tag (for a reference role)
 
 **Remake**:
-Generate a final or published Artifact again from everything its Provenance
-records. See also Promote and Provenance.
+Generate a final Artifact again from everything its Provenance records, as a
+new final Artifact. Replace can put a remade audio Artifact into an existing
+Episode. See also Promote, Provenance and Replace.
 _Avoid_: regenerate, rerun (for remake)
-
 **Remove marker**:
 A Keyed list item that removes the item with the same Merge key from the Layers
 below it. A Remove marker for a key nothing defines is refused, and the removal
 stays in the resolved Settings with its source Layer.
 _Avoid_: delete, tombstone, null (for a remove marker)
 
+**Replace**:
+Give an Episode a new final audio Artifact, such as one made by Remake,
+retaining the Episode's identity so podcast apps show the same Episode with new
+audio. The earlier Artifact stays in the Keep Port. See also Episode, Publish,
+Remake and Withdraw.
+_Avoid_: republish, update, re-upload (for replace)
 **Run**:
 One invocation of the command-line tool. Its flags and its Profile form the Run
 Layer.
 _Avoid_: session, execution (for a run)
 
 **Series**:
-A named, ordered set of Episodes made from one Archetype. Episodes are numbered
-within their Series, and one Feed can hold many Series.
+A named, ordered set of Episodes in one Feed, whose Artifacts are made from one
+Archetype. A Series is part of a Feed, and Episodes are numbered within their
+Series.
 _Avoid_: season, playlist (for a series)
-
 **Setting**:
 One named, typed value that shapes an Artifact, such as its language or its
 length, resolved through the Layers. A Keyed list is a kind of Setting.
@@ -223,9 +239,9 @@ unsupported. See also Reference role.
 _Avoid_: provider, backend, engine (for a studio)
 
 **Withdraw**:
-Remove a published Episode from its Feed, moving it to the withdrawn stage. The
-Keep Port still holds it; nothing is lost. See also
-Publish.
+Remove a published Episode from its Feed, moving the Episode to the withdrawn
+stage. The Keep Port still holds its Artifact; nothing is lost. See also Publish
+and Replace.
 _Avoid_: unpublish, take down (for withdraw)
 
 ## Words that need a qualifier
