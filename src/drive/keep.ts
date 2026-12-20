@@ -35,6 +35,10 @@ const pendingManifest = `${manifestPath}.pending`;
 const contentHashPattern = /^[0-9a-f]{64}$/;
 const rerun = "artifact promote <artifact>";
 
+function withAccountHint(repair: string): string {
+  return `${repair} gog auth list names the accounts gog has signed in; sign one in with gog auth add <account> --services drive.`;
+}
+
 function signInRepair(
   reason: "no-account" | "no-credentials" | "no-token",
   account: string,
@@ -88,7 +92,8 @@ export class DriveKeep implements KeepPort {
     channel: "read" | "write" = "read",
   ): Promise<readonly DriveItem[]> {
     const { account } = this.tools;
-    if (!account.ok) throw refusedWith(account.cause, account.repair);
+    if (!account.ok)
+      throw refusedWith(account.cause, withAccountHint(account.repair));
     const full = ["--account", account.value, ...args, "--json", "--no-input"];
     const answer = decodeDrive(
       await (channel === "write"
@@ -181,7 +186,7 @@ export class DriveKeep implements KeepPort {
       return {
         kind: "refused",
         cause: chosen.cause,
-        repair: `${chosen.repair} gog auth list names the accounts gog has signed in; sign one in with gog auth add <account> --services drive.`,
+        repair: withAccountHint(chosen.repair),
       };
     const account = chosen.value;
     const answer = decodeDrive(

@@ -107,4 +107,25 @@ describe("the drive Keep Adapter checks the keep-folder's write access at ready"
         "Set it, then run this command again. gog auth list names the accounts gog has signed in; sign one in with gog auth add <account> --services drive.",
     });
   });
+  test("find without ready adds the same gog account hint to an unset keep-account refusal", async () => {
+    const keep = new DriveKeep({
+      folder: keepFolder,
+      account: {
+        ok: false,
+        cause: "The keep-account Setting is not set",
+        repair: "Set it, then run this command again.",
+      },
+      gog: () => Promise.reject(new Error("no gog call in this test")),
+      write: noWrite,
+      stage: new RecordedDrive().stage,
+    });
+    const refusal = await keep.find("0".repeat(64)).then(
+      () => "resolved",
+      (error: unknown) =>
+        error instanceof Error ? error.message : String(error),
+    );
+    expect(refusal).toBe(
+      "The keep-account Setting is not set. Set it, then run this command again. gog auth list names the accounts gog has signed in; sign one in with gog auth add <account> --services drive.",
+    );
+  });
 });
