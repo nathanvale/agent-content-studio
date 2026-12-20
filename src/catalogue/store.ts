@@ -126,17 +126,25 @@ async function entryKind(
   }
 }
 
+async function madeFolder(
+  path: string,
+): Promise<"folder" | "link" | "other" | "missing"> {
+  if ((await entryKind(path)) !== "missing") return entryKind(path);
+  try {
+    await mkdir(path);
+  } catch (error) {
+    if (codeOf(error) !== "EEXIST") throw error;
+  }
+  return entryKind(path);
+}
+
 async function makeFolders(root: string, path: string): Promise<void> {
   await mkdir(root, { recursive: true });
   let current = root;
   for (const segment of relative(root, dirname(path)).split(sep)) {
     if (segment === "" || segment === ".") continue;
     current = join(current, segment);
-    if ((await entryKind(current)) === "missing")
-      await mkdir(current).catch((error: unknown) => {
-        if (codeOf(error) !== "EEXIST") throw error;
-      });
-    const kind = await entryKind(current);
+    const kind = await madeFolder(current);
     if (kind === "link")
       failure(
         `${path} was not written: ${current} is a symbolic link, and the catalogue writes only inside its own folders. Replace the link with a real folder, ${rerun}`,
