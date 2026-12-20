@@ -6,7 +6,10 @@ import { runProcessRecorded } from "agent-cli-kernel/testing";
 import type { KeepPort, Ports } from "../../src/shared/ports.ts";
 import type { SignInState } from "../../src/studio/rules.ts";
 import { studioCli } from "../../src/commands/studio-cli.ts";
+import type { Wiring } from "../../src/commands/wiring.ts";
+import { localChecks } from "../../src/doctor/local.ts";
 import { builtInPacks } from "../../src/commands/settings.ts";
+import { FakeCheckout } from "./fakes/checkout.ts";
 import { FakeCredentials } from "./fakes/credentials.ts";
 import { FakeKeep } from "./fakes/keep.ts";
 import { FakePublish } from "./fakes/publish.ts";
@@ -27,6 +30,7 @@ type Options = {
   readonly keepPort?: KeepPort;
   readonly keepAdapter?: (stateRoot: string) => Ports["keep"];
   readonly stateFolder?: string;
+  readonly checks?: Wiring["checks"];
 };
 
 export function skeleton(options: Options = {}) {
@@ -79,6 +83,7 @@ export function skeleton(options: Options = {}) {
     },
     packs: options.packs ?? builtInPacks,
     pollMilliseconds: 1000,
+    checks: options.checks ?? (() => localChecks(new FakeCheckout())),
   });
   const invoke = runInProcess(cli.contract, cli.setup);
   const invokePlain = runProcessRecorded(cli.contract, cli.setup);

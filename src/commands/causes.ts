@@ -31,6 +31,10 @@ export const causes = {
   DOMAIN_KEEP_REFUSED: nextRow,
   DOMAIN_EPISODE_WITHDRAWN: nextRow,
   DOMAIN_STATE_UNREADABLE: nextRow,
+  DOMAIN_SETUP_CHECK_FAILED: {
+    ...commonCauses.DOMAIN_PRECONDITION_UNMET,
+    carriesData: true,
+  },
   DOMAIN_CHANGE_HELD: handoffRow,
   DOMAIN_RUN_UNRESOLVED: handoffRow,
   DOMAIN_STATE_UNAVAILABLE: handoffRow,
