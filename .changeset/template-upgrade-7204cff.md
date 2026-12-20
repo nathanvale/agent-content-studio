@@ -2,4 +2,4 @@
 "agent-content-studio": patch
 ---
 
-Upgraded template d6980dd to b9a8715
+Upgraded template d6980dd to 7204cff
