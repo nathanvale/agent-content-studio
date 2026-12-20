@@ -1,6 +1,7 @@
 import { fieldOf } from "../settings/rules.ts";
-import { lstat, mkdir, readdir } from "node:fs/promises";
+import { lstat, mkdir } from "node:fs/promises";
 import { basename, dirname, join, relative, sep } from "node:path";
+import { partialWrite } from "./partial-write.ts";
 import {
   readRootedFile,
   type RootedWriteResult,
@@ -160,32 +161,6 @@ async function makeFolders(root: string, path: string): Promise<void> {
   }
 }
 
-async function leftoverTemporary(path: string): Promise<string | undefined> {
-  const prefix = `.${basename(path)}.tmp-`;
-  const record = await lstat(path);
-  const folder = dirname(path);
-  for (const name of await readdir(folder)) {
-    if (!name.startsWith(prefix)) continue;
-    const candidate = join(folder, name);
-    const entry = await lstat(candidate);
-    if (entry.isFile() && entry.dev === record.dev && entry.ino === record.ino)
-      return candidate;
-  }
-  return undefined;
-}
-
-async function refuseLeftover(
-  result: RootedWriteResult,
-  path: string,
-): Promise<void> {
-  if (result.kind !== "refused" || result.reason !== "hard-link") return;
-  const leftover = await leftoverTemporary(path);
-  if (leftover !== undefined)
-    failure(
-      `${path} was not written: it is still hard-linked to ${leftover}, the temporary file an interrupted write left beside it. The record already holds that write's bytes; remove ${leftover}, ${rerun}`,
-    );
-}
-
 const linkSettleAttempts = 10;
 const linkSettleMilliseconds = 20;
 
@@ -195,6 +170,23 @@ async function settledRecord(root: string, path: string): Promise<boolean> {
     await Bun.sleep(linkSettleMilliseconds);
   }
   return false;
+}
+
+async function linkedOutcome(
+  root: string,
+  path: string,
+  result: RootedWriteResult,
+  createOnly: boolean,
+): Promise<WriteOutcome> {
+  if (createOnly && (await settledRecord(root, path))) return "exists";
+  const temporary = await partialWrite(path);
+  if (temporary !== undefined)
+    failure(
+      `${path} was not written: it is still hard-linked to ${temporary}, the temporary name a catalogue write uses while it publishes a record. Another agent-content-studio command may still be finishing that write, so wait for it and run the command again first. If the refusal stays, that write was cut short: remove it only when no other agent-content-studio command is running, ${rerun}`,
+    );
+  if (createOnly && readCatalogueJson(root, path).kind === "read")
+    return "exists";
+  return outcomeOf(result, path);
 }
 
 async function writeRecord(
@@ -212,14 +204,8 @@ async function writeRecord(
     mode: 0o600,
     createOnly,
   });
-  if (
-    createOnly &&
-    result.kind === "refused" &&
-    result.reason === "hard-link" &&
-    (await settledRecord(root, path))
-  )
-    return "exists";
-  await refuseLeftover(result, path);
+  if (result.kind === "refused" && result.reason === "hard-link")
+    return linkedOutcome(root, path, result, createOnly);
   return outcomeOf(result, path);
 }
 

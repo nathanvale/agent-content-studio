@@ -11,7 +11,9 @@ import {
   symlinkSync,
   writeFileSync,
 } from "node:fs";
+import { lstat } from "node:fs/promises";
 import { join } from "node:path";
+import { partialWrite } from "../src/catalogue/partial-write.ts";
 import {
   createCatalogueBytes,
   writeCatalogueBytes,
@@ -138,7 +140,7 @@ describe("createCatalogueBytes and links", () => {
     expect(message).toEndWith("then run the command again.");
   });
 
-  test("a record still hard-linked to a temporary file an interrupted write left names that file", async () => {
+  test("a record still hard-linked to a writer's temporary file names that file and asks to wait first", async () => {
     const root = testFolder("catalogue-store-");
     mkdirSync(join(root, "episodes"));
     const path = join(root, "episodes", "art-left.guid.json");
@@ -154,10 +156,52 @@ describe("createCatalogueBytes and links", () => {
       () => writeCatalogueBytes(root, path, encode("{}\n")),
     ]) {
       const message = await rejection(write());
-      expect(message).toContain(`remove ${leftover}`);
-      expect(message).toEndWith("then run the command again.");
+      expect(message).toContain(leftover);
+      expect(message).toContain("may still be finishing");
+      expect(message).not.toContain("interrupted");
+      expect(message).toContain(
+        "remove it only when no other agent-content-studio command is running",
+      );
     }
     expect(readFileSync(path, "utf8")).toBe('{"guid":"first"}\n');
     expect(lstatSync(leftover).isFile()).toBe(true);
+  });
+});
+
+class Gone extends Error {
+  readonly code = "ENOENT";
+  constructor(path: string) {
+    super(`ENOENT: no such file, lstat '${path}'`);
+  }
+}
+
+function recordWithWriterName(): { path: string; writerName: string } {
+  const root = testFolder("catalogue-store-");
+  mkdirSync(join(root, "episodes"));
+  const path = join(root, "episodes", "art-race.guid.json");
+  writeFileSync(path, '{"guid":"theirs"}\n');
+  const writerName = join(
+    root,
+    "episodes",
+    ".art-race.guid.json.tmp-4242-0b6f1c9e-2d1a-4c55-9f0e-7a1d2b3c4d5e",
+  );
+  linkSync(path, writerName);
+  return { path, writerName };
+}
+
+describe("partialWrite finds a writer's name still linked to a record", () => {
+  test("a writer's name still linked to the record is found", async () => {
+    const { path, writerName } = recordWithWriterName();
+    expect(await partialWrite(path)).toBe(writerName);
+  });
+
+  test("a writer's name removed between the listing and its inspection is skipped", async () => {
+    const { path, writerName } = recordWithWriterName();
+    const removedMidScan = (inspected: string) => {
+      if (inspected !== writerName) return lstat(inspected);
+      rmSync(writerName);
+      return Promise.reject(new Gone(inspected));
+    };
+    expect(await partialWrite(path, removedMidScan)).toBeUndefined();
   });
 });
