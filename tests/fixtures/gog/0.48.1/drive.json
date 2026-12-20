@@ -1,7 +1,8 @@
 {
-  "provisional": false,
+  "provisional": true,
   "gog": "0.48.1",
-  "recordedBy": "scripts/record-drive.ts",
+  "recordedBy": null,
+  "provisionalReason": "get-folder and get-folder-read-only were edited by hand to add capabilities.canAddChildren; record again with bun run record:drive --scratch-folder <Drive folder ID> --account <gog account>.",
   "outputs": {
     "get-folder": {
       "args": [
@@ -9,13 +10,28 @@
         "get",
         "made-up-keep-folder-01",
         "--fields",
-        "id,name,mimeType",
+        "id,name,mimeType,capabilities/canAddChildren",
         "--json",
         "--no-input"
       ],
       "exitCode": 0,
-      "stdout": "{\n  \"file\": {\n    \"id\": \"made-up-keep-folder-01\",\n    \"mimeType\": \"application/vnd.google-apps.folder\",\n    \"name\": \"made-up-id-08\"\n  }\n}\n",
+      "stdout": "{\n  \"file\": {\n    \"capabilities\": {\n      \"canAddChildren\": true\n    },\n    \"id\": \"made-up-keep-folder-01\",\n    \"mimeType\": \"application/vnd.google-apps.folder\",\n    \"name\": \"made-up-id-08\"\n  }\n}\n",
       "stderr": ""
+    },
+    "get-folder-read-only": {
+      "args": [
+        "drive",
+        "get",
+        "made-up-keep-folder-01",
+        "--fields",
+        "id,name,mimeType,capabilities/canAddChildren",
+        "--json",
+        "--no-input"
+      ],
+      "exitCode": 0,
+      "stdout": "{\n  \"file\": {\n    \"capabilities\": {},\n    \"id\": \"made-up-keep-folder-01\",\n    \"mimeType\": \"application/vnd.google-apps.folder\",\n    \"name\": \"made-up-id-08\"\n  }\n}\n",
+      "stderr": "",
+      "synthesized": "Derived from the recorded get-folder output with capabilities emptied, which is how gog 0.48.1 prints canAddChildren false (it drops a nested false); recording a read-only folder would need a second Drive account."
     },
     "search-empty": {
       "args": [

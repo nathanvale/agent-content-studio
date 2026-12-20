@@ -23,7 +23,24 @@ type DriveItem = {
   readonly name: string;
   readonly folder: boolean;
   readonly md5: string | undefined;
+  readonly writeAccess: WriteAccess;
 };
+
+type WriteAccess = "writable" | "read-only" | "not-asked" | "unreadable";
+
+function writeAccessOf(capabilities: unknown): WriteAccess {
+  if (capabilities === undefined) return "not-asked";
+  if (
+    typeof capabilities !== "object" ||
+    capabilities === null ||
+    Array.isArray(capabilities)
+  )
+    return "unreadable";
+  const add = fieldOf(capabilities, "canAddChildren");
+  if (add === true) return "writable";
+  if (add === undefined || add === false) return "read-only";
+  return "unreadable";
+}
 
 const folderType = "application/vnd.google-apps.folder";
 const usageExit = 2;
@@ -117,6 +134,7 @@ function itemOf(raw: unknown): DriveItem | undefined {
   const name = fieldOf(raw, "name");
   const mimeType = fieldOf(raw, "mimeType");
   const md5 = fieldOf(raw, "md5Checksum");
+  const capabilities = fieldOf(raw, "capabilities");
   if (typeof id !== "string" || id === "" || typeof name !== "string")
     return undefined;
   if (
@@ -124,7 +142,13 @@ function itemOf(raw: unknown): DriveItem | undefined {
     (typeof md5 !== "string" || !/^[0-9a-f]{32}$/.test(md5))
   )
     return undefined;
-  return { id, name, folder: mimeType === folderType, md5 };
+  return {
+    id,
+    name,
+    folder: mimeType === folderType,
+    md5,
+    writeAccess: writeAccessOf(capabilities),
+  };
 }
 
 const shapeRepair =
@@ -152,6 +176,40 @@ export function parseDrive(raw: unknown): Parsed<readonly DriveItem[]> {
         shapeRepair,
       )
     : { ok: true, value: [single] };
+}
+
+export function decideKeepFolder(
+  item: DriveItem | undefined,
+  notFolderRepair: string,
+): Parsed<"ready"> {
+  if (item?.folder !== true)
+    return refuse(
+      "The keep-folder Setting names a Drive item that is not a folder",
+      notFolderRepair,
+    );
+  switch (item.writeAccess) {
+    case "writable":
+      return { ok: true, value: "ready" };
+    case "read-only":
+      return refuse(
+        "The keep-folder Setting names a Drive folder this account can only read",
+        "Ask the folder's owner to give this account edit access, or set the keep-folder Setting to a Drive folder this account can write, then run this command again.",
+      );
+    case "not-asked":
+      return refuse(
+        "gog answered with no capabilities for the keep-folder",
+        shapeRepair,
+      );
+    case "unreadable":
+      return refuse(
+        "gog answered with a keep-folder capabilities.canAddChildren that is not true or false",
+        shapeRepair,
+      );
+    default: {
+      const unhandled: never = item.writeAccess;
+      return unhandled;
+    }
+  }
 }
 
 export function decideContent(

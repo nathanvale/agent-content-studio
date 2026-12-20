@@ -2,7 +2,12 @@ import { createHash } from "node:crypto";
 import type { KeepCopy } from "../keep/rules.ts";
 import type { Parsed } from "../settings/rules.ts";
 import type { KeepPort } from "../shared/ports.ts";
-import { decideContent, decodeDrive, parseDrive } from "./rules.ts";
+import {
+  decideContent,
+  decideKeepFolder,
+  decodeDrive,
+  parseDrive,
+} from "./rules.ts";
 
 type GogExit = Parameters<typeof decodeDrive>[0];
 type DriveItem = Extract<
@@ -183,7 +188,7 @@ export class DriveKeep implements KeepPort {
         "get",
         folder,
         "--fields",
-        "id,name,mimeType",
+        "id,name,mimeType,capabilities/canAddChildren",
         "--json",
         "--no-input",
       ]),
@@ -199,12 +204,13 @@ export class DriveKeep implements KeepPort {
             cause: parsed.cause,
             repair: parsed.repair,
           };
-        return parsed.value[0]?.folder === true
+        const decision = decideKeepFolder(parsed.value[0], setRepair);
+        return decision.ok
           ? { kind: "ready" }
           : {
               kind: "refused",
-              cause: `The keep-folder Setting names a Drive item that is not a folder`,
-              repair: setRepair,
+              cause: decision.cause,
+              repair: decision.repair,
             };
       }
       case "signed-out":

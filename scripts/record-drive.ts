@@ -11,6 +11,7 @@ import { parseArgs } from "node:util";
 import type { ProgramRequest, ProgramResult } from "agent-cli-kernel";
 import { driveKeepFor } from "../src/commands/keep-wiring.ts";
 import { keepCopyFor } from "../src/keep/rules.ts";
+import { fieldOf } from "../src/settings/rules.ts";
 import { runChildAndWait } from "./process-runner.ts";
 import { refusalDocsUrl, refusalLine, runEntry } from "./refusal-entry.ts";
 
@@ -40,6 +41,7 @@ const tokenPrefix = /ya29\.|1\/\/0/g;
 
 const expectedExits: Readonly<Record<string, readonly number[]>> = {
   "get-folder": [0],
+  "get-folder-read-only": [0],
   "get-file": [0],
   "get-missing": [5],
   "search-found": [0],
@@ -94,8 +96,11 @@ function outputName(output: Output): string | undefined {
   const fields = output.args[output.args.indexOf("--fields") + 1] ?? "";
   if (output.exitCode === 3 && verb === "search") return "search-empty";
   if (output.exitCode !== 0) return undefined;
-  if (verb === "get")
-    return fields.includes("md5Checksum") ? "get-file" : "get-folder";
+  if (verb === "get") {
+    if (fields.includes("md5Checksum")) return "get-file";
+    if (fields.includes("capabilities/canAddChildren")) return "get-folder";
+    return undefined;
+  }
   if (verb === "search")
     return output.stdout.includes('"id"') ? "search-found" : "search-empty";
   if (verb === "mkdir" || verb === "upload" || verb === "rename") return verb;
@@ -260,6 +265,31 @@ export const recordDrive = {
   exitProblems,
 };
 
+function readOnlyFolderOutput(folderOutput: Output | undefined): Output {
+  if (folderOutput === undefined)
+    throw refused(
+      "The recording has no get-folder output to derive get-folder-read-only from",
+      "Run bun run record:drive again against a scratch folder this account can write.",
+    );
+  const folderJson: unknown = JSON.parse(folderOutput.stdout);
+  const folderFile = fieldOf(folderJson, "file");
+  if (
+    typeof folderFile !== "object" ||
+    folderFile === null ||
+    fieldOf(fieldOf(folderFile, "capabilities"), "canAddChildren") !== true
+  )
+    throw refused(
+      "The recorded get-folder output does not show capabilities.canAddChildren as true",
+      "Record against a scratch folder this account can write, then run bun run record:drive again.",
+    );
+  return {
+    ...folderOutput,
+    stdout: `${JSON.stringify({ file: { ...folderFile, capabilities: {} } }, null, 2)}\n`,
+    synthesized:
+      "Derived from the recorded get-folder output with capabilities emptied, which is how gog 0.48.1 prints canAddChildren false (it drops a nested false); recording a read-only folder would need a second Drive account.",
+  };
+}
+
 async function record(): Promise<number> {
   const { values } = parseArgs({
     options: {
@@ -321,6 +351,9 @@ async function record(): Promise<number> {
     if (!made.ok) throw refused(made.cause, made.repair);
     const ready = await made.value.ready();
     if (ready.kind !== "ready") throw refused(ready.cause, ready.repair);
+    outputs["get-folder-read-only"] = readOnlyFolderOutput(
+      outputs["get-folder"],
+    );
     const copy = keepCopyFor({
       artifact: `art-record-${crypto.randomUUID().slice(0, 8)}`,
       audio: new TextEncoder().encode(
