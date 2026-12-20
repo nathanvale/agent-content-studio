@@ -65,3 +65,9 @@ export function checkoutChecks(
     return localChecks(checkout);
   };
 }
+
+export function setupChecksFrom(
+  ...sources: readonly Wiring["checks"][]
+): Wiring["checks"] {
+  return (inspect) => sources.flatMap((source) => source(inspect));
+}

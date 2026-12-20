@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import type { Check, KeepSetupCheck } from "../doctor/rules.ts";
 
 type KeepEntry = { readonly path: string; readonly bytes: Uint8Array };
 
@@ -46,4 +47,28 @@ export function keepCopyFor(found: {
       { path: "manifest-sha256.txt", bytes: manifestBytes },
     ],
   };
+}
+
+type KeepLooks = {
+  readonly [I in KeepSetupCheck]: Check["look"];
+};
+
+export function keepChecks(looks: KeepLooks): readonly Check[] {
+  return [
+    {
+      id: "keep.client.present",
+      requires: [],
+      look: looks["keep.client.present"],
+    },
+    {
+      id: "keep.account.signed-in",
+      requires: ["keep.client.present"],
+      look: looks["keep.account.signed-in"],
+    },
+    {
+      id: "keep.folder.ready",
+      requires: ["keep.account.signed-in"],
+      look: looks["keep.folder.ready"],
+    },
+  ];
 }
