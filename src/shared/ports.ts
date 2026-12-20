@@ -97,6 +97,18 @@ export type Adapter<P> =
   | { readonly kind: "ready"; readonly port: P }
   | { readonly kind: "missing"; readonly module: string };
 
+type KeepSetting = Parsed<{
+  readonly name: string;
+  readonly value: string;
+  readonly layer: "user";
+  readonly from: string;
+}>;
+
+type KeepPrograms = {
+  readonly inspect: (request: ProgramRequest) => Promise<ProgramResult>;
+  readonly write: (request: ProgramRequest) => Promise<ProgramResult>;
+};
+
 export type Ports = {
   readonly signIn: Adapter<SignInPort>;
   readonly studio: Adapter<StudioPort>;
@@ -107,15 +119,13 @@ export type Ports = {
     | {
         readonly kind: "per-run";
         readonly module: string;
-        settings(): readonly Parsed<{
-          readonly name: string;
-          readonly value: string;
-          readonly layer: "user";
-          readonly from: string;
-        }>[];
-        make(programs: {
-          readonly inspect: (request: ProgramRequest) => Promise<ProgramResult>;
-          readonly write: (request: ProgramRequest) => Promise<ProgramResult>;
-        }): Parsed<KeepPort>;
+        settings(): readonly KeepSetting[];
+        make(programs: KeepPrograms): Parsed<KeepPort>;
+      }
+    | {
+        readonly kind: "client";
+        readonly module: string;
+        settings(): readonly KeepSetting[];
+        make(): Parsed<KeepPort>;
       };
 };

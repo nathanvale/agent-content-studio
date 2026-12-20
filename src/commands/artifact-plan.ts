@@ -75,6 +75,31 @@ export function artifactMakePlan(wiring: Wiring) {
   });
 }
 
+const keepSettingNames = ["keep-folder", "keep-account"];
+
+function keepSettingsFor(adapter: Wiring["ports"]["keep"]) {
+  switch (adapter.kind) {
+    case "per-run":
+    case "client":
+      return adapter.settings().map((kept, at) =>
+        kept.ok
+          ? { ...kept.value }
+          : {
+              name: keepSettingNames[at] ?? "keep",
+              layer: "user",
+              refused: `${kept.cause}. ${kept.repair}`,
+            },
+      );
+    case "ready":
+    case "missing":
+      return [];
+    default: {
+      const unhandled: never = adapter;
+      return unhandled;
+    }
+  }
+}
+
 export function artifactPromotePlan(wiring: Wiring, catalogue: Catalogue) {
   return command({
     identity: promoteIdentity,
@@ -98,20 +123,7 @@ export function artifactPromotePlan(wiring: Wiring, catalogue: Catalogue) {
           { message: checked.message, data: null, effects: unchangedEffects },
         );
       const { key, settings } = checked;
-      const adapter = wiring.ports.keep;
-      const keepNames = ["keep-folder", "keep-account"];
-      const keepSettings =
-        adapter.kind === "per-run"
-          ? adapter.settings().map((kept, at) =>
-              kept.ok
-                ? { ...kept.value }
-                : {
-                    name: keepNames[at] ?? "keep",
-                    layer: "user",
-                    refused: `${kept.cause}. ${kept.repair}`,
-                  },
-            )
-          : [];
+      const keepSettings = keepSettingsFor(wiring.ports.keep);
       return context.result(
         {
           commandIdentity: promoteIdentity,
