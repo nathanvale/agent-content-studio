@@ -114,3 +114,24 @@ test("a bun.lock that is not UTF-8 text gives unknown through the strict decoder
     "packages.locked unknown: bun.lock cannot be read.",
   );
 });
+
+test("a link that stops at the store entry's node_modules, short of the package folder, fails packages.locked", async () => {
+  const root = testFolder("doctor-wiring-");
+  writeFileSync(join(root, "bun.lock"), lockfile);
+  const entry = join(
+    root,
+    "node_modules",
+    ".bun",
+    "turbo@2.11.13",
+    "node_modules",
+  );
+  mkdirSync(join(entry, "turbo"), { recursive: true });
+  symlinkSync(entry, join(root, "node_modules", "turbo"));
+  const result = await doctorIn(
+    checkoutChecks(root, stubMise(root, "echo '{}'")),
+  );
+  expect(result.exitCode, result.message).toBe(3);
+  expect(result.message).toContain(
+    "packages.locked fail: 1 of 1 direct packages differ from bun.lock: turbo.",
+  );
+});

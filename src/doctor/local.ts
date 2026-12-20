@@ -143,7 +143,8 @@ function lockedPackagesOf(
 ): Map<string, LockedPackage> | undefined {
   const root = fieldOf(fieldOf(lock, "workspaces"), "");
   const packages = fieldOf(lock, "packages");
-  if (root === undefined || fieldsOf(packages) === undefined) return undefined;
+  if (fieldsOf(root) === undefined || fieldsOf(packages) === undefined)
+    return undefined;
   const locked = new Map<string, LockedPackage>();
   const read = ["dependencies", "devDependencies"].every((group) =>
     lockedGroup(fieldOf(root, group), packages, locked),
@@ -151,14 +152,17 @@ function lockedPackagesOf(
   return read ? locked : undefined;
 }
 
-function storeKeyOf(folder: string): string | undefined {
+function storeKeyOf(folder: string, name: string): string | undefined {
   const parts = folder.split(/[\\/]/);
   const store = parts.lastIndexOf(".bun");
-  return store === -1 ? undefined : parts[store + 1];
+  if (store === -1) return undefined;
+  const below = parts.slice(store + 2).join("/");
+  return below === `node_modules/${name}` ? parts[store + 1] : undefined;
 }
 
 function matchesLock(resolved: string, folder: string | undefined): boolean {
-  const key = folder === undefined ? undefined : storeKeyOf(folder);
+  const name = resolved.slice(0, resolved.indexOf("@", 1));
+  const key = folder === undefined ? undefined : storeKeyOf(folder, name);
   const expected = resolved.replaceAll(/[/:#]/g, "+");
   return key === expected || key?.startsWith(`${expected}+`) === true;
 }

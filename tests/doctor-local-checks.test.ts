@@ -101,3 +101,39 @@ test("no pinned tools is a pass", async () => {
     },
   });
 });
+
+test.each([
+  '{"workspaces":{"":null},"packages":{}}',
+  '{"workspaces":{"":[]},"packages":{}}',
+])(
+  "a root workspace that is not an object, as in %s, gives unknown, not pass",
+  async (lockfile) => {
+    const result = await lockedEntry(new FakeCheckout({ lockfile }));
+    expect(result.exitCode, result.message).toBe(75);
+    expect(result.message).toContain(
+      "packages.locked unknown: bun.lock holds a package list this tool cannot read.",
+    );
+  },
+);
+
+test("a root workspace object with no dependencies is valid and passes", async () => {
+  const studio = skeleton({
+    checks: () =>
+      localChecks(
+        new FakeCheckout({ lockfile: '{"workspaces":{"":{}},"packages":{}}' }),
+      ),
+  });
+  expect(await studio.run(["doctor"])).toMatchObject({
+    exitCode: 0,
+    data: {
+      checks: [
+        { id: "tools.pinned" },
+        {
+          id: "packages.locked",
+          status: "pass",
+          cause: "0 direct packages match bun.lock.",
+        },
+      ],
+    },
+  });
+});
