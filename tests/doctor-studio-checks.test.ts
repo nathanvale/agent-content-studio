@@ -11,7 +11,6 @@ import { skeleton } from "./support/skeleton.ts";
 
 type Tools = Parameters<typeof studioSignInChecks>[0];
 
-const anyText: unknown = expect.any(String);
 const containing = (text: string): unknown => expect.stringContaining(text);
 const endsInDoctor: unknown = expect.stringMatching(
   / agent-content-studio doctor$/,
@@ -58,7 +57,8 @@ describe("the Studio Adapter's studio.signed-in check, driven by hand-made nlm f
           id: "studio.signed-in",
           port: "studio",
           status: "pass",
-          cause: anyText,
+          cause:
+            "NotebookLM accepts the saved sign-in of nlm's default NotebookLM profile. The check writes nothing of its own; nlm rewrites only its own saved sign-in cache while checking, and nothing changes in NotebookLM.",
           repair: null,
         },
       ],

@@ -61,7 +61,7 @@ function reportOf(exit: ProgramExit, limit: number): CheckReport {
     return {
       status: "pass",
       cause:
-        "NotebookLM accepts the saved sign-in of nlm's default NotebookLM profile.",
+        "NotebookLM accepts the saved sign-in of nlm's default NotebookLM profile. The check writes nothing of its own; nlm rewrites only its own saved sign-in cache while checking, and nothing changes in NotebookLM.",
       repair: null,
     };
   if (exit.exitCode === 2 && said(exit.stdout, expiredAnswers))
