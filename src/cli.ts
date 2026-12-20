@@ -23,7 +23,7 @@ const { contract, setup } = studioCli({
     studio: missing("notebooklm"),
     credentials: missing("credentials"),
     publish: missing("r2"),
-    keep: driveKeepFor(stateRoot, Bun.which("gog")),
+    keep: driveKeepFor(stateRoot),
   },
   clock: {
     now: () => Date.now(),
