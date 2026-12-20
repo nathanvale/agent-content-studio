@@ -1,6 +1,6 @@
 import { fieldOf } from "../settings/rules.ts";
 import { unknownReport, setupCommand } from "./rules.ts";
-import type { Check, CheckReport } from "./rules.ts";
+import type { Check, CheckReport, FixProgram } from "./rules.ts";
 
 export type ToolList =
   | { readonly kind: "missing" }
@@ -201,13 +201,37 @@ async function packagesLocked(checkout: Checkout): Promise<CheckReport> {
   };
 }
 
-export function localChecks(checkout: Checkout): readonly Check[] {
+function fixWith(
+  program: FixProgram | undefined,
+  tool: string,
+  args: readonly string[],
+): Pick<Check, "fix"> {
+  return program === undefined
+    ? {}
+    : {
+        fix: {
+          program: [tool, ...args].join(" "),
+          run: (change) => program(change, tool, args),
+        },
+      };
+}
+
+export function localChecks(
+  checkout: Checkout,
+  program?: FixProgram,
+): readonly Check[] {
   return [
-    { id: "tools.pinned", requires: [], look: () => toolsPinned(checkout) },
+    {
+      id: "tools.pinned",
+      requires: [],
+      look: () => toolsPinned(checkout),
+      ...fixWith(program, "mise", ["install"]),
+    },
     {
       id: "packages.locked",
       requires: ["tools.pinned"],
       look: () => packagesLocked(checkout),
+      ...fixWith(program, "bun", ["install", "--frozen-lockfile"]),
     },
   ];
 }

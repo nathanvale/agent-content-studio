@@ -11,6 +11,8 @@ import { causes } from "./causes.ts";
 import { doctor } from "./doctor.ts";
 import { episodePublishPlan } from "./episode-plan.ts";
 import { episodePublish } from "./episode-publish.ts";
+import { setup } from "./setup.ts";
+import { setupPlan } from "./setup-plan.ts";
 import { reportIdentity } from "./stations.ts";
 import { stateReport } from "./state-report.ts";
 import type { Wiring } from "./wiring.ts";
@@ -33,6 +35,8 @@ export function studioCli(wiring: Wiring) {
       episodePublishPlan(catalogue),
       stateReport(state, catalogue),
       doctor(wiring),
+      setup(state, wiring),
+      setupPlan(wiring),
     ],
     causes,
     state: state.descriptor,

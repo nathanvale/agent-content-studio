@@ -1,3 +1,5 @@
+import type { ProgramRequest, ProgramResult } from "agent-cli-kernel";
+
 type CheckId =
   | "tools.pinned"
   | "packages.locked"
@@ -11,7 +13,7 @@ type PortOf<I extends string> = I extends `${infer P}.${string}` ? P : never;
 
 type CheckPort = PortOf<CheckId>;
 
-const checkPorts = {
+export const checkPorts = {
   "tools.pinned": "tools",
   "packages.locked": "packages",
   "studio.signed-in": "studio",
@@ -64,11 +66,42 @@ type CheckEntry = CheckReport & {
   readonly port: CheckPort;
 };
 
+export type FixEnding =
+  | { readonly kind: "ended"; readonly exitCode: number; readonly said: string }
+  | { readonly kind: "unconfirmed"; readonly cause: string };
+
+export type ProgramRun = (request: ProgramRequest) => Promise<ProgramResult>;
+
+export type Fix = {
+  readonly program: string;
+  run(change: ProgramRun): Promise<FixEnding>;
+};
+
+export type FixProgram = (
+  change: ProgramRun,
+  tool: string,
+  args: readonly string[],
+) => Promise<FixEnding>;
+
+export type Question = {
+  readonly setting: string;
+  readonly text: string;
+  readonly allowed: string;
+  readonly secret: false;
+  parse(
+    value: string,
+  ):
+    | { readonly ok: true; readonly value: string }
+    | { readonly ok: false; readonly cause: string };
+};
+
 export type KeepSetupCheck = Extract<CheckId, `keep.${string}`>;
 
 export type Check = {
   readonly id: CheckId;
   readonly requires: readonly CheckId[];
+  readonly fix?: Fix;
+  readonly settings?: readonly string[];
   look(signal: AbortSignal): Promise<CheckReport>;
 };
 

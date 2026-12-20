@@ -53,7 +53,7 @@ type ShownEntry = {
   } | null;
 };
 
-function entryText(entry: ShownEntry): string {
+export function entryText(entry: ShownEntry): string {
   const repair =
     entry.repair === null
       ? ""
@@ -76,7 +76,7 @@ function shownEntries<E extends ShownEntry>(
   return ports.flatMap((port) => shown.filter((entry) => entry.port === port));
 }
 
-function headlineOf(report: DoctorReport): string {
+export function statusText(report: DoctorReport): string {
   const passing = report.checks.filter(
     (entry) => entry.status === "pass",
   ).length;
@@ -85,9 +85,9 @@ function headlineOf(report: DoctorReport): string {
 
 function messageOf(report: DoctorReport, verbose: boolean): string {
   if (statusCauses[report.status] === ready)
-    return `${headlineOf(report)}${verbose ? everyCheckListed : ""}`;
+    return `${statusText(report)}${verbose ? everyCheckListed : ""}`;
   return [
-    headlineOf(report),
+    statusText(report),
     ...shownEntries(report.checks, verbose).map(entryText),
   ].join(" ");
 }

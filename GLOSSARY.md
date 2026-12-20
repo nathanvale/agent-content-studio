@@ -84,6 +84,14 @@ Publish Port puts the Feed on the origin; the Feed itself is not a Port. See
 also Episode, Series and Publish.
 _Avoid_: channel, show (for a feed)
 
+**Fix**:
+The one program a Setup check names for its setup repair, such as `mise
+install` or `bun install --frozen-lockfile`. Setup runs a Fix only when its
+Setup check fails with a setup repair, never for unknown, and checks again
+after it; Setup plan lists the Fixes without running them. See also Setup and
+Setup check.
+_Avoid_: remedy, auto-repair (for a fix)
+
 **Job**:
 One generation that a Studio queues, from queued to running to completed or
 failed. A Job can outlive the Run that started it: after a crash, the Job
@@ -193,6 +201,14 @@ published stage. Publish names both the Port and its action. See also Feed,
 Keep, Replace and Withdraw.
 _Avoid_: storage (for publish: the streaming origin), host, upload (for publish)
 
+**Question**:
+One value Setup asks for when neither a flag nor the user Setting holds it: the
+Setting it fills, the text shown, the allowed values and a check of the answer.
+A Question is never for a secret. Setup asks it only on a terminal and never
+with `--no-input`; otherwise it lists every unanswered Question, with its flag,
+in one stop. See also Setup and Setting.
+_Avoid_: prompt field (for a question)
+
 **Reference role**:
 The part an image passed to an image Studio plays: style, layout, frame,
 typography, outfit or expression. Write "style reference" for the role and
@@ -243,7 +259,7 @@ _Avoid_: schema entry, option declaration (for a setting declaration)
 The command that brings this machine to where it can make Artifacts and hold
 them in the Keep Port: it runs every Setup check in order and fixes only those
 that fail, leaving a warn alone, and asks the person only for a Sign-in or a
-user config entry it cannot find. It records no "done" state: the Setup checks
+user Setting it cannot find. It records no "done" state: the Setup checks
 are the state, so running it again does only what is missing. Each Adapter
 supplies its own Setup checks for its Port. See also Doctor, Extra, Sign-in,
 Port and Adapter.

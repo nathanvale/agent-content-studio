@@ -35,6 +35,15 @@ export const causes = {
     ...commonCauses.DOMAIN_PRECONDITION_UNMET,
     carriesData: true,
   },
+  DOMAIN_SETUP_INPUT_NEEDED: {
+    ...commonCauses.DOMAIN_PRECONDITION_UNMET,
+    carriesData: true,
+  },
+  DOMAIN_SETUP_UNFINISHED: {
+    ...handoffRow,
+    outcome: "failed",
+    transactionState: "completed",
+  },
   DOMAIN_CHANGE_HELD: handoffRow,
   DOMAIN_RUN_UNRESOLVED: handoffRow,
   DOMAIN_STATE_UNAVAILABLE: handoffRow,

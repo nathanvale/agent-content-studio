@@ -31,6 +31,8 @@ type Options = {
   readonly keepAdapter?: (stateRoot: string) => Ports["keep"];
   readonly stateFolder?: string;
   readonly checks?: Wiring["checks"];
+  readonly questions?: Wiring["questions"];
+  readonly prompt?: Wiring["prompt"];
 };
 
 export function skeleton(options: Options = {}) {
@@ -84,6 +86,8 @@ export function skeleton(options: Options = {}) {
     packs: options.packs ?? builtInPacks,
     pollMilliseconds: 1000,
     checks: options.checks ?? (() => localChecks(new FakeCheckout())),
+    questions: options.questions ?? [],
+    prompt: options.prompt ?? null,
   });
   const invoke = runInProcess(cli.contract, cli.setup);
   const invokePlain = runProcessRecorded(cli.contract, cli.setup);
