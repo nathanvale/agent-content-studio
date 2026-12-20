@@ -46,7 +46,7 @@ const { contract, setup } = studioCli({
   pollMilliseconds: 10_000,
   checks: setupChecksFrom(
     checkoutChecks(join(import.meta.dir, ".."), Bun.which("mise")),
-    driveKeepChecksFor(stateRoot, Bun.which("gog")),
+    driveKeepChecksFor(stateRoot),
   ),
 });
 

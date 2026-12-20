@@ -74,7 +74,7 @@ function gogThrough(start: Start, gogPath: string) {
 
 export function driveKeepChecksFor(
   stateRoot: string,
-  gogPath: string | null,
+  gogPath: string | null = Bun.which("gog"),
   limits: {
     readonly timeoutMilliseconds: number;
     readonly now: () => number;
