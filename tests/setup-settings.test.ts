@@ -290,3 +290,58 @@ test("setup plan with Questions leaves the user Settings file unchanged", async 
     seeded,
   );
 });
+
+test("a Setting another writer saves between the first read and the write survives", async () => {
+  let root = "";
+  const studio = skeleton({
+    checks: askingCheck(() => root, [colour.setting]),
+    questions: [colour],
+    prompt: {
+      terminal: true,
+      ask: () => {
+        writeFileSync(
+          join(root, "settings.json"),
+          '{ "made-up-other": "kept" }\n',
+        );
+        return Promise.resolve("red");
+      },
+    },
+  });
+  root = studio.stateRoot;
+  mkdirSync(root, { recursive: true });
+  writeFileSync(join(root, "settings.json"), "{}\n");
+  expect(await studio.run(["setup"])).toMatchObject({
+    causeCode: "SUCCESS_COMPLETED",
+    data: { written: ["made-up-colour"] },
+  });
+  expect(storedSettings(root)).toEqual({
+    "made-up-other": "kept",
+    "made-up-colour": "red",
+  });
+});
+
+test("a user Settings file that turns unreadable before the write refuses the write with its cause", async () => {
+  let root = "";
+  const studio = skeleton({
+    checks: askingCheck(() => root, [colour.setting]),
+    questions: [colour],
+    prompt: {
+      terminal: true,
+      ask: () => {
+        writeFileSync(join(root, "settings.json"), "[]\n");
+        return Promise.resolve("red");
+      },
+    },
+  });
+  root = studio.stateRoot;
+  mkdirSync(root, { recursive: true });
+  writeFileSync(join(root, "settings.json"), "{}\n");
+  const result = await studio.run(["setup"]);
+  expect(result).toMatchObject({
+    causeCode: "DOMAIN_STATE_UNREADABLE",
+    exitCode: 3,
+    transactionState: "unchanged",
+  });
+  expect(result.message).toContain("cannot be read as a JSON object");
+  expect(readFileSync(join(root, "settings.json"), "utf8")).toBe("[]\n");
+});

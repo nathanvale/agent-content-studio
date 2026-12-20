@@ -72,7 +72,12 @@ type Looked = {
   readonly report: DoctorReport;
 };
 
-type Reconciled = { fixed: string[]; said: string[]; last: Looked };
+type Reconciled = {
+  fixed: string[];
+  said: string[];
+  last: Looked;
+  unreadable?: string;
+};
 
 type SetupWiring = Pick<
   Wiring,
@@ -142,7 +147,6 @@ async function inputsFor(
   | {
       readonly kind: "ready";
       readonly written: ReadonlyMap<string, string>;
-      readonly settings: Record<string, unknown>;
     }
 > {
   const given = (setting: string) => {
@@ -154,7 +158,7 @@ async function inputsFor(
     asked.size === 0 &&
     wiring.questions.every((question) => given(question.setting) === undefined)
   )
-    return { kind: "ready", written: new Map(), settings: {} };
+    return { kind: "ready", written: new Map() };
   const layer = settingsLayerOf(wiring.stateRoot);
   if (layer.kind === "unreadable") return layer;
   const stored = layer.value;
@@ -169,19 +173,22 @@ async function inputsFor(
   });
   if (values.missing.length > 0)
     return { kind: "missing", missing: values.missing };
-  return {
-    kind: "ready",
-    written: values.written,
-    settings: settingsOf(stored, values.written) ?? stored,
-  };
+  return { kind: "ready", written: values.written };
 }
 
 async function writeSettings(
   transaction: EffectTransaction<string>,
   stateRoot: string,
-  settings: Record<string, unknown>,
   written: ReadonlyMap<string, string>,
-): Promise<string | null> {
+  done: Reconciled,
+): Promise<boolean> {
+  const fresh = settingsLayerOf(stateRoot);
+  if (fresh.kind === "unreadable") {
+    done.unreadable = fresh.cause;
+    done.said.push(fresh.cause);
+    return false;
+  }
+  const settings = settingsOf(fresh.value, written) ?? fresh.value;
   const wrote = await transaction.record(
     settingsEffect,
     async () => {
@@ -203,9 +210,9 @@ async function writeSettings(
       );
     },
   );
-  return wrote.kind === "written"
-    ? null
-    : `The user Settings file was not written (${wrote.kind}).`;
+  if (wrote.kind === "written") return true;
+  done.said.push(`The user Settings file was not written (${wrote.kind}).`);
+  return false;
 }
 
 async function applyFix(
@@ -239,7 +246,6 @@ async function reconcile(
     readonly look: () => Promise<Looked>;
     readonly programs: Domain;
     readonly stateRoot: string;
-    readonly settings: Record<string, unknown>;
     readonly written: ReadonlyMap<string, string>;
   },
   done: Reconciled,
@@ -248,16 +254,8 @@ async function reconcile(
   let round = run.first;
   if (run.written.size > 0) {
     tried.add(settingsEffect);
-    const refused = await writeSettings(
-      transaction,
-      run.stateRoot,
-      run.settings,
-      run.written,
-    );
-    if (refused !== null) {
-      done.said.push(refused);
+    if (!(await writeSettings(transaction, run.stateRoot, run.written, done)))
       return;
-    }
     round = await run.look();
     done.last = round;
   }
@@ -374,6 +372,8 @@ export function setup(
           );
         switch (proof.transactionState) {
           case "unchanged":
+            if (done.unreadable !== undefined)
+              return refuse("DOMAIN_STATE_UNREADABLE", ran);
             return finishedReady
               ? finished(
                   "SUCCESS_UNCHANGED" satisfies keyof typeof commonCauses,
@@ -431,7 +431,6 @@ export function setup(
               look,
               programs: context.programs,
               stateRoot: wiring.stateRoot,
-              settings: inputs.settings,
               written: inputs.written,
             },
             done,
@@ -442,7 +441,13 @@ export function setup(
           coordinationCause(outcome.kind),
           `Setup changed nothing: ${outcome.kind}.`,
         );
-      return settled(outcome.proof, done, [...inputs.written.keys()]);
+      return settled(
+        outcome.proof,
+        done,
+        outcome.proof.effects.completed.includes(settingsEffect)
+          ? [...inputs.written.keys()]
+          : [],
+      );
     },
   });
 }
