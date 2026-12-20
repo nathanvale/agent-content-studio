@@ -1,8 +1,10 @@
 import { expect, test } from "bun:test";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { localChecks } from "../src/doctor/local.ts";
 import type { Check, Question } from "../src/doctor/rules.ts";
 import { fieldOf } from "../src/settings/rules.ts";
+import { FakeCheckout, installedAsLocked } from "./support/fakes/checkout.ts";
 import { skeleton } from "./support/skeleton.ts";
 
 function question(setting: string, allowed: readonly string[]): Question {
@@ -344,4 +346,34 @@ test("a user Settings file that turns unreadable before the write refuses the wr
   });
   expect(result.message).toContain("cannot be read as a JSON object");
   expect(readFileSync(join(root, "settings.json"), "utf8")).toBe("[]\n");
+});
+
+test("with unanswered Questions, the plan says Setup needs those values first and runs the listed Fixes only after they are given", async () => {
+  let root = "";
+  const turboOutOfStep = new Map([
+    ...installedAsLocked,
+    ["turbo", "made-up/node_modules/.bun/turbo@2.10.0/node_modules/turbo"],
+  ]);
+  const asking = askingCheck(() => root, [colour.setting, size.setting])();
+  const studio = skeleton({
+    checks: () => [
+      ...localChecks(new FakeCheckout({ installed: turboOutOfStep }), () =>
+        Promise.reject(new Error("the plan runs no Fix")),
+      ),
+      ...asking.map((check) => ({
+        ...check,
+        id: "keep.folder.ready" as const,
+      })),
+    ],
+    questions: [colour, size],
+  });
+  root = studio.stateRoot;
+  const plan = await studio.run(["setup", "plan"]);
+  expect(plan.data).toMatchObject({
+    fixes: [{ id: "packages.locked" }],
+    questions: [{ setting: "made-up-colour" }, { setting: "made-up-size" }],
+  });
+  expect(plan.message).toBe(
+    "Plan: Setup needs 2 values first: --made-up-colour, --made-up-size. Only after they are given would it run packages.locked: bun install --frozen-lockfile.",
+  );
 });

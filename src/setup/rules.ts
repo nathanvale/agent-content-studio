@@ -28,9 +28,10 @@ export function fixesMissing(
   report: DoctorReport,
   checks: readonly Check[],
 ): readonly { readonly id: string; readonly action: string }[] {
-  return repairsOf(report, "setup").filter(
-    ({ id }) => checks.find((check) => check.id === id)?.fix === undefined,
-  );
+  return repairsOf(report, "setup").filter(({ id }) => {
+    const check = checks.find((each) => each.id === id);
+    return check?.fix === undefined && (check?.settings ?? []).length === 0;
+  });
 }
 
 export function fixesMissingText(

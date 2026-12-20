@@ -18,15 +18,28 @@ import type { Wiring } from "./wiring.ts";
 
 const identity = "agent-content-studio.setup-plan";
 
+function runsText(
+  fixes: readonly { readonly id: string; readonly program: string }[],
+  flags: readonly string[],
+): string {
+  const listed = fixes.map((each) => `${each.id}: ${each.program}`).join(", ");
+  if (flags.length === 0)
+    return fixes.length === 0
+      ? "Plan: Setup would run no fix."
+      : `Plan: Setup would run ${listed}.`;
+  const needs = `Plan: Setup needs ${String(flags.length)} value${flags.length === 1 ? "" : "s"} first: ${flags.join(", ")}.`;
+  return fixes.length === 0
+    ? needs
+    : `${needs} Only after they are given would it run ${listed}.`;
+}
+
 function planText(
   fixes: readonly { readonly id: string; readonly program: string }[],
+  flags: readonly string[],
   person: readonly unknown[],
   notYet: readonly { readonly id: string }[],
 ): string {
-  const runs =
-    fixes.length === 0
-      ? "Plan: Setup would run no fix."
-      : `Plan: Setup would run ${fixes.map((each) => `${each.id}: ${each.program}`).join(", ")}.`;
+  const runs = runsText(fixes, flags);
   const stops =
     person.length === 0
       ? runs
@@ -84,7 +97,12 @@ export function setupPlan(
           causeCode: "SUCCESS_UNCHANGED" satisfies keyof typeof commonCauses,
         },
         {
-          message: planText(fixes, person, notYet),
+          message: planText(
+            fixes,
+            questions.map(({ flag }) => flag),
+            person,
+            notYet,
+          ),
           data: {
             fixes,
             again: waitsOnFixes(report, checks, due),

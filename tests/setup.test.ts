@@ -71,8 +71,8 @@ test("setup plan lists the fix it would run and changes nothing", async () => {
       questions: [],
     },
   });
-  expect(plan.message).toContain(
-    "packages.locked: bun install --frozen-lockfile",
+  expect(plan.message).toBe(
+    "Plan: Setup would run packages.locked: bun install --frozen-lockfile.",
   );
   expect(ran).toEqual([]);
   expect(await studio.run(["doctor"])).toMatchObject({ exitCode: 3 });
