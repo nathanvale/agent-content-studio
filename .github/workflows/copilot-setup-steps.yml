@@ -17,9 +17,10 @@ jobs:
         with:
           version: "2026.12.4"
           cache: false
+          install_args: bun
       - name: Report mise lock mismatch (D15)
         if: failure() && steps.mise-install.outcome == 'failure'
         run: |
-          echo "D15: mise setup failed. Check the mise-install step output above; if mise.lock is out of date, run: mise lock bun --platform linux-x64,linux-arm64,macos-arm64" >&2
+          echo "D15: mise could not install bun, the only tool hosted runs install (install_args: bun; the Setup tools in .config/mise.toml are left out). Check the mise-install step output above; if mise.lock is out of date, run: mise lock bun --platform linux-x64,linux-arm64,macos-arm64" >&2
           exit 1
       - run: bun install --frozen-lockfile
