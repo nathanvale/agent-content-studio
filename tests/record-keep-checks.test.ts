@@ -66,7 +66,8 @@ describe("scripts/record-keep-checks.ts", () => {
           ].join("/"),
           token: "ya29.made",
         }),
-        stderr: "",
+        stderr:
+          "request 9ZyXwVuTsRqPoNmLkJiHgFeDcBa87654 failed for service_account_configured\n",
       },
       { account: realAccount, folder: realFolder },
     );
@@ -83,9 +84,13 @@ describe("scripts/record-keep-checks.ts", () => {
         "made-up-subject-",
         "made-up-client",
       ].filter((made) => !text.includes(made)),
-      gone: ["someone", "Someone", "112233445566778899001", "ya29."].filter(
-        (real) => text.includes(real),
-      ),
+      gone: [
+        "someone",
+        "Someone",
+        "112233445566778899001",
+        "9ZyXwVuTsRqPoNmLkJiHgFeDcBa87654",
+        "ya29.",
+      ].filter((real) => text.includes(real)),
     }).toEqual({
       args: [
         "--account",

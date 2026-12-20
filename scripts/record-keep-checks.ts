@@ -215,11 +215,27 @@ function escaped(text: string): string {
   return text.replaceAll(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
 
-export const recordKeepChecks = { cases, scrubbed, leaksIn };
+type Host = {
+  readonly env: NodeJS.ProcessEnv;
+  readonly gog: string | null;
+  readonly fixtures: string;
+  readonly say: (text: string) => void;
+};
 
-function runGog(gog: string, args: readonly string[]): Output {
+const host: Host = {
+  env: process.env,
+  gog: Bun.which("gog"),
+  fixtures: fixtureFolder,
+  say: process.stdout.write.bind(process.stdout),
+};
+
+function runGog(
+  gog: string,
+  args: readonly string[],
+  env: NodeJS.ProcessEnv,
+): Output {
   const ran = runChildAndWait([gog, ...args], {
-    env: process.env,
+    env,
     limitMilliseconds: 60_000,
     outputLimitBytes: 4_194_304,
   });
@@ -228,8 +244,8 @@ function runGog(gog: string, args: readonly string[]): Output {
     : { args, exitCode: null, stdout: "", stderr: "" };
 }
 
-function fixtureIn(file: string): Record<string, unknown> {
-  const read = readRootedFile(fixtureFolder, file, 1_048_576);
+function fixtureIn(folder: string, file: string): Record<string, unknown> {
+  const read = readRootedFile(folder, file, 1_048_576);
   const parsed = read.kind === "read" ? parseStrictJson(read.bytes) : undefined;
   if (parsed?.kind !== "ok" || typeof parsed.value !== "object")
     throw refused(
@@ -239,9 +255,13 @@ function fixtureIn(file: string): Record<string, unknown> {
   return Object.fromEntries(Object.entries(parsed.value ?? {}));
 }
 
-function writeFixture(file: string, fixture: Record<string, unknown>): void {
+function writeFixture(
+  folder: string,
+  file: string,
+  fixture: Record<string, unknown>,
+): void {
   const written = writeRootedFile(
-    fixtureFolder,
+    folder,
     file,
     new TextEncoder().encode(`${JSON.stringify(fixture, null, 2)}\n`),
   );
@@ -252,9 +272,9 @@ function writeFixture(file: string, fixture: Record<string, unknown>): void {
     );
 }
 
-function realSettings(): Real {
+function realSettings(env: NodeJS.ProcessEnv): Real {
   const stateHome =
-    xdgBaseFolder(process.env, "state") ?? join(homedir(), ".local", "state");
+    xdgBaseFolder(env, "state") ?? join(homedir(), ".local", "state");
   const [folder, account] = keepSettingsFromState(
     join(stateHome, "agent-content-studio"),
   );
@@ -266,30 +286,18 @@ function realSettings(): Real {
   return { account: account.value.value, folder: folder.value.value };
 }
 
-function record(): number {
-  const gog = Bun.which("gog") ?? "";
-  const named = gog === "" ? undefined : runGog(gog, ["--version"]).stdout;
-  if (!named?.includes(`v${gogVersion} `))
-    throw refused(
-      `gog is missing from PATH or is not ${gogVersion}`,
-      `install gog ${gogVersion}, or record into a new fixture folder`,
-    );
-  const real = realSettings();
-  const recorded = cases(real).map((each) => ({
-    ...each,
-    output: scrubbed(runGog(gog, each.args), real),
-  }));
-  const wrongExits = recorded
+type Recorded = ReturnType<typeof cases>[number] & { readonly output: Output };
+
+function exitProblems(recorded: readonly Recorded[]): string[] {
+  return recorded
     .filter(
       ({ exits, output }) => !exits.some((exit) => exit === output.exitCode),
     )
     .map(({ name, output }) => `${name} exited ${String(output.exitCode)}`);
-  if (wrongExits.length > 0)
-    throw refused(
-      `gog gave unexpected exits, so nothing was written: ${wrongExits.join("; ")}`,
-      "check gog from a terminal, then run this again",
-    );
-  const leaks = recorded.flatMap(({ name, output }) => {
+}
+
+function leakProblems(recorded: readonly Recorded[], real: Real): string[] {
+  return recorded.flatMap(({ name, output }) => {
     const text = JSON.stringify(output);
     const lower = text.toLowerCase();
     return [
@@ -301,14 +309,40 @@ function record(): number {
         .map(() => `${name}: a Setting value`),
     ];
   });
+}
+
+function record(on: Host = host): number {
+  const gog = on.gog ?? "";
+  const named =
+    gog === "" ? undefined : runGog(gog, ["--version"], on.env).stdout;
+  if (!named?.includes(`v${gogVersion} `))
+    throw refused(
+      `gog is missing from PATH or is not ${gogVersion}`,
+      `install gog ${gogVersion}, or record into a new fixture folder`,
+    );
+  const real = realSettings(on.env);
+  const recorded = cases(real).map((each) => ({
+    ...each,
+    output: scrubbed(runGog(gog, each.args, on.env), real),
+  }));
+  const wrongExits = exitProblems(recorded);
+  if (wrongExits.length > 0)
+    throw refused(
+      `gog gave unexpected exits, so nothing was written: ${wrongExits.join("; ")}`,
+      "check gog from a terminal, then run this again",
+    );
+  const leaks = leakProblems(recorded, real);
   if (leaks.length > 0)
     throw refused(
       `The scrubbed outputs still hold ${String(leaks.length)} private value(s), so nothing was written: ${leaks.join("; ")}`,
       "extend the scrub in scripts/record-keep-checks.ts, then run this again",
     );
-  const on = new Date().toISOString().slice(0, 10);
+  const today = new Date().toISOString().slice(0, 10);
   const files = new Map<string, Record<string, unknown>>(
-    readdirSync(fixtureFolder).map((file) => [file, fixtureIn(file)]),
+    readdirSync(on.fixtures).map((file) => [
+      file,
+      fixtureIn(on.fixtures, file),
+    ]),
   );
   for (const { name, file, output } of recorded) {
     const fixture = files.get(file);
@@ -324,16 +358,25 @@ function record(): number {
       );
     Reflect.set(outputs, name, {
       recorded: true,
-      source: `Recorded from gog ${gogVersion} by scripts/record-keep-checks.ts on ${on}, then scrubbed: the account is keep@example.com, other accounts are other@example.com, the folder is made-up-keep-folder-01, and private paths, long IDs and names are made up.`,
+      source: `Recorded from gog ${gogVersion} by scripts/record-keep-checks.ts on ${today}, then scrubbed: the account is keep@example.com, other accounts are other@example.com, the folder is made-up-keep-folder-01, and private paths, long IDs and names are made up.`,
       ...output,
     });
   }
-  for (const [file, fixture] of files) writeFixture(file, fixture);
-  process.stdout.write(
+  for (const [file, fixture] of files) writeFixture(on.fixtures, file, fixture);
+  on.say(
     `Recorded ${recorded.map(({ name }) => name).join(", ")} into tests/fixtures/keep-checks/gog-${gogVersion}.\n`,
   );
   return 0;
 }
+
+export const recordKeepChecks = {
+  cases,
+  scrubbed,
+  leaksIn,
+  exitProblems,
+  leakProblems,
+  record,
+};
 
 if (import.meta.main)
   await runEntry(
