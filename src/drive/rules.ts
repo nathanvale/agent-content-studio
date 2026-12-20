@@ -1,11 +1,13 @@
 import type { Parsed, Refused } from "../settings/rules.ts";
 import { fieldOf } from "../settings/rules.ts";
 
-type GogExit = {
+type GogRan = {
   readonly exitCode: number | null;
   readonly stdout: string;
   readonly stderr: string;
 };
+
+type GogExit = GogRan | { readonly notStarted: string };
 
 type GogAnswer =
   | { readonly kind: "answered"; readonly json: unknown }
@@ -16,6 +18,7 @@ type GogAnswer =
     }
   | { readonly kind: "rate-limited"; readonly cause: string }
   | { readonly kind: "missing"; readonly cause: string }
+  | { readonly kind: "not-started"; readonly cause: string }
   | { readonly kind: "refused"; readonly cause: string };
 
 type DriveItem = {
@@ -62,7 +65,7 @@ function firstLine(text: string): string {
   return line.length > 200 ? `${line.slice(0, 200)}...` : line;
 }
 
-function errorMessage(exit: GogExit): string {
+function errorMessage(exit: GogRan): string {
   if (exit.exitCode === 0) return exit.stderr;
   try {
     const raw: unknown = JSON.parse(exit.stdout);
@@ -90,6 +93,8 @@ function readJson(stdout: string): Parsed<unknown> {
 }
 
 export function decodeDrive(exit: GogExit): GogAnswer {
+  if ("notStarted" in exit)
+    return { kind: "not-started", cause: exit.notStarted };
   const message = errorMessage(exit);
   const detail = firstLine(message);
   switch (exit.exitCode) {

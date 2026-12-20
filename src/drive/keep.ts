@@ -10,6 +10,9 @@ import {
 } from "./rules.ts";
 
 type GogExit = Parameters<typeof decodeDrive>[0];
+
+const notStartedRepair =
+  "Check that gog is installed and runs from a terminal, then run this command again";
 type DriveItem = Extract<
   ReturnType<typeof parseDrive>,
   { readonly ok: true }
@@ -120,6 +123,11 @@ export class DriveKeep implements KeepPort {
         throw refusedWith(
           `Drive has no item that the Keep Port asked for (${answer.cause})`,
           `Run ${rerun} again; if it repeats, check the keep-folder Setting`,
+        );
+      case "not-started":
+        throw refusedWith(
+          `gog did not start (${answer.cause})`,
+          notStartedRepair,
         );
       case "refused":
         throw refusedWith(
@@ -233,6 +241,12 @@ export class DriveKeep implements KeepPort {
           kind: "refused",
           cause: `Drive has no folder with the keep-folder Setting's ID (${answer.cause})`,
           repair: setRepair,
+        };
+      case "not-started":
+        return {
+          kind: "refused",
+          cause: `gog did not start (${answer.cause})`,
+          repair: `${notStartedRepair}.`,
         };
       case "rate-limited":
       case "refused":

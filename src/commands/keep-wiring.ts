@@ -72,11 +72,7 @@ export function driveKeepFor(
             shutdownMilliseconds: 2_000,
           });
           if (ran.kind === "not-started")
-            return {
-              exitCode: null,
-              stdout: "",
-              stderr: `gog did not start (${ran.code}): ${ran.message}`,
-            };
+            return { notStarted: `${ran.code}: ${ran.message}` };
           const unfinished = ran.outputTruncated
             ? "gog wrote more output than the Keep Port reads"
             : ran.terminationConfirmed
