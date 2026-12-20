@@ -31,6 +31,7 @@
     "check:recorded-health-sizes": "bun scripts/check-recorded-health-sizes.ts",
     "check:commit-labels": "bun scripts/check-commit-labels.ts",
     "check:test-counts": "bun scripts/check-test-counts.ts",
+    "check:in-process-functions": "bun scripts/check-in-process-functions.ts",
     "check:template-owned-paths": "bun scripts/check-template-owned-paths.ts",
     "typecheck": "tsc --noEmit -p tsconfig.json",
     "test": "bun scripts/test-run.ts",
@@ -58,7 +59,7 @@
     "quality:fallow:test-only-exports": "bun --no-install scripts/check-test-only-exports.ts"
   },
   "dependencies": {
-    "agent-cli-kernel": "github:nathanvale/agent-cli-kernel#fe1dd3a73c52f78e6d07b1900b3c95f2c46464b9"
+    "agent-cli-kernel": "github:nathanvale/agent-cli-kernel#192ece7cecc53e958e8cd345f78ce1bb66ccbda1"
   },
   "devDependencies": {
     "@biomejs/biome": "2.6.7",

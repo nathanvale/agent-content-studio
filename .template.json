@@ -1,6 +1,6 @@
 {
   "name": "agent-content-studio",
-  "templateRevision": "d6980dd97ff2e3f070d2776ee83a423ffe3d9252",
+  "templateRevision": "7204cff5de029c439e5541e4f86d5f36fb185727",
   "templateDirty": false,
   "sourcePacket": "https://github.com/nathanvale/agent-content-studio",
   "codingStandardsBlockSha256": "cff65698410d8e0beb6dcea6f7179dc2c8e0c04debee01182fd313fe16ef20d9",
@@ -16,8 +16,8 @@
   "pullRequestRulesBlockSha256": "80b8d3fcf5e005b9f1021bed61972afaadc3560e271a4091b12bf1764b1f275a",
   "glossaryBlockSha256": "1fa81d6af725b0ce82eeaa0939f00e6b47234c24fb77e5b39c0c00b88c35893c",
   "templateFilesSha256": {
-    ".agents/skills/agent-cli-kernel/SKILL.md": "5e4650bcc7554a9c53c03861566addcaf99aab097dd190be1a6f1e69658d0aed",
-    ".agents/skills/verify-cli/SKILL.md": "2a792f708c8672264f05be21abf4afb5fde5f3c2d27901df166a829a071fd3a5",
+    ".agents/skills/agent-cli-kernel/SKILL.md": "24f542ec12f6df37d56d998d0a5bead0bc182d0c021b605f7e9d43ab0b0bb750",
+    ".agents/skills/verify-cli/SKILL.md": "4a03b233acab28a1b0a879014ff32b02014f0af570418312ca9d5bd4f821498a",
     ".changeset/README.md": "1b3b6b0823f7bfe251711db247c4b1a2ec225845f304519d47881c3369b374ea",
     ".github/ISSUE_TEMPLATE/issue.md": "af462f700937c2a023f824ea94b206dc743e5c3ea7ed96d8a864961c7ff9bd79",
     ".github/copilot-instructions.md": "c5ce0205fe06d5a26728b2290cf21b2cd48e5b4ce7bd04cbd07429f336776f1c",

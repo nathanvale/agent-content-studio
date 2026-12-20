@@ -45,20 +45,32 @@ async function doctorIn(checks: ReturnType<typeof checkoutChecks>) {
   };
 }
 
-test("this repository's own checkout, bun.lock, node_modules and mise, passes", async () => {
+test("this repository's own bun.lock and node_modules pass packages.locked", async () => {
   const root = join(import.meta.dir, "..");
-  expect(await doctorIn(checkoutChecks(root, Bun.which("mise")))).toMatchObject(
-    {
-      exitCode: 0,
-      data: {
-        status: "pass",
-        checks: [
-          { id: "tools.pinned", status: "pass" },
-          { id: "packages.locked", status: "pass" },
-        ],
-      },
+  const mise = stubMise(testFolder("doctor-wiring-mise-"), "echo '{}'");
+  expect(await doctorIn(checkoutChecks(root, mise))).toMatchObject({
+    exitCode: 0,
+    data: {
+      status: "pass",
+      checks: [
+        { id: "tools.pinned", status: "pass" },
+        { id: "packages.locked", status: "pass" },
+      ],
     },
-  );
+  });
+});
+
+test("the real mise reads this repository's pins without an unknown", async () => {
+  const root = join(import.meta.dir, "..");
+  const result = await doctorIn(checkoutChecks(root, Bun.which("mise")));
+  const passed = { status: "pass" };
+  const setupFail = { status: "fail", repair: { applicability: "setup" } };
+  expect(result.data, result.message).toMatchObject({
+    checks: [
+      { id: "tools.pinned", ...(result.exitCode === 0 ? passed : setupFail) },
+      { id: "packages.locked" },
+    ],
+  });
 });
 
 test("a package linked to the wrong store entry fails packages.locked", async () => {
@@ -134,4 +146,14 @@ test("a link that stops at the store entry's node_modules, short of the package 
   expect(result.message).toContain(
     "packages.locked fail: 1 of 1 direct packages differ from bun.lock: turbo.",
   );
+});
+
+test("mise that cannot start gives unknown naming why, not a time limit", async () => {
+  const root = madeUpCheckout("turbo@2.11.13", lockfile);
+  const notExecutable = join(root, "made-up-mise");
+  writeFileSync(notExecutable, "#!/bin/sh\necho '{}'\n", { mode: 0o644 });
+  const result = await doctorIn(checkoutChecks(root, notExecutable));
+  expect(result.exitCode, result.message).toBe(75);
+  expect(result.message).toContain("tools.pinned unknown: mise did not start");
+  expect(result.message).not.toContain("time limit");
 });

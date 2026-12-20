@@ -1,0 +1,7 @@
+[tools]
+node = "24.24.0"
+python = "3.13.18"
+uv = "0.14.0"
+"pypi:notebooklm-mcp-cli" = "0.20.3"
+"npm:wrangler" = "4.176.0"
+"github:openclaw/gogcli" = "0.48.1"

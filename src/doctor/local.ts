@@ -5,6 +5,7 @@ import type { Check, CheckReport } from "./rules.ts";
 export type ToolList =
   | { readonly kind: "missing" }
   | { readonly kind: "unfinished" }
+  | { readonly kind: "not-started"; readonly reason: string }
   | {
       readonly kind: "listed";
       readonly exitCode: number;
@@ -87,6 +88,8 @@ async function toolsPinned(checkout: Checkout): Promise<CheckReport> {
     return unknownReport(
       "mise ls did not finish within its time limit or wrote more output than this tool reads.",
     );
+  if (listing.kind === "not-started")
+    return unknownReport(`mise did not start: ${listing.reason}`);
   const tools =
     listing.exitCode === 0 ? pinnedToolsOf(parsedJson(listing.stdout)) : null;
   if (tools === null)

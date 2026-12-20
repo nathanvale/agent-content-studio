@@ -29,6 +29,8 @@ export function checkoutChecks(
           outputLimitBytes: 1_048_576,
           shutdownMilliseconds: 2_000,
         });
+        if (ran.kind === "not-started")
+          return { kind: "not-started", reason: ran.message };
         if (
           ran.outputTruncated ||
           !ran.terminationConfirmed ||

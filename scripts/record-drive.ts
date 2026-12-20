@@ -276,6 +276,11 @@ function writeOrRefuse(root: string, path: string, text: string): void {
         written.message,
         `Replace ${full} with a plain file in a plain folder, then run bun run record:drive again.`,
       );
+    case "failed":
+      throw refused(
+        written.message,
+        `${full} is unchanged; free disk space or fix its permissions, then run bun run record:drive again.`,
+      );
     case "unconfirmed":
       throw refused(
         written.message,
@@ -364,6 +369,7 @@ async function record(): Promise<number> {
         request.args[0] === "--account" ? request.args.slice(2) : request.args;
       keep({ ...ran, args });
       return Promise.resolve({
+        kind: "ran",
         stdout: ran.stdout,
         stderr: ran.stderr,
         exitCode: ran.exitCode,
