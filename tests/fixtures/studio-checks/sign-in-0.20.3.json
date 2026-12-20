@@ -1,15 +1,14 @@
 {
   "nlm": "0.20.3",
-  "handMade": true,
-  "about": "Hand-made nlm 0.20.3 outputs for the studio.signed-in Setup check, each checked against the source of notebooklm-mcp-cli 0.20.3 (the version docs/3.md on research/nlm-contract pins) and cited in its source field, with made-up values only: an example.com account and the profile name default. Rich prints to stdout and wraps lines at 80 columns when stdout is not a terminal. No output here was recorded from a NotebookLM account. timeout is the answer the kernel's programs capability gives when it stops nlm at its time limit: no exit code and no output.",
+  "about": "nlm 0.20.3 outputs for the studio.signed-in Setup check, each checked against the source of notebooklm-mcp-cli 0.20.3 (the version docs/3.md on research/nlm-contract pins) and cited in its source field, with made-up values only: an example.com account and the profile name default. Rich prints to stdout and wraps lines at 80 columns when stdout is not a terminal. signed-in is recorded from a real NotebookLM account by bun run record:studio-checks and scrubbed; every other case is hand-made and marked handMade. timeout is the answer the kernel's programs capability gives when it stops nlm at its time limit: no exit code and no output.",
   "outputs": {
     "signed-in": {
-      "handMade": true,
+      "recorded": true,
+      "source": "Recorded from nlm 0.20.3 by scripts/record-studio-checks.ts on 2026-12-20 with NOTEBOOKLM_DISABLE_HEADLESS_REFRESH=1, then scrubbed: the account is studio@example.com, the NotebookLM profile is default, and private paths and long tokens are made up.",
       "args": ["login", "--check"],
       "exitCode": 0,
-      "stdout": "Checking credentials for profile: default...\n✓ Authentication valid!\n  Profile: default\n  Notebooks found: 3\n  Account: studio@example.com\n",
-      "stderr": "",
-      "source": "notebooklm_tools/cli/main.py:534-540 login_callback --check prints 'Checking credentials for profile' then _print_auth_valid (notebooklm_tools/cli/main.py:221-231), which prints the Account line with the email; exit 0 when the callback returns."
+      "stdout": "Checking credentials for profile: default...\n✓ Authentication valid!\n  Profile: default\n  Notebooks found: 9\n  Account: studio@example.com\n",
+      "stderr": ""
     },
     "expired": {
       "handMade": true,
