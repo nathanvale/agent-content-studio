@@ -154,7 +154,7 @@ function record(on: Host = host): number {
   if (!signedIn(output))
     throw refused(
       `nlm login --check did not report signed in (exit ${String(output.exitCode)}), so nothing was written: ${JSON.stringify(output.stdout.trim().split("\n").slice(0, 2).join(" "))}`,
-      "sign in to NotebookLM yourself if Nathan agrees, then run this again; this recorder never signs in",
+      "sign in to NotebookLM yourself, then run this again; this recorder never signs in",
     );
   const leaks = leaksIn(JSON.stringify(output), privateValues);
   if (leaks.length > 0)
