@@ -52,10 +52,10 @@ _Avoid_: auth token, token store (for a credential)
 
 **Doctor**:
 The command that reports whether this machine can make Artifacts and hold them
-in the Keep Port: it runs every Setup check and changes nothing. Each Setup
-check returns pass, warn, fail, not set up (an Extra nobody has asked for) or
-unknown (it could not tell, or a Setup check it needs is not passing). See also
-Setup, Extra and Doctor (repository).
+in the Keep Port: it runs every Setup check and writes none of its own state.
+Each Setup check returns pass, warn, fail, not set up (an Extra nobody has
+asked for) or unknown (it could not tell, or a Setup check it needs is neither
+pass nor warn). See also Setup, Extra and Doctor (repository).
 _Avoid_: checkup, self-test (for doctor)
 
 **Episode**:
