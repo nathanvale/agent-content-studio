@@ -255,9 +255,9 @@ fixes. Its ID never changes and starts with its Port, or with tools or packages
 for this repository's own checks. It returns pass, warn, fail, not set up or
 unknown, and every result but pass carries one repair that says who acts:
 Setup, the person, nobody until something else passes (wait), or no one
-(none). A Setup check whose requirement is not passing reports unknown,
-waiting on that requirement. Each Adapter supplies the Setup checks for its
-Port. See also Doctor, Setup and Port.
+(none). A Setup check whose requirement is neither pass nor warn reports
+unknown, waiting on that requirement. Each Adapter supplies the Setup checks
+for its Port. See also Doctor, Setup and Port.
 _Avoid_: health check, probe (for a setup check)
 
 **Sign-in**:
