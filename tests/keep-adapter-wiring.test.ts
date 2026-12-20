@@ -1,6 +1,5 @@
 import { describe, expect, test } from "bun:test";
 import {
-  existsSync,
   mkdirSync,
   readdirSync,
   readFileSync,
@@ -9,13 +8,9 @@ import {
   writeFileSync,
 } from "node:fs";
 import { join } from "node:path";
-import { parseStrictJson } from "../src/catalogue/strict-text.ts";
+import { keepSettingsFromState } from "../src/commands/keep-settings.ts";
 import { keepFor } from "../src/commands/preflight.ts";
 import { keepCopyFor } from "../src/keep/rules.ts";
-import {
-  resolveKeepAccount,
-  resolveKeepSetting,
-} from "../src/settings/rules.ts";
 import type { KeepPort, Ports } from "../src/shared/ports.ts";
 import { FakeKeep } from "./support/fakes/keep.ts";
 import { keepFolder } from "./support/fakes/drive.ts";
@@ -27,25 +22,6 @@ const bothSettings = JSON.stringify({
   "keep-folder": keepFolder,
   "keep-account": madeUpAccount,
 });
-
-function readUserLayerSettings(stateRoot: string) {
-  const where = join(stateRoot, "settings.json");
-  const raw = existsSync(where)
-    ? parseStrictJson(readFileSync(where))
-    : ({ kind: "ok", value: undefined } as const);
-  if (raw.kind !== "ok") {
-    const unreadable = {
-      ok: false,
-      cause: `The user Layer at ${where} is not UTF-8 JSON (${raw.cause.message})`,
-      repair: `Rewrite ${where} as a JSON object, then run this command again.`,
-    } as const;
-    return [unreadable, unreadable] as const;
-  }
-  return [
-    resolveKeepSetting(raw.value, where),
-    resolveKeepAccount(raw.value, where),
-  ] as const;
-}
 
 type RecordedClient = {
   readonly keep: FakeKeep;
@@ -62,7 +38,7 @@ function fakeClientKeepAdapter(stateRoot: string): {
   const received: { folder?: string; account?: string } = {};
   const makeArgCounts: number[] = [];
   const state = { keep, received, makeArgCounts, readyCalls: 0 };
-  const settings = () => readUserLayerSettings(stateRoot);
+  const settings = () => keepSettingsFromState(stateRoot);
   const adapter: Ports["keep"] = {
     kind: "client",
     module: "fake-client",

@@ -1,45 +1,15 @@
-import {
-  mkdirSync,
-  mkdtempSync,
-  readFileSync,
-  rmSync,
-  writeFileSync,
-} from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { boundary } from "agent-cli-kernel";
-import { parseStrictJson } from "../catalogue/strict-text.ts";
 import { DriveKeep } from "../drive/keep.ts";
-import { resolveKeepAccount, resolveKeepSetting } from "../settings/rules.ts";
+import { keepSettingsFromState } from "./keep-settings.ts";
 import type { Ports } from "../shared/ports.ts";
 
 type KeepFiles = Parameters<
   ConstructorParameters<typeof DriveKeep>[0]["stage"]
 >[0];
-
-type UserLayer =
-  | { readonly kind: "read"; readonly value: unknown }
-  | { readonly kind: "unreadable"; readonly cause: string }
-  | { readonly kind: "unopened"; readonly cause: string };
-
-function readUserLayer(where: string): UserLayer {
-  let bytes: Uint8Array;
-  try {
-    bytes = readFileSync(where);
-  } catch (error) {
-    const code: unknown = Reflect.get(Object(error), "code");
-    if (code === "ENOENT") return { kind: "read", value: undefined };
-    return {
-      kind: "unopened",
-      cause: typeof code === "string" ? code : String(error),
-    };
-  }
-  const parsed = parseStrictJson(bytes);
-  return parsed.kind === "ok"
-    ? { kind: "read", value: parsed.value }
-    : { kind: "unreadable", cause: parsed.cause.message };
-}
 
 function stage(files: KeepFiles) {
   const root = mkdtempSync(join(tmpdir(), "agent-content-studio-keep-"));
@@ -65,30 +35,7 @@ export function driveKeepFor(
   stateRoot: string,
   gogPath: string | null = Bun.which("gog"),
 ): Ports["keep"] {
-  const where = join(stateRoot, "settings.json");
-  const settings = () => {
-    const userLayer = readUserLayer(where);
-    if (userLayer.kind === "unopened") {
-      const unopened = {
-        ok: false,
-        cause: `The user Layer at ${where} cannot be read (${userLayer.cause})`,
-        repair: `Give your user read permission on ${where} (or move it aside), then run this command again.`,
-      } as const;
-      return [unopened, unopened] as const;
-    }
-    if (userLayer.kind === "unreadable") {
-      const unreadable = {
-        ok: false,
-        cause: `The user Layer at ${where} is not UTF-8 JSON (${userLayer.cause})`,
-        repair: `Rewrite ${where} as a JSON object such as { "keep-folder": "<the ID of a Drive folder you own>" }, then run this command again.`,
-      } as const;
-      return [unreadable, unreadable] as const;
-    }
-    return [
-      resolveKeepSetting(userLayer.value, where),
-      resolveKeepAccount(userLayer.value, where),
-    ] as const;
-  };
+  const settings = () => keepSettingsFromState(stateRoot);
   return {
     kind: "per-run",
     module: "drive",
