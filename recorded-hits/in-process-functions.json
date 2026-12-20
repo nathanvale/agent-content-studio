@@ -1,4 +1,389 @@
 {
   "about": "Source files with unhit functions or absent from .coverage/lcov.info when the in-process functions gate landed. This list may only shrink: lower unhit or remove an entry as tests call its functions in-process.",
-  "files": {}
+  "files": {
+    "config/agent-lint-format.mjs": {
+      "absent": true,
+      "reason": "Recorded on upgrade"
+    },
+    "config/anti-slop-bindings.mjs": {
+      "absent": true,
+      "reason": "Recorded on upgrade"
+    },
+    "config/anti-slop-rules.mjs": {
+      "absent": true,
+      "reason": "Recorded on upgrade"
+    },
+    "config/anti-slop-type-rules.mjs": {
+      "absent": true,
+      "reason": "Recorded on upgrade"
+    },
+    "config/comment-markers.mjs": {
+      "absent": true,
+      "reason": "Recorded on upgrade"
+    },
+    "config/entry-rules.mjs": {
+      "absent": true,
+      "reason": "Recorded on upgrade"
+    },
+    "config/expect-rules.mjs": {
+      "absent": true,
+      "reason": "Recorded on upgrade"
+    },
+    "config/git-environment-rules.mjs": {
+      "absent": true,
+      "reason": "Recorded on upgrade"
+    },
+    "config/kernel-test-rules.mjs": {
+      "absent": true,
+      "reason": "Recorded on upgrade"
+    },
+    "config/payload-rules.mjs": {
+      "absent": true,
+      "reason": "Recorded on upgrade"
+    },
+    "config/platform-rules.mjs": {
+      "absent": true,
+      "reason": "Recorded on upgrade"
+    },
+    "config/process-runner-only.mjs": {
+      "absent": true,
+      "reason": "Recorded on upgrade"
+    },
+    "config/rule-docs.mjs": {
+      "absent": true,
+      "reason": "Recorded on upgrade"
+    },
+    "config/template-rules.mjs": {
+      "absent": true,
+      "reason": "Recorded on upgrade"
+    },
+    "config/test-api-rules.mjs": {
+      "absent": true,
+      "reason": "Recorded on upgrade"
+    },
+    "config/test-rules.mjs": {
+      "absent": true,
+      "reason": "Recorded on upgrade"
+    },
+    "config/value-origin.mjs": {
+      "absent": true,
+      "reason": "Recorded on upgrade"
+    },
+    "scripts/bounded-git.ts": {
+      "absent": true,
+      "reason": "Recorded on upgrade"
+    },
+    "scripts/branch-changes.ts": {
+      "absent": true,
+      "reason": "Recorded on upgrade"
+    },
+    "scripts/build-bundles.ts": {
+      "absent": true,
+      "reason": "Recorded on upgrade"
+    },
+    "scripts/check-commit-labels.ts": {
+      "absent": true,
+      "reason": "Recorded on upgrade"
+    },
+    "scripts/check-fallow-gate.ts": {
+      "absent": true,
+      "reason": "Recorded on upgrade"
+    },
+    "scripts/check-fallow.ts": {
+      "absent": true,
+      "reason": "Recorded on upgrade"
+    },
+    "scripts/check-file-size.ts": {
+      "absent": true,
+      "reason": "Recorded on upgrade"
+    },
+    "scripts/check-gated-paths.ts": {
+      "absent": true,
+      "reason": "Recorded on upgrade"
+    },
+    "scripts/check-in-process-functions.ts": {
+      "absent": true,
+      "reason": "Recorded on upgrade"
+    },
+    "scripts/check-names.ts": {
+      "absent": true,
+      "reason": "Recorded on upgrade"
+    },
+    "scripts/check-recorded-health-sizes.ts": {
+      "absent": true,
+      "reason": "Recorded on upgrade"
+    },
+    "scripts/check-standards-block.ts": {
+      "absent": true,
+      "reason": "Recorded on upgrade"
+    },
+    "scripts/check-template-owned-paths.ts": {
+      "absent": true,
+      "reason": "Recorded on upgrade"
+    },
+    "scripts/check-test-counts.ts": {
+      "absent": true,
+      "reason": "Recorded on upgrade"
+    },
+    "scripts/check-test-only-exports.ts": {
+      "absent": true,
+      "reason": "Recorded on upgrade"
+    },
+    "scripts/check-toolchain.ts": {
+      "absent": true,
+      "reason": "Recorded on upgrade"
+    },
+    "scripts/commit-labels/labels.ts": {
+      "absent": true,
+      "reason": "Recorded on upgrade"
+    },
+    "scripts/fallow-audit-report.ts": {
+      "absent": true,
+      "reason": "Recorded on upgrade"
+    },
+    "scripts/fallow-entry-moves.ts": {
+      "absent": true,
+      "reason": "Recorded on upgrade"
+    },
+    "scripts/fallow-health-at-base-settings.ts": {
+      "absent": true,
+      "reason": "Recorded on upgrade"
+    },
+    "scripts/fallow-process.ts": {
+      "absent": true,
+      "reason": "Recorded on upgrade"
+    },
+    "scripts/fallow-upgrade-allowance.ts": {
+      "absent": true,
+      "reason": "Recorded on upgrade"
+    },
+    "scripts/generated-files.ts": {
+      "absent": true,
+      "reason": "Recorded on upgrade"
+    },
+    "scripts/git-environment.ts": {
+      "unhit": 3,
+      "reason": "Recorded on upgrade"
+    },
+    "scripts/glossary-additions.ts": {
+      "absent": true,
+      "reason": "Recorded on upgrade"
+    },
+    "scripts/glossary-map.ts": {
+      "absent": true,
+      "reason": "Recorded on upgrade"
+    },
+    "scripts/glossary-ownership.ts": {
+      "absent": true,
+      "reason": "Recorded on upgrade"
+    },
+    "scripts/glossary.ts": {
+      "absent": true,
+      "reason": "Recorded on upgrade"
+    },
+    "scripts/in-process-functions-report.ts": {
+      "absent": true,
+      "reason": "Recorded on upgrade"
+    },
+    "scripts/kernel-pin.ts": {
+      "unhit": 11,
+      "reason": "Recorded on upgrade"
+    },
+    "scripts/marked-block.ts": {
+      "absent": true,
+      "reason": "Recorded on upgrade"
+    },
+    "scripts/mise-adapter.ts": {
+      "absent": true,
+      "reason": "Recorded on upgrade"
+    },
+    "scripts/name-moves.ts": {
+      "absent": true,
+      "reason": "Recorded on upgrade"
+    },
+    "scripts/name-words.ts": {
+      "absent": true,
+      "reason": "Recorded on upgrade"
+    },
+    "scripts/package-lister.ts": {
+      "absent": true,
+      "reason": "Recorded on upgrade"
+    },
+    "scripts/plain-words.ts": {
+      "absent": true,
+      "reason": "Recorded on upgrade"
+    },
+    "scripts/pointer-skill-pin.ts": {
+      "absent": true,
+      "reason": "Recorded on upgrade"
+    },
+    "scripts/pointer-skill.ts": {
+      "absent": true,
+      "reason": "Recorded on upgrade"
+    },
+    "scripts/process-runner.ts": {
+      "unhit": 18,
+      "reason": "Recorded on upgrade"
+    },
+    "scripts/prose-gate.ts": {
+      "absent": true,
+      "reason": "Recorded on upgrade"
+    },
+    "scripts/public-declarations.ts": {
+      "absent": true,
+      "reason": "Recorded on upgrade"
+    },
+    "scripts/public-surface.ts": {
+      "absent": true,
+      "reason": "Recorded on upgrade"
+    },
+    "scripts/record-drive.ts": {
+      "unhit": 6,
+      "reason": "Recorded on upgrade"
+    },
+    "scripts/recorded-health-growth.ts": {
+      "absent": true,
+      "reason": "Recorded on upgrade"
+    },
+    "scripts/recorded-hit-keys.ts": {
+      "absent": true,
+      "reason": "Recorded on upgrade"
+    },
+    "scripts/recorded-hits-git.ts": {
+      "absent": true,
+      "reason": "Recorded on upgrade"
+    },
+    "scripts/recorded-hits-json.ts": {
+      "absent": true,
+      "reason": "Recorded on upgrade"
+    },
+    "scripts/refusal-entry.ts": {
+      "unhit": 8,
+      "reason": "Recorded on upgrade"
+    },
+    "scripts/repo-settings.ts": {
+      "absent": true,
+      "reason": "Recorded on upgrade"
+    },
+    "scripts/repository-glossary.ts": {
+      "absent": true,
+      "reason": "Recorded on upgrade"
+    },
+    "scripts/repository-settings/fixture-file-seam.ts": {
+      "absent": true,
+      "reason": "Recorded on upgrade"
+    },
+    "scripts/repository-settings/github-fixture-seam.ts": {
+      "absent": true,
+      "reason": "Recorded on upgrade"
+    },
+    "scripts/repository-settings/github-seam.ts": {
+      "absent": true,
+      "reason": "Recorded on upgrade"
+    },
+    "scripts/repository-settings/label-fixture-seam.ts": {
+      "absent": true,
+      "reason": "Recorded on upgrade"
+    },
+    "scripts/repository-settings/labels.ts": {
+      "absent": true,
+      "reason": "Recorded on upgrade"
+    },
+    "scripts/repository-settings/ruleset-read.ts": {
+      "absent": true,
+      "reason": "Recorded on upgrade"
+    },
+    "scripts/repository-settings/ruleset-record.ts": {
+      "absent": true,
+      "reason": "Recorded on upgrade"
+    },
+    "scripts/repository-settings/settings-apply.ts": {
+      "absent": true,
+      "reason": "Recorded on upgrade"
+    },
+    "scripts/repository-settings/settings-definition.ts": {
+      "absent": true,
+      "reason": "Recorded on upgrade"
+    },
+    "scripts/repository-settings/settings-drift.ts": {
+      "absent": true,
+      "reason": "Recorded on upgrade"
+    },
+    "scripts/repository-settings/settings-read.ts": {
+      "absent": true,
+      "reason": "Recorded on upgrade"
+    },
+    "scripts/repository-settings/settings-refusal.ts": {
+      "absent": true,
+      "reason": "Recorded on upgrade"
+    },
+    "scripts/repository-settings/workflow-checks.ts": {
+      "absent": true,
+      "reason": "Recorded on upgrade"
+    },
+    "scripts/repository.ts": {
+      "absent": true,
+      "reason": "Recorded on upgrade"
+    },
+    "scripts/rewrites/expect-messages.ts": {
+      "absent": true,
+      "reason": "Recorded on upgrade"
+    },
+    "scripts/root-file.ts": {
+      "absent": true,
+      "reason": "Recorded on upgrade"
+    },
+    "scripts/skip-branch-gates.ts": {
+      "absent": true,
+      "reason": "Recorded on upgrade"
+    },
+    "scripts/staged-texts.ts": {
+      "absent": true,
+      "reason": "Recorded on upgrade"
+    },
+    "scripts/strict-text.ts": {
+      "absent": true,
+      "reason": "Recorded on upgrade"
+    },
+    "scripts/surface-match.ts": {
+      "absent": true,
+      "reason": "Recorded on upgrade"
+    },
+    "scripts/test-run.ts": {
+      "unhit": 27,
+      "reason": "Recorded on upgrade"
+    },
+    "scripts/toolchain-catalog.ts": {
+      "absent": true,
+      "reason": "Recorded on upgrade"
+    },
+    "scripts/toolchain-diagnostics.ts": {
+      "absent": true,
+      "reason": "Recorded on upgrade"
+    },
+    "scripts/toolchain-files.ts": {
+      "absent": true,
+      "reason": "Recorded on upgrade"
+    },
+    "scripts/toolchain-workflows.ts": {
+      "absent": true,
+      "reason": "Recorded on upgrade"
+    },
+    "src/cli.ts": {
+      "absent": true,
+      "reason": "Recorded on upgrade"
+    },
+    "src/commands.ts": {
+      "unhit": 1,
+      "reason": "Recorded on upgrade"
+    },
+    "src/commands/wiring.ts": {
+      "absent": true,
+      "reason": "Recorded on upgrade"
+    },
+    "src/shared/ports.ts": {
+      "absent": true,
+      "reason": "Recorded on upgrade"
+    }
+  }
 }
