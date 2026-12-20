@@ -21,6 +21,7 @@ import {
   regularFileTest,
   type RenamePair,
 } from "./name-moves.ts";
+import { generatedNames, isGeneratedPath } from "./generated-files.ts";
 import { segmentWords } from "./plain-words.ts";
 import { stagedTexts } from "./staged-texts.ts";
 import {
@@ -192,8 +193,9 @@ export function repositoryNamePaths(
       ? []
       : namesOnPaths([...templateNamedFiles, ...(surface.templatePaths ?? [])]),
   );
+  const generated = generatedNames(paths);
   return judgedNames(paths, policy, renamed).filter(
-    (path) => !copies.has(path),
+    (path) => !copies.has(path) && !generated.has(path),
   );
 }
 
@@ -318,6 +320,7 @@ export function basePathWords(
   const dirs = new Set<string>();
   const words: string[] = [];
   for (const file of judged) {
+    if (isGeneratedPath(file)) continue;
     const parts = file.split("/");
     for (let end = 1; end < parts.length; end += 1) {
       const dir = parts.slice(0, end).join("/");
