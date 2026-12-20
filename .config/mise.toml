@@ -5,6 +5,3 @@ uv = "0.14.0"
 "pypi:notebooklm-mcp-cli" = "0.20.3"
 "npm:wrangler" = "4.176.0"
 "github:openclaw/gogcli" = "0.48.1"
-
-[settings]
-npm.package_manager = "aube"
