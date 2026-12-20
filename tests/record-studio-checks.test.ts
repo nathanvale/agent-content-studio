@@ -22,17 +22,28 @@ const signedInStdout = [
   "",
 ].join("\n");
 
-function madeUpNlm(answer: "signed-in" | "expired") {
+type Answer = {
+  readonly stdout: string;
+  readonly exitCode: number;
+  readonly sleepSeconds?: number;
+};
+
+const answers = {
+  "signed-in": { stdout: signedInStdout, exitCode: 0 },
+  expired: {
+    stdout:
+      "✗ Authentication failed: Credentials have expired.\nRun 'nlm login' to re-authenticate.\n",
+    exitCode: 2,
+  },
+} as const satisfies Record<string, Answer>;
+
+function madeUpNlm(given: keyof typeof answers | Answer) {
+  const answer: Answer = typeof given === "string" ? answers[given] : given;
   const root = testFolder("record-studio-checks-");
   const fixtures = join(root, "fixtures");
   cpSync(fixtureFolder, fixtures, { recursive: true });
   const said = join(root, "said.txt");
-  writeFileSync(
-    said,
-    answer === "signed-in"
-      ? signedInStdout
-      : "✗ Authentication failed: Credentials have expired.\nRun 'nlm login' to re-authenticate.\n",
-  );
+  writeFileSync(said, answer.stdout);
   const calls = join(root, "calls");
   const nlm = join(root, "nlm");
   writeFileSync(
@@ -40,9 +51,12 @@ function madeUpNlm(answer: "signed-in" | "expired") {
     [
       "#!/bin/sh",
       `printf '%s|refresh=%s\\n' "$*" "$NOTEBOOKLM_DISABLE_HEADLESS_REFRESH" >> "${calls}"`,
+      ...(answer.sleepSeconds === undefined
+        ? []
+        : [`sleep ${String(answer.sleepSeconds)}`]),
       `cat "${said}"`,
       `echo "made-up warning in ${["", "Users", "someone", "cache"].join("/")} token ${madeUpToken}" >&2`,
-      `exit ${answer === "signed-in" ? "0" : "2"}`,
+      `exit ${String(answer.exitCode)}`,
       "",
     ].join("\n"),
     { mode: 0o755 },
@@ -106,11 +120,11 @@ describe("scripts/record-studio-checks.ts, with a made-up nlm only", () => {
     ]);
   });
 
-  test("an answer other than signed in writes nothing and names nlm's scrubbed answer", () => {
+  test("an answer other than signed in writes nothing and names a fixed reason for it", () => {
     const place = madeUpNlm("expired");
     const before = readFileSync(join(place.fixtures, fixtureFile), "utf8");
     expect(() => record(place.host)).toThrow(
-      "did not report signed in (exit 2), so nothing was written",
+      "did not report signed in (exit 2: expired sign-in), so nothing was written",
     );
     expect(readFileSync(join(place.fixtures, fixtureFile), "utf8")).toBe(
       before,
@@ -154,5 +168,58 @@ describe("scripts/record-studio-checks.ts, with a made-up nlm only", () => {
         ),
       ),
     ).toEqual([]);
+  });
+
+  test("a profile nlm cannot find is refused with a fixed reason and the exit code, never the profile name nlm printed", () => {
+    const place = madeUpNlm({
+      stdout: `✗ Authentication failed: Profile not found: ${madeUpProfile}\nRun 'nlm login' to create a profile.\n`,
+      exitCode: 2,
+    });
+    let message = "";
+    try {
+      record(place.host);
+    } catch (error) {
+      message = error instanceof Error ? error.message : String(error);
+    }
+    expect(message).toContain(
+      "nlm login --check did not report signed in (exit 2: no NotebookLM profile), so nothing was written",
+    );
+    expect(message).not.toContain(madeUpProfile);
+  });
+
+  test("an nlm that runs past the recorder's time limit is refused as a timeout, not as a sign-in to do", () => {
+    const place = madeUpNlm({
+      stdout: signedInStdout,
+      exitCode: 0,
+      sleepSeconds: 5,
+    });
+    expect(() => record({ ...place.host, limitMilliseconds: 300 })).toThrow(
+      "nlm login --check did not finish within the recorder's 0.3-second time limit, so nothing was written",
+    );
+  });
+
+  test("the signed-in text with exit 1 is not signed in, so nothing is written", () => {
+    const place = madeUpNlm({ stdout: signedInStdout, exitCode: 1 });
+    const before = readFileSync(join(place.fixtures, fixtureFile), "utf8");
+    expect(() => record(place.host)).toThrow(
+      "did not report signed in (exit 1: no sign-in answer)",
+    );
+    expect(readFileSync(join(place.fixtures, fixtureFile), "utf8")).toBe(
+      before,
+    );
+  });
+
+  test("a profile name left on a line the scrub does not match is refused as a leak, and the fixture is unchanged", () => {
+    const place = madeUpNlm({
+      stdout: `${signedInStdout}  Using the saved cookies of ${madeUpProfile}\n`,
+      exitCode: 0,
+    });
+    const before = readFileSync(join(place.fixtures, fixtureFile), "utf8");
+    expect(() => record(place.host)).toThrow(
+      "The scrubbed output still holds 1 private value(s) (account or profile value), so nothing was written",
+    );
+    expect(readFileSync(join(place.fixtures, fixtureFile), "utf8")).toBe(
+      before,
+    );
   });
 });

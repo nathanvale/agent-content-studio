@@ -11,11 +11,14 @@ type Output = {
   readonly stderr: string;
 };
 
+type Ran = Output & { readonly timedOut: boolean };
+
 type Host = {
   readonly env: NodeJS.ProcessEnv;
   readonly nlm: string | null;
   readonly fixtures: string;
   readonly say: (text: string) => void;
+  readonly limitMilliseconds?: number;
 };
 
 const docs = refusalDocsUrl({ page: "record-studio-checks" });
@@ -102,16 +105,41 @@ function scrubbed(output: Output): Output {
   };
 }
 
-function runNlm(nlm: string, env: NodeJS.ProcessEnv): Output {
+function runNlm(
+  nlm: string,
+  env: NodeJS.ProcessEnv,
+  limitMilliseconds: number,
+): Ran {
   const args = [...sessionCheck];
   const ran = runChildAndWait([nlm, ...args], {
     env: { ...env, NOTEBOOKLM_DISABLE_HEADLESS_REFRESH: "1" },
-    limitMilliseconds: 60_000,
+    limitMilliseconds,
     outputLimitBytes: 1_048_576,
   });
   return ran.kind === "exited"
-    ? { args, exitCode: ran.exitCode, stdout: ran.stdout, stderr: ran.stderr }
-    : { args, exitCode: null, stdout: "", stderr: "" };
+    ? {
+        args,
+        exitCode: ran.exitCode,
+        stdout: ran.stdout,
+        stderr: ran.stderr,
+        timedOut: ran.timedOut,
+      }
+    : { args, exitCode: null, stdout: "", stderr: "", timedOut: false };
+}
+
+const answerReasons: readonly (readonly [string, string])[] = [
+  ["Credentials have expired", "expired sign-in"],
+  ["No saved credentials found", "no saved sign-in"],
+  ["Profile not found", "no NotebookLM profile"],
+  ["Could not verify NotebookLM credentials", "could not reach NotebookLM"],
+];
+
+function reasonOf(output: Output): string {
+  const flat = output.stdout.replaceAll(/\s+/g, " ");
+  const found = answerReasons.find(([answer]) => flat.includes(answer));
+  return found === undefined || output.exitCode !== 2
+    ? "no sign-in answer"
+    : found[1];
 }
 
 function fixtureIn(folder: string): Record<string, unknown> {
@@ -145,15 +173,23 @@ function record(on: Host = host): number {
       "nlm is missing from PATH",
       `install notebooklm-mcp-cli ${nlmVersion}, then run this again`,
     );
-  const raw = runNlm(on.nlm, on.env);
+  const limit = on.limitMilliseconds ?? 60_000;
+  const raw = runNlm(on.nlm, on.env, limit);
+  if (raw.timedOut)
+    throw refused(
+      `nlm login --check did not finish within the recorder's ${String(limit / 1000)}-second time limit, so nothing was written`,
+      "check that this Mac is online, then run this again",
+    );
   const privateValues = [
-    ...(raw.stdout.match(emailPattern) ?? []),
-    ...profilesIn(raw.stdout),
+    ...new Set([
+      ...(raw.stdout.match(emailPattern) ?? []),
+      ...profilesIn(raw.stdout),
+    ]),
   ].filter((value) => value !== studioAccount);
   const output = scrubbed(raw);
   if (!signedIn(output))
     throw refused(
-      `nlm login --check did not report signed in (exit ${String(output.exitCode)}), so nothing was written: ${JSON.stringify(output.stdout.trim().split("\n").slice(0, 2).join(" "))}`,
+      `nlm login --check did not report signed in (exit ${String(output.exitCode)}: ${reasonOf(output)}), so nothing was written`,
       "sign in to NotebookLM yourself, then run this again; this recorder never signs in",
     );
   const leaks = leaksIn(JSON.stringify(output), privateValues);
