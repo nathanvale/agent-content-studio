@@ -4,6 +4,8 @@ import { setupCommand } from "../doctor/rules.ts";
 import { fieldOf } from "../settings/rules.ts";
 import {
   fixesFor,
+  fixesMissing,
+  fixesMissingText,
   flagOf,
   repairsOf,
   settingsFor,
@@ -19,14 +21,17 @@ const identity = "agent-content-studio.setup-plan";
 function planText(
   fixes: readonly { readonly id: string; readonly program: string }[],
   person: readonly unknown[],
+  notYet: readonly { readonly id: string }[],
 ): string {
   const runs =
     fixes.length === 0
       ? "Plan: Setup would run no fix."
       : `Plan: Setup would run ${fixes.map((each) => `${each.id}: ${each.program}`).join(", ")}.`;
-  return person.length === 0
-    ? runs
-    : `${runs} Then it would stop for ${String(person.length)} person repair${person.length === 1 ? "" : "s"}.`;
+  const stops =
+    person.length === 0
+      ? runs
+      : `${runs} Then it would stop for ${String(person.length)} person repair${person.length === 1 ? "" : "s"}.`;
+  return `${stops}${fixesMissingText(notYet)}`;
 }
 
 export function setupPlan(
@@ -51,6 +56,7 @@ export function setupPlan(
       const due = fixesFor(report, checks, new Set());
       const fixes = due.map(({ id, fix }) => ({ id, program: fix.program }));
       const person = repairsOf(report, "person");
+      const notYet = fixesMissing(report, checks);
       const asked = settingsFor(report, checks);
       const layer =
         asked.size === 0 ? undefined : settingsLayerOf(wiring.stateRoot);
@@ -78,11 +84,12 @@ export function setupPlan(
           causeCode: "SUCCESS_UNCHANGED" satisfies keyof typeof commonCauses,
         },
         {
-          message: planText(fixes, person),
+          message: planText(fixes, person, notYet),
           data: {
             fixes,
             again: waitsOnFixes(report, checks, due),
             person,
+            notYet,
             questions,
             status: report.status,
           },

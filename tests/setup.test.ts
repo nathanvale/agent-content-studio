@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 import { localChecks } from "../src/doctor/local.ts";
 import { unknownReport } from "../src/doctor/rules.ts";
-import type { FixEnding, FixProgram } from "../src/doctor/rules.ts";
+import type { Check, FixEnding, FixProgram } from "../src/doctor/rules.ts";
 import {
   FakeCheckout,
   installedAsLocked,
@@ -268,4 +268,64 @@ test("a failing check with a Fix but a person repair never has its Fix run", asy
   expect((await studio.run(["setup", "plan"])).data).toMatchObject({
     fixes: [],
   });
+});
+
+const keepNeedsSetup: Check = {
+  id: "keep.folder.ready",
+  requires: [],
+  look: () =>
+    Promise.resolve({
+      status: "fail",
+      cause: "The made-up keep-folder Setting is not set.",
+      repair: {
+        applicability: "setup",
+        action:
+          "Let Setup make a made-up Keep folder: run agent-content-studio setup",
+      },
+    }),
+};
+
+test("a setup repair with no Fix yet is listed as nothing Setup can run yet, and setup runs nothing for it", async () => {
+  const studio = skeleton({
+    checks: () => [...localChecks(new FakeCheckout()), keepNeedsSetup],
+  });
+  const result = await studio.run(["setup"]);
+  expect(result).toMatchObject({
+    causeCode: "DOMAIN_SETUP_CHECK_FAILED",
+    exitCode: 3,
+    transactionState: "unchanged",
+  });
+  expect(result.message).toContain(
+    "Nothing Setup can run yet: keep.folder.ready.",
+  );
+  const plan = await studio.run(["setup", "plan"]);
+  expect(plan.data).toMatchObject({
+    fixes: [],
+    notYet: [{ id: "keep.folder.ready" }],
+  });
+  expect(plan.message).toContain(
+    "Nothing Setup can run yet: keep.folder.ready.",
+  );
+});
+
+test("setup runs the Fixes it has and then names the setup repair it cannot run yet", async () => {
+  const installed = new Map(turboOutOfStep);
+  const program: FixProgram = () => {
+    for (const [name, folder] of installedAsLocked) installed.set(name, folder);
+    return Promise.resolve(ended);
+  };
+  const studio = skeleton({
+    checks: () => [
+      ...localChecks(new FakeCheckout({ installed }), program),
+      keepNeedsSetup,
+    ],
+  });
+  const result = await studio.run(["setup"]);
+  expect(result).toMatchObject({
+    causeCode: "DOMAIN_SETUP_UNFINISHED",
+    effects: { completed: ["packages.locked"] },
+  });
+  expect(result.message).toContain(
+    "Nothing Setup can run yet: keep.folder.ready.",
+  );
 });

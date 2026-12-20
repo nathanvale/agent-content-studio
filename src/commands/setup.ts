@@ -14,6 +14,8 @@ import type { Check, DoctorReport, Fix, Question } from "../doctor/rules.ts";
 import { fieldOf } from "../settings/rules.ts";
 import {
   fixesFor,
+  fixesMissing,
+  fixesMissingText,
   flagOf,
   ready,
   resolveValues,
@@ -70,7 +72,7 @@ type Looked = {
   readonly report: DoctorReport;
 };
 
-type Reconciled = { fixed: string[]; said: string[]; last: DoctorReport };
+type Reconciled = { fixed: string[]; said: string[]; last: Looked };
 
 type SetupWiring = Pick<
   Wiring,
@@ -104,13 +106,13 @@ const noInputOption = {
   value: null,
 } as const;
 
-function shownLines(report: DoctorReport): string {
-  return [
+function shownLines({ report, checks }: Looked): string {
+  return `${[
     statusText(report),
     ...report.checks
       .filter((entry) => entry.status !== "pass")
       .map((entry) => entryText(entry)),
-  ].join(" ");
+  ].join(" ")}${fixesMissingText(fixesMissing(report, checks))}`;
 }
 
 function missingText(missing: readonly MissingValue[]): string {
@@ -267,7 +269,7 @@ async function reconcile(
     round = await run.look();
     due = fixesFor(round.report, round.checks, tried);
   }
-  done.last = round.report;
+  done.last = round;
   for (const effect of setupEffects)
     if (!tried.has(effect))
       await transaction.notNeeded({
@@ -308,16 +310,16 @@ export function setup(
           { commandIdentity: identity, causeCode },
           { message, data: null, effects: unchangedEffects },
         );
-      const stopped = (report: DoctorReport) =>
-        report.status === "fail"
+      const stopped = (looked: Looked) =>
+        looked.report.status === "fail"
           ? context.result(
               {
                 commandIdentity: identity,
                 causeCode: "DOMAIN_SETUP_CHECK_FAILED",
               },
               {
-                message: shownLines(report),
-                data: reportData(report, [], []),
+                message: shownLines(looked),
+                data: reportData(looked.report, [], []),
                 effects: unchangedEffects,
               },
             )
@@ -328,7 +330,7 @@ export function setup(
                   "TRANSIENT_NOT_STARTED" satisfies keyof typeof commonCauses,
               },
               {
-                message: shownLines(report),
+                message: shownLines(looked),
                 data: null,
                 effects: unchangedEffects,
                 retryDelayMilliseconds: retryMilliseconds,
@@ -339,7 +341,7 @@ export function setup(
         done: Reconciled,
         written: readonly string[],
       ) => {
-        const finishedReady = ready(done.last);
+        const finishedReady = ready(done.last.report);
         const ran = `Setup ran ${done.fixed.length === 0 ? "no fix" : done.fixed.join(", ")}${written.length === 0 ? "" : ` and wrote ${written.join(", ")}`}.${done.said.map((line) => ` ${line}`).join("")}`;
         const finished = (
           causeCode: "SUCCESS_COMPLETED" | "SUCCESS_UNCHANGED",
@@ -350,8 +352,8 @@ export function setup(
               causeCode,
             },
             {
-              message: `${ran} ${statusText(done.last)}`,
-              data: reportData(done.last, done.fixed, written),
+              message: `${ran} ${statusText(done.last.report)}`,
+              data: reportData(done.last.report, done.fixed, written),
               transaction: proof,
             },
           );
@@ -411,8 +413,8 @@ export function setup(
         fixesFor(first.report, first.checks, new Set()).length === 0 &&
         !ready(first.report)
       )
-        return stopped(first.report);
-      const done: Reconciled = { fixed: [], said: [], last: first.report };
+        return stopped(first);
+      const done: Reconciled = { fixed: [], said: [], last: first };
       const outcome = await state.transaction(
         context.state,
         {

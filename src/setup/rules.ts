@@ -24,6 +24,23 @@ export function fixesFor(
   });
 }
 
+export function fixesMissing(
+  report: DoctorReport,
+  checks: readonly Check[],
+): readonly { readonly id: string; readonly action: string }[] {
+  return repairsOf(report, "setup").filter(
+    ({ id }) => checks.find((check) => check.id === id)?.fix === undefined,
+  );
+}
+
+export function fixesMissingText(
+  missing: readonly { readonly id: string }[],
+): string {
+  return missing.length === 0
+    ? ""
+    : ` Nothing Setup can run yet: ${missing.map(({ id }) => id).join(", ")}.`;
+}
+
 export function waitsOnFixes(
   report: DoctorReport,
   checks: readonly Check[],
