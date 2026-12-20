@@ -194,7 +194,7 @@ export async function resolveValues(
   return { written, flagged, missing };
 }
 
-export function settingsWritten(
+export function settingsChanged(
   fresh: unknown,
   written: ReadonlyMap<string, string>,
   flagged: ReadonlyMap<string, string>,

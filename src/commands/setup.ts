@@ -21,7 +21,7 @@ import {
   resolveValues,
   settingsFor,
   settingsOf,
-  settingsWritten,
+  settingsChanged,
 } from "../setup/rules.ts";
 import type { MissingValue } from "../setup/rules.ts";
 import { entryText, statusText } from "./doctor.ts";
@@ -198,7 +198,7 @@ async function writeSettings(
     done.said.push(fresh.cause);
     return "refused";
   }
-  const written = settingsWritten(fresh.value, values.written, values.flagged);
+  const written = settingsChanged(fresh.value, values.written, values.flagged);
   if (written.size === 0) return "not-needed";
   const settings = settingsOf(fresh.value, written) ?? fresh.value;
   const wrote = await transaction.record(
