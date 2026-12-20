@@ -1,6 +1,11 @@
 import type { ProgramRequest, ProgramResult } from "agent-cli-kernel";
 
-type CheckId = "tools.pinned" | "packages.locked";
+type CheckId =
+  | "tools.pinned"
+  | "packages.locked"
+  | "keep.client.present"
+  | "keep.account.signed-in"
+  | "keep.folder.ready";
 
 type PortOf<I extends string> = I extends `${infer P}.${string}` ? P : never;
 
@@ -9,6 +14,9 @@ type CheckPort = PortOf<CheckId>;
 export const checkPorts = {
   "tools.pinned": "tools",
   "packages.locked": "packages",
+  "keep.client.present": "keep",
+  "keep.account.signed-in": "keep",
+  "keep.folder.ready": "keep",
 } as const satisfies { readonly [I in CheckId]: PortOf<I> };
 
 const checkStatuses = [
@@ -83,6 +91,8 @@ export type Question = {
     | { readonly ok: false; readonly cause: string };
 };
 
+export type KeepSetupCheck = Extract<CheckId, `keep.${string}`>;
+
 export type Check = {
   readonly id: CheckId;
   readonly requires: readonly CheckId[];
@@ -121,9 +131,14 @@ const satisfying: readonly CheckStatus[] = ["pass", "warn"];
 async function lookedAt(
   check: Check,
   signal: AbortSignal,
+  capped: Promise<string>,
 ): Promise<CheckReport> {
+  if (signal.aborted) return unknownReport(`${check.id} ${await capped}`);
   try {
-    return await check.look(signal);
+    return await Promise.race([
+      check.look(signal),
+      capped.then((why) => unknownReport(`${check.id} ${why}`)),
+    ]);
   } catch (error) {
     return unknownReport(
       `${check.id} could not tell: ${error instanceof Error ? error.message : String(error)}`,
@@ -135,13 +150,14 @@ async function entryOf(
   check: Check,
   requirements: readonly Promise<CheckEntry>[],
   signal: AbortSignal,
+  capped: Promise<string>,
 ): Promise<CheckEntry> {
   const blocking = (await Promise.all(requirements)).find(
     (entry) => !satisfying.includes(entry.status),
   );
   const finding =
     blocking === undefined
-      ? await lookedAt(check, signal)
+      ? await lookedAt(check, signal, capped)
       : waitingOn(blocking.id);
   return { id: check.id, port: checkPorts[check.id], ...finding };
 }
@@ -159,24 +175,81 @@ function worst(entries: readonly CheckEntry[]): CheckStatus {
   );
 }
 
+const runCap = { runMilliseconds: 20_000 };
+
+function cappedRun(
+  signal: AbortSignal,
+  limits: typeof runCap,
+): {
+  readonly signal: AbortSignal;
+  readonly capped: Promise<string>;
+  release(): void;
+} {
+  const cap = new AbortController();
+  const timer = setTimeout(() => {
+    cap.abort();
+  }, limits.runMilliseconds);
+  const stopped = AbortSignal.any([signal, cap.signal]);
+  const finished = new AbortController();
+  const why = () =>
+    cap.signal.aborted
+      ? `did not finish within Doctor's ${String(limits.runMilliseconds / 1000)}-second run cap`
+      : "did not finish before the run stopped";
+  const capped = new Promise<string>((resolve) => {
+    if (stopped.aborted) {
+      resolve(why());
+      return;
+    }
+    stopped.addEventListener(
+      "abort",
+      () => {
+        resolve(why());
+      },
+      { once: true, signal: finished.signal },
+    );
+  });
+  return {
+    signal: stopped,
+    capped,
+    release: () => {
+      clearTimeout(timer);
+      finished.abort();
+    },
+  };
+}
+
 export async function runChecks(
   checks: readonly Check[],
   signal: AbortSignal,
+  limits: typeof runCap = runCap,
 ): Promise<DoctorReport> {
-  const settled = new Map<CheckId, Promise<CheckEntry>>();
+  const listed = new Set<CheckId>();
   for (const check of checks) {
-    if (settled.has(check.id))
+    if (listed.has(check.id))
       throw new Error(`Setup check ${check.id} is listed twice.`);
-    const requirements = check.requires.map((id) => {
-      const entry = settled.get(id);
-      if (entry === undefined)
-        throw new Error(
-          `Setup check ${check.id} requires ${id}, which is not listed before it.`,
-        );
-      return entry;
-    });
-    settled.set(check.id, entryOf(check, requirements, signal));
+    const missing = check.requires.find((id) => !listed.has(id));
+    if (missing !== undefined)
+      throw new Error(
+        `Setup check ${check.id} requires ${missing}, which is not listed before it.`,
+      );
+    listed.add(check.id);
   }
-  const entries = await Promise.all(settled.values());
-  return { status: worst(entries), checks: entries };
+  const run = cappedRun(signal, limits);
+  try {
+    const settled = new Map<CheckId, Promise<CheckEntry>>();
+    for (const check of checks)
+      settled.set(
+        check.id,
+        entryOf(
+          check,
+          check.requires.flatMap((id) => settled.get(id) ?? []),
+          run.signal,
+          run.capped,
+        ),
+      );
+    const entries = await Promise.all(settled.values());
+    return { status: worst(entries), checks: entries };
+  } finally {
+    run.release();
+  }
 }

@@ -3,8 +3,8 @@ import { join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { runProcess } from "agent-cli-kernel";
 import { xdgBaseFolder } from "agent-cli-kernel/xdg-base";
-import { checkoutChecks } from "./commands/doctor-wiring.ts";
-import { driveKeepFor } from "./commands/keep-wiring.ts";
+import { checkoutChecks, setupChecksFrom } from "./commands/doctor-wiring.ts";
+import { driveKeepChecksFor, driveKeepFor } from "./commands/keep-wiring.ts";
 import { studioCli } from "./commands/studio-cli.ts";
 import { builtInPacks } from "./commands/settings.ts";
 import { uuidFrom } from "./commands/uuid.ts";
@@ -44,9 +44,12 @@ const { contract, setup } = studioCli({
   },
   packs: builtInPacks,
   pollMilliseconds: 10_000,
-  checks: checkoutChecks(join(import.meta.dir, ".."), Bun.which("mise"), {
-    bunPath: Bun.which("bun"),
-  }),
+  checks: setupChecksFrom(
+    checkoutChecks(join(import.meta.dir, ".."), Bun.which("mise"), {
+      bunPath: Bun.which("bun"),
+    }),
+    driveKeepChecksFor(stateRoot),
+  ),
   questions: [],
   prompt: null,
 });

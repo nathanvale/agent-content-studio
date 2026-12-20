@@ -1,0 +1,33 @@
+{
+  "gog": "0.48.1",
+  "about": "Hand-made gog 0.48.1 outputs for the Keep Setup checks, with made-up values only: example.com accounts, a made-up folder ID and made-up paths. Each case names the gogcli 0.48.1 source its shape comes from and its verdict: confirmed from source, corrected, or still guessed.",
+  "outputs": {
+    "auth-list": {
+      "verdict": "confirmed from source",
+      "args": ["auth", "list", "--json", "--no-input"],
+      "exitCode": 0,
+      "stdout": "{\n  \"accounts\": [\n    {\n      \"email\": \"keep@example.com\",\n      \"client\": \"default\",\n      \"services\": [\n        \"drive\"\n      ],\n      \"created_at\": \"2026-11-02T09:00:00Z\",\n      \"auth\": \"oauth\"\n    }\n  ]\n}\n",
+      "stderr": "",
+      "source": "openclaw/gogcli v0.48.1 (44364d3) internal/cmd/auth_accounts.go:128-162 and internal/cmd/auth_list_helpers.go:33-44, 178-194, 207-233: exit 0; {\"accounts\":[...]} with email, client, services, created_at (UTC RFC 3339, omitted when zero) and auth",
+      "handMade": true
+    },
+    "auth-list-new-sign-in": {
+      "verdict": "confirmed from source",
+      "args": ["auth", "list", "--json", "--no-input"],
+      "exitCode": 0,
+      "stdout": "{\n  \"accounts\": [\n    {\n      \"email\": \"keep@example.com\",\n      \"client\": \"default\",\n      \"services\": [\n        \"drive\"\n      ],\n      \"created_at\": \"2026-12-18T09:00:00Z\",\n      \"auth\": \"oauth\"\n    }\n  ]\n}\n",
+      "stderr": "",
+      "source": "openclaw/gogcli v0.48.1 (44364d3) internal/cmd/auth_accounts.go:128-162 and internal/cmd/auth_list_helpers.go:33-44, 178-194, 207-233: exit 0; {\"accounts\":[...]} with email, client, services, created_at (UTC RFC 3339, omitted when zero) and auth",
+      "handMade": true
+    },
+    "auth-list-no-created-at": {
+      "verdict": "confirmed from source",
+      "args": ["auth", "list", "--json", "--no-input"],
+      "exitCode": 0,
+      "stdout": "{\n  \"accounts\": [\n    {\n      \"email\": \"keep@example.com\",\n      \"client\": \"default\",\n      \"services\": [\n        \"drive\"\n      ],\n      \"auth\": \"oauth\"\n    }\n  ]\n}\n",
+      "stderr": "",
+      "source": "openclaw/gogcli v0.48.1 (44364d3) internal/cmd/auth_accounts.go:128-162 and internal/cmd/auth_list_helpers.go:33-44, 178-194, 207-233: exit 0; {\"accounts\":[...]} with email, client, services, created_at (UTC RFC 3339, omitted when zero) and auth; created_at is omitted when the token's CreatedAt is zero (auth_list_helpers.go:181-183)",
+      "handMade": true
+    }
+  }
+}

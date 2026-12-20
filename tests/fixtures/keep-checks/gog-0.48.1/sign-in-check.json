@@ -1,0 +1,108 @@
+{
+  "gog": "0.48.1",
+  "about": "Hand-made gog 0.48.1 outputs for the Keep Setup checks, with made-up values only: example.com accounts, a made-up folder ID and made-up paths. Each case names the gogcli 0.48.1 source its shape comes from and its verdict: confirmed from source, corrected, or still guessed.",
+  "outputs": {
+    "auth-list-check": {
+      "verdict": "confirmed from source",
+      "args": [
+        "auth",
+        "list",
+        "--check",
+        "--timeout",
+        "10000ms",
+        "--json",
+        "--no-input"
+      ],
+      "exitCode": 0,
+      "stdout": "{\n  \"accounts\": [\n    {\n      \"email\": \"keep@example.com\",\n      \"client\": \"default\",\n      \"services\": [\n        \"drive\"\n      ],\n      \"created_at\": \"2026-11-02T09:00:00Z\",\n      \"auth\": \"oauth\",\n      \"valid\": true\n    }\n  ]\n}\n",
+      "stderr": "",
+      "source": "openclaw/gogcli v0.48.1 (44364d3) internal/cmd/auth_accounts.go:128-162 and internal/cmd/auth_list_helpers.go:33-44, 178-194, 207-233: exit 0; {\"accounts\":[...]} with email, client, services, created_at (UTC RFC 3339, omitted when zero) and auth; --check adds valid (a *bool, so false is printed) and error from errfmt.Format (auth_list_helpers.go:235-252); --timeout is a Go duration (auth_accounts.go:18-21); the exit stays 0 whatever each token's check says",
+      "handMade": true
+    },
+    "auth-list-check-other-account": {
+      "verdict": "confirmed from source",
+      "args": [
+        "auth",
+        "list",
+        "--check",
+        "--timeout",
+        "10000ms",
+        "--json",
+        "--no-input"
+      ],
+      "exitCode": 0,
+      "stdout": "{\n  \"accounts\": [\n    {\n      \"email\": \"other@example.com\",\n      \"client\": \"default\",\n      \"services\": [\n        \"drive\"\n      ],\n      \"created_at\": \"2026-11-02T09:00:00Z\",\n      \"auth\": \"oauth\",\n      \"valid\": true\n    }\n  ]\n}\n",
+      "stderr": "",
+      "source": "openclaw/gogcli v0.48.1 (44364d3) internal/cmd/auth_accounts.go:128-162 and internal/cmd/auth_list_helpers.go:33-44, 178-194, 207-233: exit 0; {\"accounts\":[...]} with email, client, services, created_at (UTC RFC 3339, omitted when zero) and auth; --check adds valid (a *bool, so false is printed) and error from errfmt.Format (auth_list_helpers.go:235-252); --timeout is a Go duration (auth_accounts.go:18-21); the exit stays 0 whatever each token's check says",
+      "handMade": true
+    },
+    "auth-list-check-expired": {
+      "verdict": "corrected",
+      "args": [
+        "auth",
+        "list",
+        "--check",
+        "--timeout",
+        "10000ms",
+        "--json",
+        "--no-input"
+      ],
+      "exitCode": 0,
+      "stdout": "{\n  \"accounts\": [\n    {\n      \"email\": \"keep@example.com\",\n      \"client\": \"default\",\n      \"services\": [\n        \"drive\"\n      ],\n      \"created_at\": \"2026-11-02T09:00:00Z\",\n      \"auth\": \"oauth\",\n      \"valid\": false,\n      \"error\": \"OAuth token expired or revoked (invalid_grant); run 'gog auth add <email>' to re-authorize.\"\n    }\n  ]\n}\n",
+      "stderr": "",
+      "source": "openclaw/gogcli v0.48.1 (44364d3) internal/cmd/auth_accounts.go:128-162 and internal/cmd/auth_list_helpers.go:33-44, 178-194, 207-233: exit 0; {\"accounts\":[...]} with email, client, services, created_at (UTC RFC 3339, omitted when zero) and auth; --check adds valid (a *bool, so false is printed) and error from errfmt.Format (auth_list_helpers.go:235-252); --timeout is a Go duration (auth_accounts.go:18-21); the exit stays 0 whatever each token's check says; an invalid_grant refusal is rendered as fixed text by internal/errfmt/errfmt.go:35-39 (corrected from the raw oauth2 message)",
+      "handMade": true
+    },
+    "auth-list-check-offline": {
+      "verdict": "confirmed from source",
+      "args": [
+        "auth",
+        "list",
+        "--check",
+        "--timeout",
+        "10000ms",
+        "--json",
+        "--no-input"
+      ],
+      "exitCode": 0,
+      "stdout": "{\n  \"accounts\": [\n    {\n      \"email\": \"keep@example.com\",\n      \"client\": \"default\",\n      \"services\": [\n        \"drive\"\n      ],\n      \"created_at\": \"2026-11-02T09:00:00Z\",\n      \"auth\": \"oauth\",\n      \"valid\": false,\n      \"error\": \"refresh access token: Post \\\"https://oauth2.googleapis.com/token\\\": dial tcp: lookup oauth2.googleapis.com: no such host\"\n    }\n  ]\n}\n",
+      "stderr": "",
+      "source": "openclaw/gogcli v0.48.1 (44364d3) internal/cmd/auth_accounts.go:128-162 and internal/cmd/auth_list_helpers.go:33-44, 178-194, 207-233: exit 0; {\"accounts\":[...]} with email, client, services, created_at (UTC RFC 3339, omitted when zero) and auth; --check adds valid (a *bool, so false is printed) and error from errfmt.Format (auth_list_helpers.go:235-252); --timeout is a Go duration (auth_accounts.go:18-21); the exit stays 0 whatever each token's check says; the refresh failure is wrapped as \"refresh access token: %w\" (internal/googleauth/token_check.go:36) and falls through errfmt.Format to err.Error() (internal/errfmt/errfmt.go:104)",
+      "handMade": true
+    },
+    "auth-list-check-accounts-not-a-list": {
+      "verdict": "still guessed",
+      "args": [
+        "auth",
+        "list",
+        "--check",
+        "--timeout",
+        "10000ms",
+        "--json",
+        "--no-input"
+      ],
+      "exitCode": 0,
+      "stdout": "{\n  \"accounts\": null\n}\n",
+      "stderr": "",
+      "source": "Not a gog shape: gog 0.48.1 always makes accounts a list (auth_list_helpers.go:208). This case proves the Keep checks refuse a sign-in list they cannot read.",
+      "handMade": true
+    },
+    "auth-list-check-timeout": {
+      "verdict": "confirmed from source",
+      "args": [
+        "auth",
+        "list",
+        "--check",
+        "--timeout",
+        "10000ms",
+        "--json",
+        "--no-input"
+      ],
+      "exitCode": null,
+      "stdout": "",
+      "stderr": "",
+      "source": "Not gog output: the answer agent-cli-kernel's programs capability gives when it stops a program at its time limit (no exit code, no output; kernel/src/addons/programs/index.ts launch)",
+      "handMade": true
+    }
+  }
+}

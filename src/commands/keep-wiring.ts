@@ -4,9 +4,12 @@ import { tmpdir } from "node:os";
 import { dirname, isAbsolute, join } from "node:path";
 import { boundary } from "agent-cli-kernel";
 import { writeRootedFile } from "agent-cli-kernel/rooted-file";
+import type { ProgramRequest, ProgramResult } from "agent-cli-kernel";
 import { DriveKeep } from "../drive/keep.ts";
+import { driveKeepChecks } from "../drive/keep-checks.ts";
 import { keepSettingsFromState } from "./keep-settings.ts";
 import type { Ports } from "../shared/ports.ts";
+import type { Wiring } from "./wiring.ts";
 
 type KeepFiles = Parameters<
   ConstructorParameters<typeof DriveKeep>[0]["stage"]
@@ -42,6 +45,53 @@ function stage(files: KeepFiles) {
   return Promise.resolve({ paths, release });
 }
 
+type Start = (request: ProgramRequest) => Promise<ProgramResult>;
+
+function gogThrough(start: Start, gogPath: string) {
+  const executable = boundary.path(gogPath);
+  return async (args: readonly string[], timeoutMilliseconds: number) => {
+    const ran = await start({
+      executable,
+      args,
+      timeoutMilliseconds,
+      outputLimitBytes: 4_194_304,
+      shutdownMilliseconds: 2_000,
+    });
+    if (ran.kind === "not-started")
+      return { notStarted: `${ran.code}: ${ran.message}` };
+    const unfinished = ran.outputTruncated
+      ? "gog wrote more output than the Keep Port reads"
+      : ran.terminationConfirmed
+        ? undefined
+        : "gog left a process running after it exited, so the Keep Port cannot trust its answer";
+    return {
+      exitCode: unfinished === undefined ? ran.exitCode : null,
+      stdout: ran.stdout,
+      stderr: unfinished ?? ran.stderr,
+    };
+  };
+}
+
+export function driveKeepChecksFor(
+  stateRoot: string,
+  gogPath: string | null = Bun.which("gog"),
+  limits: {
+    readonly timeoutMilliseconds: number;
+    readonly now: () => number;
+  } = { timeoutMilliseconds: 10_000, now: () => Date.now() },
+): Wiring["checks"] {
+  return (inspect) => {
+    const [folder, account] = keepSettingsFromState(stateRoot);
+    return driveKeepChecks({
+      folder: folder.ok ? { ok: true, value: folder.value.value } : folder,
+      account: account.ok ? { ok: true, value: account.value.value } : account,
+      gog: gogPath === null ? null : gogThrough(inspect, gogPath),
+      now: limits.now,
+      timeoutMilliseconds: limits.timeoutMilliseconds,
+    });
+  };
+}
+
 export function driveKeepFor(
   stateRoot: string,
   gogPath: string | null = Bun.which("gog"),
@@ -61,29 +111,10 @@ export function driveKeepFor(
           repair:
             "Install gog, sign it in with gog auth add <your Google account> --services drive, then run this command again.",
         };
-      const executable = boundary.path(gogPath);
-      const through =
-        (start: typeof programs.inspect) => async (args: readonly string[]) => {
-          const ran = await start({
-            executable,
-            args,
-            timeoutMilliseconds: 300_000,
-            outputLimitBytes: 4_194_304,
-            shutdownMilliseconds: 2_000,
-          });
-          if (ran.kind === "not-started")
-            return { notStarted: `${ran.code}: ${ran.message}` };
-          const unfinished = ran.outputTruncated
-            ? "gog wrote more output than the Keep Port reads"
-            : ran.terminationConfirmed
-              ? undefined
-              : "gog left a process running after it exited, so the Keep Port cannot trust its answer";
-          return {
-            exitCode: unfinished === undefined ? ran.exitCode : null,
-            stdout: ran.stdout,
-            stderr: unfinished ?? ran.stderr,
-          };
-        };
+      const through = (start: Start) => {
+        const run = gogThrough(start, gogPath);
+        return (args: readonly string[]) => run(args, 300_000);
+      };
       return {
         ok: true,
         value: new DriveKeep({

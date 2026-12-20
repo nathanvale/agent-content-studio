@@ -122,3 +122,9 @@ export function checkoutChecks(
     );
   };
 }
+
+export function setupChecksFrom(
+  ...sources: readonly Wiring["checks"][]
+): Wiring["checks"] {
+  return (inspect) => sources.flatMap((source) => source(inspect));
+}
