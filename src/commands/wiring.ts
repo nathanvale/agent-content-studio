@@ -1,3 +1,5 @@
+import type { ProgramRequest, ProgramResult } from "agent-cli-kernel";
+import type { Check } from "../doctor/rules.ts";
 import type { Ports } from "../shared/ports.ts";
 
 type Clock = {
@@ -18,4 +20,7 @@ export type Wiring = {
   readonly mint: Mint;
   readonly packs: readonly unknown[];
   readonly pollMilliseconds: number;
+  readonly checks: (
+    inspect: (request: ProgramRequest) => Promise<ProgramResult>,
+  ) => readonly Check[];
 };

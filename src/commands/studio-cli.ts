@@ -8,6 +8,7 @@ import { artifactMakePlan, artifactPromotePlan } from "./artifact-plan.ts";
 import { artifactPromote } from "./artifact-promote.ts";
 import { Catalogue } from "../catalogue/catalogue.ts";
 import { causes } from "./causes.ts";
+import { doctor } from "./doctor.ts";
 import { episodePublishPlan } from "./episode-plan.ts";
 import { episodePublish } from "./episode-publish.ts";
 import { reportIdentity } from "./stations.ts";
@@ -31,6 +32,7 @@ export function studioCli(wiring: Wiring) {
       episodePublish(state, wiring, catalogue),
       episodePublishPlan(catalogue),
       stateReport(state, catalogue),
+      doctor(wiring),
     ],
     causes,
     state: state.descriptor,
