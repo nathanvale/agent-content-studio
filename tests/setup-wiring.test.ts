@@ -8,6 +8,7 @@ import {
 } from "node:fs";
 import { join } from "node:path";
 import { checkoutChecks } from "../src/commands/doctor-wiring.ts";
+import type { ProgramRun } from "../src/doctor/rules.ts";
 import { skeleton } from "./support/skeleton.ts";
 import { testFolder } from "./support/test-folder.ts";
 
@@ -200,4 +201,29 @@ test("the real bun restores a missing local tarball package with --frozen-lockfi
     causeCode: "SUCCESS_COMPLETED",
   });
   expect(await studio.run(["doctor"])).toMatchObject({ exitCode: 0 });
+});
+
+test("mise which output from a run whose end is not confirmed is not used as bun's path", async () => {
+  const root = testFolder("setup-wiring-");
+  const requests: string[] = [];
+  const change: ProgramRun = (request) => {
+    requests.push(String(request.executable));
+    return Promise.resolve({
+      kind: "ran",
+      stdout: "/made-up/bin/bun\n",
+      stderr: "",
+      exitCode: 0,
+      terminationConfirmed: false,
+      outputTruncated: false,
+    });
+  };
+  const checks = checkoutChecks(root, join(root, "made-up-mise"), {
+    bunPath: null,
+  })(() => Promise.reject(new Error("no inspect in this test")));
+  const fix = checks.find((check) => check.id === "packages.locked")?.fix;
+  expect(await fix?.run(change)).toEqual({
+    kind: "unconfirmed",
+    cause: "bun is not on PATH, and mise which found none for this repository.",
+  });
+  expect(requests).toEqual([join(root, "made-up-mise")]);
 });

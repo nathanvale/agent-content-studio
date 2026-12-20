@@ -60,7 +60,13 @@ async function pathThroughMise(
 ): Promise<string | null> {
   if (misePath === null) return null;
   const ran = await change(requestOf(root, misePath, ["which", tool], 10_000));
-  if (ran.kind !== "ran" || ran.exitCode !== 0) return null;
+  if (
+    ran.kind !== "ran" ||
+    !ran.terminationConfirmed ||
+    programDetails(ran)?.timedOut !== false ||
+    ran.exitCode !== 0
+  )
+    return null;
   const path = ran.stdout.trim();
   return isAbsolute(path) ? path : null;
 }
