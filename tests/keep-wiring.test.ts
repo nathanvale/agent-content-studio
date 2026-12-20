@@ -152,8 +152,8 @@ describe("the drive Keep Adapter in the composition root", () => {
       );
       const badAccount = await ready();
       expect({ noAccount, badAccount }).toEqual({
-        noAccount: `The keep-account Setting is not set in the user Layer at ${where}. Add { "keep-account": "<the gog account that owns the keep-folder>" } to ${where} (gog auth list names your accounts), then run this command again.`,
-        badAccount: `The keep-account Setting in ${where} is not a gog account: one email address. Copy the account from gog auth list into ${where} as { "keep-account": "<the gog account that owns the keep-folder>" }.`,
+        noAccount: `The keep-account Setting is not set in the user Layer at ${where}. Add { "keep-account": "<the Google account that owns the keep-folder>" } to ${where}, then run this command again.`,
+        badAccount: `The keep-account Setting in ${where} is not a Google account: one email address. Write the Google account's email address into ${where} as { "keep-account": "<the Google account that owns the keep-folder>" }.`,
       });
       expect({ unset, unreadable, malformed, set }).toEqual({
         unset: `The keep-folder Setting is not set in the user Layer at ${where}. Write { "keep-folder": "<the ID of a Drive folder you own>" } to ${where}, then run this command again.`,
@@ -278,12 +278,12 @@ test("the released CLI promotes through the drive Keep Adapter: it reads keep-fo
     expect({ unset, noGog }).toEqual({
       unset: {
         exitCode: 3,
-        stderr: `agent-content-studio: The keep-folder Setting is not set in the user Layer at ${where}. Write { "keep-folder": "<the ID of a Drive folder you own>" } to ${where}, then run this command again. [DOMAIN_KEEP_REFUSED]\nRepair: Do what the message names: sign gog in to Drive, or set the keep-folder or keep-account Setting in user state. Then run this command again.\n`,
+        stderr: `agent-content-studio: The keep-folder Setting is not set in the user Layer at ${where}. Write { "keep-folder": "<the ID of a Drive folder you own>" } to ${where}, then run this command again. [DOMAIN_KEEP_REFUSED]\nRepair: Do what the message names: follow the Keep Adapter's repair, or set the keep-folder or keep-account Setting in user state. Then run this command again.\n`,
       },
       noGog: {
         exitCode: 3,
         stderr:
-          "agent-content-studio: The Keep Port runs gog, and gog is not on PATH. Install gog, sign it in with gog auth add <your Google account> --services drive, then run this command again. [DOMAIN_KEEP_REFUSED]\nRepair: Do what the message names: sign gog in to Drive, or set the keep-folder or keep-account Setting in user state. Then run this command again.\n",
+          "agent-content-studio: The Keep Port runs gog, and gog is not on PATH. Install gog, sign it in with gog auth add <your Google account> --services drive, then run this command again. [DOMAIN_KEEP_REFUSED]\nRepair: Do what the message names: follow the Keep Adapter's repair, or set the keep-folder or keep-account Setting in user state. Then run this command again.\n",
       },
     });
   } finally {
@@ -475,7 +475,7 @@ test("artifact promote plan prints the keep-folder and keep-account Settings wit
         {
           name: "keep-account",
           layer: "user",
-          refused: `The keep-account Setting is not set in the user Layer at ${where}. Add { "keep-account": "<the gog account that owns the keep-folder>" } to ${where} (gog auth list names your accounts), then run this command again.`,
+          refused: `The keep-account Setting is not set in the user Layer at ${where}. Add { "keep-account": "<the Google account that owns the keep-folder>" } to ${where}, then run this command again.`,
         },
       ],
       set: [

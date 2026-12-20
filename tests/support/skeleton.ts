@@ -2,6 +2,7 @@ import { expect } from "bun:test";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { runInProcess } from "agent-cli-kernel";
+import { runProcessRecorded } from "agent-cli-kernel/testing";
 import type { KeepPort, Ports } from "../../src/shared/ports.ts";
 import type { SignInState } from "../../src/studio/rules.ts";
 import { studioCli } from "../../src/commands/studio-cli.ts";
@@ -80,6 +81,7 @@ export function skeleton(options: Options = {}) {
     pollMilliseconds: 1000,
   });
   const invoke = runInProcess(cli.contract, cli.setup);
+  const invokePlain = runProcessRecorded(cli.contract, cli.setup);
   const outputs: string[] = [];
   const run = async (argv: readonly string[]) => {
     const ran = await invoke([...argv, "--json"]);
@@ -90,6 +92,8 @@ export function skeleton(options: Options = {}) {
     outputs.push(JSON.stringify(ran.envelope));
     return { ...ran.envelope.result, message: ran.envelope.message };
   };
+  const runPlain = (argv: readonly string[]) =>
+    invokePlain(argv, { env: { COLUMNS: "80", NO_OSC_STATUS: "1" } });
   const note = join(home, "note.md");
   writeFileSync(note, "# A made-up note\n\nTwo ideas worth a short talk.\n");
   return {
@@ -97,6 +101,7 @@ export function skeleton(options: Options = {}) {
     stateRoot,
     note,
     run,
+    runPlain,
     outputs,
     fakes: { studio, signIn, credentials, publish, keep },
   };

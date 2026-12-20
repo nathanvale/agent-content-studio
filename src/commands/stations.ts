@@ -211,12 +211,12 @@ export function adapterStation<const I extends string>(identity: I) {
 
 export function keepRefusedStation<const I extends string>(identity: I) {
   const repair =
-    "Do what the message names: sign gog in to Drive, or set the keep-folder or keep-account Setting in user state. Then run this command again.";
+    "Do what the message names: follow the Keep Adapter's repair, or set the keep-folder or keep-account Setting in user state. Then run this command again.";
   return station(causes, {
     ...words(
       identity,
       "DOMAIN_KEEP_REFUSED",
-      "The Keep Port cannot take a copy: gog is missing or not signed in, or the keep-folder Setting is unset or names no Drive folder.",
+      "The Keep Port cannot take a copy: its Adapter is not ready, or the keep-folder or keep-account Setting in user state is unset or invalid.",
       repair,
     ),
     commandIdentity: identity,

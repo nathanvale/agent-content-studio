@@ -63,7 +63,7 @@ function stage(files: KeepFiles) {
 
 export function driveKeepFor(
   stateRoot: string,
-  gogPath: string | null,
+  gogPath: string | null = Bun.which("gog"),
 ): Ports["keep"] {
   const where = join(stateRoot, "settings.json");
   const settings = () => {
