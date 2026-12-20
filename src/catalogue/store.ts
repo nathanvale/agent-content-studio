@@ -1,8 +1,11 @@
 import { fieldOf } from "../settings/rules.ts";
-import { randomBytes } from "node:crypto";
-import { link, mkdir, open, rename, rm } from "node:fs/promises";
-import { dirname, join, relative } from "node:path";
-import { readRootedFile } from "agent-cli-kernel/rooted-file";
+import { mkdir } from "node:fs/promises";
+import { dirname, relative } from "node:path";
+import {
+  readRootedFile,
+  type RootedWriteResult,
+  writeRootedFile,
+} from "agent-cli-kernel/rooted-file";
 import { parseStrictJson } from "./strict-text.ts";
 
 export type BytesRead =
@@ -45,70 +48,113 @@ export function readCatalogueJson(root: string, path: string): JsonRead {
       };
 }
 
-async function syncFolder(folder: string): Promise<void> {
-  const handle = await open(folder, "r");
-  try {
-    await handle.sync();
-  } finally {
-    await handle.close();
+type WriteOutcome = "written" | "exists";
+
+function refusal(path: string, detail: string, repair: string): Error {
+  return new Error(`${path} was not written: ${detail}. ${repair}`);
+}
+
+function outcomeOf(result: RootedWriteResult, path: string): WriteOutcome {
+  switch (result.kind) {
+    case "written":
+      return "written";
+    case "missing":
+      return failure(
+        refusal(
+          path,
+          "the catalogue folder is missing",
+          "Run the command again so it recreates the catalogue folder.",
+        ),
+      );
+    case "refused":
+      return failure(
+        refusal(
+          path,
+          result.message,
+          "Replace the linked or special entry with a plain catalogue folder, then run the command again.",
+        ),
+      );
+    case "failed":
+      return failedOutcome(result, path);
+    case "unconfirmed":
+      return failure(
+        refusal(
+          path,
+          `the new record may be in place, but its ${result.step} step was not confirmed (${result.message})`,
+          "Run the command again; it reads the record back before it writes.",
+        ),
+      );
+    default: {
+      const unhandled: never = result;
+      return unhandled;
+    }
   }
 }
 
-async function writeTemporary(
+function failedOutcome(
+  result: Extract<RootedWriteResult, { readonly kind: "failed" }>,
+  path: string,
+): WriteOutcome {
+  switch (result.step) {
+    case "already-exists":
+      return "exists";
+    case "open":
+    case "chmod":
+    case "write":
+    case "file-sync":
+    case "rename":
+    case "link":
+      return failure(
+        refusal(
+          path,
+          `the ${result.step} step failed with ${result.code}, and the record is unchanged`,
+          "Free disk space or fix the catalogue folder permissions, then run the command again.",
+        ),
+      );
+    default: {
+      const unhandled: never = result;
+      return unhandled;
+    }
+  }
+}
+
+function failure(error: Error): never {
+  throw error;
+}
+
+async function writeRecord(
+  root: string,
   path: string,
   bytes: Uint8Array,
-): Promise<string> {
+  createOnly: boolean,
+): Promise<WriteOutcome> {
   if (bytes.length > bytesLimit)
     throw new Error(
       `${path} would hold ${String(bytes.length)} bytes, over the catalogue limit of ${String(bytesLimit)}.`,
     );
-  const folder = dirname(path);
-  await mkdir(folder, { recursive: true });
-  const temporary = join(folder, `.${randomBytes(6).toString("hex")}.writing`);
-  try {
-    const handle = await open(temporary, "wx", 0o600);
-    try {
-      await handle.writeFile(bytes);
-      await handle.sync();
-    } finally {
-      await handle.close();
-    }
-  } catch (error) {
-    await rm(temporary, { force: true });
-    throw error;
-  }
-  return temporary;
+  await mkdir(dirname(path), { recursive: true });
+  const result = writeRootedFile(root, relative(root, path), bytes, {
+    mode: 0o600,
+    createOnly,
+  });
+  return outcomeOf(result, path);
 }
 
 export async function writeCatalogueBytes(
+  root: string,
   path: string,
   bytes: Uint8Array,
 ): Promise<void> {
-  const temporary = await writeTemporary(path, bytes);
-  try {
-    await rename(temporary, path);
-  } catch (error) {
-    await rm(temporary, { force: true });
-    throw error;
-  }
-  await syncFolder(dirname(path));
+  await writeRecord(root, path, bytes, false);
 }
 
 export async function createCatalogueBytes(
+  root: string,
   path: string,
   bytes: Uint8Array,
 ): Promise<"created" | "exists"> {
-  const temporary = await writeTemporary(path, bytes);
-  try {
-    await link(temporary, path);
-  } catch (error) {
-    if (Reflect.get(Object(error), "code") === "EEXIST") return "exists";
-    throw error;
-  } finally {
-    await rm(temporary, { force: true });
-  }
-  await syncFolder(dirname(path));
-  return "created";
+  const outcome = await writeRecord(root, path, bytes, true);
+  return outcome === "exists" ? "exists" : "created";
 }
 
 export function jsonBytes(value: unknown): Uint8Array {

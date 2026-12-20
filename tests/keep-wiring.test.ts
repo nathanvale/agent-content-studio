@@ -78,6 +78,7 @@ function programsOver(
   const over = (channel: string) => (request: ProgramRequest) => {
     seen.push({ channel, request });
     return drive.gog(request.args).then((answer) => ({
+      kind: "ran" as const,
       ...answer,
       terminationConfirmed: true,
       outputTruncated: false,
@@ -100,6 +101,7 @@ describe("the drive Keep Adapter in the composition root", () => {
       if (adapter.kind !== "per-run") throw new Error("not per-run");
       const truncated = () =>
         Promise.resolve({
+          kind: "ran" as const,
           stdout: '{"file":',
           stderr: "",
           exitCode: 0,
@@ -317,6 +319,7 @@ test("a gog answer whose process group did not end is refused, not read as finis
     if (adapter.kind !== "per-run") throw new Error("not per-run");
     const lingering = () =>
       Promise.resolve({
+        kind: "ran" as const,
         stdout: JSON.stringify({
           file: {
             id: keepFolder,
@@ -412,6 +415,7 @@ test("artifact promote runs the Keep Port's Drive writes through the kernel's pr
               shutdownMilliseconds: 1_000,
             });
             written += 1;
+            if (echoed.kind !== "ran") throw new Error(echoed.message);
             return { ...answer, stdout: echoed.stdout };
           },
           stage: drive.stage,

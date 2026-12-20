@@ -260,6 +260,7 @@ export class Catalogue {
   }
   writeJob(job: JobRecord): Promise<void> {
     return writeCatalogueBytes(
+      this.root,
       this.jobPath(job.requestKey),
       jsonBytes({
         requestKey: job.requestKey,
@@ -280,6 +281,7 @@ export class Catalogue {
   }
   writeArtifact(record: ArtifactRecord): Promise<void> {
     return writeCatalogueBytes(
+      this.root,
       this.artifactPath(record.key),
       jsonBytes({
         key: record.key.text,
@@ -296,7 +298,7 @@ export class Catalogue {
     return readCatalogueBytes(this.root, path);
   }
   writeBytes(path: string, bytes: Uint8Array): Promise<void> {
-    return writeCatalogueBytes(path, bytes);
+    return writeCatalogueBytes(this.root, path, bytes);
   }
 
   guid(feed: FeedName, id: ArtifactKey): Loaded<EpisodeGuid> {
@@ -315,6 +317,7 @@ export class Catalogue {
     guid: EpisodeGuid,
   ): Promise<"created" | "exists"> {
     return createCatalogueBytes(
+      this.root,
       this.guidPath(feed, key),
       jsonBytes({ feed: feed.text, artifactKey: key.text, guid: guid.text }),
     );
@@ -330,6 +333,7 @@ export class Catalogue {
   }
   writeEpisode(record: EpisodeRecord): Promise<void> {
     return writeCatalogueBytes(
+      this.root,
       this.episodePath(record.feed, record.artifactKey),
       jsonBytes({
         feed: record.feed.text,

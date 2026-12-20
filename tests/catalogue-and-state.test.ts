@@ -213,7 +213,7 @@ describe("state report through the command", () => {
     const ran = await runInProcess(contract, {
       addons: {},
       emergencyRecord: state.emergencyRecord,
-    })(["state", "report", "--json"]);
+    })(["state", "report"]);
     const envelope = ran.kind === "envelope" ? ran.envelope : undefined;
     expect(envelope?.result).toMatchObject({
       causeCode: "SUCCESS_UNCHANGED",
