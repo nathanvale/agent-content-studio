@@ -1,6 +1,6 @@
 import { fieldOf } from "../settings/rules.ts";
-import { lstat, mkdir } from "node:fs/promises";
-import { dirname, join, relative, sep } from "node:path";
+import { lstat, mkdir, readdir } from "node:fs/promises";
+import { basename, dirname, join, relative, sep } from "node:path";
 import {
   readRootedFile,
   type RootedWriteResult,
@@ -69,9 +69,13 @@ function outcomeOf(result: RootedWriteResult, path: string): WriteOutcome {
     case "failed":
       return failedOutcome(result, path);
     case "unconfirmed":
-      return failure(
-        `${path} may hold the new record, but its ${result.step} step was not confirmed: ${result.message} Run the command again; it reads the record back before it writes.`,
-      );
+      return result.step === "unlink-temp"
+        ? failure(
+            `${path} holds the new record, but its temporary file was not removed: ${result.message} The record stays hard-linked to a file named .${basename(path)}.tmp-<process>-<id> beside it, so every later write refuses it; remove that file, ${rerun}`,
+          )
+        : failure(
+            `${path} may hold the new record, but its ${result.step} step was not confirmed: ${result.message} Run the command again; it reads the record back before it writes.`,
+          );
     default: {
       const unhandled: never = result;
       return unhandled;
@@ -156,6 +160,32 @@ async function makeFolders(root: string, path: string): Promise<void> {
   }
 }
 
+async function leftoverTemporary(path: string): Promise<string | undefined> {
+  const prefix = `.${basename(path)}.tmp-`;
+  const record = await lstat(path);
+  const folder = dirname(path);
+  for (const name of await readdir(folder)) {
+    if (!name.startsWith(prefix)) continue;
+    const candidate = join(folder, name);
+    const entry = await lstat(candidate);
+    if (entry.isFile() && entry.dev === record.dev && entry.ino === record.ino)
+      return candidate;
+  }
+  return undefined;
+}
+
+async function refuseLeftover(
+  result: RootedWriteResult,
+  path: string,
+): Promise<void> {
+  if (result.kind !== "refused" || result.reason !== "hard-link") return;
+  const leftover = await leftoverTemporary(path);
+  if (leftover !== undefined)
+    failure(
+      `${path} was not written: it is still hard-linked to ${leftover}, the temporary file an interrupted write left beside it. The record already holds that write's bytes; remove ${leftover}, ${rerun}`,
+    );
+}
+
 const linkSettleAttempts = 10;
 const linkSettleMilliseconds = 20;
 
@@ -189,6 +219,7 @@ async function writeRecord(
     (await settledRecord(root, path))
   )
     return "exists";
+  await refuseLeftover(result, path);
   return outcomeOf(result, path);
 }
 

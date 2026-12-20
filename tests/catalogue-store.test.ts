@@ -137,4 +137,27 @@ describe("createCatalogueBytes and links", () => {
     expect(message).toContain("hard link");
     expect(message).toEndWith("then run the command again.");
   });
+
+  test("a record still hard-linked to a temporary file an interrupted write left names that file", async () => {
+    const root = testFolder("catalogue-store-");
+    mkdirSync(join(root, "episodes"));
+    const path = join(root, "episodes", "art-left.guid.json");
+    writeFileSync(path, '{"guid":"first"}\n');
+    const leftover = join(
+      root,
+      "episodes",
+      ".art-left.guid.json.tmp-4242-0b6f1c9e-2d1a-4c55-9f0e-7a1d2b3c4d5e",
+    );
+    linkSync(path, leftover);
+    for (const write of [
+      () => createCatalogueBytes(root, path, encode("{}\n")),
+      () => writeCatalogueBytes(root, path, encode("{}\n")),
+    ]) {
+      const message = await rejection(write());
+      expect(message).toContain(`remove ${leftover}`);
+      expect(message).toEndWith("then run the command again.");
+    }
+    expect(readFileSync(path, "utf8")).toBe('{"guid":"first"}\n');
+    expect(lstatSync(leftover).isFile()).toBe(true);
+  });
 });
