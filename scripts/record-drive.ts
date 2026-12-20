@@ -1,10 +1,5 @@
-import {
-  mkdirSync,
-  mkdtempSync,
-  realpathSync,
-  rmSync,
-  writeFileSync,
-} from "node:fs";
+import { mkdirSync, mkdtempSync, realpathSync, rmSync } from "node:fs";
+import { writeRootedFile } from "agent-cli-kernel/rooted-file";
 import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import { parseArgs } from "node:util";
@@ -265,6 +260,17 @@ export const recordDrive = {
   exitProblems,
 };
 
+function writeOrRefuse(root: string, path: string, text: string): void {
+  const written = writeRootedFile(root, path, new TextEncoder().encode(text));
+  if (written.kind !== "written")
+    throw refused(
+      written.kind === "missing"
+        ? `${join(root, path)} has no folder to write into`
+        : written.message,
+      "Check that the folder is a plain folder you can write, then run bun run record:drive again.",
+    );
+}
+
 function readOnlyFolderOutput(folderOutput: Output | undefined): Output {
   if (folderOutput === undefined)
     throw refused(
@@ -324,8 +330,9 @@ async function record(): Promise<number> {
       outputs[name] = output;
   };
   try {
-    writeFileSync(
-      join(work, "settings.json"),
+    writeOrRefuse(
+      work,
+      "settings.json",
       JSON.stringify({ "keep-folder": folder, "keep-account": chosen }),
     );
     const adapter = driveKeepFor(work, gog);
@@ -443,7 +450,7 @@ async function record(): Promise<number> {
       );
     }
     mkdirSync(join(fixtureRoot, version), { recursive: true });
-    writeFileSync(join(fixtureRoot, version, "drive.json"), text);
+    writeOrRefuse(fixtureRoot, join(version, "drive.json"), text);
     process.stdout.write(
       `Wrote tests/fixtures/gog/${version}/drive.json. Move the Drive folder named ${copy.contentHash} in the scratch folder to the trash.\n`,
     );

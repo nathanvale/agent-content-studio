@@ -1,5 +1,8 @@
-import { readFileSync } from "node:fs";
 import { join } from "node:path";
+import {
+  type RootedFileResult,
+  readRootedFile,
+} from "agent-cli-kernel/rooted-file";
 import { parseStrictJson } from "../catalogue/strict-text.ts";
 import { resolveKeepAccount, resolveKeepSetting } from "../settings/rules.ts";
 
@@ -8,18 +11,22 @@ type UserLayer =
   | { readonly kind: "unreadable"; readonly cause: string }
   | { readonly kind: "unopened"; readonly cause: string };
 
-function readUserLayer(where: string): UserLayer {
-  let bytes: Uint8Array;
+const userLayerLimitBytes = 64 * 1024;
+
+function readUserLayer(stateRoot: string): UserLayer {
+  let read: RootedFileResult;
   try {
-    bytes = readFileSync(where);
+    read = readRootedFile(stateRoot, "settings.json", userLayerLimitBytes);
   } catch (error) {
     const code: unknown = Reflect.get(Object(error), "code");
-    if (code === "ENOENT") return { kind: "read", value: undefined };
     return {
       kind: "unopened",
       cause: typeof code === "string" ? code : String(error),
     };
   }
+  if (read.kind === "missing") return { kind: "read", value: undefined };
+  if (read.kind === "refused") return { kind: "unopened", cause: read.reason };
+  const bytes = read.bytes;
   const parsed = parseStrictJson(bytes);
   return parsed.kind === "ok"
     ? { kind: "read", value: parsed.value }
@@ -28,7 +35,7 @@ function readUserLayer(where: string): UserLayer {
 
 export function keepSettingsFromState(stateRoot: string) {
   const where = join(stateRoot, "settings.json");
-  const userLayer = readUserLayer(where);
+  const userLayer = readUserLayer(stateRoot);
   if (userLayer.kind === "unopened") {
     const unopened = {
       ok: false,

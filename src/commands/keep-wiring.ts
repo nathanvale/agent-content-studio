@@ -1,8 +1,9 @@
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import { rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { boundary } from "agent-cli-kernel";
+import { writeRootedFile } from "agent-cli-kernel/rooted-file";
 import { DriveKeep } from "../drive/keep.ts";
 import { keepSettingsFromState } from "./keep-settings.ts";
 import type { Ports } from "../shared/ports.ts";
@@ -19,7 +20,13 @@ function stage(files: KeepFiles) {
     for (const file of files) {
       const local = join(root, file.path);
       mkdirSync(dirname(local), { recursive: true });
-      writeFileSync(local, file.bytes);
+      const written = writeRootedFile(root, file.path, file.bytes);
+      if (written.kind !== "written")
+        throw new Error(
+          written.kind === "missing"
+            ? `${local} has no folder to write into`
+            : written.message,
+        );
       paths.set(file.path, local);
     }
   } catch (error) {

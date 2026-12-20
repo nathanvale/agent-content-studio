@@ -301,7 +301,7 @@ test("a user Layer the user cannot open is refused with a permission repair, not
       adapter.kind === "per-run" ? adapter.make(refuseAll) : undefined;
     expect(made).toEqual({
       ok: false,
-      cause: `The user Layer at ${where} cannot be read (EISDIR)`,
+      cause: `The user Layer at ${where} cannot be read (not-regular)`,
       repair: `Give your user read permission on ${where} (or move it aside), then run this command again.`,
     });
   } finally {
