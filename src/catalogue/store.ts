@@ -1,6 +1,6 @@
 import { fieldOf } from "../settings/rules.ts";
-import { mkdir } from "node:fs/promises";
-import { dirname, relative } from "node:path";
+import { lstat, mkdir } from "node:fs/promises";
+import { dirname, join, relative, sep } from "node:path";
 import {
   readRootedFile,
   type RootedWriteResult,
@@ -50,8 +50,10 @@ export function readCatalogueJson(root: string, path: string): JsonRead {
 
 type WriteOutcome = "written" | "exists";
 
-function refusal(path: string, detail: string, repair: string): Error {
-  return new Error(`${path} was not written: ${detail}. ${repair}`);
+const rerun = "then run the command again.";
+
+function withRerun(kernelMessage: string): string {
+  return `${kernelMessage.replace(/\.\s*$/, "")}, ${rerun}`;
 }
 
 function outcomeOf(result: RootedWriteResult, path: string): WriteOutcome {
@@ -60,29 +62,15 @@ function outcomeOf(result: RootedWriteResult, path: string): WriteOutcome {
       return "written";
     case "missing":
       return failure(
-        refusal(
-          path,
-          "the catalogue folder is missing",
-          "Run the command again so it recreates the catalogue folder.",
-        ),
+        `${path} was not written: its catalogue folder is missing. Run the command again so it recreates the folder.`,
       );
     case "refused":
-      return failure(
-        refusal(
-          path,
-          result.message,
-          "Replace the linked or special entry with a plain catalogue folder, then run the command again.",
-        ),
-      );
+      return failure(`${path} was not written: ${withRerun(result.message)}`);
     case "failed":
       return failedOutcome(result, path);
     case "unconfirmed":
       return failure(
-        refusal(
-          path,
-          `the new record may be in place, but its ${result.step} step was not confirmed (${result.message})`,
-          "Run the command again; it reads the record back before it writes.",
-        ),
+        `${path} may hold the new record, but its ${result.step} step was not confirmed: ${result.message} Run the command again; it reads the record back before it writes.`,
       );
     default: {
       const unhandled: never = result;
@@ -98,18 +86,17 @@ function failedOutcome(
   switch (result.step) {
     case "already-exists":
       return "exists";
-    case "open":
     case "chmod":
+      return failure(
+        `${path} was not written and is unchanged: ${result.message} The folder's file system did not keep the private mode 0600; move the state folder to a local disk that keeps file modes, ${rerun}`,
+      );
+    case "open":
     case "write":
     case "file-sync":
     case "rename":
     case "link":
       return failure(
-        refusal(
-          path,
-          `the ${result.step} step failed with ${result.code}, and the record is unchanged`,
-          "Free disk space or fix the catalogue folder permissions, then run the command again.",
-        ),
+        `${path} was not written and is unchanged: ${result.message} Free disk space or let your user write the catalogue folder, ${rerun}`,
       );
     default: {
       const unhandled: never = result;
@@ -118,8 +105,58 @@ function failedOutcome(
   }
 }
 
-function failure(error: Error): never {
-  throw error;
+function failure(message: string): never {
+  throw new Error(message);
+}
+
+function codeOf(error: unknown): unknown {
+  return Reflect.get(Object(error), "code");
+}
+
+async function entryKind(
+  path: string,
+): Promise<"folder" | "link" | "other" | "missing"> {
+  try {
+    const entry = await lstat(path);
+    if (entry.isSymbolicLink()) return "link";
+    return entry.isDirectory() ? "folder" : "other";
+  } catch (error) {
+    if (codeOf(error) === "ENOENT") return "missing";
+    throw error;
+  }
+}
+
+async function makeFolders(root: string, path: string): Promise<void> {
+  await mkdir(root, { recursive: true });
+  let current = root;
+  for (const segment of relative(root, dirname(path)).split(sep)) {
+    if (segment === "" || segment === ".") continue;
+    current = join(current, segment);
+    if ((await entryKind(current)) === "missing")
+      await mkdir(current).catch((error: unknown) => {
+        if (codeOf(error) !== "EEXIST") throw error;
+      });
+    const kind = await entryKind(current);
+    if (kind === "link")
+      failure(
+        `${path} was not written: ${current} is a symbolic link, and the catalogue writes only inside its own folders. Replace the link with a real folder, ${rerun}`,
+      );
+    if (kind !== "folder")
+      failure(
+        `${path} was not written: ${current} is not a folder. Move it aside so the catalogue can make the folder, ${rerun}`,
+      );
+  }
+}
+
+const linkSettleAttempts = 10;
+const linkSettleMilliseconds = 20;
+
+async function settledRecord(root: string, path: string): Promise<boolean> {
+  for (let attempt = 0; attempt < linkSettleAttempts; attempt += 1) {
+    if (readCatalogueJson(root, path).kind === "read") return true;
+    await Bun.sleep(linkSettleMilliseconds);
+  }
+  return false;
 }
 
 async function writeRecord(
@@ -132,11 +169,18 @@ async function writeRecord(
     throw new Error(
       `${path} would hold ${String(bytes.length)} bytes, over the catalogue limit of ${String(bytesLimit)}.`,
     );
-  await mkdir(dirname(path), { recursive: true });
+  await makeFolders(root, path);
   const result = writeRootedFile(root, relative(root, path), bytes, {
     mode: 0o600,
     createOnly,
   });
+  if (
+    createOnly &&
+    result.kind === "refused" &&
+    result.reason === "hard-link" &&
+    (await settledRecord(root, path))
+  )
+    return "exists";
   return outcomeOf(result, path);
 }
 

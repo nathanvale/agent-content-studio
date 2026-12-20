@@ -1,11 +1,15 @@
 import { describe, expect, test } from "bun:test";
 import {
   chmodSync,
+  linkSync,
+  lstatSync,
   mkdirSync,
   readdirSync,
   readFileSync,
+  rmSync,
   statSync,
   symlinkSync,
+  writeFileSync,
 } from "node:fs";
 import { join } from "node:path";
 import {
@@ -15,6 +19,12 @@ import {
 import { testFolder } from "./support/test-folder.ts";
 
 const encode = (text: string) => new TextEncoder().encode(text);
+
+const rejection = (pending: Promise<unknown>): Promise<string> =>
+  pending.then(
+    () => "resolved",
+    (error: Error) => error.message,
+  );
 
 describe("createCatalogueBytes writes a record only once", () => {
   test("a second create on the same path answers exists, keeps the first bytes and leaves no temporary file", async () => {
@@ -50,20 +60,81 @@ describe("writeCatalogueBytes replaces a record", () => {
     expect(readdirSync(join(root, "jobs"))).toEqual(["job-made-up.json"]);
   });
 
-  test("a record that is a symbolic link is refused with a repair and left as it was", async () => {
+  test("a record that is a symbolic link is refused with a repair and left as a link", async () => {
     const root = testFolder("catalogue-store-");
     const elsewhere = testFolder("catalogue-elsewhere-");
     mkdirSync(join(root, "jobs"));
     const target = join(elsewhere, "outside.json");
-    await writeCatalogueBytes(elsewhere, target, encode("outside\n"));
+    writeFileSync(target, "outside\n");
     const path = join(root, "jobs", "job-linked.json");
     symlinkSync(target, path);
-    const message = await writeCatalogueBytes(root, path, encode("new\n")).then(
-      () => "resolved",
-      (error: Error) => error.message,
+    const message = await rejection(
+      writeCatalogueBytes(root, path, encode("new\n")),
     );
-    expect(message).toContain("was not written");
-    expect(message).toContain("run the command again");
+    expect(message).toContain("symbolic link");
+    expect(message).toEndWith("then run the command again.");
+    expect(message).not.toContain("..");
+    expect(lstatSync(path).isSymbolicLink()).toBe(true);
     expect(readFileSync(target, "utf8")).toBe("outside\n");
+  });
+
+  test("a catalogue folder that is a symbolic link is refused and nothing is made outside the catalogue", async () => {
+    const root = testFolder("catalogue-store-");
+    const elsewhere = testFolder("catalogue-elsewhere-");
+    symlinkSync(elsewhere, join(root, "episodes"));
+    const path = join(root, "episodes", "test", "art-linked.guid.json");
+    const message = await rejection(
+      createCatalogueBytes(root, path, encode("{}\n")),
+    );
+    expect(message).toContain("symbolic link");
+    expect(readdirSync(elsewhere)).toEqual([]);
+    expect(lstatSync(join(root, "episodes")).isSymbolicLink()).toBe(true);
+  });
+});
+
+describe("createCatalogueBytes and links", () => {
+  test("a create-only record that is a symbolic link is refused and left as a link", async () => {
+    const root = testFolder("catalogue-store-");
+    const elsewhere = testFolder("catalogue-elsewhere-");
+    mkdirSync(join(root, "episodes"));
+    const target = join(elsewhere, "outside.json");
+    writeFileSync(target, "outside\n");
+    const path = join(root, "episodes", "art-linked.guid.json");
+    symlinkSync(target, path);
+    const message = await rejection(
+      createCatalogueBytes(root, path, encode("{}\n")),
+    );
+    expect(message).toContain("symbolic link");
+    expect(lstatSync(path).isSymbolicLink()).toBe(true);
+    expect(readFileSync(target, "utf8")).toBe("outside\n");
+  });
+
+  test("a record still hard-linked by another writer answers exists once that writer lets go", async () => {
+    const root = testFolder("catalogue-store-");
+    mkdirSync(join(root, "episodes"));
+    const path = join(root, "episodes", "art-racing.guid.json");
+    writeFileSync(path, '{"guid":"theirs"}\n');
+    const theirTemporary = join(root, "episodes", ".theirs.writing");
+    linkSync(path, theirTemporary);
+    setTimeout(() => {
+      rmSync(theirTemporary);
+    }, 30);
+    expect(
+      await createCatalogueBytes(root, path, encode('{"guid":"ours"}\n')),
+    ).toBe("exists");
+    expect(readFileSync(path, "utf8")).toBe('{"guid":"theirs"}\n');
+  });
+
+  test("a record that stays hard-linked is refused with the kernel's repair", async () => {
+    const root = testFolder("catalogue-store-");
+    mkdirSync(join(root, "episodes"));
+    const path = join(root, "episodes", "art-stuck.guid.json");
+    writeFileSync(path, "{}\n");
+    linkSync(path, join(root, "episodes", ".stuck.writing"));
+    const message = await rejection(
+      createCatalogueBytes(root, path, encode("{}\n")),
+    );
+    expect(message).toContain("hard link");
+    expect(message).toEndWith("then run the command again.");
   });
 });
