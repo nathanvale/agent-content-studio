@@ -58,3 +58,35 @@ test("a Setup check still running at the run's cap gives unknown with a wait rep
     aborted: [true],
   });
 });
+
+test("a run whose signal has already aborted returns at once, starts no look, and reports each check unknown", async () => {
+  const stopped = new AbortController();
+  stopped.abort();
+  const looked: string[] = [];
+  const report = await runChecks(
+    [
+      {
+        id: "tools.pinned",
+        requires: [],
+        look: () => {
+          looked.push("tools.pinned");
+          return Promise.resolve({ status: "pass", cause: "ok", repair: null });
+        },
+      },
+    ],
+    stopped.signal,
+  );
+  expect({ report, looked }).toMatchObject({
+    report: {
+      status: "unknown",
+      checks: [
+        {
+          id: "tools.pinned",
+          status: "unknown",
+          cause: "tools.pinned did not finish before the run stopped",
+        },
+      ],
+    },
+    looked: [],
+  });
+});

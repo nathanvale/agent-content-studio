@@ -1,59 +1,22 @@
 import { describe, expect, test } from "bun:test";
-import { runChecks } from "../src/doctor/rules.ts";
-import { driveKeepChecks } from "../src/drive/keep-checks.ts";
 import { FakeKeep } from "./support/fakes/keep.ts";
+import { skeleton } from "./support/skeleton.ts";
 import {
   HandMadeGog,
   keepAccount,
   keepFolder,
 } from "./support/fakes/keep-checks-gog.ts";
-import { skeleton } from "./support/skeleton.ts";
-
-const now = Date.parse("2026-12-20T09:00:00Z");
-
-type Script = ConstructorParameters<typeof HandMadeGog>[0];
-type Tools = Parameters<typeof driveKeepChecks>[0];
-
-const endsInSetup: unknown = expect.stringMatching(
-  / agent-content-studio setup$/,
-);
-const endsInClientFile: unknown = expect.stringMatching(
-  / agent-content-studio setup --google-client <the client file>$/,
-);
-const anyText: unknown = expect.any(String);
-const containing = (text: string): unknown => expect.stringContaining(text);
-const endsInDoctor: unknown = expect.stringMatching(
-  / agent-content-studio doctor$/,
-);
-
-function checksOver(gog: HandMadeGog, tools: Partial<Tools> = {}) {
-  return driveKeepChecks({
-    account: { ok: true, value: keepAccount },
-    folder: { ok: true, value: keepFolder },
-    gog: gog.gog,
-    now: () => now,
-    timeoutMilliseconds: 10_000,
-    ...tools,
-  });
-}
-
-async function reportOf(script: Script, tools: Partial<Tools> = {}) {
-  const gog = new HandMadeGog(script);
-  const report = await runChecks(
-    checksOver(gog, tools),
-    new AbortController().signal,
-  );
-  return { gog, report };
-}
-
-async function exitOf(script: Script) {
-  const result = await skeleton({
-    checks: () => checksOver(new HandMadeGog(script)),
-  }).run(["doctor", "--verbose"]);
-  return { exitCode: result.exitCode, message: result.message };
-}
-
-const waitRepair = { applicability: "wait", action: endsInDoctor };
+import {
+  anyText,
+  checksOver,
+  containing,
+  endsInClientFile,
+  endsInSetup,
+  exitOf,
+  reportOf,
+  waitRepair,
+} from "./support/keep-checks-reports.ts";
+import type { Script } from "./support/keep-checks-reports.ts";
 
 describe("the drive Keep Adapter's Setup checks, driven by hand-made gog fixtures", () => {
   test("a ready Keep passes keep.client.present, keep.account.signed-in and keep.folder.ready in dependency order, and doctor exits 0", async () => {
@@ -157,7 +120,7 @@ describe("the drive Keep Adapter's Setup checks, driven by hand-made gog fixture
   });
 
   test("a keep-folder check that runs past its time limit gives unknown with a wait repair, and doctor exits 75", async () => {
-    const { report } = await reportOf({ folder: "timeout" });
+    const { report } = await reportOf({ folder: "drive-get-timeout" });
     expect(report).toMatchObject({
       status: "unknown",
       checks: [
@@ -171,13 +134,13 @@ describe("the drive Keep Adapter's Setup checks, driven by hand-made gog fixture
         },
       ],
     });
-    const ran = await exitOf({ folder: "timeout" });
+    const ran = await exitOf({ folder: "drive-get-timeout" });
     expect(ran.exitCode, ran.message).toBe(75);
     expect(ran.message).toContain("keep.folder.ready unknown");
   });
 
   test("a sign-in check that runs past its time limit gives unknown, and the folder check waits on it", async () => {
-    const { report } = await reportOf({ account: "timeout" });
+    const { report } = await reportOf({ account: "auth-list-check-timeout" });
     expect(report.checks.slice(1)).toMatchObject([
       {
         id: "keep.account.signed-in",
@@ -296,7 +259,14 @@ describe("the drive Keep Adapter's Setup checks, driven by hand-made gog fixture
       cause: "made-up: not set",
       repair: "made-up",
     } as const;
-    const noAccount = await reportOf({}, { account: unset });
+    const noAccount = await reportOf(
+      { client: "auth-credentials-list" },
+      { account: unset },
+    );
+    expect(noAccount.report.checks[0]).toMatchObject({
+      id: "keep.client.present",
+      status: "pass",
+    });
     expect(noAccount.report.checks[1]).toMatchObject({
       id: "keep.account.signed-in",
       status: "fail",
@@ -330,13 +300,13 @@ const everyScript: readonly Script[] = [
   { account: "auth-list-check-other-account" },
   { account: "auth-list-check-expired" },
   { account: "auth-list-check-offline" },
-  { account: "timeout" },
+  { account: "auth-list-check-timeout" },
   { folder: "drive-get-folder-read-only" },
   { folder: "drive-get-missing" },
   { folder: "drive-get-rate-limited" },
   { folder: "drive-get-denied" },
   { folder: "drive-get-offline" },
-  { folder: "timeout" },
+  { folder: "drive-get-timeout" },
 ];
 
 describe("what the Keep checks never do", () => {

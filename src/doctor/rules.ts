@@ -104,6 +104,7 @@ async function lookedAt(
   signal: AbortSignal,
   capped: Promise<string>,
 ): Promise<CheckReport> {
+  if (signal.aborted) return unknownReport(`${check.id} ${await capped}`);
   try {
     return await Promise.race([
       check.look(signal),
@@ -160,17 +161,22 @@ function cappedRun(
     cap.abort();
   }, limits.runMilliseconds);
   const stopped = AbortSignal.any([signal, cap.signal]);
+  const finished = new AbortController();
+  const why = () =>
+    cap.signal.aborted
+      ? `did not finish within Doctor's ${String(limits.runMilliseconds / 1000)}-second run cap`
+      : "did not finish before the run stopped";
   const capped = new Promise<string>((resolve) => {
+    if (stopped.aborted) {
+      resolve(why());
+      return;
+    }
     stopped.addEventListener(
       "abort",
       () => {
-        resolve(
-          cap.signal.aborted
-            ? `did not finish within Doctor's ${String(limits.runMilliseconds / 1000)}-second run cap`
-            : "did not finish before the run stopped",
-        );
+        resolve(why());
       },
-      { once: true },
+      { once: true, signal: finished.signal },
     );
   });
   return {
@@ -178,6 +184,7 @@ function cappedRun(
     capped,
     release: () => {
       clearTimeout(timer);
+      finished.abort();
     },
   };
 }

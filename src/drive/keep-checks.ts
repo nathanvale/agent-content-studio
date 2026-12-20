@@ -1,4 +1,4 @@
-import { doctorCommand, setupCommand } from "../doctor/rules.ts";
+import { doctorCommand, setupCommand, unknownReport } from "../doctor/rules.ts";
 import type { CheckReport } from "../doctor/rules.ts";
 import { keepChecks } from "../keep/rules.ts";
 import { fieldOf } from "../settings/rules.ts";
@@ -20,9 +20,22 @@ type CheckTools = {
   readonly timeoutMilliseconds: number;
 };
 
+type GogRan = Exclude<GogExit, { readonly notStarted: string }>;
+
+type GogAnswered =
+  | { readonly kind: "ran"; readonly exit: GogRan }
+  | { readonly kind: "unknown"; readonly report: CheckReport };
+
 type GogJson =
   | { readonly kind: "json"; readonly value: unknown }
   | { readonly kind: "unknown"; readonly report: CheckReport };
+
+type SignIn = {
+  readonly email: string;
+  readonly createdAt: number | undefined;
+  readonly valid: boolean;
+  readonly error: string;
+};
 
 const localMilliseconds = 10_000;
 const testingSignInMilliseconds = 7 * 24 * 60 * 60 * 1000;
@@ -66,22 +79,56 @@ function moment(milliseconds: number): string {
   return new Date(milliseconds).toISOString().replace(/\.\d{3}Z$/, "Z");
 }
 
+function escaped(text: string): string {
+  return text.replaceAll(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
+function signInOf(entry: unknown): SignIn | undefined {
+  const email = fieldOf(entry, "email");
+  const created = fieldOf(entry, "created_at");
+  const error = fieldOf(entry, "error");
+  if (typeof email !== "string") return undefined;
+  const createdAt = typeof created === "string" ? Date.parse(created) : NaN;
+  return {
+    email,
+    createdAt: Number.isNaN(createdAt) ? undefined : createdAt,
+    valid: fieldOf(entry, "valid") === true,
+    error: typeof error === "string" ? error : "",
+  };
+}
+
+function signInsOf(listed: unknown): readonly SignIn[] | undefined {
+  const accounts = fieldOf(listed, "accounts");
+  if (!Array.isArray(accounts)) return undefined;
+  const entries: readonly unknown[] = accounts;
+  const signIns = entries.map(signInOf);
+  return signIns.every((signIn) => signIn !== undefined) ? signIns : undefined;
+}
+
+const unreadableSignIns = (what: string) =>
+  unknownReport(`${what} printed a sign-in list the Keep Port cannot read.`);
+
 export function driveKeepChecks(tools: CheckTools) {
   const { account, folder, gog, timeoutMilliseconds } = tools;
-  const hidden = (text: string) => {
-    const unnamed = account.ok
-      ? text.replaceAll(account.value, "<keep-account>")
-      : text;
-    return folder.ok
-      ? unnamed.replaceAll(folder.value, "<keep-folder>")
-      : unnamed;
-  };
+  const masks = [
+    [account, "<keep-account>"],
+    [folder, "<keep-folder>"],
+  ] as const;
+  const hidden = (text: string) =>
+    masks.reduce(
+      (masked, [setting, stand]) =>
+        setting.ok
+          ? masked.replaceAll(new RegExp(escaped(setting.value), "gi"), stand)
+          : masked,
+      text,
+    );
 
-  async function jsonFrom(
+  async function ran(
     args: readonly string[],
     what: string,
     limit: number,
-  ): Promise<GogJson> {
+    signal: AbortSignal,
+  ): Promise<GogAnswered> {
     if (gog === null)
       return {
         kind: "unknown",
@@ -89,6 +136,11 @@ export function driveKeepChecks(tools: CheckTools) {
           "gog is not on PATH, so the Keep Port cannot reach Drive.",
           `Install gog, then run ${setupCommand}`,
         ),
+      };
+    if (signal.aborted)
+      return {
+        kind: "unknown",
+        report: waitFor(`The run stopped before ${what} started.`),
       };
     const exit = await gog(args, limit);
     if ("notStarted" in exit)
@@ -103,6 +155,18 @@ export function driveKeepChecks(tools: CheckTools) {
           `${what} did not finish within its ${secondsOf(limit)} time limit, or wrote more output than the Keep Port reads.`,
         ),
       };
+    return { kind: "ran", exit };
+  }
+
+  async function jsonFrom(
+    args: readonly string[],
+    what: string,
+    limit: number,
+    signal: AbortSignal,
+  ): Promise<GogJson> {
+    const answered = await ran(args, what, limit, signal);
+    if (answered.kind === "unknown") return answered;
+    const { exit } = answered;
     if (exit.exitCode !== 0)
       return {
         kind: "unknown",
@@ -116,59 +180,76 @@ export function driveKeepChecks(tools: CheckTools) {
       if (!(error instanceof SyntaxError)) throw error;
       return {
         kind: "unknown",
-        report: waitFor(`${what} printed output that is not JSON.`),
+        report: unknownReport(`${what} printed output that is not JSON.`),
       };
     }
   }
 
-  function signInsOf(listed: unknown): readonly unknown[] {
-    const accounts = fieldOf(listed, "accounts");
-    return Array.isArray(accounts) ? accounts : [];
-  }
+  const isKeepAccount = (signIn: SignIn) =>
+    account.ok && signIn.email.toLowerCase() === account.value.toLowerCase();
 
-  function isKeepAccount(entry: unknown): boolean {
-    const email = fieldOf(entry, "email");
-    return (
-      account.ok &&
-      typeof email === "string" &&
-      email.toLowerCase() === account.value.toLowerCase()
+  async function clientFileFound(
+    signal: AbortSignal,
+  ): Promise<CheckReport | undefined> {
+    const noClient = personFix(
+      "gog has no Google client (an OAuth client ID JSON file) for the keep-account Setting's account.",
+      clientRepair,
     );
-  }
-
-  async function clientPresent(): Promise<CheckReport> {
-    const chosen = account.ok ? ["--account", account.value] : [];
+    if (!account.ok) {
+      const listed = await jsonFrom(
+        ["auth", "credentials", "list", ...quiet],
+        "gog auth credentials list",
+        localMilliseconds,
+        signal,
+      );
+      if (listed.kind === "unknown") return listed.report;
+      const clients = fieldOf(listed.value, "clients");
+      if (!Array.isArray(clients))
+        return unknownReport(
+          "gog auth credentials list printed a client list the Keep Port cannot read.",
+        );
+      return clients.length === 0 ? noClient : undefined;
+    }
     const status = await jsonFrom(
-      [...chosen, "auth", "status", ...quiet],
+      ["--account", account.value, "auth", "status", ...quiet],
       "gog auth status",
       localMilliseconds,
+      signal,
     );
     if (status.kind === "unknown") return status.report;
-    if (
-      fieldOf(fieldOf(status.value, "account"), "credentials_exists") !== true
-    )
-      return personFix(
-        "gog has no Google client (an OAuth client ID JSON file) for the keep-account Setting's account.",
-        clientRepair,
-      );
+    return fieldOf(fieldOf(status.value, "account"), "credentials_exists") ===
+      true
+      ? undefined
+      : noClient;
+  }
+
+  async function clientPresent(signal: AbortSignal): Promise<CheckReport> {
+    const missing = await clientFileFound(signal);
+    if (missing !== undefined) return missing;
+    const present = pass(
+      "gog has the Google client that the keep-account Setting's account uses.",
+    );
+    if (!account.ok) return present;
     const listed = await jsonFrom(
       ["auth", "list", ...quiet],
       "gog auth list",
       localMilliseconds,
+      signal,
     );
     if (listed.kind === "unknown") return listed.report;
-    const signedIn = Date.parse(
-      String(
-        fieldOf(signInsOf(listed.value).find(isKeepAccount), "created_at"),
-      ),
-    );
-    const deadline = signedIn + testingSignInMilliseconds;
-    if (Number.isNaN(signedIn) || deadline <= tools.now())
-      return pass(
-        "gog has the Google client that the keep-account Setting's account uses.",
+    const signIns = signInsOf(listed.value);
+    if (signIns === undefined) return unreadableSignIns("gog auth list");
+    const signIn = signIns.find(isKeepAccount);
+    if (signIn === undefined) return present;
+    if (signIn.createdAt === undefined)
+      return unknownReport(
+        "gog auth list gave no readable created_at for the keep-account Setting's sign-in, so a Testing client's deadline cannot be told.",
       );
+    const deadline = signIn.createdAt + testingSignInMilliseconds;
+    if (deadline <= tools.now()) return present;
     return {
       status: "warn",
-      cause: `The keep-account Setting's account signed in to gog at ${moment(signedIn)}; if the Google client is still in Testing, Google ends that sign-in at ${moment(deadline)}.`,
+      cause: `The keep-account Setting's account signed in to gog at ${moment(signIn.createdAt)}; if the Google client is still in Testing, Google ends that sign-in at ${moment(deadline)}.`,
       repair: {
         applicability: "person",
         action: `If the Google client is still in Testing, move it to In production in Google Cloud before ${moment(deadline)}, then run ${doctorCommand}`,
@@ -176,12 +257,13 @@ export function driveKeepChecks(tools: CheckTools) {
     };
   }
 
-  async function accountSignedIn(): Promise<CheckReport> {
+  async function accountSignedIn(signal: AbortSignal): Promise<CheckReport> {
     if (!account.ok)
       return setupFix(
         account.cause,
         `Set the keep-account Setting to the Google account that owns the keep-folder: run ${setupCommand}`,
       );
+    const what = "gog auth list --check";
     const checked = await jsonFrom(
       [
         "auth",
@@ -191,25 +273,26 @@ export function driveKeepChecks(tools: CheckTools) {
         `${String(timeoutMilliseconds)}ms`,
         ...quiet,
       ],
-      "gog auth list --check",
+      what,
       timeoutMilliseconds,
+      signal,
     );
     if (checked.kind === "unknown") return checked.report;
     const signIns = signInsOf(checked.value);
-    const entry = signIns.find(isKeepAccount);
-    if (entry === undefined)
+    if (signIns === undefined) return unreadableSignIns(what);
+    const signIn = signIns.find(isKeepAccount);
+    if (signIn === undefined)
       return setupFix(
         signIns.length === 0
           ? "No account is signed in to gog."
           : `A different account is signed in to gog: the keep-account Setting's account is not one of its ${String(signIns.length)} signed-in accounts.`,
         signInRepair,
       );
-    if (fieldOf(entry, "valid") === true)
+    if (signIn.valid)
       return pass(
         "The keep-account Setting's account is signed in to gog, and Google accepts its sign-in.",
       );
-    const said = fieldOf(entry, "error");
-    const error = hidden(firstLine(typeof said === "string" ? said : ""));
+    const error = hidden(firstLine(signIn.error));
     if (error.includes("invalid_grant"))
       return setupFix(
         `Google refused the keep-account Setting's sign-in as expired or revoked (a Google client in Testing ends sign-ins after 7 days): ${error}`,
@@ -220,15 +303,10 @@ export function driveKeepChecks(tools: CheckTools) {
     );
   }
 
-  async function folderReady(): Promise<CheckReport> {
+  async function folderReady(signal: AbortSignal): Promise<CheckReport> {
     if (!folder.ok) return setupFix(folder.cause, makeFolderRepair);
     if (!account.ok) return setupFix(account.cause, signInRepair);
-    if (gog === null)
-      return personFix(
-        "gog is not on PATH, so the Keep Port cannot reach Drive.",
-        `Install gog, then run ${setupCommand}`,
-      );
-    const exit = await gog(
+    const answered = await ran(
       [
         "--account",
         account.value,
@@ -239,17 +317,16 @@ export function driveKeepChecks(tools: CheckTools) {
         "id,name,mimeType,capabilities/canAddChildren",
         ...quiet,
       ],
+      "gog drive get",
       timeoutMilliseconds,
+      signal,
     );
-    if (!("notStarted" in exit) && exit.exitCode === null)
-      return waitFor(
-        `gog drive get did not finish within its ${secondsOf(timeoutMilliseconds)} time limit, or wrote more output than the Keep Port reads.`,
-      );
-    const answer = decodeDrive(exit);
+    if (answered.kind === "unknown") return answered.report;
+    const answer = decodeDrive(answered.exit);
     switch (answer.kind) {
       case "answered": {
         const parsed = parseDrive(answer.json);
-        if (!parsed.ok) return waitFor(hidden(parsed.cause));
+        if (!parsed.ok) return unknownReport(hidden(parsed.cause));
         const [item] = parsed.value;
         if (item?.folder !== true)
           return setupFix(
@@ -268,7 +345,7 @@ export function driveKeepChecks(tools: CheckTools) {
             );
           case "not-asked":
           case "unreadable":
-            return waitFor(
+            return unknownReport(
               "gog answered with keep-folder capabilities that the Keep Port cannot read.",
             );
           default: {

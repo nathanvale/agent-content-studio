@@ -1,0 +1,196 @@
+{
+  "gog": "0.48.1",
+  "about": "Hand-made gog 0.48.1 outputs for the Keep Setup checks, with made-up values only: example.com accounts, a made-up folder ID and made-up paths. Each case names the gogcli 0.48.1 source its shape comes from and its verdict: confirmed from source, corrected, or still guessed.",
+  "outputs": {
+    "drive-get-folder": {
+      "verdict": "confirmed from source",
+      "args": [
+        "--account",
+        "keep@example.com",
+        "drive",
+        "get",
+        "made-up-keep-folder-01",
+        "--fields",
+        "id,name,mimeType,capabilities/canAddChildren",
+        "--json",
+        "--no-input"
+      ],
+      "exitCode": 0,
+      "stdout": "{\n  \"file\": {\n    \"capabilities\": {\n      \"canAddChildren\": true\n    },\n    \"id\": \"made-up-keep-folder-01\",\n    \"mimeType\": \"application/vnd.google-apps.folder\",\n    \"name\": \"made-up keep folder\"\n  }\n}\n",
+      "stderr": "",
+      "source": "openclaw/gogcli v0.48.1 (44364d3) internal/cmd/drive.go:110-146: exit 0; {\"file\":<drive.File>}; internal/cmd/drive_fields.go:71-87 forces only top-level booleans, so a nested canAddChildren false is dropped and capabilities prints as {}",
+      "handMade": true
+    },
+    "drive-get-folder-read-only": {
+      "verdict": "confirmed from source",
+      "args": [
+        "--account",
+        "keep@example.com",
+        "drive",
+        "get",
+        "made-up-keep-folder-01",
+        "--fields",
+        "id,name,mimeType,capabilities/canAddChildren",
+        "--json",
+        "--no-input"
+      ],
+      "exitCode": 0,
+      "stdout": "{\n  \"file\": {\n    \"capabilities\": {},\n    \"id\": \"made-up-keep-folder-01\",\n    \"mimeType\": \"application/vnd.google-apps.folder\",\n    \"name\": \"made-up keep folder\"\n  }\n}\n",
+      "stderr": "",
+      "source": "openclaw/gogcli v0.48.1 (44364d3) internal/cmd/drive.go:110-146: exit 0; {\"file\":<drive.File>}; internal/cmd/drive_fields.go:71-87 forces only top-level booleans, so a nested canAddChildren false is dropped and capabilities prints as {}",
+      "handMade": true
+    },
+    "drive-get-not-folder": {
+      "verdict": "confirmed from source",
+      "args": [
+        "--account",
+        "keep@example.com",
+        "drive",
+        "get",
+        "made-up-keep-folder-01",
+        "--fields",
+        "id,name,mimeType,capabilities/canAddChildren",
+        "--json",
+        "--no-input"
+      ],
+      "exitCode": 0,
+      "stdout": "{\n  \"file\": {\n    \"capabilities\": {\n      \"canAddChildren\": true\n    },\n    \"id\": \"made-up-keep-folder-01\",\n    \"mimeType\": \"text/plain\",\n    \"name\": \"made-up keep folder\"\n  }\n}\n",
+      "stderr": "",
+      "source": "openclaw/gogcli v0.48.1 (44364d3) internal/cmd/drive.go:110-146: exit 0; {\"file\":<drive.File>}; internal/cmd/drive_fields.go:71-87 forces only top-level booleans, so a nested canAddChildren false is dropped and capabilities prints as {}",
+      "handMade": true
+    },
+    "drive-get-capabilities-unreadable": {
+      "verdict": "still guessed",
+      "args": [
+        "--account",
+        "keep@example.com",
+        "drive",
+        "get",
+        "made-up-keep-folder-01",
+        "--fields",
+        "id,name,mimeType,capabilities/canAddChildren",
+        "--json",
+        "--no-input"
+      ],
+      "exitCode": 0,
+      "stdout": "{\n  \"file\": {\n    \"capabilities\": {\n      \"canAddChildren\": \"true\"\n    },\n    \"id\": \"made-up-keep-folder-01\",\n    \"mimeType\": \"application/vnd.google-apps.folder\",\n    \"name\": \"made-up keep folder\"\n  }\n}\n",
+      "stderr": "",
+      "source": "Not a gog shape: drive.File's canAddChildren is a Go bool. This case proves the Keep checks never read a non-boolean as writable.",
+      "handMade": true
+    },
+    "drive-get-missing": {
+      "verdict": "confirmed from source",
+      "args": [
+        "--account",
+        "keep@example.com",
+        "drive",
+        "get",
+        "made-up-keep-folder-01",
+        "--fields",
+        "id,name,mimeType,capabilities/canAddChildren",
+        "--json",
+        "--no-input"
+      ],
+      "exitCode": 5,
+      "stdout": "{\"error\":{\"class\":\"not_found\",\"code\":5,\"message\":\"Google API error (404 notFound): File not found: made-up-keep-folder-01.\"}}\n",
+      "stderr": "Google API error (404 notFound): File not found: made-up-keep-folder-01.\n",
+      "source": "openclaw/gogcli v0.48.1 (44364d3) internal/cmd/root_output.go:89-108 (compact {\"error\":{class,code,message}} on stdout under --json) and internal/cmd/exit_codes.go:23-27, 143-163 (HTTP status to exit code); message from internal/errfmt/googleapi.go:71-77, matching the recorded get-missing output in tests/fixtures/gog/0.48.1/drive.json",
+      "handMade": true
+    },
+    "drive-get-signed-out": {
+      "verdict": "confirmed from source",
+      "args": [
+        "--account",
+        "keep@example.com",
+        "drive",
+        "get",
+        "made-up-keep-folder-01",
+        "--fields",
+        "id,name,mimeType,capabilities/canAddChildren",
+        "--json",
+        "--no-input"
+      ],
+      "exitCode": 4,
+      "stdout": "{\"error\":{\"class\":\"auth_required\",\"code\":4,\"message\":\"No auth for drive keep@example.com.\\n\\nOAuth (browser flow):\\n  gog auth add keep@example.com --services drive\\n\\nWorkspace service account (domain-wide delegation):\\n  gog auth service-account set keep@example.com --key <service-account.json>\"}}\n",
+      "stderr": "No auth for drive keep@example.com.\n\nOAuth (browser flow):\n  gog auth add keep@example.com --services drive\n\nWorkspace service account (domain-wide delegation):\n  gog auth service-account set keep@example.com --key <service-account.json>\n",
+      "source": "openclaw/gogcli v0.48.1 (44364d3) internal/cmd/root_output.go:89-108 (compact {\"error\":{class,code,message}} on stdout under --json) and internal/cmd/exit_codes.go:23-27, 143-163 (HTTP status to exit code); an AuthRequiredError exits 4 (exit_codes.go:71-74); the message text was seen from gog 0.48.1 against an empty, made-up gog home",
+      "handMade": true
+    },
+    "drive-get-rate-limited": {
+      "verdict": "corrected",
+      "args": [
+        "--account",
+        "keep@example.com",
+        "drive",
+        "get",
+        "made-up-keep-folder-01",
+        "--fields",
+        "id,name,mimeType,capabilities/canAddChildren",
+        "--json",
+        "--no-input"
+      ],
+      "exitCode": 7,
+      "stdout": "{\"error\":{\"class\":\"rate_limited\",\"code\":7,\"message\":\"Google API error (429 rateLimitExceeded): Rate Limit Exceeded\"}}\n",
+      "stderr": "Google API error (429 rateLimitExceeded): Rate Limit Exceeded\n",
+      "source": "openclaw/gogcli v0.48.1 (44364d3) internal/cmd/root_output.go:89-108 (compact {\"error\":{class,code,message}} on stdout under --json) and internal/cmd/exit_codes.go:23-27, 143-163 (HTTP status to exit code); 429 exits 7 (exit_codes.go:154-155) with the JSON envelope on stdout (corrected from an empty stdout); message shape from errfmt/googleapi.go:71-74, the reason text is still guessed",
+      "handMade": true
+    },
+    "drive-get-denied": {
+      "verdict": "corrected",
+      "args": [
+        "--account",
+        "keep@example.com",
+        "drive",
+        "get",
+        "made-up-keep-folder-01",
+        "--fields",
+        "id,name,mimeType,capabilities/canAddChildren",
+        "--json",
+        "--no-input"
+      ],
+      "exitCode": 6,
+      "stdout": "{\"error\":{\"class\":\"permission_denied\",\"code\":6,\"message\":\"Google API error (403 insufficientFilePermissions): The user does not have sufficient permissions for this file.\"}}\n",
+      "stderr": "Google API error (403 insufficientFilePermissions): The user does not have sufficient permissions for this file.\n",
+      "source": "openclaw/gogcli v0.48.1 (44364d3) internal/cmd/root_output.go:89-108 (compact {\"error\":{class,code,message}} on stdout under --json) and internal/cmd/exit_codes.go:23-27, 143-163 (HTTP status to exit code); a 403 that is not a quota reason exits 6 (exit_codes.go:147-151); reason corrected to Drive's insufficientFilePermissions, still guessed",
+      "handMade": true
+    },
+    "drive-get-offline": {
+      "verdict": "corrected",
+      "args": [
+        "--account",
+        "keep@example.com",
+        "drive",
+        "get",
+        "made-up-keep-folder-01",
+        "--fields",
+        "id,name,mimeType,capabilities/canAddChildren",
+        "--json",
+        "--no-input"
+      ],
+      "exitCode": 1,
+      "stdout": "{\"error\":{\"class\":\"error\",\"code\":1,\"message\":\"Get \\\"https://www.googleapis.com/drive/v3/files/made-up-keep-folder-01?alt=json&fields=id%2Cname%2CmimeType%2Ccapabilities%2FcanAddChildren&prettyPrint=false&supportsAllDrives=true\\\": round trip: base token source: resettable oauth token source: Post \\\"https://oauth2.googleapis.com/token\\\": dial tcp: lookup oauth2.googleapis.com: no such host\"}}\n",
+      "stderr": "Get \"https://www.googleapis.com/drive/v3/files/made-up-keep-folder-01?alt=json&fields=id%2Cname%2CmimeType%2Ccapabilities%2FcanAddChildren&prettyPrint=false&supportsAllDrives=true\": round trip: base token source: resettable oauth token source: Post \"https://oauth2.googleapis.com/token\": dial tcp: lookup oauth2.googleapis.com: no such host\n",
+      "source": "openclaw/gogcli v0.48.1 (44364d3) internal/cmd/root_output.go:89-108 (compact {\"error\":{class,code,message}} on stdout under --json) and internal/cmd/exit_codes.go:23-27, 143-163 (HTTP status to exit code); a network error that is not a timeout keeps exit 1 (exit_codes.go:114-125); the wrapper text was corrected to what gog 0.48.1 printed against an empty, made-up gog home with no network",
+      "handMade": true
+    },
+    "drive-get-timeout": {
+      "verdict": "confirmed from source",
+      "args": [
+        "--account",
+        "keep@example.com",
+        "drive",
+        "get",
+        "made-up-keep-folder-01",
+        "--fields",
+        "id,name,mimeType,capabilities/canAddChildren",
+        "--json",
+        "--no-input"
+      ],
+      "exitCode": null,
+      "stdout": "",
+      "stderr": "",
+      "source": "Not gog output: the answer agent-cli-kernel's programs capability gives when it stops a program at its time limit",
+      "handMade": true
+    }
+  }
+}
