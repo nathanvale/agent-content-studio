@@ -1,4 +1,5 @@
 import type { JobKey } from "../artifact/rules.ts";
+import type { Check } from "../doctor/rules.ts";
 import type { Parsed, Refused, ResolvedSettings } from "../settings/rules.ts";
 
 export type SignInState =
@@ -185,4 +186,8 @@ export function decideWait(clock: {
     kind: "poll",
     afterMilliseconds: Math.min(left, clock.pollMilliseconds),
   };
+}
+
+export function studioChecks(look: Check["look"]): readonly Check[] {
+  return [{ id: "studio.signed-in", requires: [], look }];
 }
