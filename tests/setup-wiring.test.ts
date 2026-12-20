@@ -97,6 +97,44 @@ if [ -f made-up-mise-ran ]; then cat made-up-ready.json; else cat made-up-unread
   expect(existsSync(join(root, "made-up-mise-ran"))).toBe(true);
 });
 
+test("with no bun on PATH at start, the packages Fix runs the bun that mise install has just put in place", async () => {
+  const root = testFolder("setup-wiring-");
+  writeFileSync(join(root, "bun.lock"), lockfile);
+  storeEntry(root, "turbo@2.11.13");
+  symlinkSync(
+    storeEntry(root, "turbo@2.10.0"),
+    join(root, "node_modules", "turbo"),
+  );
+  const pin = (ready: boolean) =>
+    JSON.stringify({
+      bun: [{ version: "1.4.5", installed: ready, active: ready }],
+    });
+  writeFileSync(join(root, "made-up-unready.json"), pin(false));
+  writeFileSync(join(root, "made-up-ready.json"), pin(true));
+  const bun = stub(
+    root,
+    "made-up-bun",
+    `[ "$1 $2" = "install --frozen-lockfile" ] || exit 9\necho ran > made-up-bun-ran\nln -sfn "$PWD/node_modules/.bun/turbo@2.11.13/node_modules/turbo" node_modules/turbo`,
+  );
+  const mise = stub(
+    root,
+    "made-up-mise",
+    `if [ "$1" = install ]; then touch made-up-mise-ran; exit 0; fi
+if [ "$1" = which ]; then [ -f made-up-mise-ran ] || exit 1; echo "${bun}"; exit 0; fi
+if [ -f made-up-mise-ran ]; then cat made-up-ready.json; else cat made-up-unready.json; fi`,
+  );
+  const studio = skeleton({
+    checks: checkoutChecks(root, mise, { bunPath: null }),
+  });
+  expect(await studio.run(["setup"])).toMatchObject({
+    causeCode: "SUCCESS_COMPLETED",
+    effects: { completed: ["packages.locked", "tools.pinned"] },
+    data: { fixed: ["tools.pinned", "packages.locked"] },
+  });
+  expect(existsSync(join(root, "made-up-bun-ran"))).toBe(true);
+  expect(await studio.run(["doctor"])).toMatchObject({ exitCode: 0 });
+});
+
 test("setup plan on the same checkout lists bun install --frozen-lockfile, runs no program and changes nothing", async () => {
   const { root, checks } = outOfStepCheckout();
   const studio = skeleton({ checks });

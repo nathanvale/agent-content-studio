@@ -1,5 +1,5 @@
 import { realpath } from "node:fs/promises";
-import { join } from "node:path";
+import { isAbsolute, join } from "node:path";
 import { boundary } from "agent-cli-kernel";
 import type { ProgramRequest, ProgramResult } from "agent-cli-kernel";
 import { programDetails } from "agent-cli-kernel/addons/programs";
@@ -7,7 +7,7 @@ import { readRootedFile } from "agent-cli-kernel/rooted-file";
 import { decodeStrict } from "../catalogue/strict-text.ts";
 import { localChecks } from "../doctor/local.ts";
 import type { Checkout, ToolList } from "../doctor/local.ts";
-import type { FixEnding, FixProgram } from "../doctor/rules.ts";
+import type { FixEnding, FixProgram, ProgramRun } from "../doctor/rules.ts";
 import type { Wiring } from "./wiring.ts";
 
 const lockfileLimitBytes = 8 * 1024 * 1024;
@@ -36,23 +36,55 @@ function endingOf(program: string, ran: ProgramResult): FixEnding {
   };
 }
 
+function requestOf(
+  root: string,
+  path: string,
+  args: readonly string[],
+  timeoutMilliseconds: number,
+): ProgramRequest {
+  return {
+    executable: boundary.path(path),
+    args,
+    workingFolder: boundary.path(root),
+    timeoutMilliseconds,
+    outputLimitBytes: 1_048_576,
+    shutdownMilliseconds: 2_000,
+  };
+}
+
+async function pathThroughMise(
+  root: string,
+  change: ProgramRun,
+  misePath: string | null,
+  tool: string,
+): Promise<string | null> {
+  if (misePath === null) return null;
+  const ran = await change(requestOf(root, misePath, ["which", tool], 10_000));
+  if (ran.kind !== "ran" || ran.exitCode !== 0) return null;
+  const path = ran.stdout.trim();
+  return isAbsolute(path) ? path : null;
+}
+
 function fixProgramOf(
   root: string,
   paths: ReadonlyMap<string, string | null>,
 ): FixProgram {
   return async (change, tool, args) => {
-    const path = paths.get(tool) ?? null;
+    const misePath = paths.get("mise") ?? null;
+    const path =
+      paths.get(tool) ??
+      (tool === "mise"
+        ? null
+        : await pathThroughMise(root, change, misePath, tool));
     if (path === null)
-      return { kind: "unconfirmed", cause: `${tool} is not on PATH.` };
-    const request: ProgramRequest = {
-      executable: boundary.path(path),
-      args,
-      workingFolder: boundary.path(root),
-      timeoutMilliseconds: installMilliseconds,
-      outputLimitBytes: 1_048_576,
-      shutdownMilliseconds: 2_000,
-    };
-    return endingOf([tool, ...args].join(" "), await change(request));
+      return {
+        kind: "unconfirmed",
+        cause: `${tool} is not on PATH${tool === "mise" ? "" : ", and mise which found none for this repository"}.`,
+      };
+    return endingOf(
+      [tool, ...args].join(" "),
+      await change(requestOf(root, path, args, installMilliseconds)),
+    );
   };
 }
 
