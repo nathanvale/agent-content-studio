@@ -11,6 +11,7 @@ type Recorded = {
 
 type OutputName =
   | "get-folder"
+  | "get-folder-read-only"
   | "get-file"
   | "get-missing"
   | "search-found"
@@ -29,10 +30,12 @@ type DriveEntry = {
   readonly folder: boolean;
   md5: string | undefined;
   trashed?: boolean;
+  canAddChildren?: boolean;
 };
 
 type Script = {
   readonly signedOut?: boolean;
+  readonly readOnlyFolder?: boolean;
   readonly rateLimitUploads?: readonly number[];
   readonly wrongMd5For?: readonly string[];
   readonly rateLimitGetsOf?: readonly string[];
@@ -78,6 +81,7 @@ function onlyFixture(): {
     provisional: fieldsOf(raw).provisional !== false,
     outputs: {
       "get-folder": read("get-folder"),
+      "get-folder-read-only": read("get-folder-read-only"),
       "get-file": read("get-file"),
       "get-missing": read("get-missing"),
       "search-found": read("search-found"),
@@ -136,6 +140,7 @@ export class RecordedDrive {
       parent: "root",
       folder: true,
       md5: undefined,
+      canAddChildren: script.readOnlyFolder !== true,
     });
   }
 
@@ -248,7 +253,9 @@ export class RecordedDrive {
     if (this.rateLimitGets.delete(entry.name))
       return this.outputs["rate-limited"];
     const template = entry.folder
-      ? this.outputs["get-folder"]
+      ? entry.canAddChildren === false
+        ? this.outputs["get-folder-read-only"]
+        : this.outputs["get-folder"]
       : this.outputs["get-file"];
     return this.shaped(template, [entry]);
   }

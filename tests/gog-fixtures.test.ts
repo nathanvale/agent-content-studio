@@ -284,6 +284,7 @@ describe("the scrub test for recorded gog output (AC-14)", () => {
     expect(
       exitProblems({
         "get-folder": { exitCode: 0 },
+        "get-folder-read-only": { exitCode: 0 },
         "get-file": { exitCode: 0 },
         "get-missing": { exitCode: 1 },
         "search-found": { exitCode: 0 },
@@ -301,6 +302,7 @@ describe("the scrub test for recorded gog output (AC-14)", () => {
     const answered = Object.fromEntries(
       [
         "get-folder",
+        "get-folder-read-only",
         "get-file",
         "search-found",
         "mkdir",
@@ -357,7 +359,7 @@ describe("the scrub test for recorded gog output (AC-14)", () => {
   });
 
   test.skipIf(provisional)(
-    "every gog fixture is a real recording: each output exits as gog documents, and only the rate limit is synthesized [skip: owed: tests/fixtures/gog holds provisional fixtures until the owner runs bun run record:drive]",
+    "every gog fixture is a real recording: each output exits as gog documents, and only the read-only folder and rate limit are synthesized [skip: owed: tests/fixtures/gog holds provisional fixtures until the owner runs bun run record:drive]",
     () => {
       expect(
         fixtures().map((fixture) => {
@@ -379,7 +381,7 @@ describe("the scrub test for recorded gog output (AC-14)", () => {
         fixtures().map((fixture) => ({
           path: fixture.path,
           exits: [],
-          synthesized: ["rate-limited"],
+          synthesized: ["get-folder-read-only", "rate-limited"],
         })),
       );
     },
