@@ -261,14 +261,31 @@ export const recordDrive = {
 };
 
 function writeOrRefuse(root: string, path: string, text: string): void {
+  const full = join(root, path);
   const written = writeRootedFile(root, path, new TextEncoder().encode(text));
-  if (written.kind !== "written")
-    throw refused(
-      written.kind === "missing"
-        ? `${join(root, path)} has no folder to write into`
-        : written.message,
-      "Check that the folder is a plain folder you can write, then run bun run record:drive again.",
-    );
+  switch (written.kind) {
+    case "written":
+      return;
+    case "missing":
+      throw refused(
+        `${full} has no folder to write into`,
+        "Run bun run record:drive again from the repository root.",
+      );
+    case "refused":
+      throw refused(
+        written.message,
+        `Replace ${full} with a plain file in a plain folder, then run bun run record:drive again.`,
+      );
+    case "unconfirmed":
+      throw refused(
+        written.message,
+        `${full} may already hold new bytes; check it with git diff, then run bun run record:drive again.`,
+      );
+    default: {
+      const unhandled: never = written;
+      return unhandled;
+    }
+  }
 }
 
 function readOnlyFolderOutput(folderOutput: Output | undefined): Output {

@@ -291,7 +291,7 @@ test("the released CLI promotes through the drive Keep Adapter: it reads keep-fo
   }
 });
 
-test("a user Layer the user cannot open is refused with a permission repair, not thrown", () => {
+test("a user Layer that is a folder is refused with a replace-it repair, not thrown", () => {
   const home = testFolder("keep-wiring-");
   const where = join(home, "settings.json");
   try {
@@ -302,7 +302,7 @@ test("a user Layer the user cannot open is refused with a permission repair, not
     expect(made).toEqual({
       ok: false,
       cause: `The user Layer at ${where} cannot be read (not-regular)`,
-      repair: `Give your user read permission on ${where} (or move it aside), then run this command again.`,
+      repair: `Replace ${where} with a regular file (not a link or a folder), then run this command again.`,
     });
   } finally {
     rmSync(home, { recursive: true });

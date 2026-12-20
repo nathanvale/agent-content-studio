@@ -1,7 +1,7 @@
 import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import { rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
+import { dirname, isAbsolute, join } from "node:path";
 import { boundary } from "agent-cli-kernel";
 import { writeRootedFile } from "agent-cli-kernel/rooted-file";
 import { DriveKeep } from "../drive/keep.ts";
@@ -18,6 +18,10 @@ function stage(files: KeepFiles) {
   const release = () => rm(root, { recursive: true, force: true });
   try {
     for (const file of files) {
+      if (isAbsolute(file.path) || file.path.split(/[\\/]/).includes(".."))
+        throw new Error(
+          `${file.path} is not a relative path inside the Keep stage`,
+        );
       const local = join(root, file.path);
       mkdirSync(dirname(local), { recursive: true });
       const written = writeRootedFile(root, file.path, file.bytes);
