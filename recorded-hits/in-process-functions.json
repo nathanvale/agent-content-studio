@@ -222,7 +222,7 @@
       "reason": "Recorded on upgrade"
     },
     "scripts/process-runner.ts": {
-      "unhit": 18,
+      "unhit": 12,
       "reason": "Recorded on upgrade"
     },
     "scripts/prose-gate.ts": {
@@ -258,7 +258,7 @@
       "reason": "Recorded on upgrade"
     },
     "scripts/refusal-entry.ts": {
-      "unhit": 8,
+      "unhit": 6,
       "reason": "Recorded on upgrade"
     },
     "scripts/repo-settings.ts": {

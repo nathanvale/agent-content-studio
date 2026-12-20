@@ -1,3 +1,5 @@
+import type { CheckReport, KeepSetupCheck } from "../../../src/doctor/rules.ts";
+import { keepChecks } from "../../../src/keep/rules.ts";
 import type { KeepCopy } from "../../../src/keep/rules.ts";
 import type { KeepPort } from "../../../src/shared/ports.ts";
 import type { KeptCopy } from "./ports.ts";
@@ -17,6 +19,21 @@ export class FakeKeep implements KeepPort {
   private rateLimited: number;
   constructor(script: Script = {}) {
     this.rateLimited = script.rateLimitPuts ?? 0;
+  }
+  checks(reports: Partial<Record<KeepSetupCheck, CheckReport>> = {}) {
+    const lookOf = (id: KeepSetupCheck) => () => {
+      const passing: CheckReport = {
+        status: "pass",
+        cause: `fake ${id}`,
+        repair: null,
+      };
+      return Promise.resolve(reports[id] ?? passing);
+    };
+    return keepChecks({
+      "keep.client.present": lookOf("keep.client.present"),
+      "keep.account.signed-in": lookOf("keep.account.signed-in"),
+      "keep.folder.ready": lookOf("keep.folder.ready"),
+    });
   }
   ready(): Promise<Awaited<ReturnType<KeepPort["ready"]>>> {
     return Promise.resolve({ kind: "ready" });
