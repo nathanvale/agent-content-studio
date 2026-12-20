@@ -50,6 +50,14 @@ never returns the secret. Separate from Sign-in, which proves an Account; one
 password-manager Adapter may serve both Ports. See also Sign-in and Account.
 _Avoid_: auth token, token store (for a credential)
 
+**Doctor**:
+The command that reports whether this machine can make Artifacts and hold them
+in the Keep Port: it runs every Setup check and changes nothing. Each Setup
+check returns pass, warn, fail, not set up (an Extra nobody has asked for) or
+unknown (it could not tell, or a Setup check it needs is not passing). See also
+Setup, Extra and Doctor (repository).
+_Avoid_: checkup, self-test (for doctor)
+
 **Episode**:
 One place in one Feed for a final audio Artifact, with an identity that never
 changes; at any time it points at one final Artifact. Publish makes it at the
@@ -60,6 +68,12 @@ Episode is part of a Series and is numbered within it. An Artifact that is never
 published has no Episode. See also Artifact, Feed, Publish, Replace and
 Withdraw.
 _Avoid_: track, recording (for an episode)
+
+**Extra**:
+An optional capability that Setup sets up only once a person asks for it, such
+as Publish with its Credentials. Doctor shows an Extra nobody has asked for as
+not set up, never as failed. See also Setup and Doctor.
+_Avoid_: optional feature (for an extra)
 
 **Feed**:
 The podcast that Episodes are published to for listening, such as one private
@@ -225,6 +239,16 @@ The one definition of a Setting: its type, its default and its merge rule. Its
 default sits in the Declared default Layer. See also Merge key.
 _Avoid_: schema entry, option declaration (for a setting declaration)
 
+**Setup**:
+The command that brings this machine to where it can make Artifacts and hold
+them in the Keep Port: it runs every Setup check in order and fixes only those
+that fail, leaving a warn alone, and asks the person only for a Sign-in or a
+user config entry it cannot find. It records no "done" state: the Setup checks
+are the state, so running it again does only what is missing. Each Adapter
+supplies its own Setup checks for its Port. See also Doctor, Extra, Sign-in,
+Port and Adapter.
+_Avoid_: wizard, onboarding script (for setup)
+
 **Sign-in**:
 Proving an Account to its Studio, or checking that it is still proved, once per
 Account through the Sign-in Port. Each sign-in method is an Adapter behind that
@@ -253,6 +277,11 @@ Episode, Publish and Replace.
 _Avoid_: unpublish, take down (for withdraw)
 
 ## Words that need a qualifier
+
+**Doctor (repository)**:
+The agent-cli-kernel's development doctor, which checks that a checkout can run
+its gates. Not Doctor, which checks this machine; write "repository doctor" for
+this sense. See also Doctor.
 
 **Profile (NotebookLM)**:
 NotebookLM's `--profile` flag names an Account, not a Profile. Write
