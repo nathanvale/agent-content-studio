@@ -74,16 +74,13 @@ function settingsIn(state: string, settings: Record<string, string>): void {
 
 const bothSettings = { "keep-account": keepAccount, "keep-folder": keepFolder };
 
-test("the drive Keep Adapter's checks run gog through the kernel's programs, after the checkout's checks, and a ready Keep exits 0", async () => {
+test("the drive Keep Adapter's checks, with their default time limit and clock, run gog through the kernel's programs after the checkout's checks, and a ready Keep exits 0", async () => {
   const stub = stubGog("answer");
   settingsIn(stub.state, bothSettings);
   const result = await skeleton({
     checks: setupChecksFrom(
       () => localChecks(new FakeCheckout()),
-      driveKeepChecksFor(stub.state, stub.gog, {
-        timeoutMilliseconds: 10_000,
-        now,
-      }),
+      driveKeepChecksFor(stub.state, stub.gog),
     ),
   }).run(["doctor", "--verbose"]);
   expect(result, result.message).toMatchObject({
