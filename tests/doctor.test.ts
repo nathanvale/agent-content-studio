@@ -1,4 +1,5 @@
 import { expect, test } from "bun:test";
+import { runChecks } from "../src/doctor/rules.ts";
 import type { Check, CheckReport } from "../src/doctor/rules.ts";
 import { localChecks } from "../src/doctor/local.ts";
 import {
@@ -71,7 +72,7 @@ test("a package out of step with bun.lock fails packages.locked with a setup rep
           id: "packages.locked",
           port: "packages",
           status: "fail",
-          cause: "1 of 3 packages differ from bun.lock: turbo.",
+          cause: "1 of 3 direct packages differ from bun.lock: turbo.",
           repair: setupRepair,
         },
       ],
@@ -102,7 +103,8 @@ test("a pinned kernel commit that is not the installed one fails packages.locked
         {
           id: "packages.locked",
           status: "fail",
-          cause: "1 of 3 packages differ from bun.lock: agent-cli-kernel.",
+          cause:
+            "1 of 3 direct packages differ from bun.lock: agent-cli-kernel.",
         },
       ],
     },
@@ -204,23 +206,23 @@ test("a look that throws reports unknown for that check and doctor still evaluat
       },
     ],
   });
-  const result = await studio.run(["doctor"]);
+  const result = await studio.run(["doctor", "--verbose"]);
   expect(result).toMatchObject({
     exitCode: 75,
     causeCode: "TRANSIENT_NOT_STARTED",
   });
   expect(result.message).toContain(
-    "tools.pinned unknown: tools.pinned could not tell: made-up crash",
+    "[tools] tools.pinned unknown: tools.pinned could not tell: made-up crash",
   );
+  expect(result.message).toContain("[packages] packages.locked pass: fine");
 });
 
 type Accepts<T, V> = V extends T ? "accepted" : "refused";
 type CheckId = Check["id"];
 
 test("check IDs are a closed literal union, so a typo fails to compile", () => {
-  const known: Accepts<CheckId, "packages.locked"> = "accepted";
-  const typo: Accepts<CheckId, "packages.lockd"> = "refused";
-  expect([known, typo]).toEqual(["accepted", "refused"]);
+  "accepted" satisfies Accepts<CheckId, "packages.locked">;
+  "refused" satisfies Accepts<CheckId, "packages.lockd">;
 });
 
 test.each([
@@ -326,15 +328,15 @@ test("the human view shows only rows that are not pass, grouped by Port; --verbo
     exitCode: 3,
     stdout: "",
   });
-  expect(plain.stderr).toStartWith(
-    "agent-content-studio: Overall fail: 1 of 2 Setup checks pass. [packages] packages.locked fail: 1 of 3 packages differ from bun.lock: turbo. Next (setup): Install the locked packages: run agent-content-studio setup. [DOMAIN_SETUP_CHECK_FAILED]\n",
+  expect(plain.stderr).toBe(
+    "agent-content-studio: Overall fail: 1 of 2 Setup checks pass. [packages] packages.locked fail: 1 of 3 direct packages differ from bun.lock: turbo. Next (setup): Install the locked packages: run agent-content-studio setup. [DOMAIN_SETUP_CHECK_FAILED]\nRepair: Apply the repair of each failing Setup check listed above: do a person repair yourself, then run agent-content-studio setup\n",
   );
   expect(verbose.stderr).toContain(
     "[tools] tools.pinned pass: bun 1.4.5 matches its pin. [packages] packages.locked fail",
   );
 });
 
-test("a ready checkout prints one line without --json and lists both checks with --verbose", async () => {
+test("a ready checkout prints only the headline without --json, and one line per Setup check with --verbose", async () => {
   const studio = skeleton({ checks: () => localChecks(new FakeCheckout()) });
   expect(await studio.runPlain(["doctor"])).toEqual({
     exitCode: 0,
@@ -342,6 +344,119 @@ test("a ready checkout prints one line without --json and lists both checks with
     stderr: "",
   });
   expect((await studio.runPlain(["doctor", "--verbose"])).stdout).toBe(
-    "Overall pass: 2 of 2 Setup checks pass. [tools] tools.pinned pass: bun 1.4.5 matches its pin. [packages] packages.locked pass: 3 packages match bun.lock.\n",
+    [
+      "Overall pass: 2 of 2 Setup checks pass. Every Setup check is listed below.",
+      "  [tools] tools.pinned pass: bun 1.4.5 matches its pin.",
+      "  [packages] packages.locked pass: 3 direct packages match bun.lock.",
+      "",
+    ].join("\n"),
+  );
+});
+
+const warned = {
+  status: "warn",
+  cause: "made-up client in Testing",
+  repair: { applicability: "person", action: "Move it to In production" },
+} as const;
+
+test("on success the human view prints one line for each Setup check that is not pass, grouped by Port", async () => {
+  const studio = skeleton({
+    checks: () => [
+      {
+        id: "tools.pinned",
+        requires: [],
+        look: () =>
+          Promise.resolve({ status: "pass", cause: "fine", repair: null }),
+      },
+      {
+        id: "packages.locked",
+        requires: [],
+        look: () => Promise.resolve(warned),
+      },
+    ],
+  });
+  expect(await studio.runPlain(["doctor"])).toEqual({
+    exitCode: 0,
+    stdout:
+      "Overall warn: 1 of 2 Setup checks pass.\n  [packages] packages.locked warn: made-up client in Testing Next (person): Move it to In production.\n",
+    stderr: "",
+  });
+});
+
+test("a human line longer than the kernel prints is cut with a pointer to --json", async () => {
+  const studio = skeleton({
+    checks: oneCheck({ ...warned, cause: "x".repeat(3000) }),
+  });
+  const lines = (await studio.runPlain(["doctor"])).stdout.split("\n");
+  expect(lines[1]?.length).toBeLessThanOrEqual(2000);
+  expect(lines[1]).toEndWith(" (cut; --json holds the full text)");
+});
+
+test("a warn requirement counts as satisfied, so its dependent still runs", async () => {
+  const studio = skeleton({
+    checks: () => [
+      {
+        id: "tools.pinned",
+        requires: [],
+        look: () => Promise.resolve(warned),
+      },
+      {
+        id: "packages.locked",
+        requires: ["tools.pinned"],
+        look: () =>
+          Promise.resolve({ status: "pass", cause: "ran", repair: null }),
+      },
+    ],
+  });
+  expect(await studio.run(["doctor"])).toMatchObject({
+    exitCode: 0,
+    data: {
+      status: "warn",
+      checks: [
+        { id: "tools.pinned", status: "warn" },
+        { id: "packages.locked", status: "pass", cause: "ran" },
+      ],
+    },
+  });
+});
+
+test("every look receives the run's abort signal", async () => {
+  const seen: unknown[] = [];
+  const studio = skeleton({
+    checks: () => [
+      {
+        id: "tools.pinned",
+        requires: [],
+        look: (signal) => {
+          seen.push(signal);
+          return Promise.resolve({ status: "pass", cause: "ok", repair: null });
+        },
+      },
+    ],
+  });
+  await studio.run(["doctor"]);
+  expect(seen).toEqual([expect.any(AbortSignal)]);
+});
+
+test("a Setup check listed twice, or before its requirement, is refused", async () => {
+  const pass = () =>
+    Promise.resolve({ status: "pass", cause: "ok", repair: null } as const);
+  const refusalOf = (checks: readonly Check[]) =>
+    runChecks(checks, new AbortController().signal).then(
+      () => "ran",
+      (error: unknown) => (error instanceof Error ? error.message : "thrown"),
+    );
+  expect(
+    await refusalOf([
+      { id: "tools.pinned", requires: [], look: pass },
+      { id: "tools.pinned", requires: [], look: pass },
+    ]),
+  ).toBe("Setup check tools.pinned is listed twice.");
+  expect(
+    await refusalOf([
+      { id: "packages.locked", requires: ["tools.pinned"], look: pass },
+    ]),
+  ).toBe(
+    "Setup check packages.locked requires tools.pinned, which is not listed before it.",
   );
 });

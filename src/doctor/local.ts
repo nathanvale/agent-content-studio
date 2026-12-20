@@ -4,9 +4,10 @@ import type { Check, CheckReport } from "./rules.ts";
 
 export type ToolList =
   | { readonly kind: "missing" }
+  | { readonly kind: "unfinished" }
   | {
       readonly kind: "listed";
-      readonly exitCode: number | null;
+      readonly exitCode: number;
       readonly stdout: string;
       readonly stderr: string;
     };
@@ -82,6 +83,10 @@ async function toolsPinned(checkout: Checkout): Promise<CheckReport> {
         action: `Install mise with its one-line installer from mise.jdx.dev, then run ${setupCommand}`,
       },
     };
+  if (listing.kind === "unfinished")
+    return unknownReport(
+      "mise ls did not finish within its time limit or wrote more output than this tool reads.",
+    );
   const tools =
     listing.exitCode === 0 ? pinnedToolsOf(parsedJson(listing.stdout)) : null;
   if (tools === null)
@@ -106,29 +111,40 @@ async function toolsPinned(checkout: Checkout): Promise<CheckReport> {
   };
 }
 
-const packageName = /^(?:@[a-z0-9._~-]+\/)?[a-z0-9._~-]+$/;
+const packageName = /^(?:@[a-zA-Z0-9._~-]+\/)?[a-zA-Z0-9._~-]+$/;
+
+const outsideStore = ["workspace:", "link:", "file:"];
+
+type LockedPackage = { readonly resolved: string; readonly declared: string };
 
 function lockedGroup(
   declared: unknown,
   packages: unknown,
-  locked: Map<string, string>,
+  locked: Map<string, LockedPackage>,
 ): boolean {
   const names = declared === undefined ? [] : fieldsOf(declared);
   if (names === undefined) return false;
-  for (const [name] of names) {
+  for (const [name, spec] of names) {
     const entry = fieldOf(packages, name);
     const resolved: unknown = Array.isArray(entry) ? entry[0] : undefined;
-    if (typeof resolved !== "string" || !packageName.test(name)) return false;
-    locked.set(name, resolved);
+    if (
+      typeof resolved !== "string" ||
+      typeof spec !== "string" ||
+      !packageName.test(name)
+    )
+      return false;
+    locked.set(name, { resolved, declared: spec });
   }
   return true;
 }
 
-function lockedPackagesOf(lock: unknown): Map<string, string> | undefined {
+function lockedPackagesOf(
+  lock: unknown,
+): Map<string, LockedPackage> | undefined {
   const root = fieldOf(fieldOf(lock, "workspaces"), "");
   const packages = fieldOf(lock, "packages");
   if (root === undefined || fieldsOf(packages) === undefined) return undefined;
-  const locked = new Map<string, string>();
+  const locked = new Map<string, LockedPackage>();
   const read = ["dependencies", "devDependencies"].every((group) =>
     lockedGroup(fieldOf(root, group), packages, locked),
   );
@@ -155,18 +171,25 @@ async function packagesLocked(checkout: Checkout): Promise<CheckReport> {
     return unknownReport(
       "bun.lock holds a package list this tool cannot read.",
     );
+  const local = [...locked].find(([, { declared }]) =>
+    outsideStore.some((prefix) => declared.startsWith(prefix)),
+  );
+  if (local !== undefined)
+    return unknownReport(
+      `${local[0]} is declared as ${local[1].declared}, and packages.locked compares only packages installed from bun's store.`,
+    );
   const differing: string[] = [];
-  for (const [name, resolved] of locked)
+  for (const [name, { resolved }] of locked)
     if (!matchesLock(resolved, await checkout.installedFolder(name)))
       differing.push(name);
   if (differing.length > 0)
     return setupFix(
-      `${String(differing.length)} of ${String(locked.size)} packages differ from bun.lock: ${differing.join(", ")}.`,
+      `${String(differing.length)} of ${String(locked.size)} direct packages differ from bun.lock: ${differing.join(", ")}.`,
       "Install the locked packages",
     );
   return {
     status: "pass",
-    cause: `${String(locked.size)} packages match bun.lock.`,
+    cause: `${String(locked.size)} direct packages match bun.lock.`,
     repair: null,
   };
 }

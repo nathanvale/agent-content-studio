@@ -13,6 +13,9 @@ const lockfileLimitBytes = 8 * 1024 * 1024;
 export function checkoutChecks(
   root: string,
   misePath: string | null,
+  limits: { readonly timeoutMilliseconds: number } = {
+    timeoutMilliseconds: 10_000,
+  },
 ): Wiring["checks"] {
   return (inspect: (request: ProgramRequest) => Promise<ProgramResult>) => {
     const checkout: Checkout = {
@@ -22,18 +25,21 @@ export function checkoutChecks(
           executable: boundary.path(misePath),
           args: ["ls", "--local", "--current", "--json"],
           workingFolder: boundary.path(root),
-          timeoutMilliseconds: 10_000,
+          timeoutMilliseconds: limits.timeoutMilliseconds,
           outputLimitBytes: 1_048_576,
           shutdownMilliseconds: 2_000,
         });
-        const unfinished = ran.outputTruncated || !ran.terminationConfirmed;
+        if (
+          ran.outputTruncated ||
+          !ran.terminationConfirmed ||
+          ran.exitCode === null
+        )
+          return { kind: "unfinished" };
         return {
           kind: "listed",
-          exitCode: unfinished ? null : ran.exitCode,
+          exitCode: ran.exitCode,
           stdout: ran.stdout,
-          stderr: unfinished
-            ? "mise did not finish within its timeout and output bound"
-            : ran.stderr,
+          stderr: ran.stderr,
         };
       },
       readLockfile() {

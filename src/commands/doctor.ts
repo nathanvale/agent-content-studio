@@ -7,7 +7,8 @@ import {
 } from "agent-cli-kernel";
 import type { commonCauses } from "agent-cli-kernel";
 import { doctorCommand, runChecks, setupCommand } from "../doctor/rules.ts";
-import type { CheckEntry, DoctorReport } from "../doctor/rules.ts";
+import type { DoctorReport } from "../doctor/rules.ts";
+import { fieldOf } from "../settings/rules.ts";
 import { causes } from "./causes.ts";
 import type { Wiring } from "./wiring.ts";
 
@@ -38,35 +39,104 @@ function exitLine(cause: DoctorCause): string {
 
 const retryMilliseconds = 10_000;
 
-const failRepair = `Apply the repair of each failing Setup check in the data: do a person repair yourself, then run ${setupCommand}`;
+const failRepair = `Apply the repair of each failing Setup check listed above: do a person repair yourself, then run ${setupCommand}`;
 const waitRepair = `Wait for or fix what each unknown Setup check names, then run ${doctorCommand}`;
 
-function entryText(entry: CheckEntry): string {
+type ShownEntry = {
+  readonly port: string;
+  readonly id: string;
+  readonly status: string;
+  readonly cause: string;
+  readonly repair: {
+    readonly applicability: string;
+    readonly action: string;
+  } | null;
+};
+
+function entryText(entry: ShownEntry): string {
   const repair =
     entry.repair === null
       ? ""
       : ` Next (${entry.repair.applicability}): ${entry.repair.action}.`;
-  return `${entry.id} ${entry.status}: ${entry.cause}${repair}`;
+  return `[${entry.port}] ${entry.id} ${entry.status}: ${entry.cause}${repair}`;
 }
 
-function messageOf(report: DoctorReport, verbose: boolean): string {
-  const { status, checks: entries } = report;
-  const passing = entries.filter((entry) => entry.status === "pass").length;
+const everyCheckListed = " Every Setup check is listed below.";
+const lineLimit = 2000;
+const cutMark = " (cut; --json holds the full text)";
+
+function shownEntries<E extends ShownEntry>(
+  entries: readonly E[],
+  verbose: boolean,
+): readonly E[] {
   const shown = verbose
     ? entries
     : entries.filter((entry) => entry.status !== "pass");
   const ports = [...new Set(shown.map((entry) => entry.port))];
-  const groups = ports.map(
-    (port) =>
-      `[${port}] ${shown
-        .filter((entry) => entry.port === port)
-        .map(entryText)
-        .join(" ")}`,
-  );
+  return ports.flatMap((port) => shown.filter((entry) => entry.port === port));
+}
+
+function headlineOf(report: DoctorReport): string {
+  const passing = report.checks.filter(
+    (entry) => entry.status === "pass",
+  ).length;
+  return `Overall ${report.status}: ${String(passing)} of ${String(report.checks.length)} Setup checks pass.`;
+}
+
+function messageOf(report: DoctorReport, verbose: boolean): string {
+  if (statusCauses[report.status] === ready)
+    return `${headlineOf(report)}${verbose ? everyCheckListed : ""}`;
   return [
-    `Overall ${status}: ${String(passing)} of ${String(entries.length)} Setup checks pass.`,
-    ...groups,
+    headlineOf(report),
+    ...shownEntries(report.checks, verbose).map(entryText),
   ].join(" ");
+}
+
+function cut(line: string): string {
+  return line.length <= lineLimit
+    ? line
+    : `${line.slice(0, lineLimit - cutMark.length)}${cutMark}`;
+}
+
+function text(value: unknown, key: string): string | undefined {
+  const field = fieldOf(value, key);
+  return typeof field === "string" ? field : undefined;
+}
+
+function shownEntryOf(value: unknown): ShownEntry | undefined {
+  const [port, id, status, cause] = ["port", "id", "status", "cause"].map(
+    (key) => text(value, key),
+  );
+  const repair = fieldOf(value, "repair");
+  const applicability = text(repair, "applicability");
+  const action = text(repair, "action");
+  if (
+    port === undefined ||
+    id === undefined ||
+    status === undefined ||
+    cause === undefined
+  )
+    return undefined;
+  return {
+    port,
+    id,
+    status,
+    cause,
+    repair:
+      applicability === undefined || action === undefined
+        ? null
+        : { applicability, action },
+  };
+}
+
+function linesOf(message: string, data: unknown): string[] {
+  const checks = fieldOf(data, "checks");
+  if (!Array.isArray(checks)) return [];
+  const listed: readonly unknown[] = checks;
+  const entries = listed.flatMap((value) => shownEntryOf(value) ?? []);
+  return shownEntries(entries, message.endsWith(everyCheckListed)).map(
+    (entry) => cut(`  ${entryText(entry)}`),
+  );
 }
 
 export function doctor(wiring: Pick<Wiring, "checks">) {
@@ -125,6 +195,7 @@ export function doctor(wiring: Pick<Wiring, "checks">) {
     run: async (input, context) => {
       const report = await runChecks(
         wiring.checks((request) => context.programs.inspect(request)),
+        context.signal,
       );
       const message = messageOf(report, input["--verbose"] === true);
       const cause = statusCauses[report.status];
@@ -143,6 +214,6 @@ export function doctor(wiring: Pick<Wiring, "checks">) {
         { message, data: report, effects: unchangedEffects },
       );
     },
-    plain: () => [],
+    plain: (envelope) => linesOf(envelope.message, envelope.result.data),
   });
 }

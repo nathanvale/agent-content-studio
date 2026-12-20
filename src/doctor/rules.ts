@@ -47,7 +47,7 @@ export type CheckReport =
       readonly repair: Repair<"wait">;
     };
 
-export type CheckEntry = CheckReport & {
+type CheckEntry = CheckReport & {
   readonly id: CheckId;
   readonly port: CheckPort;
 };
@@ -55,7 +55,7 @@ export type CheckEntry = CheckReport & {
 export type Check = {
   readonly id: CheckId;
   readonly requires: readonly CheckId[];
-  look(): Promise<CheckReport>;
+  look(signal: AbortSignal): Promise<CheckReport>;
 };
 
 export const doctorCommand = "agent-content-studio doctor";
@@ -83,9 +83,14 @@ function waitingOn(requirement: CheckId): CheckReport {
   };
 }
 
-async function lookedAt(check: Check): Promise<CheckReport> {
+const satisfying: readonly CheckStatus[] = ["pass", "warn"];
+
+async function lookedAt(
+  check: Check,
+  signal: AbortSignal,
+): Promise<CheckReport> {
   try {
-    return await check.look();
+    return await check.look(signal);
   } catch (error) {
     return unknownReport(
       `${check.id} could not tell: ${error instanceof Error ? error.message : String(error)}`,
@@ -96,12 +101,15 @@ async function lookedAt(check: Check): Promise<CheckReport> {
 async function entryOf(
   check: Check,
   requirements: readonly Promise<CheckEntry>[],
+  signal: AbortSignal,
 ): Promise<CheckEntry> {
   const blocking = (await Promise.all(requirements)).find(
-    (entry) => entry.status !== "pass",
+    (entry) => !satisfying.includes(entry.status),
   );
   const finding =
-    blocking === undefined ? await lookedAt(check) : waitingOn(blocking.id);
+    blocking === undefined
+      ? await lookedAt(check, signal)
+      : waitingOn(blocking.id);
   return { id: check.id, port: checkPorts[check.id], ...finding };
 }
 
@@ -120,6 +128,7 @@ function worst(entries: readonly CheckEntry[]): CheckStatus {
 
 export async function runChecks(
   checks: readonly Check[],
+  signal: AbortSignal,
 ): Promise<DoctorReport> {
   const settled = new Map<CheckId, Promise<CheckEntry>>();
   for (const check of checks) {
@@ -133,7 +142,7 @@ export async function runChecks(
         );
       return entry;
     });
-    settled.set(check.id, entryOf(check, requirements));
+    settled.set(check.id, entryOf(check, requirements, signal));
   }
   const entries = await Promise.all(settled.values());
   return { status: worst(entries), checks: entries };
