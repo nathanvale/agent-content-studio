@@ -460,3 +460,106 @@ test("a user Settings file that is not a JSON object stops setup before any chan
     "[]\n",
   );
 });
+
+test("setup plan refuses a user Settings file that is not a JSON object, as setup does", async () => {
+  const { studio } = askingStudio({ terminal: false });
+  mkdirSync(studio.stateRoot, { recursive: true });
+  writeFileSync(join(studio.stateRoot, "settings.json"), "[]\n");
+  const result = await studio.run(["setup", "plan"]);
+  expect(result).toMatchObject({
+    causeCode: "DOMAIN_STATE_UNREADABLE",
+    exitCode: 3,
+  });
+  expect(result.message).toContain("cannot be read as a JSON object");
+  expect(readFileSync(join(studio.stateRoot, "settings.json"), "utf8")).toBe(
+    "[]\n",
+  );
+});
+
+test("a flag beats the stored user Setting", async () => {
+  const { studio, asked } = askingStudio({ terminal: true });
+  mkdirSync(studio.stateRoot, { recursive: true });
+  writeFileSync(
+    join(studio.stateRoot, "settings.json"),
+    '{ "made-up-colour": "blue", "made-up-size": "small" }\n',
+  );
+  expect(await studio.run(["setup", "--made-up-colour", "red"])).toMatchObject({
+    causeCode: "SUCCESS_COMPLETED",
+    data: { written: ["made-up-colour"] },
+  });
+  expect(asked).toEqual([]);
+  expect(storedSettings(studio.stateRoot)).toEqual({
+    "made-up-colour": "red",
+    "made-up-size": "small",
+  });
+});
+
+test("a rerun with the same flag writes nothing", async () => {
+  const { studio } = askingStudio({ terminal: false });
+  const flags = ["--made-up-colour", "red", "--made-up-size", "large"];
+  await studio.run(["setup", ...flags]);
+  const before = readFileSync(join(studio.stateRoot, "settings.json"), "utf8");
+  expect(await studio.run(["setup", ...flags])).toMatchObject({
+    causeCode: "SUCCESS_UNCHANGED",
+    effects: { completed: [] },
+    data: { written: [] },
+  });
+  expect(readFileSync(join(studio.stateRoot, "settings.json"), "utf8")).toBe(
+    before,
+  );
+});
+
+test("a failing check with a Fix but a person repair never has its Fix run", async () => {
+  const ran: string[] = [];
+  const studio = skeleton({
+    checks: () => [
+      {
+        id: "tools.pinned",
+        requires: [],
+        fix: {
+          program: "made-up-fix",
+          run: () => {
+            ran.push("made-up-fix");
+            return Promise.resolve(ended);
+          },
+        },
+        look: () =>
+          Promise.resolve({
+            status: "fail",
+            cause: "made-up sign-in is needed.",
+            repair: {
+              applicability: "person",
+              action:
+                "Do the made-up sign-in, then run agent-content-studio setup",
+            },
+          }),
+      },
+    ],
+  });
+  const result = await studio.run(["setup"]);
+  expect(result).toMatchObject({
+    causeCode: "DOMAIN_SETUP_CHECK_FAILED",
+    transactionState: "unchanged",
+  });
+  expect(result.message).toContain("Do the made-up sign-in");
+  expect(ran).toEqual([]);
+  expect((await studio.run(["setup", "plan"])).data).toMatchObject({
+    fixes: [],
+  });
+});
+
+test("setup plan with Questions leaves the user Settings file unchanged", async () => {
+  const { studio, asked } = askingStudio({ terminal: true });
+  mkdirSync(studio.stateRoot, { recursive: true });
+  const seeded = '{ "made-up-colour": "blue" }\n';
+  writeFileSync(join(studio.stateRoot, "settings.json"), seeded);
+  const plan = await studio.run(["setup", "plan"]);
+  expect(plan).toMatchObject({
+    exitCode: 0,
+    data: { questions: [{ setting: "made-up-size" }] },
+  });
+  expect(asked).toEqual([]);
+  expect(readFileSync(join(studio.stateRoot, "settings.json"), "utf8")).toBe(
+    seeded,
+  );
+});

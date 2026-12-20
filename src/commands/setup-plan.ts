@@ -10,8 +10,8 @@ import {
   valueParsed,
   waitsOnFixes,
 } from "../setup/rules.ts";
-import { lookFor, readSettings } from "./setup.ts";
-import { unchangedStation } from "./stations.ts";
+import { lookFor, settingsLayerOf } from "./setup.ts";
+import { stateUnreadableStation, unchangedStation } from "./stations.ts";
 import type { Wiring } from "./wiring.ts";
 
 const identity = "agent-content-studio.setup-plan";
@@ -38,7 +38,10 @@ export function setupPlan(
     summary: `Show the Plan for ${setupCommand}: the fixes it would run, the Setup checks it would look at again, the person repairs it would stop for and the values it would ask for. Runs no fix and changes nothing.`,
     input: emptyInput,
     capabilities: { programs: true },
-    stations: [unchangedStation(identity, "The Plan was resolved.")],
+    stations: [
+      unchangedStation(identity, "The Plan was resolved."),
+      stateUnreadableStation(identity),
+    ],
     run: async (_input, context) => {
       const { checks, report } = await lookFor(
         wiring,
@@ -50,7 +53,14 @@ export function setupPlan(
       const fixes = due.map(({ id, fix }) => ({ id, program: fix.program }));
       const person = repairsOf(report, "person");
       const asked = settingsFor(report, checks);
-      const stored = readSettings(wiring.stateRoot);
+      const layer =
+        asked.size === 0 ? undefined : settingsLayerOf(wiring.stateRoot);
+      if (layer?.kind === "unreadable")
+        return context.result(
+          { commandIdentity: identity, causeCode: "DOMAIN_STATE_UNREADABLE" },
+          { message: layer.cause, data: null, effects: unchangedEffects },
+        );
+      const stored = layer?.value;
       const questions = wiring.questions
         .filter(
           (question) =>

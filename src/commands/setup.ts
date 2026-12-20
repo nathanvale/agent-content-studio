@@ -66,9 +66,20 @@ export function lookFor(
   };
 }
 
-export function readSettings(stateRoot: string): unknown {
+export function settingsLayerOf(
+  stateRoot: string,
+):
+  | { readonly kind: "read"; readonly value: Record<string, unknown> }
+  | { readonly kind: "unreadable"; readonly cause: string } {
   const layer = readSettingsLayer(stateRoot);
-  return layer.kind === "read" ? layer.value : undefined;
+  const value =
+    layer.kind === "read" ? settingsOf(layer.value, new Map()) : undefined;
+  return value === undefined
+    ? {
+        kind: "unreadable",
+        cause: `The user Settings file at ${join(stateRoot, settingsFile)} cannot be read as a JSON object (${layer.kind}), so Setup cannot check or write a value.`,
+      }
+    : { kind: "read", value };
 }
 
 type Looked = {
@@ -159,14 +170,9 @@ async function inputsFor(
     wiring.questions.every((question) => given(question.setting) === undefined)
   )
     return { kind: "ready", written: new Map(), settings: {} };
-  const layer = readSettingsLayer(wiring.stateRoot);
-  const stored =
-    layer.kind === "read" ? settingsOf(layer.value, new Map()) : undefined;
-  if (stored === undefined)
-    return {
-      kind: "unreadable",
-      cause: `The user Settings file at ${join(wiring.stateRoot, settingsFile)} cannot be read as a JSON object (${layer.kind}), so Setup cannot check or write a value.`,
-    };
+  const layer = settingsLayerOf(wiring.stateRoot);
+  if (layer.kind === "unreadable") return layer;
+  const stored = layer.value;
   const prompt = wiring.prompt;
   const values = await resolveValues(wiring.questions, asked, {
     given,
@@ -202,11 +208,12 @@ async function writeSettings(
       );
     },
     (result) => {
-      const back = readSettings(stateRoot);
+      const back = readSettingsLayer(stateRoot);
       return Promise.resolve(
         result.kind === "written" &&
           [...written].every(
-            ([setting, value]) => fieldOf(back, setting) === value,
+            ([setting, value]) =>
+              back.kind === "read" && fieldOf(back.value, setting) === value,
           ),
       );
     },
