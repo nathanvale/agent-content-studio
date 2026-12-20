@@ -1,3 +1,5 @@
+import type { ProgramRequest, ProgramResult } from "agent-cli-kernel";
+
 type CheckId = "tools.pinned" | "packages.locked";
 
 type PortOf<I extends string> = I extends `${infer P}.${string}` ? P : never;
@@ -56,12 +58,15 @@ export type FixEnding =
   | { readonly kind: "ended"; readonly exitCode: number; readonly said: string }
   | { readonly kind: "unconfirmed"; readonly cause: string };
 
+export type ProgramRun = (request: ProgramRequest) => Promise<ProgramResult>;
+
 export type Fix = {
   readonly program: string;
-  run(): Promise<FixEnding>;
+  run(change: ProgramRun): Promise<FixEnding>;
 };
 
 export type FixProgram = (
+  change: ProgramRun,
   tool: string,
   args: readonly string[],
 ) => Promise<FixEnding>;

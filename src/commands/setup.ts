@@ -5,7 +5,6 @@ import type {
   commonCauses,
   EffectTransaction,
   ProgramsCapability,
-  RecordedEffect,
   TransactionProof,
 } from "agent-cli-kernel";
 import type { stateAddon } from "agent-cli-kernel/addons/state";
@@ -26,7 +25,7 @@ import { entryText, statusText } from "./doctor.ts";
 import { readSettingsLayer } from "./keep-settings.ts";
 import { coordinationCause } from "./preflight.ts";
 import { setupIdentity as identity, setupStations } from "./setup-stations.ts";
-import type { ProgramRun, Wiring } from "./wiring.ts";
+import type { Wiring } from "./wiring.ts";
 
 const settingsEffect = "settings.user";
 const settingsFile = "settings.json";
@@ -37,31 +36,15 @@ const setupEffects: readonly [string, ...string[]] = [
   ...sortedEffects.slice(1),
 ];
 
-type HeldEffect = { current: RecordedEffect<string> | undefined };
-
-function effectRun(
-  programs: Pick<ProgramsCapability, "domain">,
-  held: HeldEffect,
-): ProgramRun {
-  return (request) =>
-    held.current === undefined
-      ? Promise.reject(
-          new Error("Setup starts a program only inside its fix's effect."),
-        )
-      : programs.domain(held.current).start(request);
-}
+type Domain = Pick<ProgramsCapability, "domain">;
 
 export function lookFor(
   wiring: Pick<Wiring, "checks">,
-  programs: Pick<ProgramsCapability, "inspect" | "domain">,
-  held: HeldEffect,
+  programs: Pick<ProgramsCapability, "inspect">,
   signal: AbortSignal,
 ) {
   return async () => {
-    const checks = wiring.checks(
-      (request) => programs.inspect(request),
-      effectRun(programs, held),
-    );
+    const checks = wiring.checks((request) => programs.inspect(request));
     return { checks, report: await runChecks(checks, signal) };
   };
 }
@@ -225,20 +208,17 @@ async function writeSettings(
 
 async function applyFix(
   transaction: EffectTransaction<string>,
-  held: HeldEffect,
+  programs: Domain,
   due: { readonly id: string; readonly fix: Fix },
   done: Reconciled,
 ): Promise<boolean> {
   done.fixed.push(due.id);
   const ending = await transaction.record(
     due.id,
-    (effect) => {
-      held.current = effect;
-      return due.fix.run();
-    },
+    (effect) =>
+      due.fix.run((request) => programs.domain(effect).start(request)),
     (result) => Promise.resolve(result.kind === "ended"),
   );
-  held.current = undefined;
   if (ending.kind !== "ended") {
     done.said.push(ending.cause);
     return false;
@@ -255,7 +235,7 @@ async function reconcile(
   run: {
     readonly first: Looked;
     readonly look: () => Promise<Looked>;
-    readonly held: HeldEffect;
+    readonly programs: Domain;
     readonly stateRoot: string;
     readonly settings: Record<string, unknown>;
     readonly written: ReadonlyMap<string, string>;
@@ -282,7 +262,7 @@ async function reconcile(
   while (due.length > 0) {
     for (const each of due) {
       tried.add(each.id);
-      if (!(await applyFix(transaction, run.held, each, done))) return;
+      if (!(await applyFix(transaction, run.programs, each, done))) return;
     }
     round = await run.look();
     due = fixesFor(round.report, round.checks, tried);
@@ -412,8 +392,7 @@ export function setup(
           }
         }
       };
-      const held: HeldEffect = { current: undefined };
-      const look = lookFor(wiring, context.programs, held, context.signal);
+      const look = lookFor(wiring, context.programs, context.signal);
       const first = await look();
       const inputs = await inputsFor(wiring, input, first);
       if (inputs.kind === "unreadable")
@@ -447,7 +426,7 @@ export function setup(
             {
               first,
               look,
-              held,
+              programs: context.programs,
               stateRoot: wiring.stateRoot,
               settings: inputs.settings,
               written: inputs.written,

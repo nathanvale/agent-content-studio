@@ -211,7 +211,7 @@ function fixWith(
     : {
         fix: {
           program: [tool, ...args].join(" "),
-          run: () => program(tool, args),
+          run: (change) => program(change, tool, args),
         },
       };
 }

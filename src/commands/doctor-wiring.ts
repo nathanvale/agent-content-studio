@@ -8,7 +8,7 @@ import { decodeStrict } from "../catalogue/strict-text.ts";
 import { localChecks } from "../doctor/local.ts";
 import type { Checkout, ToolList } from "../doctor/local.ts";
 import type { FixEnding, FixProgram } from "../doctor/rules.ts";
-import type { ProgramRun, Wiring } from "./wiring.ts";
+import type { Wiring } from "./wiring.ts";
 
 const lockfileLimitBytes = 8 * 1024 * 1024;
 
@@ -38,10 +38,9 @@ function endingOf(program: string, ran: ProgramResult): FixEnding {
 
 function fixProgramOf(
   root: string,
-  change: ProgramRun,
   paths: ReadonlyMap<string, string | null>,
 ): FixProgram {
-  return async (tool, args) => {
+  return async (change, tool, args) => {
     const path = paths.get(tool) ?? null;
     if (path === null)
       return { kind: "unconfirmed", cause: `${tool} is not on PATH.` };
@@ -66,7 +65,7 @@ export function checkoutChecks(
   } = {},
 ): Wiring["checks"] {
   const limits = { timeoutMilliseconds: options.timeoutMilliseconds ?? 10_000 };
-  return (inspect, change) => {
+  return (inspect) => {
     const checkout: Checkout = {
       async listTools(): Promise<ToolList> {
         if (misePath === null) return { kind: "missing" };
@@ -113,15 +112,13 @@ export function checkoutChecks(
     };
     return localChecks(
       checkout,
-      change &&
-        fixProgramOf(
-          root,
-          change,
-          new Map([
-            ["mise", misePath],
-            ["bun", options.bunPath ?? null],
-          ]),
-        ),
+      fixProgramOf(
+        root,
+        new Map([
+          ["mise", misePath],
+          ["bun", options.bunPath ?? null],
+        ]),
+      ),
     );
   };
 }

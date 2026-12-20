@@ -46,7 +46,6 @@ export function setupPlan(
       const { checks, report } = await lookFor(
         wiring,
         context.programs,
-        { current: undefined },
         context.signal,
       )();
       const due = fixesFor(report, checks, new Set());
