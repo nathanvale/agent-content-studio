@@ -259,7 +259,7 @@ _Avoid_: schema entry, option declaration (for a setting declaration)
 The command that brings this machine to where it can make Artifacts and hold
 them in the Keep Port: it runs every Setup check in order and fixes only those
 that fail, leaving a warn alone, and asks the person only for a Sign-in or a
-user config entry it cannot find. It records no "done" state: the Setup checks
+user Setting it cannot find. It records no "done" state: the Setup checks
 are the state, so running it again does only what is missing. Each Adapter
 supplies its own Setup checks for its Port. See also Doctor, Extra, Sign-in,
 Port and Adapter.
