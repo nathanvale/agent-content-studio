@@ -15,7 +15,7 @@ type UserLayer =
 
 const userLayerLimitBytes = 64 * 1024;
 
-function readUserLayer(stateRoot: string): UserLayer {
+export function readSettingsLayer(stateRoot: string): UserLayer {
   let read: RootedFileResult;
   try {
     read = readRootedFile(stateRoot, "settings.json", userLayerLimitBytes);
@@ -55,7 +55,7 @@ function refusedRepair(reason: RootedRefusal["reason"], where: string): string {
 
 export function keepSettingsFromState(stateRoot: string) {
   const where = join(stateRoot, "settings.json");
-  const userLayer = readUserLayer(stateRoot);
+  const userLayer = readSettingsLayer(stateRoot);
   if (userLayer.kind === "unopened") {
     const unopened = {
       ok: false,

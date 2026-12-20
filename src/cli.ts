@@ -44,7 +44,11 @@ const { contract, setup } = studioCli({
   },
   packs: builtInPacks,
   pollMilliseconds: 10_000,
-  checks: checkoutChecks(join(import.meta.dir, ".."), Bun.which("mise")),
+  checks: checkoutChecks(join(import.meta.dir, ".."), Bun.which("mise"), {
+    bunPath: Bun.which("bun"),
+  }),
+  questions: [],
+  prompt: null,
 });
 
 if (import.meta.main) await runProcess(contract, setup)(process.argv.slice(2));

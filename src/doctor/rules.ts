@@ -4,7 +4,7 @@ type PortOf<I extends string> = I extends `${infer P}.${string}` ? P : never;
 
 type CheckPort = PortOf<CheckId>;
 
-const checkPorts = {
+export const checkPorts = {
   "tools.pinned": "tools",
   "packages.locked": "packages",
 } as const satisfies { readonly [I in CheckId]: PortOf<I> };
@@ -52,9 +52,37 @@ type CheckEntry = CheckReport & {
   readonly port: CheckPort;
 };
 
+export type FixEnding =
+  | { readonly kind: "ended"; readonly exitCode: number; readonly said: string }
+  | { readonly kind: "unconfirmed"; readonly cause: string };
+
+export type Fix = {
+  readonly program: string;
+  run(): Promise<FixEnding>;
+};
+
+export type FixProgram = (
+  tool: string,
+  args: readonly string[],
+) => Promise<FixEnding>;
+
+export type Question = {
+  readonly setting: string;
+  readonly text: string;
+  readonly allowed: string;
+  readonly secret: false;
+  parse(
+    value: string,
+  ):
+    | { readonly ok: true; readonly value: string }
+    | { readonly ok: false; readonly cause: string };
+};
+
 export type Check = {
   readonly id: CheckId;
   readonly requires: readonly CheckId[];
+  readonly fix?: Fix;
+  readonly settings?: readonly string[];
   look(signal: AbortSignal): Promise<CheckReport>;
 };
 

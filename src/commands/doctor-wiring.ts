@@ -2,22 +2,71 @@ import { realpath } from "node:fs/promises";
 import { join } from "node:path";
 import { boundary } from "agent-cli-kernel";
 import type { ProgramRequest, ProgramResult } from "agent-cli-kernel";
+import { programDetails } from "agent-cli-kernel/addons/programs";
 import { readRootedFile } from "agent-cli-kernel/rooted-file";
 import { decodeStrict } from "../catalogue/strict-text.ts";
 import { localChecks } from "../doctor/local.ts";
 import type { Checkout, ToolList } from "../doctor/local.ts";
-import type { Wiring } from "./wiring.ts";
+import type { FixEnding, FixProgram } from "../doctor/rules.ts";
+import type { ProgramRun, Wiring } from "./wiring.ts";
 
 const lockfileLimitBytes = 8 * 1024 * 1024;
+
+const installMilliseconds = 600_000;
+
+function endingOf(program: string, ran: ProgramResult): FixEnding {
+  if (ran.kind === "not-started")
+    return {
+      kind: "unconfirmed",
+      cause: `${program} did not start: ${ran.message}`,
+    };
+  if (
+    !ran.terminationConfirmed ||
+    ran.exitCode === null ||
+    programDetails(ran)?.timedOut !== false
+  )
+    return {
+      kind: "unconfirmed",
+      cause: `${program} did not finish within its time limit.`,
+    };
+  return {
+    kind: "ended",
+    exitCode: ran.exitCode,
+    said: ran.stderr.trim().split("\n").at(-1) ?? "",
+  };
+}
+
+function fixProgramOf(
+  root: string,
+  change: ProgramRun,
+  paths: ReadonlyMap<string, string | null>,
+): FixProgram {
+  return async (tool, args) => {
+    const path = paths.get(tool) ?? null;
+    if (path === null)
+      return { kind: "unconfirmed", cause: `${tool} is not on PATH.` };
+    const request: ProgramRequest = {
+      executable: boundary.path(path),
+      args,
+      workingFolder: boundary.path(root),
+      timeoutMilliseconds: installMilliseconds,
+      outputLimitBytes: 1_048_576,
+      shutdownMilliseconds: 2_000,
+    };
+    return endingOf([tool, ...args].join(" "), await change(request));
+  };
+}
 
 export function checkoutChecks(
   root: string,
   misePath: string | null,
-  limits: { readonly timeoutMilliseconds: number } = {
-    timeoutMilliseconds: 10_000,
-  },
+  options: {
+    readonly timeoutMilliseconds?: number;
+    readonly bunPath?: string | null;
+  } = {},
 ): Wiring["checks"] {
-  return (inspect: (request: ProgramRequest) => Promise<ProgramResult>) => {
+  const limits = { timeoutMilliseconds: options.timeoutMilliseconds ?? 10_000 };
+  return (inspect, change) => {
     const checkout: Checkout = {
       async listTools(): Promise<ToolList> {
         if (misePath === null) return { kind: "missing" };
@@ -62,6 +111,17 @@ export function checkoutChecks(
         }
       },
     };
-    return localChecks(checkout);
+    return localChecks(
+      checkout,
+      change &&
+        fixProgramOf(
+          root,
+          change,
+          new Map([
+            ["mise", misePath],
+            ["bun", options.bunPath ?? null],
+          ]),
+        ),
+    );
   };
 }

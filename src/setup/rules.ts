@@ -1,0 +1,172 @@
+import type { Check, DoctorReport, Fix, Question } from "../doctor/rules.ts";
+
+const readyStatuses: readonly string[] = ["pass", "warn", "not set up"];
+
+export function ready(report: DoctorReport): boolean {
+  return readyStatuses.includes(report.status);
+}
+
+type DueFix = { readonly id: string; readonly fix: Fix };
+
+export function fixesFor(
+  report: DoctorReport,
+  checks: readonly Check[],
+  tried: ReadonlySet<string>,
+): readonly DueFix[] {
+  return report.checks.flatMap((entry) => {
+    const fix = checks.find((check) => check.id === entry.id)?.fix;
+    return entry.status === "fail" &&
+      entry.repair.applicability === "setup" &&
+      fix !== undefined &&
+      !tried.has(entry.id)
+      ? [{ id: entry.id, fix }]
+      : [];
+  });
+}
+
+export function waitsOnFixes(
+  report: DoctorReport,
+  checks: readonly Check[],
+  due: readonly DueFix[],
+): readonly string[] {
+  const waiting = new Set(due.map((each) => each.id));
+  const again: string[] = [];
+  for (const entry of report.checks) {
+    const requires = checks.find((check) => check.id === entry.id)?.requires;
+    if (
+      entry.status === "unknown" &&
+      requires?.some((id) => waiting.has(id)) === true
+    ) {
+      waiting.add(entry.id);
+      again.push(entry.id);
+    }
+  }
+  return again;
+}
+
+export function repairsOf(
+  report: DoctorReport,
+  applicability: "setup" | "person",
+): readonly { readonly id: string; readonly action: string }[] {
+  return report.checks.flatMap((entry) =>
+    entry.status === "fail" && entry.repair.applicability === applicability
+      ? [{ id: entry.id, action: entry.repair.action }]
+      : [],
+  );
+}
+
+export function settingsFor(
+  report: DoctorReport,
+  checks: readonly Check[],
+): ReadonlySet<string> {
+  const open = new Set(
+    report.checks
+      .filter((entry) => entry.status === "fail" || entry.status === "unknown")
+      .map((entry) => entry.id),
+  );
+  return new Set(
+    checks.flatMap((check) =>
+      open.has(check.id) ? (check.settings ?? []) : [],
+    ),
+  );
+}
+
+export function flagOf(setting: string): string {
+  return `--${setting}`;
+}
+
+export type MissingValue = {
+  readonly setting: string;
+  readonly question: string;
+  readonly allowed: string;
+  readonly flag: string;
+  readonly cause: string;
+};
+
+function missingOf(question: Question, cause: string): MissingValue {
+  return {
+    setting: question.setting,
+    question: question.text,
+    allowed: question.allowed,
+    flag: flagOf(question.setting),
+    cause,
+  };
+}
+
+type ValueSources = {
+  given(setting: string): string | undefined;
+  stored(setting: string): unknown;
+  readonly ask: ((question: Question) => Promise<string | undefined>) | null;
+};
+
+export function valueParsed(question: Question, stored: unknown): boolean {
+  return typeof stored === "string" && question.parse(stored).ok;
+}
+
+type Resolution =
+  | { readonly kind: "kept" }
+  | { readonly kind: "write"; readonly value: string }
+  | { readonly kind: "missing"; readonly value: MissingValue };
+
+function checkedAnswer(
+  question: Question,
+  answer: string | undefined,
+  stored: unknown,
+): Resolution {
+  if (answer === undefined)
+    return {
+      kind: "missing",
+      value: missingOf(
+        question,
+        stored === undefined ? "not set" : "the user Setting fails its check",
+      ),
+    };
+  const parsed = question.parse(answer);
+  if (!parsed.ok)
+    return { kind: "missing", value: missingOf(question, parsed.cause) };
+  return parsed.value === stored
+    ? { kind: "kept" }
+    : { kind: "write", value: parsed.value };
+}
+
+async function resolutionOf(
+  question: Question,
+  asked: ReadonlySet<string>,
+  sources: ValueSources,
+): Promise<Resolution> {
+  const given = sources.given(question.setting);
+  const stored = sources.stored(question.setting);
+  if (given !== undefined) return checkedAnswer(question, given, stored);
+  if (!asked.has(question.setting) || valueParsed(question, stored))
+    return { kind: "kept" };
+  return checkedAnswer(question, await sources.ask?.(question), stored);
+}
+
+export async function resolveValues(
+  questions: readonly Question[],
+  asked: ReadonlySet<string>,
+  sources: ValueSources,
+): Promise<{
+  readonly written: ReadonlyMap<string, string>;
+  readonly missing: readonly MissingValue[];
+}> {
+  const written = new Map<string, string>();
+  const missing: MissingValue[] = [];
+  for (const question of questions) {
+    const resolved = await resolutionOf(question, asked, sources);
+    if (resolved.kind === "write")
+      written.set(question.setting, resolved.value);
+    if (resolved.kind === "missing") missing.push(resolved.value);
+  }
+  return { written, missing };
+}
+
+export function settingsOf(
+  stored: unknown,
+  written: ReadonlyMap<string, string>,
+): Record<string, unknown> | undefined {
+  if (stored === undefined) return Object.fromEntries(written);
+  if (typeof stored !== "object" || stored === null || Array.isArray(stored))
+    return undefined;
+  return { ...stored, ...Object.fromEntries(written) };
+}

@@ -1,10 +1,17 @@
 import type { ProgramRequest, ProgramResult } from "agent-cli-kernel";
-import type { Check } from "../doctor/rules.ts";
+import type { Check, Question } from "../doctor/rules.ts";
 import type { Ports } from "../shared/ports.ts";
 
 type Clock = {
   now(): number;
   wait(milliseconds: number, signal: AbortSignal): Promise<void>;
+};
+
+export type ProgramRun = (request: ProgramRequest) => Promise<ProgramResult>;
+
+type Prompt = {
+  readonly terminal: boolean;
+  ask(question: Question): Promise<string | undefined>;
 };
 
 type Mint = {
@@ -21,6 +28,9 @@ export type Wiring = {
   readonly packs: readonly unknown[];
   readonly pollMilliseconds: number;
   readonly checks: (
-    inspect: (request: ProgramRequest) => Promise<ProgramResult>,
+    inspect: ProgramRun,
+    change?: ProgramRun,
   ) => readonly Check[];
+  readonly questions: readonly Question[];
+  readonly prompt: Prompt | null;
 };

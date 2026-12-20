@@ -84,6 +84,14 @@ Publish Port puts the Feed on the origin; the Feed itself is not a Port. See
 also Episode, Series and Publish.
 _Avoid_: channel, show (for a feed)
 
+**Fix**:
+The one program a Setup check names for its setup repair, such as `mise
+install` or `bun install --frozen-lockfile`. Setup runs a Fix only when its
+Setup check fails with a setup repair, never for unknown, and checks again
+after it; Setup plan lists the Fixes without running them. See also Setup and
+Setup check.
+_Avoid_: remedy, auto-repair (for a fix)
+
 **Job**:
 One generation that a Studio queues, from queued to running to completed or
 failed. A Job can outlive the Run that started it: after a crash, the Job
@@ -192,6 +200,14 @@ from. Publishing a final audio Artifact to a named Feed makes an Episode at the
 published stage. Publish names both the Port and its action. See also Feed,
 Keep, Replace and Withdraw.
 _Avoid_: storage (for publish: the streaming origin), host, upload (for publish)
+
+**Question**:
+One value Setup asks for when neither a flag nor the user Setting holds it: the
+Setting it fills, the text shown, the allowed values and a check of the answer.
+A Question is never for a secret. Setup asks it only on a terminal and never
+with `--no-input`; otherwise it lists every unanswered Question, with its flag,
+in one stop. See also Setup and Setting.
+_Avoid_: prompt field (for a question)
 
 **Reference role**:
 The part an image passed to an image Studio plays: style, layout, frame,
