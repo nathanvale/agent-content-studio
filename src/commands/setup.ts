@@ -21,6 +21,7 @@ import {
   resolveValues,
   settingsFor,
   settingsOf,
+  settingsWritten,
 } from "../setup/rules.ts";
 import type { MissingValue } from "../setup/rules.ts";
 import { entryText, statusText } from "./doctor.ts";
@@ -76,6 +77,7 @@ type Reconciled = {
   fixed: string[];
   said: string[];
   last: Looked;
+  wrote: readonly string[];
   unreadable?: string;
 };
 
@@ -147,6 +149,7 @@ async function inputsFor(
   | {
       readonly kind: "ready";
       readonly written: ReadonlyMap<string, string>;
+      readonly flagged: ReadonlyMap<string, string>;
     }
 > {
   const given = (setting: string) => {
@@ -158,7 +161,7 @@ async function inputsFor(
     asked.size === 0 &&
     wiring.questions.every((question) => given(question.setting) === undefined)
   )
-    return { kind: "ready", written: new Map() };
+    return { kind: "ready", written: new Map(), flagged: new Map() };
   const layer = settingsLayerOf(wiring.stateRoot);
   if (layer.kind === "unreadable") return layer;
   const stored = layer.value;
@@ -173,21 +176,30 @@ async function inputsFor(
   });
   if (values.missing.length > 0)
     return { kind: "missing", missing: values.missing };
-  return { kind: "ready", written: values.written };
+  return {
+    kind: "ready",
+    written: values.written,
+    flagged: values.flagged,
+  };
 }
 
 async function writeSettings(
   transaction: EffectTransaction<string>,
   stateRoot: string,
-  written: ReadonlyMap<string, string>,
+  values: {
+    readonly written: ReadonlyMap<string, string>;
+    readonly flagged: ReadonlyMap<string, string>;
+  },
   done: Reconciled,
-): Promise<boolean> {
+): Promise<"written" | "not-needed" | "refused"> {
   const fresh = settingsLayerOf(stateRoot);
   if (fresh.kind === "unreadable") {
     done.unreadable = fresh.cause;
     done.said.push(fresh.cause);
-    return false;
+    return "refused";
   }
+  const written = settingsWritten(fresh.value, values.written, values.flagged);
+  if (written.size === 0) return "not-needed";
   const settings = settingsOf(fresh.value, written) ?? fresh.value;
   const wrote = await transaction.record(
     settingsEffect,
@@ -210,9 +222,12 @@ async function writeSettings(
       );
     },
   );
-  if (wrote.kind === "written") return true;
+  if (wrote.kind === "written") {
+    done.wrote = [...written.keys()];
+    return "written";
+  }
   done.said.push(`The user Settings file was not written (${wrote.kind}).`);
-  return false;
+  return "refused";
 }
 
 async function applyFix(
@@ -247,18 +262,19 @@ async function reconcile(
     readonly programs: Domain;
     readonly stateRoot: string;
     readonly written: ReadonlyMap<string, string>;
+    readonly flagged: ReadonlyMap<string, string>;
   },
   done: Reconciled,
 ): Promise<void> {
   const tried = new Set<string>();
-  let round = run.first;
-  if (run.written.size > 0) {
-    tried.add(settingsEffect);
-    if (!(await writeSettings(transaction, run.stateRoot, run.written, done)))
-      return;
-    round = await run.look();
-    done.last = round;
-  }
+  const wrote =
+    run.written.size > 0 || run.flagged.size > 0
+      ? await writeSettings(transaction, run.stateRoot, run, done)
+      : "not-needed";
+  if (wrote !== "not-needed") tried.add(settingsEffect);
+  if (wrote === "refused") return;
+  let round = wrote === "written" ? await run.look() : run.first;
+  done.last = round;
   let due = fixesFor(round.report, round.checks, tried);
   while (due.length > 0) {
     for (const each of due) {
@@ -415,7 +431,7 @@ export function setup(
         !ready(first.report)
       )
         return stopped(first);
-      const done: Reconciled = { fixed: [], said: [], last: first };
+      const done: Reconciled = { fixed: [], said: [], last: first, wrote: [] };
       const outcome = await state.transaction(
         context.state,
         {
@@ -432,6 +448,7 @@ export function setup(
               programs: context.programs,
               stateRoot: wiring.stateRoot,
               written: inputs.written,
+              flagged: inputs.flagged,
             },
             done,
           ),
@@ -441,13 +458,7 @@ export function setup(
           coordinationCause(outcome.kind),
           `Setup changed nothing: ${outcome.kind}.`,
         );
-      return settled(
-        outcome.proof,
-        done,
-        outcome.proof.effects.completed.includes(settingsEffect)
-          ? [...inputs.written.keys()]
-          : [],
-      );
+      return settled(outcome.proof, done, done.wrote);
     },
   });
 }

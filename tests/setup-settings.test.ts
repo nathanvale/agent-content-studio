@@ -377,3 +377,33 @@ test("with unanswered Questions, the plan says Setup needs those values first an
     "Plan: Setup needs 2 values first: --made-up-colour, --made-up-size. Only after they are given would it run packages.locked: bun install --frozen-lockfile.",
   );
 });
+
+test("a flag equal to the stored value still wins when another writer changes that Setting before the write", async () => {
+  let root = "";
+  const studio = skeleton({
+    checks: askingCheck(() => root, [colour.setting, size.setting]),
+    questions: [colour, size],
+    prompt: {
+      terminal: true,
+      ask: () => {
+        writeFileSync(
+          join(root, "settings.json"),
+          '{ "made-up-colour": "blue", "made-up-other": "kept" }\n',
+        );
+        return Promise.resolve("small");
+      },
+    },
+  });
+  root = studio.stateRoot;
+  mkdirSync(root, { recursive: true });
+  writeFileSync(join(root, "settings.json"), '{ "made-up-colour": "red" }\n');
+  expect(await studio.run(["setup", "--made-up-colour", "red"])).toMatchObject({
+    causeCode: "SUCCESS_COMPLETED",
+    data: { written: ["made-up-colour", "made-up-size"] },
+  });
+  expect(storedSettings(root)).toEqual({
+    "made-up-colour": "red",
+    "made-up-other": "kept",
+    "made-up-size": "small",
+  });
+});

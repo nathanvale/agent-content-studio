@@ -1,4 +1,5 @@
 import type { Check, DoctorReport, Fix, Question } from "../doctor/rules.ts";
+import { fieldOf } from "../settings/rules.ts";
 
 const readyStatuses: readonly string[] = ["pass", "warn", "not set up"];
 
@@ -160,23 +161,52 @@ async function resolutionOf(
   return checkedAnswer(question, await sources.ask?.(question), stored);
 }
 
+function flagValue(
+  question: Question,
+  given: string | undefined,
+): string | undefined {
+  if (given === undefined) return undefined;
+  const parsed = question.parse(given);
+  return parsed.ok ? parsed.value : undefined;
+}
+
 export async function resolveValues(
   questions: readonly Question[],
   asked: ReadonlySet<string>,
   sources: ValueSources,
 ): Promise<{
   readonly written: ReadonlyMap<string, string>;
+  readonly flagged: ReadonlyMap<string, string>;
   readonly missing: readonly MissingValue[];
 }> {
   const written = new Map<string, string>();
+  const flagged = new Map<string, string>();
   const missing: MissingValue[] = [];
   for (const question of questions) {
     const resolved = await resolutionOf(question, asked, sources);
     if (resolved.kind === "write")
       written.set(question.setting, resolved.value);
     if (resolved.kind === "missing") missing.push(resolved.value);
+    const flag = flagValue(question, sources.given(question.setting));
+    if (resolved.kind !== "missing" && flag !== undefined)
+      flagged.set(question.setting, flag);
   }
-  return { written, missing };
+  return { written, flagged, missing };
+}
+
+export function settingsWritten(
+  fresh: unknown,
+  written: ReadonlyMap<string, string>,
+  flagged: ReadonlyMap<string, string>,
+): ReadonlyMap<string, string> {
+  return new Map(
+    [
+      ...written,
+      ...[...flagged].filter(
+        ([setting, value]) => fieldOf(fresh, setting) !== value,
+      ),
+    ].toSorted(([left], [right]) => (left < right ? -1 : left > right ? 1 : 0)),
+  );
 }
 
 export function settingsOf(
