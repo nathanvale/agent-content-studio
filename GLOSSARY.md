@@ -249,6 +249,17 @@ supplies its own Setup checks for its Port. See also Doctor, Extra, Sign-in,
 Port and Adapter.
 _Avoid_: wizard, onboarding script (for setup)
 
+**Setup check**:
+One read-only, cheap check of this machine that Doctor reports and Setup
+fixes. Its ID never changes and starts with its Port, or with tools or packages
+for this repository's own checks. It returns pass, warn, fail, not set up or
+unknown, and every result but pass carries one repair that says who acts:
+Setup, the person, nobody until something else passes (wait), or no one
+(none). A Setup check whose requirement is not passing reports unknown,
+waiting on that requirement. Each Adapter supplies the Setup checks for its
+Port. See also Doctor, Setup and Port.
+_Avoid_: health check, probe (for a setup check)
+
 **Sign-in**:
 Proving an Account to its Studio, or checking that it is still proved, once per
 Account through the Sign-in Port. Each sign-in method is an Adapter behind that
