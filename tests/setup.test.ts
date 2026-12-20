@@ -329,3 +329,16 @@ test("setup runs the Fixes it has and then names the setup repair it cannot run 
     "Nothing Setup can run yet: keep.folder.ready.",
   );
 });
+
+test("when a later Fix stops setup early, it reports the newest look, not the first", async () => {
+  const { studio, ran } = machine({
+    tools: pinnedBun(false),
+    installed: turboOutOfStep,
+    packagesEnding: { kind: "unconfirmed", cause: "made-up time limit" },
+  });
+  const result = await studio.run(["setup"]);
+  expect(result).toMatchObject({ causeCode: "DOMAIN_CHANGE_UNCONFIRMED" });
+  expect(ran).toEqual(["mise install", "bun install --frozen-lockfile"]);
+  expect(result.message).toContain("packages.locked fail");
+  expect(result.message).not.toContain("tools.pinned fail");
+});

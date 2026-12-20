@@ -259,6 +259,7 @@ async function reconcile(
       return;
     }
     round = await run.look();
+    done.last = round;
   }
   let due = fixesFor(round.report, round.checks, tried);
   while (due.length > 0) {
@@ -267,9 +268,9 @@ async function reconcile(
       if (!(await applyFix(transaction, run.programs, each, done))) return;
     }
     round = await run.look();
+    done.last = round;
     due = fixesFor(round.report, round.checks, tried);
   }
-  done.last = round;
   for (const effect of setupEffects)
     if (!tried.has(effect))
       await transaction.notNeeded({
