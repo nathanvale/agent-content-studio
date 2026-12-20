@@ -1,9 +1,11 @@
 type CheckId =
   | "tools.pinned"
   | "packages.locked"
+  | "studio.signed-in"
   | "keep.client.present"
   | "keep.account.signed-in"
-  | "keep.folder.ready";
+  | "keep.folder.ready"
+  | "publish.ready";
 
 type PortOf<I extends string> = I extends `${infer P}.${string}` ? P : never;
 
@@ -12,9 +14,11 @@ type CheckPort = PortOf<CheckId>;
 const checkPorts = {
   "tools.pinned": "tools",
   "packages.locked": "packages",
+  "studio.signed-in": "studio",
   "keep.client.present": "keep",
   "keep.account.signed-in": "keep",
   "keep.folder.ready": "keep",
+  "publish.ready": "publish",
 } as const satisfies { readonly [I in CheckId]: PortOf<I> };
 
 const checkStatuses = [

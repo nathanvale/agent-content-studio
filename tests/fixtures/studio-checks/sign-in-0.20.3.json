@@ -1,0 +1,63 @@
+{
+  "nlm": "0.20.3",
+  "handMade": true,
+  "about": "Hand-made nlm 0.20.3 outputs for the studio.signed-in Setup check, each checked against the source of notebooklm-mcp-cli 0.20.3 (the version docs/3.md on research/nlm-contract pins) and cited in its source field, with made-up values only: an example.com account and the profile name default. Rich prints to stdout and wraps lines at 80 columns when stdout is not a terminal. No output here was recorded from a NotebookLM account. timeout is the answer the kernel's programs capability gives when it stops nlm at its time limit: no exit code and no output.",
+  "outputs": {
+    "signed-in": {
+      "handMade": true,
+      "args": ["login", "--check"],
+      "exitCode": 0,
+      "stdout": "Checking credentials for profile: default...\n✓ Authentication valid!\n  Profile: default\n  Notebooks found: 3\n  Account: studio@example.com\n",
+      "stderr": "",
+      "source": "notebooklm_tools/cli/main.py:534-540 login_callback --check prints 'Checking credentials for profile' then _print_auth_valid (notebooklm_tools/cli/main.py:221-231), which prints the Account line with the email; exit 0 when the callback returns."
+    },
+    "expired": {
+      "handMade": true,
+      "args": ["login", "--check"],
+      "exitCode": 2,
+      "stdout": "✗ Authentication failed: Credentials have expired.\nRun 'nlm login' to re-authenticate.\n",
+      "stderr": "",
+      "source": "notebooklm_tools/cli/main.py:198-202 _validate_saved_profile raises 'Credentials have expired.' with hint \"Run 'nlm login' to re-authenticate.\" for status stale; notebooklm_tools/cli/main.py:540-544 prints 'Authentication failed: <message>' and the hint, then typer.Exit(2)."
+    },
+    "signed-out": {
+      "handMade": true,
+      "args": ["login", "--check"],
+      "exitCode": 2,
+      "stdout": "✗ Authentication failed: No saved credentials found.\nRun 'nlm login' to authenticate.\n",
+      "stderr": "",
+      "source": "notebooklm_tools/cli/main.py:193-197 _validate_saved_profile raises 'No saved credentials found.' for status not_configured (services/auth.py:376-383: the profile exists and holds no cookies; services/auth.py:802-803); notebooklm_tools/cli/main.py:540-544 exit 2."
+    },
+    "no-profile": {
+      "handMade": true,
+      "args": ["login", "--check"],
+      "exitCode": 2,
+      "stdout": "✗ Authentication failed: Profile not found: default\nRun 'nlm login' to create a profile, or use '--profile <name>' to specify a \ndifferent profile.\n",
+      "stderr": "",
+      "source": "notebooklm_tools/core/auth.py:588-589 load_profile raises ProfileNotFoundError, whose message and hint are core/exceptions.py:105-108; it is an NLMError, so notebooklm_tools/cli/main.py:540-544 prints it and exits 2. The line break inside the hint is Rich's 80-column wrap, placed by hand."
+    },
+    "offline": {
+      "handMade": true,
+      "args": ["login", "--check"],
+      "exitCode": 2,
+      "stdout": "✗ Authentication failed: Could not verify NotebookLM credentials: \nnetwork_error: ConnectError: [Errno 8] nodename nor servname provided, or not \nknown\nCheck your connection and try again — your saved credentials may still be \nvalid.\n",
+      "stderr": "",
+      "source": "services/auth.py:749-753 confirm_auth_via_api gives 'network_error: <type>: <error>', and services/auth.py:792-793 calls it unverified; notebooklm_tools/cli/main.py:203-211 raises 'Could not verify NotebookLM credentials: <detail>' with the connection hint; notebooklm_tools/cli/main.py:540-544 exit 2. The ConnectError text and the 80-column wrap points are made up."
+    },
+    "crashed": {
+      "handMade": true,
+      "args": ["login", "--check"],
+      "exitCode": 1,
+      "stdout": "",
+      "stderr": "Traceback (most recent call last):\n  File \"/made-up/nlm/bin/nlm\", line 8, in <module>\nValueError: made-up failure for studio@example.com\n",
+      "source": "notebooklm_tools/cli/main.py:1607-1609 re-raises an exception that is not an NLMError or ConfigError, so Python prints a traceback on stderr and exits 1. The traceback text is made up."
+    },
+    "timeout": {
+      "handMade": true,
+      "args": ["login", "--check"],
+      "exitCode": null,
+      "stdout": "",
+      "stderr": "",
+      "source": "Not an nlm output: the kernel's programs capability stops nlm at the request's timeoutMilliseconds and answers with no exit code and no output."
+    }
+  }
+}
