@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { setupChecksFrom } from "../src/commands/doctor-wiring.ts";
 import { studioSignInChecksFor } from "../src/commands/studio-wiring.ts";
 import { localChecks } from "../src/doctor/local.ts";
+import { runChecks } from "../src/doctor/rules.ts";
 import { FakeCheckout } from "./support/fakes/checkout.ts";
 import { studioSignInOutput } from "./support/fakes/studio-checks.ts";
 import type { SignInOutput } from "./support/fakes/studio-checks.ts";
@@ -12,7 +13,7 @@ import { testFolder } from "./support/test-folder.ts";
 
 setDefaultTimeout(30_000);
 
-function stubNlm(answer: SignInOutput | "sleep"): {
+function stubNlm(answer: SignInOutput | "sleep" | "flood"): {
   readonly nlm: string;
   readonly home: string;
   readonly calls: () => string[];
@@ -22,11 +23,13 @@ function stubNlm(answer: SignInOutput | "sleep"): {
   const body =
     answer === "sleep"
       ? "exec sleep 5"
-      : (() => {
-          const output = studioSignInOutput(answer);
-          writeFileSync(said, output.stdout);
-          return `cat "${said}"; exit ${String(output.exitCode)}`;
-        })();
+      : answer === "flood"
+        ? "head -c 70000 /dev/zero | tr '\\0' x; exit 0"
+        : (() => {
+            const output = studioSignInOutput(answer);
+            writeFileSync(said, output.stdout);
+            return `cat "${said}"; exit ${String(output.exitCode)}`;
+          })();
   const nlm = join(root, "made-up-nlm");
   writeFileSync(
     nlm,
@@ -116,4 +119,45 @@ test("nlm not on PATH fails studio.signed-in with a person repair", async () => 
       ],
     },
   });
+});
+
+test("nlm that writes more than the Studio Port reads gives unknown naming the cut output, not a time limit or being offline", async () => {
+  const stub = stubNlm("flood");
+  const result = await skeleton({
+    checks: studioSignInChecksFor(
+      stub.nlm,
+      { timeoutMilliseconds: 10_000 },
+      {},
+    ),
+  }).run(["doctor"]);
+  expect(result.exitCode, result.message).toBe(75);
+  expect(result.message).toContain(
+    "studio.signed-in unknown: nlm login --check wrote more output than the Studio Port reads, so its answer is cut short.",
+  );
+  expect(result.message).not.toContain("time limit");
+  expect(result.message).not.toContain("online");
+});
+
+test("nlm whose process group the kernel could not confirm ended gives unknown naming the unconfirmed end, not a time limit or being offline", async () => {
+  const checks = studioSignInChecksFor(
+    "/made-up/nlm",
+    { timeoutMilliseconds: 10_000 },
+    {},
+  )(() =>
+    Promise.resolve({
+      kind: "ran",
+      ...studioSignInOutput("signed-in"),
+      exitCode: 0,
+      terminationConfirmed: false,
+      outputTruncated: false,
+    }),
+  );
+  const report = await runChecks(checks, new AbortController().signal);
+  expect(report.checks[0]).toMatchObject({
+    id: "studio.signed-in",
+    status: "unknown",
+    cause:
+      "nlm login --check left a process running after it exited, so the Studio Port cannot trust its answer.",
+  });
+  expect(JSON.stringify(report)).not.toContain("online");
 });

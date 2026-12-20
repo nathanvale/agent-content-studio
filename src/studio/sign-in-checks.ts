@@ -1,9 +1,10 @@
 import { doctorCommand, setupCommand, unknownReport } from "../doctor/rules.ts";
-import type { CheckReport } from "../doctor/rules.ts";
+import type { Check, CheckReport } from "../doctor/rules.ts";
 import { studioChecks } from "./rules.ts";
 
 type ProgramExit =
   | { readonly notStarted: string }
+  | { readonly unfinished: "truncated" | "unconfirmed" }
   | {
       readonly exitCode: number | null;
       readonly stdout: string;
@@ -53,9 +54,15 @@ function said(stdout: string, answers: readonly string[]): boolean {
 function reportOf(exit: ProgramExit, limit: number): CheckReport {
   if ("notStarted" in exit)
     return waitFor(`nlm did not start: ${exit.notStarted}`);
+  if ("unfinished" in exit)
+    return unknownReport(
+      exit.unfinished === "truncated"
+        ? `${named} wrote more output than the Studio Port reads, so its answer is cut short.`
+        : `${named} left a process running after it exited, so the Studio Port cannot trust its answer.`,
+    );
   if (exit.exitCode === null)
     return waitFor(
-      `${named} did not finish within its ${String(limit / 1000)}-second time limit, or wrote more output than the Studio Port reads.`,
+      `${named} did not finish within its ${String(limit / 1000)}-second time limit.`,
     );
   if (exit.exitCode === 0 && said(exit.stdout, ["Authentication valid"]))
     return {
@@ -83,7 +90,7 @@ function reportOf(exit: ProgramExit, limit: number): CheckReport {
   );
 }
 
-export function studioSignInChecks(tools: CheckTools) {
+export function studioSignInChecks(tools: CheckTools): readonly Check[] {
   const { nlm, timeoutMilliseconds } = tools;
   return studioChecks(async (signal) => {
     if (nlm === null)

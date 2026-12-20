@@ -38,11 +38,11 @@ export function studioSignInChecksFor(
               });
               if (ran.kind === "not-started")
                 return { notStarted: `${ran.code}: ${ran.message}` };
+              if (ran.outputTruncated) return { unfinished: "truncated" };
+              if (!ran.terminationConfirmed)
+                return { unfinished: "unconfirmed" };
               return {
-                exitCode:
-                  ran.outputTruncated || !ran.terminationConfirmed
-                    ? null
-                    : ran.exitCode,
+                exitCode: ran.exitCode,
                 stdout: ran.stdout,
                 stderr: ran.stderr,
               };

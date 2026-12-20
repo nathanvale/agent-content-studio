@@ -5,6 +5,7 @@ import { FakeStudio } from "./support/fakes/studio.ts";
 import {
   HandMadeStudioCheck,
   studioAccount,
+  studioSignInOutput,
 } from "./support/fakes/studio-checks.ts";
 import type { SignInOutput } from "./support/fakes/studio-checks.ts";
 import { skeleton } from "./support/skeleton.ts";
@@ -187,6 +188,30 @@ describe("what studio.signed-in never does", () => {
       { args: ["login", "--check"], timeoutMilliseconds: 1234 },
     ]);
   });
+});
+
+describe("studio.signed-in reads nlm's exit code before its text", () => {
+  test.each([
+    ["the signed-in text with exit 1", "signed-in", 1],
+    ["the expired text with exit 0", "expired", 0],
+  ] as const)(
+    "%s is not a sign-in answer, so it gives unknown, never pass or fail",
+    async (_label, output, exitCode) => {
+      const said = studioSignInOutput(output);
+      const report = await runChecks(
+        studioSignInChecks({
+          nlm: () => Promise.resolve({ ...said, exitCode }),
+          timeoutMilliseconds: 10_000,
+        }),
+        new AbortController().signal,
+      );
+      expect(report.checks[0]).toMatchObject({
+        id: "studio.signed-in",
+        status: "unknown",
+        cause: `nlm login --check exited ${String(exitCode)} without a sign-in answer.`,
+      });
+    },
+  );
 });
 
 describe("studio.signed-in and its run's signal", () => {
