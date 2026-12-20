@@ -269,7 +269,7 @@ function writeOrRefuse(root: string, path: string, text: string): void {
     case "missing":
       throw refused(
         `${full} has no folder to write into`,
-        "Run bun run record:drive again from the repository root.",
+        "Restore tests/fixtures/gog, then run bun run record:drive again.",
       );
     case "refused":
       throw refused(
