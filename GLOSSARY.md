@@ -273,7 +273,9 @@ unknown, and every result but pass carries one repair that says who acts:
 Setup, the person, nobody until something else passes (wait), or no one
 (none). A Setup check whose requirement is neither pass nor warn reports
 unknown, waiting on that requirement. Each Adapter supplies the Setup checks
-for its Port. See also Doctor, Setup and Port.
+for its Port. One named exception to read-only: studio.signed-in runs nlm's
+session check, which rewrites nlm's own saved sign-in cache; nothing changes
+in NotebookLM. See also Doctor, Setup and Port.
 _Avoid_: health check, probe (for a setup check)
 
 **Sign-in**:

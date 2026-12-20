@@ -3,9 +3,14 @@ import { join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { runProcess } from "agent-cli-kernel";
 import { xdgBaseFolder } from "agent-cli-kernel/xdg-base";
-import { checkoutChecks, setupChecksFrom } from "./commands/doctor-wiring.ts";
+import {
+  checkoutChecks,
+  publishChecksFor,
+  setupChecksFrom,
+} from "./commands/doctor-wiring.ts";
 import { driveKeepChecksFor, driveKeepFor } from "./commands/keep-wiring.ts";
 import { studioCli } from "./commands/studio-cli.ts";
+import { studioSignInChecksFor } from "./commands/studio-wiring.ts";
 import { builtInPacks } from "./commands/settings.ts";
 import { uuidFrom } from "./commands/uuid.ts";
 
@@ -16,16 +21,18 @@ const stateRoot = join(stateHome, "agent-content-studio");
 
 const missing = (module: string) => ({ kind: "missing", module }) as const;
 
+const ports = {
+  signIn: missing("notebooklm"),
+  studio: missing("notebooklm"),
+  credentials: missing("credentials"),
+  publish: missing("r2"),
+  keep: driveKeepFor(stateRoot),
+};
+
 const { contract, setup } = studioCli({
   stateRoot,
   workingFolder: process.cwd(),
-  ports: {
-    signIn: missing("notebooklm"),
-    studio: missing("notebooklm"),
-    credentials: missing("credentials"),
-    publish: missing("r2"),
-    keep: driveKeepFor(stateRoot),
-  },
+  ports,
   clock: {
     now: () => Date.now(),
     wait: async (milliseconds, signal) => {
@@ -48,7 +55,9 @@ const { contract, setup } = studioCli({
     checkoutChecks(join(import.meta.dir, ".."), Bun.which("mise"), {
       bunPath: Bun.which("bun"),
     }),
+    studioSignInChecksFor(),
     driveKeepChecksFor(stateRoot),
+    publishChecksFor(ports.publish),
   ),
   questions: [],
   prompt: null,

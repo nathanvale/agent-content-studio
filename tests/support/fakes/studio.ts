@@ -1,5 +1,7 @@
 import { JobKey } from "../../../src/artifact/rules.ts";
 import type { JobRequest, StudioPort } from "../../../src/shared/ports.ts";
+import type { CheckReport } from "../../../src/doctor/rules.ts";
+import { studioChecks } from "../../../src/studio/rules.ts";
 import type { Job } from "../../../src/studio/rules.ts";
 import type { StudioCapabilities } from "./ports.ts";
 
@@ -64,6 +66,16 @@ export class FakeStudio implements StudioPort {
     });
     this.createGate = { reached, released };
     return { reached: reachedEvent, release };
+  }
+
+  checks(
+    report: CheckReport = {
+      status: "pass",
+      cause: "fake studio.signed-in",
+      repair: null,
+    },
+  ) {
+    return studioChecks(() => Promise.resolve(report));
   }
 
   tick(): void {

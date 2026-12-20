@@ -8,6 +8,8 @@ import { decodeStrict } from "../catalogue/strict-text.ts";
 import { localChecks } from "../doctor/local.ts";
 import type { Checkout, ToolList } from "../doctor/local.ts";
 import type { FixEnding, FixProgram, ProgramRun } from "../doctor/rules.ts";
+import { publishChecks } from "../publish/rules.ts";
+import type { Ports } from "../shared/ports.ts";
 import type { Wiring } from "./wiring.ts";
 
 const lockfileLimitBytes = 8 * 1024 * 1024;
@@ -165,4 +167,8 @@ export function setupChecksFrom(
   ...sources: readonly Wiring["checks"][]
 ): Wiring["checks"] {
   return (inspect) => sources.flatMap((source) => source(inspect));
+}
+
+export function publishChecksFor(publish: Ports["publish"]): Wiring["checks"] {
+  return () => publishChecks(publish.kind);
 }
