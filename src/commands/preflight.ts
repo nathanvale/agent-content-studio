@@ -1,5 +1,6 @@
 import type { Catalogue } from "../catalogue/catalogue.ts";
 import type { ProgramsCapability, RecordedEffect } from "agent-cli-kernel";
+import type { Parsed } from "../settings/rules.ts";
 import type {
   Adapter,
   KeepPort,
@@ -45,6 +46,54 @@ type KeepEffect = {
     | undefined;
 };
 
+function keepFrom(
+  made: Parsed<KeepPort>,
+):
+  | { readonly ok: true; readonly port: KeepPort }
+  | CauseRefused<"DOMAIN_KEEP_REFUSED"> {
+  return made.ok
+    ? { ok: true, port: made.value }
+    : {
+        ok: false,
+        causeCode: "DOMAIN_KEEP_REFUSED",
+        message: `${made.cause}. ${made.repair}`,
+      };
+}
+
+function resolveKeepAdapter(
+  adapter: Ports["keep"],
+  programs: Pick<ProgramsCapability, "inspect" | "domain">,
+  effect: KeepEffect,
+):
+  | { readonly ok: true; readonly port: KeepPort }
+  | CauseRefused<"DOMAIN_ADAPTER_MISSING" | "DOMAIN_KEEP_REFUSED"> {
+  switch (adapter.kind) {
+    case "per-run":
+      return keepFrom(
+        adapter.make({
+          inspect: programs.inspect,
+          write: (request) =>
+            effect.current === undefined
+              ? Promise.reject(
+                  new Error(
+                    "The Keep Port writes to Drive only inside the keep.copy effect.",
+                  ),
+                )
+              : programs.domain(effect.current).start(request),
+        }),
+      );
+    case "client":
+      return keepFrom(adapter.make());
+    case "ready":
+    case "missing":
+      return adapterFor(adapter, "Keep");
+    default: {
+      const unhandled: never = adapter;
+      return unhandled;
+    }
+  }
+}
+
 export async function keepFor(
   adapter: Ports["keep"],
   programs: Pick<ProgramsCapability, "inspect" | "domain">,
@@ -53,34 +102,11 @@ export async function keepFor(
   | { readonly ok: true; readonly port: KeepPort }
   | CauseRefused<"DOMAIN_ADAPTER_MISSING" | "DOMAIN_KEEP_REFUSED">
 > {
-  let port: KeepPort;
-  if (adapter.kind === "per-run") {
-    const made = adapter.make({
-      inspect: programs.inspect,
-      write: (request) =>
-        effect.current === undefined
-          ? Promise.reject(
-              new Error(
-                "The Keep Port writes to Drive only inside the keep.copy effect.",
-              ),
-            )
-          : programs.domain(effect.current).start(request),
-    });
-    if (!made.ok)
-      return {
-        ok: false,
-        causeCode: "DOMAIN_KEEP_REFUSED",
-        message: `${made.cause}. ${made.repair}`,
-      };
-    port = made.value;
-  } else {
-    const found = adapterFor(adapter, "Keep");
-    if (!found.ok) return found;
-    port = found.port;
-  }
-  const readiness = await port.ready();
+  const resolved = resolveKeepAdapter(adapter, programs, effect);
+  if (!resolved.ok) return resolved;
+  const readiness = await resolved.port.ready();
   return readiness.kind === "ready"
-    ? { ok: true, port }
+    ? { ok: true, port: resolved.port }
     : {
         ok: false,
         causeCode: "DOMAIN_KEEP_REFUSED",
