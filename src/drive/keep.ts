@@ -178,7 +178,11 @@ export class DriveKeep implements KeepPort {
   async ready(): Promise<KeepReadiness> {
     const { folder, account: chosen } = this.tools;
     if (!chosen.ok)
-      return { kind: "refused", cause: chosen.cause, repair: chosen.repair };
+      return {
+        kind: "refused",
+        cause: chosen.cause,
+        repair: `${chosen.repair} gog auth list names the accounts gog has signed in; sign one in with gog auth add <account> --services drive.`,
+      };
     const account = chosen.value;
     const answer = decodeDrive(
       await this.tools.gog([

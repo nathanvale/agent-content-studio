@@ -152,8 +152,8 @@ describe("the drive Keep Adapter in the composition root", () => {
       );
       const badAccount = await ready();
       expect({ noAccount, badAccount }).toEqual({
-        noAccount: `The keep-account Setting is not set in the user Layer at ${where}. Add { "keep-account": "<the Google account that owns the keep-folder>" } to ${where}, then run this command again.`,
-        badAccount: `The keep-account Setting in ${where} is not a Google account: one email address. Write the Google account's email address into ${where} as { "keep-account": "<the Google account that owns the keep-folder>" }.`,
+        noAccount: `The keep-account Setting is not set in the user Layer at ${where}. Add { "keep-account": "<the Google account that owns the keep-folder>" } to ${where}, then run this command again. gog auth list names the accounts gog has signed in; sign one in with gog auth add <account> --services drive.`,
+        badAccount: `The keep-account Setting in ${where} is not a Google account: one email address. Write the Google account's email address into ${where} as { "keep-account": "<the Google account that owns the keep-folder>" }. gog auth list names the accounts gog has signed in; sign one in with gog auth add <account> --services drive.`,
       });
       expect({ unset, unreadable, malformed, set }).toEqual({
         unset: `The keep-folder Setting is not set in the user Layer at ${where}. Write { "keep-folder": "<the ID of a Drive folder you own>" } to ${where}, then run this command again.`,

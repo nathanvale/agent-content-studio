@@ -21,7 +21,7 @@ function listSourceFiles(folder: string): string[] {
     .sort();
 }
 
-describe("the Keep seam stays tool-neutral outside the gog Adapter", () => {
+describe("the Keep seam stays tool-neutral outside the drive Keep Adapter", () => {
   test("no file in src/ outside src/drive/ and src/commands/keep-wiring.ts names gog", () => {
     const offenders = listSourceFiles(sourceRoot)
       .filter((full) => !isAllowedGogPath(relative(sourceRoot, full)))
@@ -30,22 +30,16 @@ describe("the Keep seam stays tool-neutral outside the gog Adapter", () => {
     expect(offenders).toEqual([]);
   });
 
-  test("keep-account refusals name a Google account and a repair without naming any tool", () => {
+  test("keep-account refusals name no tool", () => {
     const where = "/made-up/state/settings.json";
-    const unset = resolveKeepAccount({}, where);
-    const malformed = resolveKeepAccount({ "keep-account": "no at" }, where);
-    expect({ unset, malformed }).toEqual({
-      unset: {
-        ok: false,
-        cause: `The keep-account Setting is not set in the user Layer at ${where}`,
-        repair: `Add { "keep-account": "<the Google account that owns the keep-folder>" } to ${where}, then run this command again.`,
-      },
-      malformed: {
-        ok: false,
-        cause: `The keep-account Setting in ${where} is not a Google account: one email address`,
-        repair: `Write the Google account's email address into ${where} as { "keep-account": "<the Google account that owns the keep-folder>" }.`,
-      },
-    });
+    const texts = [
+      resolveKeepAccount({}, where),
+      resolveKeepAccount({ "keep-account": "no at" }, where),
+    ].flatMap((refusal) => (refusal.ok ? [] : [refusal.cause, refusal.repair]));
+    expect({
+      count: texts.length,
+      naming: texts.filter((text) => /gog/i.test(text)),
+    }).toEqual({ count: 4, naming: [] });
   });
 
   test("artifact promote prints a second Keep Adapter's ready() cause and repair unchanged", async () => {

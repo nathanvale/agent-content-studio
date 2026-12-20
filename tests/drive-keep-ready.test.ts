@@ -88,4 +88,23 @@ describe("the drive Keep Adapter checks the keep-folder's write access at ready"
         "The keep-folder Setting names a Drive folder this account can only read",
     });
   });
+  test("ready adds how to find a gog account to an unset keep-account refusal", async () => {
+    const keep = new DriveKeep({
+      folder: keepFolder,
+      account: {
+        ok: false,
+        cause: "The keep-account Setting is not set",
+        repair: "Set it, then run this command again.",
+      },
+      gog: () => Promise.reject(new Error("no gog call in this test")),
+      write: noWrite,
+      stage: new RecordedDrive().stage,
+    });
+    expect(await keep.ready()).toEqual({
+      kind: "refused",
+      cause: "The keep-account Setting is not set",
+      repair:
+        "Set it, then run this command again. gog auth list names the accounts gog has signed in; sign one in with gog auth add <account> --services drive.",
+    });
+  });
 });
