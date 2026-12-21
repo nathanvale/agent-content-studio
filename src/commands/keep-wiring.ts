@@ -19,6 +19,7 @@ import { keepFind } from "./program-find.ts";
 import type { ProgramFind } from "./program-find.ts";
 import { programStart } from "./program-start.ts";
 import { keepCheckSettings, keepSettingsFromState } from "./keep-settings.ts";
+import { keepStateFor } from "./keep-state.ts";
 import type { Ports } from "../shared/ports.ts";
 import type { Wiring } from "./wiring.ts";
 
@@ -137,6 +138,7 @@ export function driveKeepChecksFor(
       fixes: keepFixes({
         ...settings,
         credential,
+        folderState: (email) => keepStateFor(stateRoot, email),
         start: programStart({
           name: keepProgram,
           find: gog,

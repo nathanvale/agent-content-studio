@@ -79,6 +79,7 @@ export type FixEnding =
       readonly kind: "setting";
       readonly setting: FixSetting;
       readonly value: string;
+      readonly saved?: () => void;
     }
   | { readonly kind: "unconfirmed"; readonly cause: string };
 

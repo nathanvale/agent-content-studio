@@ -79,7 +79,7 @@ const abandoned: FixEnding = {
 };
 
 describe("setup runs one Fix, then looks again", () => {
-  test("two failing Setup checks that need nothing from each other are fixed one at a time, with a look between", async () => {
+  test("two failing Setup checks that need nothing from each other are fixed one at a time, with a look once the lock is held and after each", async () => {
     const { studio, log } = mac(signIns);
     expect(await studio.run(["setup"])).toMatchObject({
       causeCode: "SUCCESS_COMPLETED",
@@ -87,6 +87,7 @@ describe("setup runs one Fix, then looks again", () => {
     });
     const looks = ["look studio.signed-in", "look keep.account.signed-in"];
     expect(log).toEqual([
+      ...looks,
       ...looks,
       "fix studio.signed-in",
       ...looks,

@@ -141,3 +141,9 @@ export class HandMadeGog {
       : Promise.resolve(answer.exit);
   };
 }
+
+export const noFolderState = () => ({
+  asked: () => false,
+  ask: () => false,
+  saved: () => undefined,
+});

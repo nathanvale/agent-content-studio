@@ -7,7 +7,11 @@ import { runChecks } from "../src/doctor/rules.ts";
 import { removeAccounts } from "../src/shared/account-text.ts";
 import { FakeCheckout } from "./support/fakes/checkout.ts";
 import { localChecks } from "../src/doctor/local.ts";
-import { HandMadeGog, keepAccount } from "./support/fakes/keep-checks-gog.ts";
+import {
+  HandMadeGog,
+  keepAccount,
+  noFolderState,
+} from "./support/fakes/keep-checks-gog.ts";
 import { checksOver } from "./support/keep-checks-reports.ts";
 
 const other = "someone.else+work@mail.example.com";
@@ -85,6 +89,7 @@ describe("no account address in a program's words reaches Doctor, Setup or promo
     const fix = keepFixes({
       account: read,
       folderUnset: false,
+      folderState: noFolderState,
       credential: undefined,
       start: () =>
         Promise.resolve({

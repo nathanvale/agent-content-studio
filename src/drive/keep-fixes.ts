@@ -15,6 +15,11 @@ import { accountStatusOf, signInFlags } from "./sign-ins.ts";
 type FixTools = {
   readonly account: SettingRead;
   readonly folderUnset: boolean;
+  readonly folderState: (account: string) => {
+    readonly asked: () => boolean;
+    readonly ask: () => boolean;
+    readonly saved: () => void;
+  };
   readonly credential: Uint8Array | undefined;
   readonly start: StartProgram;
   readonly signIn: LocalSignIn;
@@ -170,17 +175,19 @@ function signInFix(owner: SettingRead, tools: FixTools): Fix {
   );
 }
 
-const save = (value: string): FixEnding => ({
-  kind: "setting",
-  setting: "keep-folder",
-  value,
-});
-
-function folderFix(owner: SettingRead, start: StartProgram): Fix {
+function folderFix(owner: SettingRead, tools: FixTools): Fix {
+  const { start } = tools;
   return fixFor(
     owner,
     { program: "gog drive mkdir", person: false },
     async (account, change) => {
+      const state = tools.folderState(account);
+      const save = (value: string): FixEnding => ({
+        kind: "setting",
+        setting: "keep-folder",
+        value,
+        saved: state.saved,
+      });
       const drive = async (args: readonly string[]) =>
         foldersIn(
           await start(
@@ -207,11 +214,19 @@ function folderFix(owner: SettingRead, start: StartProgram): Fix {
           `Drive has more than one folder named ${folderName}, so Setup chose none. Put the ID of the right one in the keep-folder Setting, then ${again}.`,
         );
       if (first !== undefined) return save(first.id);
+      if (state.asked())
+        return forPerson(
+          `Setup asked Drive for this folder before and got no clear answer, and Drive lists none now, so Setup made no second one. Drive may list it later, it may have been deleted, or another Google client may have made it. Look in Drive for a folder named ${folderName}. If it is there, put its ID in the keep-folder Setting. If it is not, run gog --account <keep-account> drive mkdir "${folderName}". Then ${again}.`,
+        );
+      if (!state.ask())
+        return forPerson(
+          `Setup could not write in its state folder that it asks Drive for a Keep folder, so it made none. Check that folder, then ${again}.`,
+        );
       const [made] = (await drive(["mkdir", folderName])) ?? [];
       return made === undefined
         ? {
             kind: "unconfirmed",
-            cause: `Drive did not confirm the new Keep folder. The next run looks for it before it makes one: ${again}.`,
+            cause: `Drive did not confirm the new Keep folder. The next run looks for it and never makes a second one: ${again}.`,
           }
         : save(made.id);
     },
@@ -229,6 +244,6 @@ export function keepFixes(tools: FixTools): {
     ...(tools.clientChosen
       ? {}
       : { "keep.account.signed-in": signInFix(account, tools) }),
-    ...(folderUnset ? { "keep.folder.ready": folderFix(account, start) } : {}),
+    ...(folderUnset ? { "keep.folder.ready": folderFix(account, tools) } : {}),
   };
 }

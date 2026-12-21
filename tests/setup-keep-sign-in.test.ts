@@ -11,6 +11,7 @@ import {
   keepAccount,
   keepCheckOutput,
   keepFolder,
+  noFolderState,
 } from "./support/fakes/keep-checks-gog.ts";
 import { fakeKeepGog } from "./support/fakes/keep-gog.ts";
 import { processLives } from "./support/program-state.ts";
@@ -364,6 +365,7 @@ describe("what a Keep Fix does when the Mac changed after Setup looked", () => {
     const fix = keepFixes({
       account: { ok: true, value: keepAccount },
       folderUnset: false,
+      folderState: noFolderState,
       credential: new TextEncoder().encode(clientFile),
       start: (_change, args) => {
         asked.push(args.join(" "));

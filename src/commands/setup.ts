@@ -146,9 +146,10 @@ async function applyFix(
       const ran: FixEnding = await due.fix.run((request) =>
         run.programs.domain(effect).start(request),
       );
-      return ran.kind === "setting"
-        ? writeMissingSetting(run.stateRoot, ran)
-        : ran;
+      if (ran.kind !== "setting") return ran;
+      const save = writeMissingSetting(run.stateRoot, ran);
+      if (save.kind === "saved") ran.saved?.();
+      return save;
     },
     (result) => Promise.resolve(result.kind !== "unconfirmed"),
   );
@@ -195,7 +196,10 @@ async function reconcile(
       : "not-needed";
   if (wrote !== "not-needed") tried.add(settingsEffect);
   if (wrote === "refused") return;
-  let round = wrote === "written" ? await run.look() : run.first;
+  const waiting =
+    findFix(run.first.report, run.first.checks, tried, done.signIns) !==
+    undefined;
+  let round = wrote === "written" || waiting ? await run.look() : run.first;
   done.last = round;
   let due = findFix(round.report, round.checks, tried, done.signIns);
   while (due !== undefined) {
@@ -323,11 +327,13 @@ export function setup(
           case "unchanged":
             if (done.unreadable !== undefined)
               return refuse("DOMAIN_STATE_UNREADABLE", ran);
-            return finishedReady
-              ? finished(
-                  "SUCCESS_UNCHANGED" satisfies keyof typeof commonCauses,
-                )
-              : refuse("DOMAIN_STATE_UNAVAILABLE", ran);
+            if (finishedReady)
+              return finished(
+                "SUCCESS_UNCHANGED" satisfies keyof typeof commonCauses,
+              );
+            return done.said.length > 0
+              ? refuse("DOMAIN_STATE_UNAVAILABLE", ran)
+              : stopped(done.last);
           case "completed":
             return finishedReady
               ? finished(

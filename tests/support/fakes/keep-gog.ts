@@ -14,6 +14,7 @@ type Script = {
   readonly remote?: string;
   readonly search?: string;
   readonly made?: string;
+  readonly unlisted?: true;
   readonly madeSleeps?: number;
   readonly folder?: string;
 };
@@ -62,7 +63,7 @@ export function fakeKeepGog(script: Script = {}) {
       `  *"auth list"*) ${answers("list", "auth-list")} ;;`,
       `  *"auth add"*"--remote"*) ${answers("remote", script.remote ?? "remote-start")} ;;`,
       `  *"auth add"*) ${sleeps(script.signInSleeps)}${script.signInLeaves === undefined ? "" : becomes("check", script.signInLeaves)}${answers("sign-in", script.signIn ?? "sign-in-done")} ;;`,
-      `  *"drive search"*) if [ -e "${path("made")}" ]; then ${say("search-made")}; fi; ${answers("search", script.search ?? "folder-search-none")} ;;`,
+      `  *"drive search"*) if [ -e "${path("made")}" ]${script.unlisted === true ? " && false" : ""}; then ${say("search-made")}; fi; ${answers("search", script.search ?? "folder-search-none")} ;;`,
       `  *"drive mkdir"*) : > "${path("made")}"; ${sleeps(script.madeSleeps)}${answers("mkdir", script.made ?? "folder-made")} ;;`,
       `  *"drive get"*) ${answers("folder", script.folder ?? "drive-get-folder")} ;;`,
       '  *) echo "the fake gog has no answer for $*" >&2; exit 64 ;;',
