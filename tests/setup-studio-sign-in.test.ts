@@ -231,7 +231,7 @@ describe("the NotebookLM sign-in stays open for Setup's whole time limit", () =>
     expect(ending).toEqual({
       kind: "person",
       signIns: "go-on",
-      said: "nlm login exited 1 without signing in. Run nlm login yourself to see why, then run agent-content-studio setup again.",
+      said: "nlm login exited 1 and reported no sign-in. Run nlm login yourself to see why, then run agent-content-studio setup again.",
     });
     expect(started(calls)).toHaveLength(1);
   });
@@ -260,12 +260,9 @@ describe("the NotebookLM sign-in never replaces another account's saved sign-in"
   );
 
   test("the other account's saved sign-in gets the repair Doctor prints for it", async () => {
-    const repair: unknown = expect.stringContaining(
-      "nlm login --clear --force",
-    );
-    expect(await driven("profiles-other-account").run()).toMatchObject({
-      said: repair,
-    });
+    const ending = JSON.stringify(await driven("profiles-other-account").run());
+    expect(ending).toContain("nlm login --profile <a new profile name>");
+    expect(ending).not.toContain("--clear");
   });
 
   test.each([

@@ -21,7 +21,7 @@ const endsInDoctor: unknown = expect.stringMatching(
 const signInRepair = {
   applicability: "setup",
   action:
-    "Run agent-content-studio setup, which opens a browser on this Mac for the person to sign in to NotebookLM",
+    "Run agent-content-studio setup, which opens a browser on this Mac for the person to sign in to NotebookLM as the studio-account Setting's account. On a wrong account nlm opens a second browser and saves whichever account signs in there over that profile's saved sign-in",
 };
 const madeUpFix: Fix = {
   program: "made-up sign-in",

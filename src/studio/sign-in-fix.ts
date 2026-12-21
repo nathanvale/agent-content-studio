@@ -77,7 +77,7 @@ export function studioSignInFix(tools: FixTools): Fix {
         if (ran.exitCode === 0) return { kind: "ended", exitCode: 0, said: "" };
         if (!ran.stdout.includes("Login timeout"))
           return forPerson(
-            `${program} exited ${String(ran.exitCode)} without signing in. Run ${program} yourself to see why, then run ${setupCommand} again.`,
+            `${program} exited ${String(ran.exitCode)} and reported no sign-in. Run ${program} yourself to see why, then run ${setupCommand} again.`,
           );
       }
       return {

@@ -3,7 +3,11 @@ import type { Check, CheckReport, Fix } from "../doctor/rules.ts";
 import type { SettingRead } from "../settings/rules.ts";
 import { removeAccounts } from "../shared/account-text.ts";
 import { studioChecks } from "./rules.ts";
-import { accountIn, otherAccountRepair } from "./sign-in-text.ts";
+import {
+  accountIn,
+  otherAccountRepair,
+  signInReplaceText,
+} from "./sign-in-text.ts";
 
 type ProgramExit =
   | { readonly notInstalled: true }
@@ -63,7 +67,7 @@ function signInNeeded(
         cause,
         repair: {
           applicability: "setup",
-          action: `Run ${setupCommand}, which opens a browser on this Mac for the person to sign in to NotebookLM`,
+          action: `Run ${setupCommand}, which opens a browser on this Mac for the person to sign in to NotebookLM as the studio-account Setting's account. ${signInReplaceText}`,
         },
       }
     : personFix(
@@ -81,11 +85,11 @@ function acceptedReport(stdout: string, account: string): CheckReport {
   const printed = accountIn(stdout);
   if (printed === undefined)
     return unknownReport(
-      `${accepted}, but nlm printed no account the Studio Port can read, so it cannot tell whether that is the studio-account Setting's account. Run nlm login --force to sign nlm in again so that it can save the account.`,
+      `${accepted}, but nlm printed no account the Studio Port can read, so it cannot tell whether that is the studio-account Setting's account. Run nlm login --force to sign nlm in again so that it can save the account; that replaces the saved sign-in of that profile.`,
     );
   if (printed.toLowerCase() !== account.toLowerCase())
     return personFix(
-      `${accepted}, but nlm saved it for a different account, not the studio-account Setting's account.`,
+      `${accepted}, but nlm saved it for a different account, not the studio-account Setting's account. ${signInReplaceText}.`,
       otherAccountRepair,
     );
   return {
