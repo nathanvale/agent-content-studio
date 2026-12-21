@@ -55,7 +55,7 @@ const { contract, setup } = studioCli({
     checkoutChecks(join(import.meta.dir, ".."), Bun.which("mise"), {
       bunPath: Bun.which("bun"),
     }),
-    studioSignInChecksFor(),
+    studioSignInChecksFor(stateRoot),
     driveKeepChecksFor(stateRoot),
     publishChecksFor(ports.publish),
   ),

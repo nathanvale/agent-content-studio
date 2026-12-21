@@ -16,6 +16,7 @@ import { join } from "node:path";
 import { partialWrite } from "../src/catalogue/partial-write.ts";
 import {
   createCatalogueBytes,
+  readCatalogueJson,
   writeCatalogueBytes,
 } from "../src/catalogue/store.ts";
 import { testFolder } from "./support/test-folder.ts";
@@ -203,5 +204,15 @@ describe("partialWrite finds a writer's name still linked to a record", () => {
       return Promise.reject(new Gone(inspected));
     };
     expect(await partialWrite(path, removedMidScan)).toBeUndefined();
+  });
+});
+
+test("a record that is not JSON is unreadable, and the reason holds none of its words", () => {
+  const root = testFolder("catalogue-store-");
+  const path = join(root, "made-up.json");
+  writeFileSync(path, "{ janedoe@example.com }");
+  expect(readCatalogueJson(root, path)).toEqual({
+    kind: "unreadable",
+    reason: "made-up.json is not UTF-8 JSON",
   });
 });

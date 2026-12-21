@@ -287,32 +287,75 @@ export function resolveKeepSetting(
   };
 }
 
-const keepAccountSetting = "keep-account";
-const keepAccountPattern = /^[^\s@]+@[^\s@]+$/;
-
-export function resolveKeepAccount(
-  userLayer: unknown,
-  where: string,
-): Parsed<{
-  readonly name: typeof keepAccountSetting;
+type AccountSetting<N extends string> = {
+  readonly name: N;
   readonly value: string;
   readonly layer: "user";
   readonly from: string;
-}> {
-  const example = `{ "${keepAccountSetting}": "<the Google account that owns the keep-folder>" }`;
-  const value = fieldOf(userLayer, keepAccountSetting);
+};
+
+const accountPattern = /^[^\s@]+@[\p{L}\p{N}-]+(?:\.[\p{L}\p{N}-]+)+$/u;
+
+export function accountOf(value: unknown): string | undefined {
+  return typeof value === "string" && accountPattern.test(value)
+    ? value
+    : undefined;
+}
+
+function resolveAccount<N extends string>(
+  setting: {
+    readonly name: N;
+    readonly example: string;
+    readonly rerun: string;
+  },
+  userLayer: unknown,
+  where: string,
+): Parsed<AccountSetting<N>> {
+  const { name, example, rerun } = setting;
+  const value = fieldOf(userLayer, name);
   if (value === undefined)
     return refuse(
-      `The ${keepAccountSetting} Setting is not set in the user Layer at ${where}`,
-      `Add ${example} to ${where}, then run this command again.`,
+      `The ${name} Setting is not set in the user Layer at ${where}`,
+      `Add ${example} to ${where}, then run ${rerun}.`,
     );
-  if (typeof value !== "string" || !keepAccountPattern.test(value))
+  const account = accountOf(value);
+  if (account === undefined)
     return refuse(
-      `The ${keepAccountSetting} Setting in ${where} is not a Google account: one email address`,
+      `The ${name} Setting in ${where} is not a Google account: one email address`,
       `Write the Google account's email address into ${where} as ${example}.`,
     );
   return {
     ok: true,
-    value: { name: keepAccountSetting, value, layer: "user", from: where },
+    value: { name, value: account, layer: "user", from: where },
   };
+}
+
+export function resolveKeepAccount(
+  userLayer: unknown,
+  where: string,
+): Parsed<AccountSetting<"keep-account">> {
+  return resolveAccount(
+    {
+      name: "keep-account",
+      example:
+        '{ "keep-account": "<the Google account that owns the keep-folder>" }',
+      rerun: "this command again",
+    },
+    userLayer,
+    where,
+  );
+}
+
+export const studioAccountSetting = {
+  name: "studio-account",
+  example:
+    '{ "studio-account": "<the Google account that owns your Notebooks>" }',
+  rerun: "agent-content-studio doctor",
+} as const;
+
+export function resolveStudioAccount(
+  userLayer: unknown,
+  where: string,
+): Parsed<AccountSetting<"studio-account">> {
+  return resolveAccount(studioAccountSetting, userLayer, where);
 }

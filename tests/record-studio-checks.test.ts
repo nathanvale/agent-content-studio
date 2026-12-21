@@ -3,6 +3,7 @@ import { cpSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { recordStudioChecks } from "../scripts/record-studio-checks.ts";
 import { fieldOf } from "../src/settings/rules.ts";
+import { studioSignInOutput } from "./support/fakes/studio-checks.ts";
 import { testFolder } from "./support/test-folder.ts";
 
 const { record, scrubbed, leaksIn, sessionCheck } = recordStudioChecks;
@@ -119,6 +120,35 @@ describe("scripts/record-studio-checks.ts, with a made-up nlm only", () => {
       `Recorded signed-in into tests/fixtures/studio-checks/${fixtureFile}.\n`,
     ]);
   });
+
+  test("rewriting the signed-in case leaves every other case as it was, the recorded rejected session included", () => {
+    const place = madeUpNlm("signed-in");
+    const others = (from: unknown) =>
+      Object.entries(new Object(from)).filter(([name]) => name !== "signed-in");
+    const before = others(outputsIn(place.fixtures));
+    record(place.host);
+    const after = others(outputsIn(place.fixtures));
+    expect(after).toEqual(before);
+    expect(Object.fromEntries(after)).toMatchObject({
+      "rejected-session": { recorded: true, exitCode: 2 },
+    });
+  });
+
+  test.each([
+    ["expired", "expired sign-in"],
+    ["rejected-session", "expired sign-in"],
+    ["redirected-session", "expired sign-in"],
+    ["offline", "could not verify the sign-in"],
+  ] as const)(
+    "nlm's %s answer is refused with the reason: %s",
+    (output, reason) => {
+      const { stdout } = studioSignInOutput(output);
+      const place = madeUpNlm({ stdout, exitCode: 2 });
+      expect(() => record(place.host)).toThrow(
+        `did not report signed in (exit 2: ${reason}), so nothing was written`,
+      );
+    },
+  );
 
   test("an answer other than signed in writes nothing and names a fixed reason for it", () => {
     const place = madeUpNlm("expired");

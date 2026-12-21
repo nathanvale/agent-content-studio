@@ -25,6 +25,7 @@ const waitRepair = { applicability: "wait", action: endsInDoctor };
 
 function checksOver(nlm: HandMadeStudioCheck, tools: Partial<Tools> = {}) {
   return studioSignInChecks({
+    account: { ok: true, value: studioAccount },
     nlm: nlm.nlm,
     timeoutMilliseconds: 10_000,
     ...tools,
@@ -59,7 +60,7 @@ describe("the Studio Adapter's studio.signed-in check, driven by hand-made nlm f
           port: "studio",
           status: "pass",
           cause:
-            "NotebookLM accepts the saved sign-in of nlm's default NotebookLM profile. The check writes nothing of its own; nlm rewrites only its own saved sign-in cache while checking, and nothing changes in NotebookLM.",
+            "NotebookLM accepts the saved sign-in of nlm's default NotebookLM profile, which nlm saved for the studio-account Setting's account. The check writes nothing of its own; nlm rewrites only its own saved sign-in cache while checking, and nothing changes in NotebookLM.",
           repair: null,
         },
       ],
@@ -82,6 +83,23 @@ describe("the Studio Adapter's studio.signed-in check, driven by hand-made nlm f
     });
     expect(await exitOf("expired")).toMatchObject({ exitCode: 3 });
   });
+
+  test.each([
+    ["the signed-out page Google served", "rejected-session"],
+    ["a redirect to Google's sign-in page", "redirected-session"],
+  ] as const)(
+    "a session refused with %s fails studio.signed-in as expired with the person repair, though nlm calls it unverified, and doctor exits 3",
+    async (_label, output) => {
+      const { report } = await reportOf(output);
+      expect(report.checks[0]).toMatchObject({
+        id: "studio.signed-in",
+        status: "fail",
+        cause: containing("expired"),
+        repair: signInRepair,
+      });
+      expect(await exitOf(output)).toMatchObject({ exitCode: 3 });
+    },
+  );
 
   test.each([
     ["no saved sign-in", "signed-out"],
@@ -112,12 +130,13 @@ describe("the Studio Adapter's studio.signed-in check, driven by hand-made nlm f
     expect(ran.message).toContain("studio.signed-in unknown");
   });
 
-  test("nlm that cannot reach NotebookLM gives unknown with a wait repair, never fail, and doctor exits 75", async () => {
+  test("nlm that cannot verify the sign-in gives unknown with a wait repair, never fail, and doctor exits 75", async () => {
     const { report } = await reportOf("offline");
     expect(report.checks[0]).toMatchObject({
       id: "studio.signed-in",
       status: "unknown",
-      cause: containing("could not reach NotebookLM"),
+      cause:
+        "nlm could not verify the saved sign-in with NotebookLM: this Mac may be offline, or NotebookLM gave no clear answer.",
       repair: waitRepair,
     });
     expect(await exitOf("offline")).toMatchObject({ exitCode: 75 });
@@ -149,7 +168,13 @@ describe("the Studio Adapter's studio.signed-in check, driven by hand-made nlm f
 
 const everyOutput: readonly SignInOutput[] = [
   "signed-in",
+  "no-account-line",
+  "next-line-account",
+  "folded-account",
+  "coloured-account",
   "expired",
+  "rejected-session",
+  "redirected-session",
   "signed-out",
   "no-profile",
   "offline",
@@ -200,6 +225,7 @@ describe("studio.signed-in reads nlm's exit code before its text", () => {
       const said = studioSignInOutput(output);
       const report = await runChecks(
         studioSignInChecks({
+          account: { ok: true, value: studioAccount },
           nlm: () => Promise.resolve({ ...said, exitCode }),
           timeoutMilliseconds: 10_000,
         }),

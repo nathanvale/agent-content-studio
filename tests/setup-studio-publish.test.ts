@@ -2,15 +2,23 @@ import { expect, test } from "bun:test";
 import { localChecks } from "../src/doctor/local.ts";
 import type { FixEnding, FixProgram } from "../src/doctor/rules.ts";
 import { publishChecks } from "../src/publish/rules.ts";
+import { resolveStudioAccount } from "../src/settings/rules.ts";
 import { studioSignInChecks } from "../src/studio/sign-in-checks.ts";
 import { FakeCheckout, installedAsLocked } from "./support/fakes/checkout.ts";
-import { HandMadeStudioCheck } from "./support/fakes/studio-checks.ts";
+import {
+  HandMadeStudioCheck,
+  studioAccount,
+} from "./support/fakes/studio-checks.ts";
 import type { SignInOutput } from "./support/fakes/studio-checks.ts";
 import { skeleton } from "./support/skeleton.ts";
 
 const ended: FixEnding = { kind: "ended", exitCode: 0, said: "" };
 
-function mac(studio: SignInOutput | "no-nlm") {
+function mac(
+  studio: SignInOutput | "no-nlm",
+  userLayer: unknown = { "studio-account": studioAccount },
+) {
+  const account = resolveStudioAccount(userLayer, "/made-up/settings.json");
   const installed = new Map([
     ...installedAsLocked,
     ["turbo", "made-up/node_modules/.bun/turbo@2.10.0/node_modules/turbo"],
@@ -25,6 +33,9 @@ function mac(studio: SignInOutput | "no-nlm") {
     checks: () => [
       ...localChecks(new FakeCheckout({ installed }), program),
       ...studioSignInChecks({
+        account: account.ok
+          ? { ok: true, value: account.value.value }
+          : account,
         nlm: studio === "no-nlm" ? null : new HandMadeStudioCheck(studio).nlm,
         timeoutMilliseconds: 10_000,
       }),
@@ -85,4 +96,33 @@ test("a Studio sign-in that is unknown with a wait repair is never fixed", async
     person: [],
     notYet: [],
   });
+});
+
+test("a studio-account Setting that is unset is listed as nothing Setup can run yet, by setup plan and by setup", async () => {
+  const { cli, ran } = mac("signed-in", {});
+  const plan = await cli.run(["setup", "plan"]);
+  expect(plan).toMatchObject({
+    exitCode: 0,
+    data: {
+      fixes: [{ id: "packages.locked" }],
+      person: [],
+      notYet: [
+        {
+          id: "studio.signed-in",
+          action:
+            'Add { "studio-account": "<the Google account that owns your Notebooks>" } to /made-up/settings.json, then run agent-content-studio doctor.',
+        },
+      ],
+      questions: [],
+    },
+  });
+  expect(plan.message).toContain(
+    "Nothing Setup can run yet: studio.signed-in.",
+  );
+  const result = await cli.run(["setup"]);
+  expect(result.exitCode, result.message).toBe(3);
+  expect(result.message).toContain(
+    "Nothing Setup can run yet: studio.signed-in.",
+  );
+  expect(ran).toEqual(["bun install --frozen-lockfile"]);
 });

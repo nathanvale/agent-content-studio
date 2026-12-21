@@ -1,16 +1,29 @@
-import { expect, setDefaultTimeout, test } from "bun:test";
-import { readFileSync, writeFileSync } from "node:fs";
+import { describe, expect, setDefaultTimeout, test } from "bun:test";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fieldOf } from "../src/settings/rules.ts";
-import { studioSignInOutput } from "./support/fakes/studio-checks.ts";
+import {
+  otherAccount,
+  studioAccount,
+  studioSignInOutput,
+} from "./support/fakes/studio-checks.ts";
 import { testFolder } from "./support/test-folder.ts";
 
 setDefaultTimeout(60_000);
 
 const cli = join(import.meta.dir, "../src/cli.ts");
 
-test("through src/cli.ts, doctor runs studio.signed-in through a made-up nlm on PATH and shows publish.ready as not set up", async () => {
+async function throughCli(
+  args: readonly string[],
+  settings: Record<string, string>,
+) {
   const root = testFolder("doctor-studio-cli-");
+  const state = join(root, "state");
+  mkdirSync(join(state, "agent-content-studio"), { recursive: true });
+  writeFileSync(
+    join(state, "agent-content-studio", "settings.json"),
+    JSON.stringify(settings),
+  );
   const said = join(root, "said.txt");
   writeFileSync(said, studioSignInOutput("signed-in").stdout);
   writeFileSync(
@@ -23,12 +36,12 @@ test("through src/cli.ts, doctor runs studio.signed-in through a made-up nlm on 
     ].join("\n"),
     { mode: 0o755 },
   );
-  const child = Bun.spawn([process.execPath, cli, "doctor", "--json"], {
+  const child = Bun.spawn([process.execPath, cli, ...args], {
     cwd: root,
     env: {
       PATH: `${root}:/usr/bin:/bin`,
       HOME: root,
-      XDG_STATE_HOME: join(root, "state"),
+      XDG_STATE_HOME: state,
       NO_COLOR: "1",
     },
     stdout: "pipe",
@@ -39,6 +52,18 @@ test("through src/cli.ts, doctor runs studio.signed-in through a made-up nlm on 
     new Response(child.stderr).text(),
     child.exited,
   ]);
+  const calls = join(root, "calls");
+  return {
+    stdout,
+    stderr,
+    calls: existsSync(calls) ? readFileSync(calls, "utf8") : "",
+  };
+}
+
+test("through src/cli.ts, doctor runs studio.signed-in through a made-up nlm on PATH and shows publish.ready as not set up", async () => {
+  const { stdout, stderr, calls } = await throughCli(["doctor", "--json"], {
+    "studio-account": studioAccount,
+  });
   const checks = fieldOf(
     fieldOf(fieldOf(JSON.parse(stdout), "result"), "data"),
     "checks",
@@ -69,7 +94,27 @@ test("through src/cli.ts, doctor runs studio.signed-in through a made-up nlm on 
       applicability: "none",
     },
   ]);
-  expect(readFileSync(join(root, "calls"), "utf8")).toBe(
-    "login --check|refresh=1\n",
-  );
+  expect(calls).toBe("login --check|refresh=1\n");
+});
+
+describe("through src/cli.ts, with nlm signed in as another account than the studio-account Setting's", () => {
+  test.each([
+    { args: ["doctor"], says: "a different account" },
+    { args: ["doctor", "--verbose"], says: "a different account" },
+    { args: ["doctor", "--json"], says: "a different account" },
+    {
+      args: ["setup", "plan"],
+      says: "Sign nlm in as the studio-account Setting's account",
+    },
+    {
+      args: ["setup", "plan", "--json"],
+      says: "Sign nlm in as the studio-account Setting's account",
+    },
+  ])("$args says so and prints no address", async ({ args, says }) => {
+    const ran = await throughCli(args, { "studio-account": otherAccount });
+    const printed = `${ran.stdout}${ran.stderr}`;
+    expect(printed).toContain(says);
+    expect(printed).not.toContain("@");
+    expect(ran.calls).toBe("login --check|refresh=1\n");
+  });
 });
