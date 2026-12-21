@@ -166,7 +166,7 @@ describe("setup hands the person NotebookLM's own sign-in", () => {
   test.each([
     { args: ["setup", "--no-input"], causeCode: "DOMAIN_SETUP_CHECK_FAILED" },
     { args: ["setup", "plan"], causeCode: "SUCCESS_UNCHANGED" },
-    { args: ["doctor"], causeCode: "DOMAIN_CHECK_FAILED" },
+    { args: ["doctor"], causeCode: "DOMAIN_SETUP_CHECK_FAILED" },
   ])("$args starts no sign-in", async ({ args, causeCode }) => {
     const { fake, studio } = mac({ check: "expired" });
     const result = await studio.run(args);
