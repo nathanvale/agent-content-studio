@@ -1,23 +1,43 @@
 import { expect, setDefaultTimeout, test } from "bun:test";
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import {
+  copyFileSync,
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  writeFileSync,
+} from "node:fs";
 import { join, resolve } from "node:path";
-import { isRecord } from "../scripts/toolchain-workflows.ts";
+import { fieldOf } from "../src/settings/rules.ts";
 import { testFolder } from "./support/test-folder.ts";
 
 setDefaultTimeout(30_000);
 
-const miseFile = resolve(import.meta.dir, "..", ".config", "mise.toml");
+const repository = resolve(import.meta.dir, "..");
+const miseFile = join(repository, ".config", "mise.toml");
+const rerun = "then run bun test tests/mise-run-setup.test.ts";
 const runMilliseconds = 20_000;
 
-function setupEntry(): Record<string, unknown> {
+function setupEntry(): unknown {
   const config: unknown = Bun.TOML.parse(readFileSync(miseFile, "utf8"));
-  const tasks = isRecord(config) ? config.tasks : undefined;
-  const entry = isRecord(tasks) ? tasks.setup : undefined;
-  if (!isRecord(entry))
+  return fieldOf(fieldOf(config, "tasks"), "setup");
+}
+
+function setupScript(): string {
+  const script = fieldOf(setupEntry(), "run");
+  if (typeof script !== "string")
     throw new Error(
-      `${miseFile} declares no [tasks.setup] table. Repair: declare the setup task there, then run bun test tests/mise-run-setup.test.ts.`,
+      `${miseFile} gives [tasks.setup] no run string (got ${JSON.stringify(script)}). Repair: write the setup script there as one string, ${rerun}.`,
     );
-  return entry;
+  return script.trimStart();
+}
+
+function realMise(): string {
+  const path = Bun.which("mise");
+  if (path === null)
+    throw new Error(
+      `mise is not on PATH, so this test cannot run the setup task the way a person does. Repair: install mise (hosted runs get it from the jdx/mise-action step in .github/workflows/ci.yml), ${rerun}.`,
+    );
+  return path;
 }
 
 function program(folder: string, name: string, body: string): string {
@@ -36,18 +56,21 @@ type Exits = {
   readonly setup?: number;
 };
 
-function runSetupEntry(
-  args: readonly string[],
-  { exits = {}, miseIn = "bin" }: { exits?: Exits; miseIn?: string } = {},
-) {
+function standInFolder({
+  exits = {},
+  miseIn = "bin",
+}: {
+  exits?: Exits;
+  miseIn?: string;
+}) {
   const root = testFolder("mise-run-setup-");
   const calls = join(root, "calls");
   writeFileSync(calls, "");
-  const installed = join(root, "installed");
   program(
     join(root, "downloads"),
     "bun",
     `${record("bun")}
+pwd > "$HOME/bun-ran-in"
 echo "bun $1 output"
 case "$1" in
   install) exit ${String(exits.packages ?? 0)} ;;
@@ -70,34 +93,84 @@ case "$1" in
     ;;
 esac`,
   );
-  const body = join(root, "entry");
-  writeFileSync(body, String(setupEntry().run).trimStart(), { mode: 0o755 });
-  const ran = Bun.spawnSync([body, ...args], {
-    cwd: root,
+  return {
+    root,
     env: {
       HOME: root,
       PATH: `${join(root, "bin")}:/usr/bin:/bin`,
       CALLS: calls,
       DOWNLOADS: join(root, "downloads"),
-      INSTALLED: installed,
+      INSTALLED: join(root, "installed"),
     },
+  };
+}
+
+function run(
+  command: readonly string[],
+  cwd: string,
+  env: Record<string, string>,
+) {
+  const ran = Bun.spawnSync([...command], {
+    cwd,
+    env,
+    stdin: "ignore",
     stdout: "pipe",
     stderr: "pipe",
     timeout: runMilliseconds,
     killSignal: "SIGKILL",
   });
+  const stderr = ran.stderr.toString();
   if (ran.exitedDueToTimeout)
     throw new Error(
-      `The setup task did not end within ${String(runMilliseconds)} ms. Repair: check which step waits, then run bun test tests/mise-run-setup.test.ts.`,
+      `${command.join(" ")} did not end within ${String(runMilliseconds)} ms. Repair: check which step waits, ${rerun}.\n${stderr}`,
     );
+  return { exitCode: ran.exitCode, stdout: ran.stdout.toString(), stderr };
+}
+
+function callsIn(root: string): string[][] {
+  return readFileSync(join(root, "calls"), "utf8")
+    .split("\u001E")
+    .slice(0, -1)
+    .map((call) => call.split("\u001F"));
+}
+
+function runSetupEntry(
+  args: readonly string[],
+  options: { exits?: Exits; miseIn?: string } = {},
+) {
+  const { root, env } = standInFolder(options);
+  const script = join(root, "entry");
+  writeFileSync(script, setupScript(), { mode: 0o755 });
+  return { ...run([script, ...args], root, env), calls: callsIn(root) };
+}
+
+function freshClone(addedToml = "") {
+  const mise = realMise();
+  const { root, env } = standInFolder({ exits: { setup: 75 } });
+  const checkout = join(root, "checkout");
+  const subfolder = join(checkout, "docs", "deep");
+  mkdirSync(subfolder, { recursive: true });
+  mkdirSync(join(checkout, ".config"));
+  copyFileSync(join(repository, "mise.toml"), join(checkout, "mise.toml"));
+  writeFileSync(
+    join(checkout, ".config", "mise.toml"),
+    `${readFileSync(miseFile, "utf8")}${addedToml}`,
+  );
+  const isolated = {
+    ...env,
+    MISE_DATA_DIR: join(root, "mise-data"),
+    MISE_CONFIG_DIR: join(root, "mise-config"),
+    MISE_SYSTEM_CONFIG_DIR: join(root, "mise-system"),
+    MISE_STATE_DIR: join(root, "mise-state"),
+    MISE_CACHE_DIR: join(root, "mise-cache"),
+    MISE_AUTO_INSTALL: "false",
+    MISE_OFFLINE: "true",
+  };
   return {
-    exitCode: ran.exitCode,
-    stdout: ran.stdout.toString(),
-    stderr: ran.stderr.toString(),
-    calls: readFileSync(calls, "utf8")
-      .split("\u001E")
-      .slice(0, -1)
-      .map((call) => call.split("\u001F")),
+    root,
+    checkout,
+    mise: (...args: readonly string[]) =>
+      run([mise, ...args], subfolder, isolated),
   };
 }
 
@@ -132,7 +205,11 @@ test("every argument reaches Setup unchanged, with its spaces, quotes, dollar si
     "--",
     "--help",
   ];
-  expect(runSetupEntry(args).calls.slice(-2)).toEqual(setupStep(...args));
+  const { exitCode, calls, stderr } = runSetupEntry(args);
+  expect({ exitCode, calls: calls.slice(-2) }, stderr).toEqual({
+    exitCode: 0,
+    calls: setupStep(...args),
+  });
 });
 
 test("a failed tool install stops the task with that exit code before any package install", () => {
@@ -161,8 +238,9 @@ test.each([3, 75])("Setup's exit code %i reaches the caller", (setup) => {
 });
 
 test("only Setup writes to stdout; the install steps write to stderr", () => {
-  const { stdout, stderr } = runSetupEntry([]);
-  expect({ stdout, stderr }).toEqual({
+  const { exitCode, stdout, stderr } = runSetupEntry([]);
+  expect({ exitCode, stdout, stderr }).toEqual({
+    exitCode: 0,
     stdout: "bun run output\n",
     stderr: "mise install output\nbun install output\n",
   });
@@ -178,6 +256,59 @@ test("mise is found where its installer puts it when that folder is not on PATH"
   });
 });
 
-test("mise hands --help to Setup and gives Setup the terminal", () => {
-  expect(setupEntry()).toMatchObject({ raw_args: true, interactive: true });
+test("the setup task asks mise for the terminal, so Setup can prompt", () => {
+  expect(fieldOf(setupEntry(), "interactive")).toBe(true);
+});
+
+test("the start script the setup task runs is the command-line tool in src/cli.ts", () => {
+  const manifest: unknown = JSON.parse(
+    readFileSync(join(repository, "package.json"), "utf8"),
+  );
+  expect(fieldOf(fieldOf(manifest, "scripts"), "start")).toBe(
+    "bun --no-env-file run src/cli.ts",
+  );
+});
+
+test("from a subfolder, the real mise runs the task in the checkout, hands --help and the other arguments to Setup and returns Setup's exit code 75", () => {
+  const clone = freshClone();
+  const args = ["plan", "--help", "--no-input", "a made-up  account", ""];
+  const { exitCode, stdout, stderr } = clone.mise("run", "setup", ...args);
+  expect(
+    {
+      exitCode,
+      stdout,
+      calls: callsIn(clone.root),
+      ranIn: readFileSync(join(clone.root, "bun-ran-in"), "utf8"),
+      downloaded: existsSync(join(clone.root, "mise-data", "installs")),
+    },
+    stderr,
+  ).toEqual({
+    exitCode: 75,
+    stdout: "bun run output\n",
+    calls: [...toolsStep, ...packagesStep, ...setupStep(...args)],
+    ranIn: `${clone.checkout}\n`,
+    downloaded: false,
+  });
+});
+
+test("the real mise lists the setup task in a clone nobody has trusted", () => {
+  const { exitCode, stdout, stderr } = freshClone().mise(
+    "tasks",
+    "ls",
+    "--name-only",
+  );
+  expect({ exitCode, stdout }, stderr).toEqual({
+    exitCode: 0,
+    stdout: "setup\n",
+  });
+});
+
+test("the same clone with an env table is refused until mise trust, so the listing above would show a trust need", () => {
+  const { exitCode, stderr } = freshClone('\n[env]\nMADE_UP = "yes"\n').mise(
+    "tasks",
+    "ls",
+    "--name-only",
+  );
+  expect(exitCode, stderr).toBe(1);
+  expect(stderr).toContain("are not trusted");
 });
