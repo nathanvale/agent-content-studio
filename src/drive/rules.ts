@@ -86,7 +86,7 @@ function readJson(stdout: string): Parsed<unknown> {
   } catch (error) {
     if (!(error instanceof SyntaxError)) throw error;
     return refuse(
-      `gog answered with output that is not JSON (${error.message})`,
+      "gog answered with output that is not JSON",
       "Check that gog is the version the recorded fixtures name, then run this command again.",
     );
   }

@@ -334,7 +334,7 @@ describe(`the drive Keep Adapter over ${RecordedDrive.provisional ? "provisional
     {
       exit: { exitCode: 0, stdout: "not json", stderr: "" },
       cause:
-        'The Keep Port cannot reach Drive (gog answered with output that is not JSON (JSON Parse error: Unexpected identifier "not"))',
+        "The Keep Port cannot reach Drive (gog answered with output that is not JSON)",
     },
   ])(
     "ready refuses gog exit $exit.exitCode with its cause",
