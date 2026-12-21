@@ -167,9 +167,10 @@ describe("setup hands the person NotebookLM's own sign-in", () => {
     { args: ["setup", "--no-input"], causeCode: "DOMAIN_SETUP_CHECK_FAILED" },
     { args: ["setup", "plan"], causeCode: "SUCCESS_UNCHANGED" },
     { args: ["doctor"], causeCode: "DOMAIN_CHECK_FAILED" },
-  ])("$args starts no sign-in", async ({ args }) => {
+  ])("$args starts no sign-in", async ({ args, causeCode }) => {
     const { fake, studio } = mac({ check: "expired" });
     const result = await studio.run(args);
+    expect(result.causeCode).toBe(causeCode);
     expect(result.message).toContain("studio.signed-in");
     expect(fake.calls()).toEqual(["login --check"]);
   });
@@ -315,15 +316,21 @@ describe("the NotebookLM sign-in never replaces another account's saved sign-in"
   });
 
   test.each([
-    { profiles: "profiles-crashed" as const },
-    { profiles: { kind: "timed-out" } as const },
-    { profiles: { ...exited("profiles-none"), truncated: true } },
-    { profiles: { kind: "unconfirmed", cause: "made-up" } as const },
+    { profiles: "profiles-crashed" as const, kind: "person" },
+    { profiles: { kind: "timed-out" } as const, kind: "person" },
+    {
+      profiles: { ...exited("profiles-none"), truncated: true },
+      kind: "person",
+    },
+    {
+      profiles: { kind: "unconfirmed", cause: "made-up" } as const,
+      kind: "unconfirmed",
+    },
   ])(
     "a profile list that cannot be read ($profiles) starts nothing",
-    async ({ profiles }) => {
+    async ({ profiles, kind }) => {
       const { run, calls } = driven(profiles);
-      expect(await run()).toMatchObject({ kind: "person" });
+      expect(await run()).toMatchObject({ kind });
       expect(started(calls)).toEqual([]);
     },
   );

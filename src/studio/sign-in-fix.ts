@@ -35,15 +35,12 @@ export function studioSignInFix(tools: FixTools): Fix {
       ["config", "get", "auth.default_profile"],
       limits,
     );
+    if (named.kind === "unconfirmed") return named;
+    if (named.kind !== "exited" || named.truncated || named.exitCode !== 0)
+      return unreadableProfile;
     const listed = await start(change, ["login", "profile", "list"], limits);
-    if (
-      named.kind !== "exited" ||
-      named.truncated ||
-      named.exitCode !== 0 ||
-      listed.kind !== "exited" ||
-      listed.truncated ||
-      listed.exitCode !== 0
-    )
+    if (listed.kind === "unconfirmed") return listed;
+    if (listed.kind !== "exited" || listed.truncated || listed.exitCode !== 0)
       return unreadableProfile;
     const saved = profileAccountIn(listed.stdout, named.stdout.trim());
     switch (saved.kind) {

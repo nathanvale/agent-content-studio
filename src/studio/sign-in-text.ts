@@ -33,6 +33,9 @@ export function accountIn(stdout: string): string | undefined {
   );
 }
 
+const noProfiles = "No profiles found.\nRun 'nlm login' to create a profile.";
+const listHeader = "Available profiles:";
+
 type ProfileAccount =
   | { readonly kind: "none" }
   | { readonly kind: "unreadable" }
@@ -43,8 +46,14 @@ export function profileAccountIn(
   profile: string,
 ): ProfileAccount {
   if (!/^\S+$/.test(profile)) return { kind: "unreadable" };
-  const value = valueAfter(linesOf(stdout), `${profile}:`, (line) =>
-    line.includes(":"),
+  const lines = linesOf(stdout);
+  const said = lines.filter((line) => line !== "");
+  if (said.join("\n") === noProfiles) return { kind: "none" };
+  if (said[0] !== listHeader) return { kind: "unreadable" };
+  const value = valueAfter(
+    lines.slice(lines.indexOf(listHeader) + 1),
+    `${profile}:`,
+    (line) => line.includes(":"),
   );
   if (value === undefined || value === "Unknown") return { kind: "none" };
   const account = accountOf(value);
