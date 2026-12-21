@@ -56,11 +56,6 @@
       "approved": "PR #30: owner approved in review, 2026-12-19"
     },
     {
-      "word": "content",
-      "reason": "Part of the tool and repository name agent-content-studio, which the executable bundle dist/agent-content-studio.mjs carries.",
-      "approved": "PR #30: owner approved in review, 2026-12-19"
-    },
-    {
       "word": "contract",
       "reason": "Plain English; the glossary's Adapter entry calls the shared Port test a contract test.",
       "approved": "PR #30: owner approved in review, 2026-12-19"
@@ -68,11 +63,6 @@
     {
       "word": "coordination",
       "reason": "Plain English for the kernel's held-lock and unresolved-case stations, which coordinate concurrent Runs.",
-      "approved": "PR #30: owner approved in review, 2026-12-19"
-    },
-    {
-      "word": "copy",
-      "reason": "The glossary's word for what the Keep Port holds: a private copy of a final Artifact, as in KeepCopy.",
       "approved": "PR #30: owner approved in review, 2026-12-19"
     },
     {

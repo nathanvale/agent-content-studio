@@ -28,21 +28,42 @@ _Avoid_: driver, connector (for an adapter)
 
 **Archetype**:
 A named composition of Packs, each named by Pack reference, such as a commute
-digest made of a voice, a format and a content Pack. A Series is made from one
-Archetype.
-_Avoid_: recipe, bundle, preset (a named composition, for an archetype)
+digest made of a voice, a format and a content Pack. An Archetype may build on
+one other Archetype, its base: it inherits the base's Packs and may add,
+override or remove them, as an Overlay does with its base Pack. Every Artifact
+is made from exactly one Archetype, which its Provenance records, and its Keep
+copy is filed under that Archetype's name. A Series is made from one Archetype,
+and a Plain Archetype is a kind of Archetype. Here an Archetype always makes Artifacts; the
+wiki core's archetype (one way a relationship record is kept) and
+frontmatter-design's archetype layer (one note type's extra fields) are other
+concepts. See also Pack, Overlay, Series, Plain Archetype and Keep copy.
+_Avoid_: recipe, bundle, preset (a named composition, for an archetype);
+category, Other (for a Plain Archetype)
 
 **Artifact**:
-One file a Studio generates for a request: an audio overview, an infographic, a
-comic, a meme image, a video, a slide deck, a report, flashcards, a quiz, a
-mind map, a data table or a site. Every Artifact is at one stage: preview or
+One file a Studio generates for a request, of one Artifact kind. Every Artifact is at one stage: preview or
 final. A Preview is an Artifact at the preview stage, and Promote moves a
 Preview to final. A final Artifact never changes. Publishing a final audio
 Artifact makes an Episode, which points at the Artifact; being published is a
 stage of the Episode, not of the Artifact. An Artifact's Provenance records
-what made it, and the Keep Port holds every final Artifact. See also Episode,
-Provenance and Keep.
+what made it, and the Keep Port holds every final Artifact. See also Artifact
+kind, Episode, Provenance and Keep.
 _Avoid_: asset, output, deliverable, master (for an artifact)
+
+**Artifact kind**:
+What sort of file an Artifact is: an audio overview, an infographic, a comic, a
+meme image, a video, a slide deck, a report, flashcards, a quiz, a mind map, a
+data table or a site. Each Artifact is of one Artifact kind, and its kind
+decides which inputs its Keep copy holds. An Archetype says how an Artifact was
+composed; its Artifact kind says what it is. See also Artifact, Archetype and
+Keep copy.
+_Avoid_: format (a Pack's job), type, media type (for an artifact kind)
+
+**Content Studio**:
+This tool as a whole, run as `agent-content-studio`. A bare Studio always means
+a service behind the Studio Port, such as NotebookLM, never this tool. See also
+Studio.
+_Avoid_: the Studio, Studio (for this tool)
 
 **Credential**:
 A stored secret that the Credentials Port uses to run an approved program for
@@ -116,9 +137,26 @@ reference images), so Remake still works after a Source changes. The Keep Port
 holds no Previews, and holds each final Artifact once, however many Episodes
 point at it. It never drops a copy when an Episode is withdrawn or its Artifact
 is replaced; it drops one only when one of its Sources is deleted at the
-owner's request. Write "Keep Port" in prose, because keep is also an ordinary
-verb. See also Artifact, Provenance, Publish, Replace and Withdraw.
+owner's request. Each final Artifact becomes one Keep copy in the Keep folder.
+Write "Keep Port" in prose, because keep is also an ordinary verb. See also
+Artifact, Keep copy, Keep folder, Provenance, Publish, Replace and Withdraw.
 _Avoid_: storage (for keep: the private copy), archive (for keep)
+
+**Keep copy**:
+One final Artifact as the Keep Port holds it: the Artifact, its Provenance and a
+copy of its inputs, sealed with a fingerprint so any change shows. A Keep copy
+is found by its fingerprint, never by the folder it sits in, so moving or
+renaming folders loses nothing. A Keep copy is part of a Keep folder. See also
+Keep, Keep folder and Artifact kind.
+_Avoid_: bag (the file format's word), backup, snapshot, archive (for a keep
+copy)
+
+**Keep folder**:
+The one Drive folder that holds every Keep copy for the Google account the
+keep-account Setting names, with one folder inside it per Archetype. Setup
+makes it; the person may move or rename it, because the Keep Port finds it by
+its ID. Keep copies are part of a Keep folder. See also Keep and Keep copy.
+_Avoid_: archive, vault, bag (for the keep folder)
 
 **Keyed list**:
 A list Setting whose items each carry a Merge key, so a higher Layer or an
@@ -163,6 +201,14 @@ pack; package means an npm package)
 A Pack named with its version, written `name@version`. An Artifact's Provenance
 records the Pack references it was made with. See also Pack and Provenance.
 _Avoid_: pack ID, pack name (for a pack reference)
+
+**Plain Archetype**:
+A built-in Archetype for one Artifact kind that composes no Packs, such as plain
+audio overview, so its Artifact takes the Declared default Layer and the Run's
+Settings. A Run that names no Archetype uses the Plain Archetype for its
+Artifact kind, so a one-off is still filed under a real Archetype. A Plain
+Archetype is a kind of Archetype. See also Archetype and Artifact kind.
+_Avoid_: default archetype, Other (for a plain archetype)
 
 **Plan**:
 What a Run would do, shown without doing it: the resolved Settings with their
@@ -311,7 +357,8 @@ A service that makes Artifacts from a request, behind the Studio Port:
 NotebookLM from a Notebook's Sources, image Studios from a prompt and reference
 images. Each Studio declares what it can do, such as which Reference roles or a
 transparent background it supports, and refuses a Setting it cannot honour as
-unsupported. See also Reference role.
+unsupported. Not Content Studio, which is this tool. See also Content Studio and
+Reference role.
 _Avoid_: provider, backend, engine (for a studio)
 
 **Withdraw**:
