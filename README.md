@@ -4,6 +4,8 @@ A Bun command-line tool on the CLI kernel.
 
 Source packet: `https://github.com/nathanvale/agent-content-studio`
 
+On a new Mac, run `xcode-select --install` first and let it finish, because git needs it.
+
 ```sh
 curl -fsSL https://mise.run | sh
 export PATH="$HOME/.local/bin:$PATH"
@@ -13,8 +15,9 @@ mise run setup
 ```
 
 Setup installs the pinned tools and packages, then stops and lists what is left for you to do; it does not sign you in to anything yet.
+Where a message says `agent-content-studio setup`, run `mise run setup`; run other tools through mise, as in `mise exec -- nlm --help`.
 
-Contributors: run `mise exec -- bun run check` before you push.
+Contributors: `mise exec -- bun run start --help` lists the commands; run `mise exec -- bun run check` before you push.
 
 Commit every path Bootstrap wrote, the `.claude/skills/` links included; "First commit" in `AGENTS.md` has the staging line.
 
