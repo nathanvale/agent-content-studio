@@ -11,6 +11,10 @@ type HandMade = {
 
 export type SignInOutput =
   | "signed-in"
+  | "no-account-line"
+  | "next-line-account"
+  | "folded-account"
+  | "coloured-account"
   | "expired"
   | "signed-out"
   | "no-profile"
@@ -24,6 +28,12 @@ const studioSignInFixture = join(
 );
 
 export const studioAccount = "studio@example.com";
+export const otherAccount = "someone-else@example.com";
+export const nextLineAccount =
+  "studio.with-a-long-name.with-a-long-name.for-a-made-up-account@example.com";
+export const foldedAccount =
+  "studio.with-a-very-long-local-part.with-a-very-long-local-part.for-a-made-up-account@example.com";
+export const colouredAccount = "42@example.com";
 
 const outputs = fieldOf(
   JSON.parse(readFileSync(studioSignInFixture, "utf8")),

@@ -25,6 +25,7 @@ const waitRepair = { applicability: "wait", action: endsInDoctor };
 
 function checksOver(nlm: HandMadeStudioCheck, tools: Partial<Tools> = {}) {
   return studioSignInChecks({
+    account: { ok: true, value: studioAccount },
     nlm: nlm.nlm,
     timeoutMilliseconds: 10_000,
     ...tools,
@@ -59,7 +60,7 @@ describe("the Studio Adapter's studio.signed-in check, driven by hand-made nlm f
           port: "studio",
           status: "pass",
           cause:
-            "NotebookLM accepts the saved sign-in of nlm's default NotebookLM profile. The check writes nothing of its own; nlm rewrites only its own saved sign-in cache while checking, and nothing changes in NotebookLM.",
+            "NotebookLM accepts the saved sign-in of nlm's default NotebookLM profile, which nlm saved for the studio-account Setting's account. The check writes nothing of its own; nlm rewrites only its own saved sign-in cache while checking, and nothing changes in NotebookLM.",
           repair: null,
         },
       ],
@@ -149,6 +150,10 @@ describe("the Studio Adapter's studio.signed-in check, driven by hand-made nlm f
 
 const everyOutput: readonly SignInOutput[] = [
   "signed-in",
+  "no-account-line",
+  "next-line-account",
+  "folded-account",
+  "coloured-account",
   "expired",
   "signed-out",
   "no-profile",
@@ -200,6 +205,7 @@ describe("studio.signed-in reads nlm's exit code before its text", () => {
       const said = studioSignInOutput(output);
       const report = await runChecks(
         studioSignInChecks({
+          account: { ok: true, value: studioAccount },
           nlm: () => Promise.resolve({ ...said, exitCode }),
           timeoutMilliseconds: 10_000,
         }),

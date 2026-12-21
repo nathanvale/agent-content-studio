@@ -10,6 +10,38 @@
       "stdout": "Checking credentials for profile: default...\n✓ Authentication valid!\n  Profile: default\n  Notebooks found: 9\n  Account: studio@example.com\n",
       "stderr": ""
     },
+    "no-account-line": {
+      "handMade": true,
+      "args": ["login", "--check"],
+      "exitCode": 0,
+      "stdout": "Checking credentials for profile: default...\n✓ Authentication valid!\n  Profile: default\n  Notebooks found: 9\n",
+      "stderr": "",
+      "source": "notebooklm_tools/cli/main.py:221-231 _print_auth_valid prints the Account line only if profile.email is set; core/auth.py:630 and core/auth.py:655 load that email from the profile's saved metadata, where it can be missing."
+    },
+    "next-line-account": {
+      "handMade": true,
+      "args": ["login", "--check"],
+      "exitCode": 0,
+      "stdout": "Checking credentials for profile: default...\n✓ Authentication valid!\n  Profile: default\n  Notebooks found: 9\n  Account: \nstudio.with-a-long-name.with-a-long-name.for-a-made-up-account@example.com\n",
+      "stderr": "",
+      "source": "notebooklm_tools/cli/main.py:230-231 prints '  Account: <email>'; rich/_wrap.py:26-75 divide_line (rich 15.0.0) moves a word that no longer fits the 80 columns, but would fit a line of its own, to the next line and leaves 'Account: ' alone. Wrap checked by printing the same line through a copy of rich 15.0.0."
+    },
+    "folded-account": {
+      "handMade": true,
+      "args": ["login", "--check"],
+      "exitCode": 0,
+      "stdout": "Checking credentials for profile: default...\n✓ Authentication valid!\n  Profile: default\n  Notebooks found: 9\n  Account: \nstudio.with-a-very-long-local-part.with-a-very-long-local-part.for-a-made-up-acc\nount@example.com\n",
+      "stderr": "",
+      "source": "notebooklm_tools/cli/main.py:230-231 prints '  Account: <email>'; rich/_wrap.py:26-75 divide_line (rich 15.0.0) folds a word longer than 80 columns into 80-column pieces (rich/cells.py:326 chop_cells) on the lines after 'Account: '. Wrap checked by printing the same line through a copy of rich 15.0.0."
+    },
+    "coloured-account": {
+      "handMade": true,
+      "args": ["login", "--check"],
+      "exitCode": 0,
+      "stdout": "\u001b[2mChecking credentials for profile: default\u001b[0m\u001b[2;33m...\u001b[0m\n\u001b[32m✓\u001b[0m Authentication valid!\n  Profile: default\n  Notebooks found: \u001b[1;36m9\u001b[0m\n  Account: \u001b[1;36m42\u001b[0m@example.com\n",
+      "stderr": "",
+      "source": "notebooklm_tools/cli/main.py:230-231 prints '  Account: <email>'; rich/console.py:964 (rich 15.0.0) colours piped output when the person's environment sets FORCE_COLOR, and Rich's highlighter colours a number inside the address. Colour codes checked by printing the same lines through a copy of rich 15.0.0."
+    },
     "expired": {
       "handMade": true,
       "args": ["login", "--check"],

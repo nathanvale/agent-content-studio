@@ -1,17 +1,30 @@
 import { expect, setDefaultTimeout, test } from "bun:test";
-import { readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { setupChecksFrom } from "../src/commands/doctor-wiring.ts";
 import { studioSignInChecksFor } from "../src/commands/studio-wiring.ts";
 import { localChecks } from "../src/doctor/local.ts";
 import { runChecks } from "../src/doctor/rules.ts";
 import { FakeCheckout } from "./support/fakes/checkout.ts";
-import { studioSignInOutput } from "./support/fakes/studio-checks.ts";
+import {
+  studioAccount,
+  studioSignInOutput,
+} from "./support/fakes/studio-checks.ts";
 import type { SignInOutput } from "./support/fakes/studio-checks.ts";
 import { skeleton } from "./support/skeleton.ts";
 import { testFolder } from "./support/test-folder.ts";
 
 setDefaultTimeout(30_000);
+
+function stateWith(settings: string): string {
+  const state = join(testFolder("doctor-studio-wiring-"), "state");
+  mkdirSync(state);
+  writeFileSync(join(state, "settings.json"), settings);
+  return state;
+}
+
+const signedInState = () =>
+  stateWith(JSON.stringify({ "studio-account": studioAccount }));
 
 function stubNlm(answer: SignInOutput | "sleep" | "flood"): {
   readonly nlm: string;
@@ -44,7 +57,10 @@ function stubNlm(answer: SignInOutput | "sleep" | "flood"): {
   return {
     nlm,
     home: join(root, "made-up-home"),
-    calls: () => readFileSync(join(root, "calls"), "utf8").trim().split("\n"),
+    calls: () =>
+      existsSync(join(root, "calls"))
+        ? readFileSync(join(root, "calls"), "utf8").trim().split("\n")
+        : [],
   };
 }
 
@@ -54,6 +70,7 @@ test("studio.signed-in runs exactly nlm login --check through the kernel's progr
     checks: setupChecksFrom(
       () => localChecks(new FakeCheckout()),
       studioSignInChecksFor(
+        signedInState(),
         stub.nlm,
         { timeoutMilliseconds: 10_000 },
         {
@@ -81,6 +98,7 @@ test("an expired sign-in through the real programs capability fails with the per
   const stub = stubNlm("expired");
   const result = await skeleton({
     checks: studioSignInChecksFor(
+      signedInState(),
       stub.nlm,
       { timeoutMilliseconds: 10_000 },
       {},
@@ -95,7 +113,12 @@ test("an expired sign-in through the real programs capability fails with the per
 test("a sign-in check that runs past its time limit through the real programs capability gives unknown and exit 75", async () => {
   const stub = stubNlm("sleep");
   const result = await skeleton({
-    checks: studioSignInChecksFor(stub.nlm, { timeoutMilliseconds: 200 }, {}),
+    checks: studioSignInChecksFor(
+      signedInState(),
+      stub.nlm,
+      { timeoutMilliseconds: 200 },
+      {},
+    ),
   }).run(["doctor"]);
   expect(result.exitCode, result.message).toBe(75);
   expect(result.message).toContain(
@@ -105,7 +128,12 @@ test("a sign-in check that runs past its time limit through the real programs ca
 
 test("nlm not on PATH fails studio.signed-in with a person repair", async () => {
   const result = await skeleton({
-    checks: studioSignInChecksFor(null, { timeoutMilliseconds: 10_000 }, {}),
+    checks: studioSignInChecksFor(
+      signedInState(),
+      null,
+      { timeoutMilliseconds: 10_000 },
+      {},
+    ),
   }).run(["doctor"]);
   expect(result).toMatchObject({
     exitCode: 3,
@@ -125,6 +153,7 @@ test("nlm that writes more than the Studio Port reads gives unknown naming the c
   const stub = stubNlm("flood");
   const result = await skeleton({
     checks: studioSignInChecksFor(
+      signedInState(),
       stub.nlm,
       { timeoutMilliseconds: 10_000 },
       {},
@@ -140,6 +169,7 @@ test("nlm that writes more than the Studio Port reads gives unknown naming the c
 
 test("nlm whose process group the kernel could not confirm ended gives unknown naming the unconfirmed end, not a time limit or being offline", async () => {
   const checks = studioSignInChecksFor(
+    signedInState(),
     "/made-up/nlm",
     { timeoutMilliseconds: 10_000 },
     {},
@@ -161,3 +191,53 @@ test("nlm whose process group the kernel could not confirm ended gives unknown n
   });
   expect(JSON.stringify(report)).not.toContain("online");
 });
+
+const inUserLayer = (settings: Record<string, string>) =>
+  JSON.stringify(settings);
+
+test.each([
+  ["unset", inUserLayer({}), "is not set in the user Layer at"],
+  [
+    "not one email address",
+    inUserLayer({ "studio-account": "one@example.com two@example.com" }),
+    "is not a Google account: one email address",
+  ],
+  [
+    "in a user Settings file that is not JSON",
+    '{ "studio-account": studio@example.com }',
+    "is not UTF-8 JSON",
+  ],
+] as const)(
+  "a studio-account Setting that is %s fails studio.signed-in with a setup repair naming the Setting, prints no address and never starts nlm",
+  async (_label, settings, cause) => {
+    const stub = stubNlm("signed-in");
+    const result = await skeleton({
+      checks: studioSignInChecksFor(
+        stateWith(settings),
+        stub.nlm,
+        { timeoutMilliseconds: 10_000 },
+        {},
+      ),
+    }).run(["doctor"]);
+    const containing = (text: string): unknown => expect.stringContaining(text);
+    expect(result, result.message).toMatchObject({
+      exitCode: 3,
+      data: {
+        checks: [
+          {
+            id: "studio.signed-in",
+            status: "fail",
+            cause: containing(cause),
+            repair: {
+              applicability: "setup",
+              action:
+                "Set the studio-account Setting to the Google account that owns your Notebooks: run agent-content-studio setup",
+            },
+          },
+        ],
+      },
+    });
+    expect(JSON.stringify(result)).not.toContain("@example.com");
+    expect(stub.calls()).toEqual([]);
+  },
+);

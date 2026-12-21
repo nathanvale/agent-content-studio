@@ -1,5 +1,6 @@
 import { boundary } from "agent-cli-kernel";
 import { studioSignInChecks } from "../studio/sign-in-checks.ts";
+import { studioAccountFromState } from "./keep-settings.ts";
 import type { Wiring } from "./wiring.ts";
 
 type Environment = Readonly<Record<string, string | undefined>>;
@@ -16,6 +17,7 @@ function programEnvironment(environment: Environment): Record<string, string> {
 }
 
 export function studioSignInChecksFor(
+  stateRoot: string,
   nlmPath: string | null = Bun.which("nlm"),
   limits: { readonly timeoutMilliseconds: number } = {
     timeoutMilliseconds: 10_000,
@@ -24,6 +26,7 @@ export function studioSignInChecksFor(
 ): Wiring["checks"] {
   return (inspect) =>
     studioSignInChecks({
+      account: studioAccountFromState(stateRoot),
       nlm:
         nlmPath === null
           ? null
