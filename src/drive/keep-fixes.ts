@@ -17,7 +17,7 @@ type FixTools = {
   readonly folderUnset: boolean;
   readonly folderState: (account: string) => {
     readonly asked: () => boolean;
-    readonly ask: () => boolean;
+    readonly ask: () => "claimed" | "taken" | "failed";
     readonly saved: () => void;
   };
   readonly client: Uint8Array | undefined;
@@ -233,7 +233,12 @@ function folderFix(owner: SettingRead, tools: FixTools): Fix {
         return forPerson(
           `Setup asked Drive for this folder before and got no clear answer, and Drive lists none now, so Setup made no second one. Drive may list it later, it may have been deleted, or another Google client may have made it. Look in Drive for a folder named ${folderName}. If it is there, put its ID in the keep-folder Setting. If it is not, run gog --account <keep-account> drive mkdir "${folderName}". Then ${again}.`,
         );
-      if (!state.ask())
+      const claim = state.ask();
+      if (claim === "taken")
+        return forPerson(
+          `Another Setup is asking Drive for the Keep folder now, so this one made none. Wait for it to finish, then ${again}.`,
+        );
+      if (claim === "failed")
         return forPerson(
           `Setup could not write in its state folder that it asks Drive for a Keep folder, so it made none. Check that folder, then ${again}.`,
         );

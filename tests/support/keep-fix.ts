@@ -27,7 +27,7 @@ export async function ranKeepFix(
     folderUnset: true,
     folderState: () => ({
       asked: () => false,
-      ask: () => true,
+      ask: () => "claimed" as const,
       saved: () => undefined,
     }),
     client: new TextEncoder().encode("{}"),

@@ -14,7 +14,13 @@ export function keepStateFor(stateRoot: string, account: string) {
     asked: () => readRootedFile(stateRoot, name, 1024).kind !== "missing",
     ask: () => {
       mkdirSync(stateRoot, { recursive: true });
-      return writeRootedFile(stateRoot, name, words).kind === "written";
+      const claim = writeRootedFile(stateRoot, name, words, {
+        createOnly: true,
+      });
+      if (claim.kind === "written") return "claimed" as const;
+      return claim.kind === "failed" && claim.step === "already-exists"
+        ? ("taken" as const)
+        : ("failed" as const);
     },
     saved: () => {
       rmSync(join(stateRoot, name), { force: true });

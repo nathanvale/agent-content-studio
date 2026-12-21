@@ -113,7 +113,7 @@ test("when Setup cannot write down that it asks Drive, it does not ask", async (
     {
       folderState: () => ({
         asked: () => false,
-        ask: () => false,
+        ask: () => "failed" as const,
         saved: () => undefined,
       }),
     },
