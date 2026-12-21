@@ -14,7 +14,7 @@ cd agent-content-studio
 mise run setup
 ```
 
-Setup installs the pinned tools and packages, then stops and lists what is left for you to do; it does not sign you in to anything yet.
+Setup installs the pinned tools and packages, starts the NotebookLM and Google sign-ins for you to finish, makes the Drive Keep folder, then lists anything left for you to do.
 Where a message says `agent-content-studio setup`, run `mise run setup`; run other tools through mise, as in `mise exec -- nlm --help`.
 
 Contributors: `mise exec -- bun run start --help` lists the commands; run `mise exec -- bun run check` before you push.
