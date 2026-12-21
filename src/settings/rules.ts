@@ -303,17 +303,20 @@ export function accountOf(value: unknown): string | undefined {
 }
 
 function resolveAccount<N extends string>(
-  setting: { readonly name: N; readonly owner: string },
+  setting: {
+    readonly name: N;
+    readonly example: string;
+    readonly rerun: string;
+  },
   userLayer: unknown,
   where: string,
 ): Parsed<AccountSetting<N>> {
-  const { name, owner } = setting;
-  const example = `{ "${name}": "<${owner}>" }`;
+  const { name, example, rerun } = setting;
   const value = fieldOf(userLayer, name);
   if (value === undefined)
     return refuse(
       `The ${name} Setting is not set in the user Layer at ${where}`,
-      `Add ${example} to ${where}, then run this command again.`,
+      `Add ${example} to ${where}, then run ${rerun}.`,
     );
   const account = accountOf(value);
   if (account === undefined)
@@ -334,23 +337,25 @@ export function resolveKeepAccount(
   return resolveAccount(
     {
       name: "keep-account",
-      owner: "the Google account that owns the keep-folder",
+      example:
+        '{ "keep-account": "<the Google account that owns the keep-folder>" }',
+      rerun: "this command again",
     },
     userLayer,
     where,
   );
 }
 
+export const studioAccountSetting = {
+  name: "studio-account",
+  example:
+    '{ "studio-account": "<the Google account that owns your Notebooks>" }',
+  rerun: "agent-content-studio doctor",
+} as const;
+
 export function resolveStudioAccount(
   userLayer: unknown,
   where: string,
 ): Parsed<AccountSetting<"studio-account">> {
-  return resolveAccount(
-    {
-      name: "studio-account",
-      owner: "the Google account that owns your Notebooks",
-    },
-    userLayer,
-    where,
-  );
+  return resolveAccount(studioAccountSetting, userLayer, where);
 }

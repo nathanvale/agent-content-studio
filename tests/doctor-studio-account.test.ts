@@ -38,7 +38,7 @@ const differentAccount = {
   repair: {
     applicability: "person",
     action:
-      "Sign nlm in as the studio-account Setting's account, or change the studio-account Setting, then run setup again: agent-content-studio setup",
+      "Sign nlm in as the studio-account Setting's account with nlm login --clear --force, or choose the NotebookLM profile that holds it with nlm login switch <profile>, or change the studio-account Setting, then run setup again: agent-content-studio setup",
   },
 } as const;
 
@@ -47,7 +47,7 @@ const noAccount = {
   port: "studio",
   status: "unknown",
   cause:
-    "NotebookLM accepts the saved sign-in of nlm's default NotebookLM profile, but nlm printed no account the Studio Port can read, so it cannot tell whether that is the studio-account Setting's account. Sign nlm in again so that it can save the account.",
+    "NotebookLM accepts the saved sign-in of nlm's default NotebookLM profile, but nlm printed no account the Studio Port can read, so it cannot tell whether that is the studio-account Setting's account. Run nlm login --force to sign nlm in again so that it can save the account.",
   repair: {
     applicability: "wait",
     action: "Fix what the cause names, then run agent-content-studio doctor",

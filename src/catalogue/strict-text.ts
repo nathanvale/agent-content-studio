@@ -5,7 +5,7 @@ type StrictDecodeResult =
 type StrictJsonResult =
   | { readonly kind: "ok"; readonly value: unknown }
   | { readonly kind: "not-utf8"; readonly cause: TypeError }
-  | { readonly kind: "not-json"; readonly cause: SyntaxError };
+  | { readonly kind: "not-json" };
 
 const strictUtf8Decoder = new TextDecoder("utf-8", {
   fatal: true,
@@ -31,7 +31,7 @@ export function parseStrictJson(bytes: Uint8Array): StrictJsonResult {
     const value: unknown = JSON.parse(body);
     return { kind: "ok", value };
   } catch (error) {
-    if (error instanceof SyntaxError) return { kind: "not-json", cause: error };
+    if (error instanceof SyntaxError) return { kind: "not-json" };
     throw error;
   }
 }

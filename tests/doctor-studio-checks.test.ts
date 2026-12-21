@@ -130,12 +130,13 @@ describe("the Studio Adapter's studio.signed-in check, driven by hand-made nlm f
     expect(ran.message).toContain("studio.signed-in unknown");
   });
 
-  test("nlm that cannot reach NotebookLM gives unknown with a wait repair, never fail, and doctor exits 75", async () => {
+  test("nlm that cannot verify the sign-in gives unknown with a wait repair, never fail, and doctor exits 75", async () => {
     const { report } = await reportOf("offline");
     expect(report.checks[0]).toMatchObject({
       id: "studio.signed-in",
       status: "unknown",
-      cause: containing("could not reach NotebookLM"),
+      cause:
+        "nlm could not verify the saved sign-in with NotebookLM: this Mac may be offline, or NotebookLM gave no clear answer.",
       repair: waitRepair,
     });
     expect(await exitOf("offline")).toMatchObject({ exitCode: 75 });

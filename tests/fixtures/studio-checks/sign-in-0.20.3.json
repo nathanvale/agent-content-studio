@@ -56,7 +56,7 @@
       "exitCode": 2,
       "stdout": "✗ Authentication failed: Could not verify NotebookLM credentials: network_error:\nValueError: Authentication expired: Google session is not signed in. Run `nlm \nlogin` to re-authenticate.\nCheck your connection and try again — your saved credentials may still be valid.\n",
       "stderr": "",
-      "source": "Recorded from nlm 0.20.3 on 2026-12-21 with NOTEBOOKLM_DISABLE_HEADLESS_REFRESH=1 and stdout not a terminal, from a made-up session (invented cookie values in an isolated nlm state folder) that Google rejected. It is not an aged real session. Path: notebooklm_tools/core/base.py:571-575 fetches the NotebookLM page while the client is built, because no page (CSRF) token is saved; base.py:1325-1329 raises on the signed-out landing page; services/auth.py:753 labels the ValueError network_error, and cli/main.py:203-211 prints it as unverified."
+      "source": "Recorded by hand from nlm 0.20.3 on 2026-12-21, outside scripts/record-studio-checks.ts, with NOTEBOOKLM_DISABLE_HEADLESS_REFRESH=1 and stdout not a terminal, from a made-up session (invented cookie values in an isolated nlm state folder) that Google rejected. It is not an aged real session. Path: notebooklm_tools/core/base.py:571-575 fetches the NotebookLM page while the client is built, because no page (CSRF) token is saved; base.py:1325-1329 raises on the signed-out landing page; services/auth.py:753 labels the ValueError network_error, and cli/main.py:203-211 prints it as unverified."
     },
     "redirected-session": {
       "handMade": true,

@@ -45,7 +45,7 @@ export function readCatalogueJson(root: string, path: string): JsonRead {
     ? { kind: "read", value: parsed.value }
     : {
         kind: "unreadable",
-        reason: `${relative(root, path)} is not UTF-8 JSON: ${parsed.cause.message}`,
+        reason: `${relative(root, path)} is not UTF-8 JSON`,
       };
 }
 

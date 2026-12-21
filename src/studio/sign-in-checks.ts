@@ -30,11 +30,10 @@ const named = "nlm login --check";
 const signInRepair = `Sign in to NotebookLM, then run setup again: ${setupCommand}`;
 const accepted =
   "NotebookLM accepts the saved sign-in of nlm's default NotebookLM profile";
-const setAccountRepair = `Set the studio-account Setting to the Google account that owns your Notebooks: run ${setupCommand}`;
-const otherAccountRepair = `Sign nlm in as the studio-account Setting's account, or change the studio-account Setting, then run setup again: ${setupCommand}`;
+const otherAccountRepair = `Sign nlm in as the studio-account Setting's account with nlm login --clear --force, or choose the NotebookLM profile that holds it with nlm login switch <profile>, or change the studio-account Setting, then run setup again: ${setupCommand}`;
 const expiredAnswers = ["Credentials have expired", "Authentication expired"];
 const signedOutAnswers = ["No saved credentials found", "Profile not found"];
-const offlineAnswers = [
+const unverifiedAnswers = [
   "Could not verify NotebookLM credentials",
   "Could not reach NotebookLM",
 ];
@@ -64,7 +63,7 @@ function accountIn(stdout: string): string | undefined {
     .split("\n")
     .map((line) => line.trim());
   const label = "Account:";
-  const at = lines.findLastIndex((line) => line.startsWith(label));
+  const at = lines.findIndex((line) => line.startsWith(label));
   if (at === -1) return undefined;
   const beside = lines[at]?.slice(label.length).trim() ?? "";
   if (beside !== "") return accountOf(beside);
@@ -77,7 +76,7 @@ function acceptedReport(stdout: string, account: string): CheckReport {
   const printed = accountIn(stdout);
   if (printed === undefined)
     return unknownReport(
-      `${accepted}, but nlm printed no account the Studio Port can read, so it cannot tell whether that is the studio-account Setting's account. Sign nlm in again so that it can save the account.`,
+      `${accepted}, but nlm printed no account the Studio Port can read, so it cannot tell whether that is the studio-account Setting's account. Run nlm login --force to sign nlm in again so that it can save the account.`,
     );
   if (printed.toLowerCase() !== account.toLowerCase())
     return personFix(
@@ -120,9 +119,9 @@ function reportOf(
       "nlm has no saved NotebookLM sign-in for its default NotebookLM profile.",
       signInRepair,
     );
-  if (exit.exitCode === 2 && said(exit.stdout, offlineAnswers))
+  if (exit.exitCode === 2 && said(exit.stdout, unverifiedAnswers))
     return waitFor(
-      "nlm could not reach NotebookLM to check the saved sign-in.",
+      "nlm could not verify the saved sign-in with NotebookLM: this Mac may be offline, or NotebookLM gave no clear answer.",
     );
   return unknownReport(
     `${named} exited ${String(exit.exitCode)} without a sign-in answer.`,
@@ -141,7 +140,7 @@ export function studioSignInChecks(tools: CheckTools): readonly Check[] {
       return {
         status: "fail",
         cause: account.cause,
-        repair: { applicability: "setup", action: setAccountRepair },
+        repair: { applicability: "setup", action: account.repair },
       };
     if (signal.aborted)
       return waitFor(`${named} did not start, because the run stopped first.`);

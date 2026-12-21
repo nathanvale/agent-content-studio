@@ -1,4 +1,4 @@
-import { expect, setDefaultTimeout, test } from "bun:test";
+import { describe, expect, setDefaultTimeout, test } from "bun:test";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { setupChecksFrom } from "../src/commands/doctor-wiring.ts";
@@ -192,52 +192,88 @@ test("nlm whose process group the kernel could not confirm ended gives unknown n
   expect(JSON.stringify(report)).not.toContain("online");
 });
 
-const inUserLayer = (settings: Record<string, string>) =>
-  JSON.stringify(settings);
+const privateWord = "janedoe";
 
-test.each([
-  ["unset", inUserLayer({}), "is not set in the user Layer at"],
-  [
-    "not one email address",
-    inUserLayer({ "studio-account": "one@example.com two@example.com" }),
-    "is not a Google account: one email address",
-  ],
-  [
-    "in a user Settings file that is not JSON",
-    '{ "studio-account": studio@example.com }',
-    "is not UTF-8 JSON",
-  ],
-] as const)(
-  "a studio-account Setting that is %s fails studio.signed-in with a setup repair naming the Setting, prints no address and never starts nlm",
-  async (_label, settings, cause) => {
-    const stub = stubNlm("signed-in");
-    const result = await skeleton({
-      checks: studioSignInChecksFor(
-        stateWith(settings),
-        stub.nlm,
-        { timeoutMilliseconds: 10_000 },
-        {},
-      ),
-    }).run(["doctor"]);
-    const containing = (text: string): unknown => expect.stringContaining(text);
-    expect(result, result.message).toMatchObject({
-      exitCode: 3,
-      data: {
-        checks: [
-          {
-            id: "studio.signed-in",
-            status: "fail",
-            cause: containing(cause),
-            repair: {
-              applicability: "setup",
-              action:
-                "Set the studio-account Setting to the Google account that owns your Notebooks: run agent-content-studio setup",
+const studioExample =
+  '{ "studio-account": "<the Google account that owns your Notebooks>" }';
+
+const unusableSettings = [
+  {
+    label: "unset",
+    settings: JSON.stringify({
+      "a-made-up-setting": `${privateWord}@example.com`,
+    }),
+    says: "is not set in the user Layer at",
+    repair: (where: string) =>
+      `Add ${studioExample} to ${where}, then run agent-content-studio doctor.`,
+  },
+  {
+    label: "not one email address",
+    settings: JSON.stringify({
+      "studio-account": `${privateWord}@example.com ${privateWord}@example.com`,
+    }),
+    says: "is not a Google account: one email address",
+    repair: (where: string) =>
+      `Write the Google account's email address into ${where} as ${studioExample}.`,
+  },
+  {
+    label: "in a user Settings file that is not JSON",
+    settings: `{ "studio-account": ${privateWord}@example.com }`,
+    says: "is not UTF-8 JSON",
+    repair: (where: string) =>
+      `Rewrite ${where} as a JSON object such as ${studioExample}, then run agent-content-studio doctor.`,
+  },
+] as const;
+
+describe.each(unusableSettings)(
+  "a studio-account Setting that is $label",
+  ({ settings, says, repair }) => {
+    const over = () => {
+      const stub = stubNlm("signed-in");
+      const state = stateWith(settings);
+      const cli = skeleton({
+        checks: studioSignInChecksFor(
+          state,
+          stub.nlm,
+          { timeoutMilliseconds: 10_000 },
+          {},
+        ),
+      });
+      return { cli, stub, where: join(state, "settings.json") };
+    };
+
+    test("fails studio.signed-in with a setup repair that shows what to write and where, and never starts nlm", async () => {
+      const { cli, stub, where } = over();
+      const containing = (text: string): unknown =>
+        expect.stringContaining(text);
+      const result = await cli.run(["doctor"]);
+      expect(result, result.message).toMatchObject({
+        exitCode: 3,
+        data: {
+          checks: [
+            {
+              id: "studio.signed-in",
+              status: "fail",
+              cause: containing(says),
+              repair: { applicability: "setup", action: repair(where) },
             },
-          },
-        ],
-      },
+          ],
+        },
+      });
+      expect(stub.calls()).toEqual([]);
     });
-    expect(JSON.stringify(result)).not.toContain("@example.com");
-    expect(stub.calls()).toEqual([]);
+
+    test.each([
+      [["doctor"]],
+      [["doctor", "--json"]],
+      [["setup", "--no-input"]],
+      [["setup", "--no-input", "--json"]],
+    ])("prints none of the file's own words from %j", async (args) => {
+      const { cli } = over();
+      const ran = await cli.runPlain(args);
+      const printed = `${ran.stdout}${ran.stderr}`;
+      expect(printed).toContain(says);
+      expect(printed).not.toContain(privateWord);
+    });
   },
 );

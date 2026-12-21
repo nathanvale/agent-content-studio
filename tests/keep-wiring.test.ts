@@ -131,7 +131,7 @@ describe("the drive Keep Adapter in the composition root", () => {
         return made.ok ? "made" : `${made.cause}. ${made.repair}`;
       };
       const unset = make();
-      writeFileSync(where, "not json");
+      writeFileSync(where, `{ "keep-account": ${madeUpAccount} }`);
       const unreadable = make();
       writeFileSync(where, JSON.stringify({ "keep-folder": "has a space" }));
       const malformed = make();
@@ -159,7 +159,7 @@ describe("the drive Keep Adapter in the composition root", () => {
       });
       expect({ unset, unreadable, malformed, set }).toEqual({
         unset: `The keep-folder Setting is not set in the user Layer at ${where}. Write { "keep-folder": "<the ID of a Drive folder you own>" } to ${where}, then run this command again.`,
-        unreadable: `The user Layer at ${where} is not UTF-8 JSON (JSON Parse error: Unexpected identifier "not"). Rewrite ${where} as a JSON object such as { "keep-folder": "<the ID of a Drive folder you own>" }, then run this command again.`,
+        unreadable: `The user Layer at ${where} is not UTF-8 JSON. Rewrite ${where} as a JSON object such as { "keep-folder": "<the ID of a Drive folder you own>" }, then run this command again.`,
         malformed: `The keep-folder Setting in ${where} is not a Drive folder ID: 10 to 128 letters, digits, dashes or underscores. Copy the folder ID from the folder's Drive address into ${where} as { "keep-folder": "<the ID of a Drive folder you own>" }.`,
         set: "made",
       });

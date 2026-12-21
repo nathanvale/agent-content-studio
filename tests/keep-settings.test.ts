@@ -1,7 +1,13 @@
 import { describe, expect, test } from "bun:test";
-import { rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { mkdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import {
+  driveKeepChecksFor,
+  driveKeepFor,
+} from "../src/commands/keep-wiring.ts";
 import { keepSettingsFromState } from "../src/commands/keep-settings.ts";
+import { fakeGog } from "./support/fakes/keep-checks-fake-gog.ts";
+import { makePreview, skeleton } from "./support/skeleton.ts";
 import { testFolder } from "./support/test-folder.ts";
 
 function refusalFor(prepare: (home: string, where: string) => void) {
@@ -38,5 +44,44 @@ describe("the Keep Settings reader refuses a user Layer it must not follow", () 
       cause: `The user Layer at ${where} cannot be read (over-limit)`,
       repair: `Shrink ${where} to at most 64 KiB, then run this command again.`,
     });
+  });
+});
+
+describe("a user Settings file that is not JSON, with an address outside quotes", () => {
+  const malformed = '{ "keep-account": janedoe@example.com }';
+
+  test.each([
+    [["doctor"]],
+    [["doctor", "--json"]],
+    [["setup", "--no-input"]],
+    [["setup", "--no-input", "--json"]],
+  ])("prints none of the file's own words from %j", async (args) => {
+    const fake = fakeGog();
+    const state = join(fake.root, "state");
+    mkdirSync(state);
+    writeFileSync(join(state, "settings.json"), malformed);
+    const ran = await skeleton({
+      checks: driveKeepChecksFor(state, fake.gog),
+    }).runPlain(args);
+    const printed = `${ran.stdout}${ran.stderr}`;
+    expect(printed).toContain("is not UTF-8 JSON");
+    expect(printed).not.toContain("janedoe");
+  });
+
+  test.each([
+    [["artifact", "promote"], []],
+    [["artifact", "promote"], ["--json"]],
+    [["artifact", "promote", "plan"], []],
+    [["artifact", "promote", "plan"], ["--json"]],
+  ])("prints none of the file's own words from %j %j", async (route, flags) => {
+    const studio = skeleton({
+      keepAdapter: (stateRoot) => driveKeepFor(stateRoot, "/made-up/bin/gog"),
+    });
+    const key = await makePreview(studio, "run-malformed-settings");
+    writeFileSync(join(studio.stateRoot, "settings.json"), malformed);
+    const ran = await studio.runPlain([...route, key, ...flags]);
+    const printed = `${ran.stdout}${ran.stderr}`;
+    expect(printed).toContain("is not UTF-8 JSON");
+    expect(printed).not.toContain("janedoe");
   });
 });

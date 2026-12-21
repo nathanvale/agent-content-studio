@@ -138,7 +138,7 @@ describe("scripts/record-studio-checks.ts, with a made-up nlm only", () => {
     ["expired", "expired sign-in"],
     ["rejected-session", "expired sign-in"],
     ["redirected-session", "expired sign-in"],
-    ["offline", "could not reach NotebookLM"],
+    ["offline", "could not verify the sign-in"],
   ] as const)(
     "nlm's %s answer is refused with the reason: %s",
     (output, reason) => {

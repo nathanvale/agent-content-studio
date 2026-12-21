@@ -9,12 +9,13 @@ import {
   resolveKeepAccount,
   resolveKeepSetting,
   resolveStudioAccount,
+  studioAccountSetting,
 } from "../settings/rules.ts";
 import type { Parsed } from "../settings/rules.ts";
 
 type UserLayer =
   | { readonly kind: "read"; readonly value: unknown }
-  | { readonly kind: "unreadable"; readonly cause: string }
+  | { readonly kind: "unreadable" }
   | { readonly kind: "unopened"; readonly cause: string }
   | { readonly kind: "refused"; readonly reason: RootedRefusal["reason"] };
 
@@ -37,20 +38,31 @@ export function readSettingsLayer(stateRoot: string): UserLayer {
   const parsed = parseStrictJson(bytes);
   return parsed.kind === "ok"
     ? { kind: "read", value: parsed.value }
-    : { kind: "unreadable", cause: parsed.cause.message };
+    : { kind: "unreadable" };
 }
 
-function refusedRepair(reason: RootedRefusal["reason"], where: string): string {
+type RepairWords = { readonly example: string; readonly rerun: string };
+
+const keepWords: RepairWords = {
+  example: '{ "keep-folder": "<the ID of a Drive folder you own>" }',
+  rerun: "this command again",
+};
+
+function refusedRepair(
+  reason: RootedRefusal["reason"],
+  where: string,
+  rerun: string,
+): string {
   switch (reason) {
     case "over-limit":
-      return `Shrink ${where} to at most ${String(userLayerLimitBytes / 1024)} KiB, then run this command again.`;
+      return `Shrink ${where} to at most ${String(userLayerLimitBytes / 1024)} KiB, then run ${rerun}.`;
     case "symbolic-link":
     case "hard-link":
     case "linked-folder":
     case "not-regular":
     case "parent-step":
     case "outside-root":
-      return `Replace ${where} with a regular file (not a link or a folder), then run this command again.`;
+      return `Replace ${where} with a regular file (not a link or a folder), then run ${rerun}.`;
     default: {
       const unhandled: never = reason;
       return unhandled;
@@ -60,6 +72,7 @@ function refusedRepair(reason: RootedRefusal["reason"], where: string): string {
 
 function userLayerFrom(
   stateRoot: string,
+  words: RepairWords,
 ): Parsed<{ readonly settings: unknown; readonly where: string }> {
   const where = join(stateRoot, "settings.json");
   const userLayer = readSettingsLayer(stateRoot);
@@ -68,19 +81,19 @@ function userLayerFrom(
       return {
         ok: false,
         cause: `The user Layer at ${where} cannot be read (${userLayer.cause})`,
-        repair: `Give your user read permission on ${where} (or move it aside), then run this command again.`,
+        repair: `Give your user read permission on ${where} (or move it aside), then run ${words.rerun}.`,
       };
     case "refused":
       return {
         ok: false,
         cause: `The user Layer at ${where} cannot be read (${userLayer.reason})`,
-        repair: refusedRepair(userLayer.reason, where),
+        repair: refusedRepair(userLayer.reason, where, words.rerun),
       };
     case "unreadable":
       return {
         ok: false,
-        cause: `The user Layer at ${where} is not UTF-8 JSON (${userLayer.cause})`,
-        repair: `Rewrite ${where} as a JSON object such as { "keep-folder": "<the ID of a Drive folder you own>" }, then run this command again.`,
+        cause: `The user Layer at ${where} is not UTF-8 JSON`,
+        repair: `Rewrite ${where} as a JSON object such as ${words.example}, then run ${words.rerun}.`,
       };
     case "read":
       return { ok: true, value: { settings: userLayer.value, where } };
@@ -92,7 +105,7 @@ function userLayerFrom(
 }
 
 export function keepSettingsFromState(stateRoot: string) {
-  const layer = userLayerFrom(stateRoot);
+  const layer = userLayerFrom(stateRoot, keepWords);
   if (!layer.ok) return [layer, layer] as const;
   const { settings, where } = layer.value;
   return [
@@ -102,7 +115,7 @@ export function keepSettingsFromState(stateRoot: string) {
 }
 
 export function studioAccountFromState(stateRoot: string): Parsed<string> {
-  const layer = userLayerFrom(stateRoot);
+  const layer = userLayerFrom(stateRoot, studioAccountSetting);
   if (!layer.ok) return layer;
   const account = resolveStudioAccount(layer.value.settings, layer.value.where);
   return account.ok ? { ok: true, value: account.value.value } : account;

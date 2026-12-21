@@ -110,7 +110,7 @@ test("a studio-account Setting that is unset is listed as nothing Setup can run 
         {
           id: "studio.signed-in",
           action:
-            "Set the studio-account Setting to the Google account that owns your Notebooks: run agent-content-studio setup",
+            'Add { "studio-account": "<the Google account that owns your Notebooks>" } to /made-up/settings.json, then run agent-content-studio doctor.',
         },
       ],
       questions: [],
