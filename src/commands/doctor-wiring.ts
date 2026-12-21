@@ -166,7 +166,8 @@ export function checkoutChecks(
 export function setupChecksFrom(
   ...sources: readonly Wiring["checks"][]
 ): Wiring["checks"] {
-  return (inspect) => sources.flatMap((source) => source(inspect));
+  return (inspect, files) =>
+    sources.flatMap((source) => source(inspect, files));
 }
 
 export function publishChecksFor(publish: Ports["publish"]): Wiring["checks"] {

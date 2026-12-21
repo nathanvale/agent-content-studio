@@ -1,4 +1,10 @@
-import type { Check, ProgramRun, Question } from "../doctor/rules.ts";
+import type {
+  Check,
+  BytesQuestion,
+  FlagBytes,
+  ProgramRun,
+  Question,
+} from "../doctor/rules.ts";
 import type { Ports } from "../shared/ports.ts";
 
 type Clock = {
@@ -24,7 +30,8 @@ export type Wiring = {
   readonly mint: Mint;
   readonly packs: readonly unknown[];
   readonly pollMilliseconds: number;
-  readonly checks: (inspect: ProgramRun) => readonly Check[];
+  readonly checks: (inspect: ProgramRun, files?: FlagBytes) => readonly Check[];
   readonly questions: readonly Question[];
+  readonly files: readonly BytesQuestion[];
   readonly prompt: Prompt | null;
 };

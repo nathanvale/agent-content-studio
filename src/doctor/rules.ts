@@ -68,12 +68,23 @@ type CheckEntry = CheckReport & {
 
 export type FixEnding =
   | { readonly kind: "ended"; readonly exitCode: number; readonly said: string }
+  | {
+      readonly kind: "person";
+      readonly said: string;
+      readonly signIns: "go-on" | "stop";
+    }
+  | {
+      readonly kind: "setting";
+      readonly setting: string;
+      readonly value: string;
+    }
   | { readonly kind: "unconfirmed"; readonly cause: string };
 
 export type ProgramRun = (request: ProgramRequest) => Promise<ProgramResult>;
 
 export type Fix = {
   readonly program: string;
+  readonly person: boolean;
   run(change: ProgramRun): Promise<FixEnding>;
 };
 
@@ -94,6 +105,18 @@ export type Question = {
     | { readonly ok: true; readonly value: string }
     | { readonly ok: false; readonly cause: string };
 };
+
+export type BytesQuestion = {
+  readonly flag: string;
+  readonly check: CheckId;
+  readonly text: string;
+  readonly allowed: string;
+  parse(
+    bytes: Uint8Array,
+  ): { readonly ok: true } | { readonly ok: false; readonly cause: string };
+};
+
+export type FlagBytes = ReadonlyMap<string, Uint8Array>;
 
 export type KeepSetupCheck = Extract<CheckId, `keep.${string}`>;
 

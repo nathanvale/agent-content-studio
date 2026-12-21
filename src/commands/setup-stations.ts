@@ -12,9 +12,9 @@ export const setupIdentity = "agent-content-studio.setup";
 const identity = setupIdentity;
 const doctorIdentity = "agent-content-studio.doctor";
 
-const inputRepair = `Ask the person for each value the data lists, then run ${setupCommand} again with each value after its flag.`;
-const failedRepair = `Do each person repair the message lists, then run ${setupCommand} again.`;
-const unfinishedRepair = `Run ${doctorCommand} to see each Setup check that still fails or waits, do what its repair says, then run ${setupCommand} again.`;
+const inputRepair = `Ask the person for each value and each person repair the data lists, then run ${setupCommand} again with each value after its flag.`;
+const failedRepair = `Do each person repair the message lists, then run ${setupCommand} again, without --no-input when it lists a sign-in.`;
+const unfinishedRepair = `Do what the message asks of the person, run ${doctorCommand} to see each Setup check that still fails or waits, do what its repair says, then run ${setupCommand} again.`;
 const heldRepair = `Wait for the other ${setupCommand} to end, then run it again.`;
 const unresolvedRepair = `Run ${doctorCommand}, then run ${setupCommand} again: every Setup fix is safe to run twice.`;
 
@@ -60,7 +60,7 @@ export function setupStations(retryMilliseconds: number) {
       commandIdentity: identity,
       causeCode: "DOMAIN_SETUP_INPUT_NEEDED",
       trigger:
-        "A value a Setup check needs is not given, not in the user Settings file and not answered at a prompt, or fails its check; the data lists every one with its question, allowed values and flag.",
+        "A value a Setup check needs is not given, not in the user Settings file and not answered at a prompt, or fails its check, or a file given by flag is missing or malformed; the data lists every one with its question, allowed values and flag, and the person repairs.",
       repairAction: inputRepair,
       guidance: nextStep(inputRepair),
       independentObservable: `${identity}:input-needed`,
@@ -70,7 +70,7 @@ export function setupStations(retryMilliseconds: number) {
       commandIdentity: identity,
       causeCode: "DOMAIN_SETUP_CHECK_FAILED",
       trigger:
-        "Setup has nothing it can run, and a Setup check fails: a person repair, or a setup repair with no fix. The message lists every one, and nothing changed.",
+        "Setup has nothing it can run, and a Setup check fails: a person repair, a sign-in that --no-input holds back, or a setup repair with no fix. The message lists every one, and nothing changed.",
       repairAction: failedRepair,
       guidance: nextStep(failedRepair),
       independentObservable: `${identity}:failed`,
@@ -93,7 +93,7 @@ export function setupStations(retryMilliseconds: number) {
     station(causes, {
       ...handoffWords(
         "DOMAIN_SETUP_UNFINISHED",
-        "Setup ran its fixes, and a Setup check still fails or is unknown: a person repair, a fix that exited non-zero, or a check that cannot tell.",
+        "Setup ran its fixes, and a Setup check still fails or is unknown: a person repair, a sign-in the person did not finish, a fix that exited non-zero, or a check that cannot tell.",
         unfinishedRepair,
       ),
       commandIdentity: identity,

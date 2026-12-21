@@ -1,5 +1,3 @@
-import { mkdir } from "node:fs/promises";
-import { join } from "node:path";
 import { changing, emptyInput, unchangedEffects } from "agent-cli-kernel";
 import type {
   commonCauses,
@@ -8,30 +6,40 @@ import type {
   TransactionProof,
 } from "agent-cli-kernel";
 import type { stateAddon } from "agent-cli-kernel/addons/state";
-import { writeRootedFile } from "agent-cli-kernel/rooted-file";
 import { checkPorts, runChecks, setupCommand } from "../doctor/rules.ts";
-import type { Check, DoctorReport, Fix, Question } from "../doctor/rules.ts";
-import { fieldOf } from "../settings/rules.ts";
+import type { DoctorReport, FixEnding, FlagBytes } from "../doctor/rules.ts";
 import {
-  fixesFor,
+  flagsNotReadText,
   fixesMissing,
   fixesMissingText,
-  flagOf,
+  findFix,
   ready,
-  resolveValues,
-  settingsFor,
-  settingsOf,
+  repairsOf,
   settingsChanged,
+  settingsOf,
+  signInsWaitText,
 } from "../setup/rules.ts";
-import type { MissingValue } from "../setup/rules.ts";
+import type { MissingValue, SignInRule } from "../setup/rules.ts";
 import { entryText, statusText } from "./doctor.ts";
-import { readSettingsLayer } from "./keep-settings.ts";
 import { coordinationCause } from "./preflight.ts";
+import {
+  flagBytesFor,
+  settingValuesFor,
+  missingText,
+  signInRuleFor,
+  setupFlags,
+} from "./setup-flags.ts";
+import type { ChecksAndReport } from "./setup-flags.ts";
+import {
+  writeMissingSetting,
+  settingsMatch,
+  settingsLayerOf,
+  writeSettings,
+} from "./setup-settings.ts";
 import { setupIdentity as identity, setupStations } from "./setup-stations.ts";
 import type { Wiring } from "./wiring.ts";
 
 const settingsEffect = "settings.user";
-const settingsFile = "settings.json";
 const retryMilliseconds = 10_000;
 const sortedEffects = [settingsEffect, ...Object.keys(checkPorts)].toSorted();
 const setupEffects: readonly [string, ...string[]] = [
@@ -45,90 +53,40 @@ export function lookFor(
   wiring: Pick<Wiring, "checks">,
   programs: Pick<ProgramsCapability, "inspect">,
   signal: AbortSignal,
+  files: FlagBytes = new Map(),
 ) {
-  return async () => {
-    const checks = wiring.checks((request) => programs.inspect(request));
+  return async (): Promise<ChecksAndReport> => {
+    const checks = wiring.checks((request) => programs.inspect(request), files);
     return { checks, report: await runChecks(checks, signal) };
   };
 }
 
-export function settingsLayerOf(
-  stateRoot: string,
-):
-  | { readonly kind: "read"; readonly value: Record<string, unknown> }
-  | { readonly kind: "unreadable"; readonly cause: string } {
-  const layer = readSettingsLayer(stateRoot);
-  const value =
-    layer.kind === "read" ? settingsOf(layer.value, new Map()) : undefined;
-  return value === undefined
-    ? {
-        kind: "unreadable",
-        cause: `The user Settings file at ${join(stateRoot, settingsFile)} cannot be read as a JSON object (${layer.kind}), so Setup cannot check or write a value.`,
-      }
-    : { kind: "read", value };
-}
-
-type Looked = {
-  readonly checks: readonly Check[];
-  readonly report: DoctorReport;
-};
-
 type Reconciled = {
   fixed: string[];
   said: string[];
-  last: Looked;
+  last: ChecksAndReport;
   wrote: readonly string[];
+  signIns: SignInRule;
   unreadable?: string;
 };
 
 type SetupWiring = Pick<
   Wiring,
-  "checks" | "questions" | "prompt" | "stateRoot"
+  "checks" | "questions" | "files" | "prompt" | "stateRoot" | "workingFolder"
 >;
 
-function questionOption(question: Question) {
-  return {
-    name: flagOf(question.setting),
-    aliases: [],
-    summary: `${question.text} Allowed: ${question.allowed}.`,
-    required: false,
-    repeatable: false,
-    value: {
-      kind: "string",
-      minLength: 1,
-      maxLength: 256,
-      choices: null,
-      pattern: null,
-    },
-  } as const;
-}
-
-const noInputOption = {
-  name: "--no-input",
-  aliases: [],
-  summary:
-    "Never prompt: stop once with every value Setup cannot find, with its flag.",
-  required: false,
-  repeatable: false,
-  value: null,
-} as const;
-
-function shownLines({ report, checks }: Looked): string {
+function shownLines(
+  { report, checks }: ChecksAndReport,
+  signIns: SignInRule,
+): string {
   return `${[
     statusText(report),
     ...report.checks
       .filter((entry) => entry.status !== "pass")
       .map((entry) => entryText(entry)),
-  ].join(" ")}${fixesMissingText(fixesMissing(report, checks))}`;
-}
-
-function missingText(missing: readonly MissingValue[]): string {
-  return `Setup needs ${String(missing.length)} value${missing.length === 1 ? "" : "s"} it cannot find or check: ${missing
-    .map(
-      (value) =>
-        `${value.flag} (${value.question} Allowed: ${value.allowed}; ${value.cause})`,
-    )
-    .join(", ")}.`;
+  ].join(
+    " ",
+  )}${fixesMissingText(fixesMissing(report, checks))}${signInsWaitText(report, checks, signIns)}`;
 }
 
 function reportData(
@@ -139,51 +97,7 @@ function reportData(
   return { fixed, written, status: report.status, checks: report.checks };
 }
 
-async function inputsFor(
-  wiring: SetupWiring,
-  input: unknown,
-  first: Looked,
-): Promise<
-  | { readonly kind: "unreadable"; readonly cause: string }
-  | { readonly kind: "missing"; readonly missing: readonly MissingValue[] }
-  | {
-      readonly kind: "ready";
-      readonly written: ReadonlyMap<string, string>;
-      readonly flagged: ReadonlyMap<string, string>;
-    }
-> {
-  const given = (setting: string) => {
-    const value = fieldOf(input, flagOf(setting));
-    return typeof value === "string" ? value : undefined;
-  };
-  const asked = settingsFor(first.report, first.checks);
-  if (
-    asked.size === 0 &&
-    wiring.questions.every((question) => given(question.setting) === undefined)
-  )
-    return { kind: "ready", written: new Map(), flagged: new Map() };
-  const layer = settingsLayerOf(wiring.stateRoot);
-  if (layer.kind === "unreadable") return layer;
-  const stored = layer.value;
-  const prompt = wiring.prompt;
-  const values = await resolveValues(wiring.questions, asked, {
-    given,
-    stored: (setting) => fieldOf(stored, setting),
-    ask:
-      prompt?.terminal === true && fieldOf(input, "--no-input") !== true
-        ? (question) => prompt.ask(question)
-        : null,
-  });
-  if (values.missing.length > 0)
-    return { kind: "missing", missing: values.missing };
-  return {
-    kind: "ready",
-    written: values.written,
-    flagged: values.flagged,
-  };
-}
-
-async function writeSettings(
+async function writeValues(
   transaction: EffectTransaction<string>,
   stateRoot: string,
   values: {
@@ -203,24 +117,11 @@ async function writeSettings(
   const settings = settingsOf(fresh.value, written) ?? fresh.value;
   const wrote = await transaction.record(
     settingsEffect,
-    async () => {
-      await mkdir(stateRoot, { recursive: true });
-      return writeRootedFile(
-        stateRoot,
-        settingsFile,
-        new TextEncoder().encode(`${JSON.stringify(settings, null, 2)}\n`),
-      );
-    },
-    (result) => {
-      const back = readSettingsLayer(stateRoot);
-      return Promise.resolve(
-        result.kind === "written" &&
-          [...written].every(
-            ([setting, value]) =>
-              back.kind === "read" && fieldOf(back.value, setting) === value,
-          ),
-      );
-    },
+    () => writeSettings(stateRoot, settings),
+    (result) =>
+      Promise.resolve(
+        result.kind === "written" && settingsMatch(stateRoot, written),
+      ),
   );
   if (wrote.kind === "written") {
     done.wrote = [...written.keys()];
@@ -232,33 +133,53 @@ async function writeSettings(
 
 async function applyFix(
   transaction: EffectTransaction<string>,
-  programs: Domain,
-  due: { readonly id: string; readonly fix: Fix },
+  run: { readonly programs: Domain; readonly stateRoot: string },
+  due: NonNullable<ReturnType<typeof findFix>>,
   done: Reconciled,
 ): Promise<boolean> {
   done.fixed.push(due.id);
   const ending = await transaction.record(
     due.id,
-    (effect) =>
-      due.fix.run((request) => programs.domain(effect).start(request)),
-    (result) => Promise.resolve(result.kind === "ended"),
+    async (effect) => {
+      const ran: FixEnding = await due.fix.run((request) =>
+        run.programs.domain(effect).start(request),
+      );
+      return ran.kind === "setting"
+        ? await writeMissingSetting(run.stateRoot, ran)
+        : ran;
+    },
+    (result) => Promise.resolve(result.kind !== "unconfirmed"),
   );
-  if (ending.kind !== "ended") {
-    done.said.push(ending.cause);
-    return false;
+  switch (ending.kind) {
+    case "ended":
+      if (ending.exitCode !== 0)
+        done.said.push(
+          `${due.fix.program} exited ${String(ending.exitCode)}: ${ending.said}`,
+        );
+      return true;
+    case "person":
+      done.said.push(ending.said);
+      if (ending.signIns === "stop" && done.signIns === "start")
+        done.signIns = "stopped";
+      return true;
+    case "saved":
+      done.wrote = [...done.wrote, ending.setting];
+      return true;
+    case "unconfirmed":
+      done.said.push(ending.cause);
+      return false;
+    default: {
+      const unhandled: never = ending;
+      return unhandled;
+    }
   }
-  if (ending.exitCode !== 0)
-    done.said.push(
-      `${due.fix.program} exited ${String(ending.exitCode)}: ${ending.said}`,
-    );
-  return true;
 }
 
 async function reconcile(
   transaction: EffectTransaction<string>,
   run: {
-    readonly first: Looked;
-    readonly look: () => Promise<Looked>;
+    readonly first: ChecksAndReport;
+    readonly look: () => Promise<ChecksAndReport>;
     readonly programs: Domain;
     readonly stateRoot: string;
     readonly written: ReadonlyMap<string, string>;
@@ -269,21 +190,19 @@ async function reconcile(
   const tried = new Set<string>();
   const wrote =
     run.written.size > 0 || run.flagged.size > 0
-      ? await writeSettings(transaction, run.stateRoot, run, done)
+      ? await writeValues(transaction, run.stateRoot, run, done)
       : "not-needed";
   if (wrote !== "not-needed") tried.add(settingsEffect);
   if (wrote === "refused") return;
   let round = wrote === "written" ? await run.look() : run.first;
   done.last = round;
-  let due = fixesFor(round.report, round.checks, tried);
-  while (due.length > 0) {
-    for (const each of due) {
-      tried.add(each.id);
-      if (!(await applyFix(transaction, run.programs, each, done))) return;
-    }
+  let due = findFix(round.report, round.checks, tried, done.signIns);
+  while (due !== undefined) {
+    tried.add(due.id);
+    if (!(await applyFix(transaction, run, due, done))) return;
     round = await run.look();
     done.last = round;
-    due = fixesFor(round.report, round.checks, tried);
+    due = findFix(round.report, round.checks, tried, done.signIns);
   }
   for (const effect of setupEffects)
     if (!tried.has(effect))
@@ -300,10 +219,10 @@ export function setup(
   return changing({
     identity,
     route: ["setup"],
-    summary: `Bring this Mac to ready: run every Setup check, run the fix of each one that fails with a setup repair, then check again. Never runs a person repair, and never fixes an unknown. ${setupCommand} plan shows the fixes without running them.`,
+    summary: `Bring this Mac to ready: run every Setup check, run the fix of each one that fails with a setup repair, one at a time, and check again after each. A fix that signs in opens a browser and waits for the person. Never runs a person repair, and never fixes an unknown. ${setupCommand} plan shows the fixes without running them.`,
     input: {
       ...emptyInput,
-      options: [...wiring.questions.map(questionOption), noInputOption],
+      options: setupFlags(wiring),
     },
     capabilities: { programs: true },
     effectClass: "external",
@@ -325,7 +244,20 @@ export function setup(
           { commandIdentity: identity, causeCode },
           { message, data: null, effects: unchangedEffects },
         );
-      const stopped = (looked: Looked) =>
+      const needed = (
+        missing: readonly MissingValue[],
+        person: ReturnType<typeof repairsOf>,
+      ) =>
+        context.result(
+          { commandIdentity: identity, causeCode: "DOMAIN_SETUP_INPUT_NEEDED" },
+          {
+            message: missingText(missing, person),
+            data: { missing, person },
+            effects: unchangedEffects,
+          },
+        );
+      const signIns: SignInRule = signInRuleFor(input);
+      const stopped = (looked: ChecksAndReport) =>
         looked.report.status === "fail"
           ? context.result(
               {
@@ -333,7 +265,7 @@ export function setup(
                 causeCode: "DOMAIN_SETUP_CHECK_FAILED",
               },
               {
-                message: shownLines(looked),
+                message: `${shownLines(looked, signIns)}${unused(looked.report, [])}`,
                 data: reportData(looked.report, [], []),
                 effects: unchangedEffects,
               },
@@ -345,7 +277,7 @@ export function setup(
                   "TRANSIENT_NOT_STARTED" satisfies keyof typeof commonCauses,
               },
               {
-                message: shownLines(looked),
+                message: `${shownLines(looked, signIns)}${unused(looked.report, [])}`,
                 data: null,
                 effects: unchangedEffects,
                 retryDelayMilliseconds: retryMilliseconds,
@@ -357,7 +289,7 @@ export function setup(
         written: readonly string[],
       ) => {
         const finishedReady = ready(done.last.report);
-        const ran = `Setup ran ${done.fixed.length === 0 ? "no fix" : done.fixed.join(", ")}${written.length === 0 ? "" : ` and wrote ${written.join(", ")}`}.${done.said.map((line) => ` ${line}`).join("")}`;
+        const ran = `Setup ran ${done.fixed.length === 0 ? "no fix" : done.fixed.join(", ")}${written.length === 0 ? "" : ` and wrote ${written.join(", ")}`}.${done.said.map((line) => ` ${line}`).join("")}${unused(done.last.report, done.fixed)}`;
         const finished = (
           causeCode: "SUCCESS_COMPLETED" | "SUCCESS_UNCHANGED",
         ) =>
@@ -381,7 +313,7 @@ export function setup(
           context.result(
             { commandIdentity: identity, causeCode },
             {
-              message: `${ran} ${shownLines(done.last)}`,
+              message: `${ran} ${shownLines(done.last, done.signIns)}`,
               data: null,
               transaction: proof,
             },
@@ -411,27 +343,41 @@ export function setup(
           }
         }
       };
-      const look = lookFor(wiring, context.programs, context.signal);
+      const given = await flagBytesFor(wiring, input);
+      if (given.kind === "unreadable")
+        return refuse("DOMAIN_STATE_UNREADABLE", given.cause);
+      if (given.kind === "missing") return needed(given.missing, []);
+      const unused = (report: DoctorReport, fixed: readonly string[]) =>
+        flagsNotReadText(
+          wiring.files.filter(({ flag }) => given.files.has(flag)),
+          report,
+          fixed,
+        );
+      const look = lookFor(
+        wiring,
+        context.programs,
+        context.signal,
+        given.files,
+      );
       const first = await look();
-      const inputs = await inputsFor(wiring, input, first);
+      const inputs = await settingValuesFor(wiring, input, first);
       if (inputs.kind === "unreadable")
         return refuse("DOMAIN_STATE_UNREADABLE", inputs.cause);
       if (inputs.kind === "missing")
-        return context.result(
-          { commandIdentity: identity, causeCode: "DOMAIN_SETUP_INPUT_NEEDED" },
-          {
-            message: missingText(inputs.missing),
-            data: { missing: inputs.missing },
-            effects: unchangedEffects,
-          },
-        );
+        return needed(inputs.missing, repairsOf(first.report, "person"));
       if (
         inputs.written.size === 0 &&
-        fixesFor(first.report, first.checks, new Set()).length === 0 &&
+        findFix(first.report, first.checks, new Set(), signIns) === undefined &&
         !ready(first.report)
       )
         return stopped(first);
-      const done: Reconciled = { fixed: [], said: [], last: first, wrote: [] };
+      const done: Reconciled = {
+        fixed: [],
+        said: [],
+        last: first,
+        wrote: [],
+        signIns,
+      };
       const outcome = await state.transaction(
         context.state,
         {

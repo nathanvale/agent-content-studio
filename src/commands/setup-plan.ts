@@ -4,6 +4,7 @@ import { setupCommand } from "../doctor/rules.ts";
 import { fieldOf } from "../settings/rules.ts";
 import {
   fixesFor,
+  fixesOnWait,
   fixesMissing,
   fixesMissingText,
   flagOf,
@@ -12,17 +13,38 @@ import {
   valueParsed,
   waitsOnFixes,
 } from "../setup/rules.ts";
-import { lookFor, settingsLayerOf } from "./setup.ts";
+import { lookFor } from "./setup.ts";
+import { settingsLayerOf } from "./setup-settings.ts";
 import { stateUnreadableStation, unchangedStation } from "./stations.ts";
 import type { Wiring } from "./wiring.ts";
 
 const identity = "agent-content-studio.setup-plan";
 
-function runsText(
-  fixes: readonly { readonly id: string; readonly program: string }[],
-  flags: readonly string[],
-): string {
-  const listed = fixes.map((each) => `${each.id}: ${each.program}`).join(", ");
+type Step = {
+  readonly id: string;
+  readonly program: string;
+  readonly person: boolean;
+};
+
+function stepsOf(due: ReturnType<typeof fixesFor>): readonly Step[] {
+  return due.map(({ id, fix }) => ({
+    id,
+    program: fix.program,
+    person: fix.person,
+  }));
+}
+
+function stepsText(steps: readonly Step[]): string {
+  return steps
+    .map(
+      (step) =>
+        `${step.id}: ${step.program}${step.person ? " (needs the person)" : ""}`,
+    )
+    .join(", ");
+}
+
+function runsText(fixes: readonly Step[], flags: readonly string[]): string {
+  const listed = stepsText(fixes);
   if (flags.length === 0)
     return fixes.length === 0
       ? "Plan: Setup would run no fix."
@@ -34,7 +56,8 @@ function runsText(
 }
 
 function planText(
-  fixes: readonly { readonly id: string; readonly program: string }[],
+  fixes: readonly Step[],
+  later: readonly Step[],
   flags: readonly string[],
   person: readonly unknown[],
   notYet: readonly { readonly id: string }[],
@@ -44,7 +67,11 @@ function planText(
     person.length === 0
       ? runs
       : `${runs} Then it would stop for ${String(person.length)} person repair${person.length === 1 ? "" : "s"}.`;
-  return `${stops}${fixesMissingText(notYet)}`;
+  const waits =
+    later.length === 0
+      ? ""
+      : ` Later, once what each waits on passes: ${stepsText(later)}.`;
+  return `${stops}${waits}${fixesMissingText(notYet)}`;
 }
 
 export function setupPlan(
@@ -53,7 +80,7 @@ export function setupPlan(
   return command({
     identity,
     route: ["setup", "plan"],
-    summary: `Show the Plan for ${setupCommand}: the fixes it would run, the Setup checks it would look at again, the person repairs it would stop for and the values it would ask for. Runs no fix and changes nothing.`,
+    summary: `Show the Plan for ${setupCommand}: the fixes it would run now and later, which of them need the person, the Setup checks it would look at again, the person repairs it would stop for and the values it would ask for. Runs no fix and changes nothing.`,
     input: emptyInput,
     capabilities: { programs: true },
     stations: [
@@ -67,7 +94,8 @@ export function setupPlan(
         context.signal,
       )();
       const due = fixesFor(report, checks, new Set());
-      const fixes = due.map(({ id, fix }) => ({ id, program: fix.program }));
+      const fixes = stepsOf(due);
+      const later = stepsOf(fixesOnWait(report, checks));
       const person = repairsOf(report, "person");
       const notYet = fixesMissing(report, checks);
       const asked = settingsFor(report, checks);
@@ -99,12 +127,14 @@ export function setupPlan(
         {
           message: planText(
             fixes,
+            later,
             questions.map(({ flag }) => flag),
             person,
             notYet,
           ),
           data: {
             fixes,
+            later,
             again: waitsOnFixes(report, checks, due),
             person,
             notYet,

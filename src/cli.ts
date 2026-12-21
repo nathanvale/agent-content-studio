@@ -60,6 +60,7 @@ const { contract, setup } = studioCli({
     publishChecksFor(ports.publish),
   ),
   questions: [],
+  files: [],
   prompt: null,
 });
 
