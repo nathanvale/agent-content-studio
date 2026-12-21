@@ -129,6 +129,7 @@ function runNlm(
 
 const answerReasons: readonly (readonly [string, string])[] = [
   ["Credentials have expired", "expired sign-in"],
+  ["Authentication expired", "expired sign-in"],
   ["No saved credentials found", "no saved sign-in"],
   ["Profile not found", "no NotebookLM profile"],
   ["Could not verify NotebookLM credentials", "could not reach NotebookLM"],

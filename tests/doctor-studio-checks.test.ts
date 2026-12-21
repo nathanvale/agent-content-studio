@@ -85,6 +85,23 @@ describe("the Studio Adapter's studio.signed-in check, driven by hand-made nlm f
   });
 
   test.each([
+    ["the signed-out page Google served", "rejected-session"],
+    ["a redirect to Google's sign-in page", "redirected-session"],
+  ] as const)(
+    "a session refused with %s fails studio.signed-in as expired with the person repair, though nlm calls it unverified, and doctor exits 3",
+    async (_label, output) => {
+      const { report } = await reportOf(output);
+      expect(report.checks[0]).toMatchObject({
+        id: "studio.signed-in",
+        status: "fail",
+        cause: containing("expired"),
+        repair: signInRepair,
+      });
+      expect(await exitOf(output)).toMatchObject({ exitCode: 3 });
+    },
+  );
+
+  test.each([
     ["no saved sign-in", "signed-out"],
     ["no NotebookLM profile", "no-profile"],
   ] as const)(
@@ -155,6 +172,8 @@ const everyOutput: readonly SignInOutput[] = [
   "folded-account",
   "coloured-account",
   "expired",
+  "rejected-session",
+  "redirected-session",
   "signed-out",
   "no-profile",
   "offline",

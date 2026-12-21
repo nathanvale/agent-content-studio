@@ -32,7 +32,7 @@ const accepted =
   "NotebookLM accepts the saved sign-in of nlm's default NotebookLM profile";
 const setAccountRepair = `Set the studio-account Setting to the Google account that owns your Notebooks: run ${setupCommand}`;
 const otherAccountRepair = `Sign nlm in as the studio-account Setting's account, or change the studio-account Setting, then run setup again: ${setupCommand}`;
-const expiredAnswers = ["Credentials have expired"];
+const expiredAnswers = ["Credentials have expired", "Authentication expired"];
 const signedOutAnswers = ["No saved credentials found", "Profile not found"];
 const offlineAnswers = [
   "Could not verify NotebookLM credentials",

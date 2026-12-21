@@ -16,6 +16,8 @@ export type SignInOutput =
   | "folded-account"
   | "coloured-account"
   | "expired"
+  | "rejected-session"
+  | "redirected-session"
   | "signed-out"
   | "no-profile"
   | "offline"
