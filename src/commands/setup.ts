@@ -16,10 +16,13 @@ import {
   ready,
   repairsOf,
   settingsChanged,
-  settingsOf,
   signInsWaitText,
 } from "../setup/rules.ts";
-import type { MissingValue, SignInRule } from "../setup/rules.ts";
+import type {
+  MissingValue,
+  SettingValues,
+  SignInRule,
+} from "../setup/rules.ts";
 import { entryText, statusText } from "./doctor.ts";
 import { coordinationCause } from "./preflight.ts";
 import {
@@ -31,10 +34,9 @@ import {
 } from "./setup-flags.ts";
 import type { ChecksAndReport } from "./setup-flags.ts";
 import {
-  writeMissingSetting,
-  settingsMatch,
-  settingsLayerOf,
   writeSettings,
+  writeMissingSetting,
+  settingsLayerOf,
 } from "./setup-settings.ts";
 import { setupIdentity as identity, setupStations } from "./setup-stations.ts";
 import type { Wiring } from "./wiring.ts";
@@ -100,10 +102,7 @@ function reportData(
 async function writeValues(
   transaction: EffectTransaction<string>,
   stateRoot: string,
-  values: {
-    readonly written: ReadonlyMap<string, string>;
-    readonly flagged: ReadonlyMap<string, string>;
-  },
+  values: SettingValues,
   done: Reconciled,
 ): Promise<"written" | "not-needed" | "refused"> {
   const fresh = settingsLayerOf(stateRoot);
@@ -112,22 +111,25 @@ async function writeValues(
     done.said.push(fresh.cause);
     return "refused";
   }
-  const written = settingsChanged(fresh.value, values.written, values.flagged);
+  const written = settingsChanged(fresh.value, values);
   if (written.size === 0) return "not-needed";
-  const settings = settingsOf(fresh.value, written) ?? fresh.value;
-  const wrote = await transaction.record(
+  const save = await transaction.record(
     settingsEffect,
-    () => writeSettings(stateRoot, settings),
-    (result) =>
+    () =>
       Promise.resolve(
-        result.kind === "written" && settingsMatch(stateRoot, written),
+        writeSettings(stateRoot, (stored) => settingsChanged(stored, values)),
       ),
+    ({ kind }) => Promise.resolve(kind === "saved"),
   );
-  if (wrote.kind === "written") {
+  if (save.kind === "saved") {
     done.wrote = [...written.keys()];
     return "written";
   }
-  done.said.push(`The user Settings file was not written (${wrote.kind}).`);
+  done.said.push(
+    save.kind === "unreadable"
+      ? save.cause
+      : `The user Settings file was not written (${save.reason}).`,
+  );
   return "refused";
 }
 
@@ -145,7 +147,7 @@ async function applyFix(
         run.programs.domain(effect).start(request),
       );
       return ran.kind === "setting"
-        ? await writeMissingSetting(run.stateRoot, ran)
+        ? writeMissingSetting(run.stateRoot, ran)
         : ran;
     },
     (result) => Promise.resolve(result.kind !== "unconfirmed"),
@@ -182,15 +184,14 @@ async function reconcile(
     readonly look: () => Promise<ChecksAndReport>;
     readonly programs: Domain;
     readonly stateRoot: string;
-    readonly written: ReadonlyMap<string, string>;
-    readonly flagged: ReadonlyMap<string, string>;
+    readonly values: SettingValues;
   },
   done: Reconciled,
 ): Promise<void> {
   const tried = new Set<string>();
   const wrote =
-    run.written.size > 0 || run.flagged.size > 0
-      ? await writeValues(transaction, run.stateRoot, run, done)
+    run.values.written.size > 0 || run.values.flagged.size > 0
+      ? await writeValues(transaction, run.stateRoot, run.values, done)
       : "not-needed";
   if (wrote !== "not-needed") tried.add(settingsEffect);
   if (wrote === "refused") return;
@@ -393,8 +394,7 @@ export function setup(
               look,
               programs: context.programs,
               stateRoot: wiring.stateRoot,
-              written: inputs.written,
-              flagged: inputs.flagged,
+              values: inputs,
             },
             done,
           ),

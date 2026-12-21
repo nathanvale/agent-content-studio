@@ -267,15 +267,16 @@ function flagValue(
   return parsed.ok ? parsed.value : undefined;
 }
 
+export type SettingValues = {
+  readonly written: ReadonlyMap<string, string>;
+  readonly flagged: ReadonlyMap<string, string>;
+};
+
 export async function resolveValues(
   questions: readonly Question[],
   asked: ReadonlySet<string>,
   sources: ValueSources,
-): Promise<{
-  readonly written: ReadonlyMap<string, string>;
-  readonly flagged: ReadonlyMap<string, string>;
-  readonly missing: readonly MissingValue[];
-}> {
+): Promise<SettingValues & { readonly missing: readonly MissingValue[] }> {
   const written = new Map<string, string>();
   const flagged = new Map<string, string>();
   const missing: MissingValue[] = [];
@@ -293,8 +294,7 @@ export async function resolveValues(
 
 export function settingsChanged(
   fresh: unknown,
-  written: ReadonlyMap<string, string>,
-  flagged: ReadonlyMap<string, string>,
+  { written, flagged }: SettingValues,
 ): ReadonlyMap<string, string> {
   return new Map(
     [
@@ -308,10 +308,9 @@ export function settingsChanged(
 
 export function settingsOf(
   stored: unknown,
-  written: ReadonlyMap<string, string>,
 ): Record<string, unknown> | undefined {
-  if (stored === undefined) return Object.fromEntries(written);
-  if (typeof stored !== "object" || stored === null || Array.isArray(stored))
-    return undefined;
-  return { ...stored, ...Object.fromEntries(written) };
+  if (stored === undefined) return {};
+  return typeof stored !== "object" || stored === null || Array.isArray(stored)
+    ? undefined
+    : { ...stored };
 }

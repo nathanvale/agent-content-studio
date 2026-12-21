@@ -84,7 +84,7 @@ describe("no account address in a program's words reaches Doctor, Setup or promo
     const address = `https://accounts.google.com/o/oauth2/auth?login_hint=${encodeURIComponent(keepAccount)}`;
     const fix = keepFixes({
       account: read,
-      folder: { ok: true, value: "made-up-keep-folder-01" },
+      folderUnset: false,
       credential: undefined,
       start: () =>
         Promise.resolve({

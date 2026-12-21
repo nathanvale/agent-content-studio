@@ -17,7 +17,11 @@ import {
   resolveValues,
   settingsFor,
 } from "../setup/rules.ts";
-import type { MissingValue, SignInRule } from "../setup/rules.ts";
+import type {
+  MissingValue,
+  SettingValues,
+  SignInRule,
+} from "../setup/rules.ts";
 import { settingsLayerOf } from "./setup-settings.ts";
 import type { Wiring } from "./wiring.ts";
 
@@ -31,11 +35,6 @@ type InputWiring = Pick<
 export type ChecksAndReport = {
   readonly checks: readonly Check[];
   readonly report: DoctorReport;
-};
-
-type Values = {
-  readonly written: ReadonlyMap<string, string>;
-  readonly flagged: ReadonlyMap<string, string>;
 };
 
 function textOption(
@@ -149,7 +148,7 @@ async function valuesFor(
   ask: ((question: Question) => Promise<string | undefined>) | null,
 ): Promise<
   | { readonly kind: "unreadable"; readonly cause: string }
-  | (Values & {
+  | (SettingValues & {
       readonly kind: "resolved";
       readonly missing: readonly MissingValue[];
     })
@@ -203,7 +202,7 @@ export async function settingValuesFor(
   wiring: InputWiring,
   input: unknown,
   first: ChecksAndReport,
-): Promise<Stop | (Values & { readonly kind: "ready" })> {
+): Promise<Stop | (SettingValues & { readonly kind: "ready" })> {
   const prompt = wiring.prompt;
   const values = await valuesFor(
     wiring,

@@ -363,7 +363,7 @@ describe("what a Keep Fix does when the Mac changed after Setup looked", () => {
     const asked: string[] = [];
     const fix = keepFixes({
       account: { ok: true, value: keepAccount },
-      folder: { ok: true, value: keepFolder },
+      folderUnset: false,
       credential: new TextEncoder().encode(clientFile),
       start: (_change, args) => {
         asked.push(args.join(" "));

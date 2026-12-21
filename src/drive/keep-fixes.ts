@@ -14,7 +14,7 @@ import { accountStatusOf, signInFlags } from "./sign-ins.ts";
 
 type FixTools = {
   readonly account: SettingRead;
-  readonly folder: SettingRead;
+  readonly folderUnset: boolean;
   readonly credential: Uint8Array | undefined;
   readonly start: StartProgram;
   readonly signIn: LocalSignIn;
@@ -221,7 +221,7 @@ function folderFix(owner: SettingRead, start: StartProgram): Fix {
 export function keepFixes(tools: FixTools): {
   readonly [I in KeepSetupCheck]?: Fix;
 } {
-  const { account, folder, credential, start } = tools;
+  const { account, folderUnset, credential, start } = tools;
   return {
     ...(credential === undefined
       ? {}
@@ -229,8 +229,6 @@ export function keepFixes(tools: FixTools): {
     ...(tools.clientChosen
       ? {}
       : { "keep.account.signed-in": signInFix(account, tools) }),
-    ...(folder.ok || folder.applicability !== "setup"
-      ? {}
-      : { "keep.folder.ready": folderFix(account, start) }),
+    ...(folderUnset ? { "keep.folder.ready": folderFix(account, start) } : {}),
   };
 }

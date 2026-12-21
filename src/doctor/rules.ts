@@ -66,6 +66,8 @@ type CheckEntry = CheckReport & {
   readonly port: CheckPort;
 };
 
+export type FixSetting = "keep-folder";
+
 export type FixEnding =
   | { readonly kind: "ended"; readonly exitCode: number; readonly said: string }
   | {
@@ -75,7 +77,7 @@ export type FixEnding =
     }
   | {
       readonly kind: "setting";
-      readonly setting: string;
+      readonly setting: FixSetting;
       readonly value: string;
     }
   | { readonly kind: "unconfirmed"; readonly cause: string };

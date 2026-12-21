@@ -1,7 +1,7 @@
-import { mkdir } from "node:fs/promises";
+import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { writeRootedFile } from "agent-cli-kernel/rooted-file";
-import type { FixEnding } from "../doctor/rules.ts";
+import type { FixEnding, FixSetting } from "../doctor/rules.ts";
 import { fieldOf } from "../settings/rules.ts";
 import { settingsOf } from "../setup/rules.ts";
 import { readSettingsLayer } from "./keep-settings.ts";
@@ -14,8 +14,7 @@ export function settingsLayerOf(
   | { readonly kind: "read"; readonly value: Record<string, unknown> }
   | { readonly kind: "unreadable"; readonly cause: string } {
   const layer = readSettingsLayer(stateRoot);
-  const value =
-    layer.kind === "read" ? settingsOf(layer.value, new Map()) : undefined;
+  const value = layer.kind === "read" ? settingsOf(layer.value) : undefined;
   return value === undefined
     ? {
         kind: "unreadable",
@@ -24,19 +23,33 @@ export function settingsLayerOf(
     : { kind: "read", value };
 }
 
-export async function writeSettings(
+type SettingsSave =
+  | { readonly kind: "saved" }
+  | { readonly kind: "unreadable"; readonly cause: string }
+  | { readonly kind: "unwritten"; readonly reason: string };
+
+export function writeSettings(
   stateRoot: string,
-  settings: Record<string, unknown>,
-) {
-  await mkdir(stateRoot, { recursive: true });
-  return writeRootedFile(
+  changesOf: (stored: Record<string, unknown>) => ReadonlyMap<string, string>,
+): SettingsSave {
+  const fresh = settingsLayerOf(stateRoot);
+  if (fresh.kind === "unreadable") return fresh;
+  const changes = changesOf(fresh.value);
+  if (changes.size === 0) return { kind: "saved" };
+  mkdirSync(stateRoot, { recursive: true });
+  const wrote = writeRootedFile(
     stateRoot,
     settingsFile,
-    new TextEncoder().encode(`${JSON.stringify(settings, null, 2)}\n`),
+    new TextEncoder().encode(
+      `${JSON.stringify({ ...fresh.value, ...Object.fromEntries(changes) }, null, 2)}\n`,
+    ),
   );
+  return wrote.kind === "written" && settingsMatch(stateRoot, changes)
+    ? { kind: "saved" }
+    : { kind: "unwritten", reason: wrote.kind };
 }
 
-export function settingsMatch(
+function settingsMatch(
   stateRoot: string,
   written: ReadonlyMap<string, string>,
 ): boolean {
@@ -48,32 +61,38 @@ export function settingsMatch(
 }
 
 type SavedSetting =
-  | { readonly kind: "saved"; readonly setting: string }
+  | { readonly kind: "saved"; readonly setting: FixSetting }
   | Extract<FixEnding, { readonly kind: "person" | "unconfirmed" }>;
 
-export async function writeMissingSetting(
+export function writeMissingSetting(
   stateRoot: string,
-  found: { readonly setting: string; readonly value: string },
-): Promise<SavedSetting> {
+  found: { readonly setting: FixSetting; readonly value: string },
+): SavedSetting {
   const { setting, value } = found;
-  const fresh = settingsLayerOf(stateRoot);
-  if (fresh.kind === "unreadable")
-    return { kind: "unconfirmed", cause: fresh.cause };
-  if (fieldOf(fresh.value, setting) !== undefined)
-    return {
-      kind: "person",
-      said: `The ${setting} Setting was already set, so Setup left it alone.`,
-      signIns: "go-on",
-    };
-  const wrote = await writeSettings(stateRoot, {
-    ...fresh.value,
-    [setting]: value,
+  let alreadySet = false;
+  const save = writeSettings(stateRoot, (stored) => {
+    alreadySet = fieldOf(stored, setting) !== undefined;
+    return new Map(alreadySet ? [] : [[setting, value]]);
   });
-  return wrote.kind === "written" &&
-    settingsMatch(stateRoot, new Map([[setting, value]]))
-    ? { kind: "saved", setting }
-    : {
+  switch (save.kind) {
+    case "unreadable":
+      return { kind: "unconfirmed", cause: save.cause };
+    case "unwritten":
+      return {
         kind: "unconfirmed",
-        cause: `The user Settings file did not take the ${setting} Setting (${wrote.kind}).`,
+        cause: `The user Settings file did not take the ${setting} Setting (${save.reason}).`,
       };
+    case "saved":
+      return alreadySet
+        ? {
+            kind: "person",
+            said: `The ${setting} Setting was already set, so Setup left it alone.`,
+            signIns: "go-on",
+          }
+        : { kind: "saved", setting };
+    default: {
+      const unhandled: never = save;
+      return unhandled;
+    }
+  }
 }

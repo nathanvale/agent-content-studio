@@ -140,18 +140,21 @@ function accountRead(
 
 export function keepCheckSettings(stateRoot: string): {
   readonly folder: SettingRead;
+  readonly folderUnset: boolean;
   readonly account: SettingRead;
 } {
   const layer = userLayerFrom(stateRoot, keepWords);
   if (!layer.ok) {
     const unusable = { ...layer, applicability: "person" } as const;
-    return { folder: unusable, account: unusable };
+    return { folder: unusable, folderUnset: false, account: unusable };
   }
   const { settings, where } = layer.value;
+  const folderUnset = fieldOf(settings, "keep-folder") === undefined;
   return {
+    folderUnset,
     folder: settingRead(
       resolveKeepSetting(settings, where),
-      fieldOf(settings, "keep-folder") === undefined
+      folderUnset
         ? {
             applicability: "setup",
             repair: `Let Setup make a Keep folder and save its ID in the keep-folder Setting: run ${setupCommand}`,
