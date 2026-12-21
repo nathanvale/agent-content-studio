@@ -13,6 +13,8 @@ import { credentialCause } from "../drive/credential.ts";
 import { keepFixes } from "../drive/keep-fixes.ts";
 import { localSignIn } from "../shared/local-sign-in.ts";
 import type { LocalSignIn } from "../shared/local-sign-in.ts";
+import { programEnvironment } from "./program-environment.ts";
+import type { Environment } from "./program-environment.ts";
 import { keepFind } from "./program-find.ts";
 import type { ProgramFind } from "./program-find.ts";
 import { programStart } from "./program-start.ts";
@@ -58,13 +60,24 @@ type Start = (request: ProgramRequest) => Promise<ProgramResult>;
 
 export const keepProgram = "gog";
 
-function gogThrough(start: Start, find: ProgramFind) {
+const otherIdentities = {
+  GOG_ACCESS_TOKEN: undefined,
+  GOG_AUTH_MODE: undefined,
+  GOG_GOOGLE_API_BASE_URL: undefined,
+};
+
+function gogThrough(
+  start: Start,
+  find: ProgramFind,
+  environment: Record<string, string>,
+) {
   return async (args: readonly string[], timeoutMilliseconds: number) => {
     const path = await find(start);
     if (path === null) return { notInstalled: true as const };
     const ran = await start({
       executable: boundary.path(path),
       args,
+      environment,
       timeoutMilliseconds,
       outputLimitBytes: 4_194_304,
       shutdownMilliseconds: 2_000,
@@ -108,8 +121,11 @@ export function driveKeepChecksFor(
     readonly now: () => number;
     readonly signInMilliseconds?: number;
   } = { timeoutMilliseconds: 10_000, now: () => Date.now() },
-  signIn: LocalSignIn = localSignIn(process.env, process.platform),
+  environment: Environment = process.env,
+  signIn: LocalSignIn = localSignIn(environment, process.platform),
 ): Wiring["checks"] {
+  const gogEnvironment = programEnvironment(environment, otherIdentities);
+  const clientChosen = (environment.GOG_CLIENT ?? "").trim() !== "";
   return (inspect, files) => {
     const gog = keepFind(find);
     const settings = keepCheckSettings(stateRoot);
@@ -117,14 +133,20 @@ export function driveKeepChecksFor(
     return driveKeepChecks({
       ...settings,
       credentialGiven: credential !== undefined,
+      clientChosen,
       fixes: keepFixes({
         ...settings,
         credential,
-        start: programStart({ name: keepProgram, find: gog }),
+        start: programStart({
+          name: keepProgram,
+          find: gog,
+          environment: gogEnvironment,
+        }),
+        clientChosen,
         signIn,
         signInMilliseconds: limits.signInMilliseconds ?? 600_000,
       }),
-      gog: gogThrough(inspect, gog),
+      gog: gogThrough(inspect, gog, gogEnvironment),
       now: limits.now,
       timeoutMilliseconds: limits.timeoutMilliseconds,
     });
@@ -134,7 +156,9 @@ export function driveKeepChecksFor(
 export function driveKeepFor(
   stateRoot: string,
   find: ProgramFind,
+  environment: Environment = process.env,
 ): Ports["keep"] {
+  const gogEnvironment = programEnvironment(environment, otherIdentities);
   const settings = () => keepSettingsFromState(stateRoot);
   return {
     kind: "per-run",
@@ -145,7 +169,7 @@ export function driveKeepFor(
       if (!folder.ok) return folder;
       const gog = keepFind(find);
       const through = (start: Start) => {
-        const run = gogThrough(start, gog);
+        const run = gogThrough(start, gog, gogEnvironment);
         return (args: readonly string[]) => run(args, 300_000);
       };
       return {

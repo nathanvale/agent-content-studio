@@ -6,6 +6,7 @@ import { keepCopyFor } from "../src/keep/rules.ts";
 import { keepContract } from "./support/contracts/other-ports.ts";
 import { RecordedDrive, keepFolder } from "./support/fakes/drive.ts";
 import { makePreview, skeleton } from "./support/skeleton.ts";
+import { gogAgain } from "./support/fakes/drive.ts";
 
 function driveKeep(drive: RecordedDrive, folder = keepFolder): DriveKeep {
   return new DriveKeep({
@@ -268,7 +269,7 @@ describe(`the drive Keep Adapter over ${RecordedDrive.provisional ? "provisional
   test("gog without its OAuth client is refused with the gog auth credentials repair, by ready and by put", async () => {
     const drive = new RecordedDrive({ signedOut: true });
     const keep = driveKeep(drive);
-    const repair = `Give gog its OAuth client with gog auth credentials <the OAuth client ID JSON file>, then sign in with gog auth add ${madeUpAccount} --services drive, then run this command again.`;
+    const repair = `Give gog its OAuth client with gog auth credentials <the OAuth client ID JSON file>, then sign in. ${gogAgain} Then run this command again.`;
     expect(await keep.ready()).toEqual({
       kind: "refused",
       cause:
@@ -448,7 +449,7 @@ describe("artifact promote with the drive Keep Adapter", () => {
       expect(await studio.run(["artifact", "promote", key])).toMatchObject({
         causeCode: "DOMAIN_KEEP_REFUSED",
         exitCode: 3,
-        message: `gog is not signed in to Drive (OAuth client credentials missing (OAuth client ID JSON)). Give gog its OAuth client with gog auth credentials <the OAuth client ID JSON file>, then sign in with gog auth add ${madeUpAccount} --services drive, then run this command again.`,
+        message: `gog is not signed in to Drive (OAuth client credentials missing (OAuth client ID JSON)). Give gog its OAuth client with gog auth credentials <the OAuth client ID JSON file>, then sign in. ${gogAgain} Then run this command again.`,
       });
       expect(studio.fakes.studio.created.length).toBe(1);
     } finally {

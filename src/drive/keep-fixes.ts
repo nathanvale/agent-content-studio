@@ -10,7 +10,7 @@ import type { SettingRead } from "../settings/rules.ts";
 import type { LocalSignIn } from "../shared/local-sign-in.ts";
 import { fieldOf } from "../settings/rules.ts";
 import { decodeDrive, parseDrive } from "./rules.ts";
-import { accountStatusOf } from "./sign-ins.ts";
+import { accountStatusOf, signInFlags } from "./sign-ins.ts";
 
 type FixTools = {
   readonly account: SettingRead;
@@ -19,6 +19,7 @@ type FixTools = {
   readonly start: StartProgram;
   readonly signIn: LocalSignIn;
   readonly signInMilliseconds: number;
+  readonly clientChosen: boolean;
 };
 
 type Change = Parameters<Fix["run"]>[0];
@@ -26,7 +27,6 @@ type Change = Parameters<Fix["run"]>[0];
 const quiet = ["--json", "--no-input"];
 const limits = { timeoutMilliseconds: 60_000 };
 const folderName = "Agent Content Studio Keep";
-const driveOnly = ["--services", "drive", "--drive-scope", "file"];
 const again = `run ${setupCommand} again`;
 const googleSignIn = "https://accounts.google.com/";
 
@@ -135,7 +135,7 @@ function remoteEnding(ran: ProgramEnding, cause: string): FixEnding {
       `gog gave no Google sign-in address, and this Mac's screen cannot be used (${cause}). Look with gog auth status, then ${again}.`,
     );
   return forPerson(
-    `This Mac's screen cannot be used (${cause}), so the person signs in from any browser within 10 minutes. First open ${address} and sign in as the keep-account Setting's account. The browser then ends on an address that starts with http://127.0.0.1 and does not load: copy it. Then run gog auth add <keep-account> ${driveOnly.join(" ")} --remote --step 2 --auth-url '<the copied address>' and ${again}.`,
+    `This Mac's screen cannot be used (${cause}), so the person signs in from any browser within 10 minutes. First open ${address} and sign in as the keep-account Setting's account. The browser then ends on an address that starts with http://127.0.0.1 and does not load: copy it. Then run gog auth add <keep-account> ${signInFlags.join(" ")} --remote --step 2 --auth-url '<the copied address>' and ${again}.`,
     "stop",
   );
 }
@@ -149,7 +149,7 @@ function signInFix(owner: SettingRead, tools: FixTools): Fix {
       person: true,
     },
     async (account, change) => {
-      const add = ["auth", "add", account, ...driveOnly];
+      const add = ["auth", "add", account, ...signInFlags];
       if (!signIn.ok)
         return remoteEnding(
           await start(
@@ -226,7 +226,9 @@ export function keepFixes(tools: FixTools): {
     ...(credential === undefined
       ? {}
       : { "keep.client.present": credentialFix(account, credential, start) }),
-    "keep.account.signed-in": signInFix(account, tools),
+    ...(tools.clientChosen
+      ? {}
+      : { "keep.account.signed-in": signInFix(account, tools) }),
     ...(folder.ok || folder.applicability !== "setup"
       ? {}
       : { "keep.folder.ready": folderFix(account, start) }),

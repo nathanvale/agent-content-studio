@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import { DriveKeep } from "../src/drive/keep.ts";
-import { RecordedDrive, keepFolder } from "./support/fakes/drive.ts";
+import { gogAgain, RecordedDrive, keepFolder } from "./support/fakes/drive.ts";
 
 const madeUpAccount = "made-up@example.com";
 
@@ -16,7 +16,7 @@ test.each([
     },
     cause:
       "gog is not signed in to Drive (OAuth client credentials missing (OAuth client ID JSON))",
-    repair: `Give gog its OAuth client with gog auth credentials <the OAuth client ID JSON file>, then sign in with gog auth add ${madeUpAccount} --services drive, then run this command again.`,
+    repair: `Give gog its OAuth client with gog auth credentials <the OAuth client ID JSON file>, then sign in. ${gogAgain} Then run this command again.`,
   },
   {
     exit: {
@@ -49,7 +49,7 @@ test.each([
       stderr: "Error: made-up expired token\n",
     },
     cause: "gog is not signed in to Drive (Error: made-up expired token)",
-    repair: `Sign gog in again with gog auth add ${madeUpAccount} --services drive, check it with gog auth list --check, then run this command again.`,
+    repair: `Sign gog in again. ${gogAgain} Check it with gog auth list --check, then run this command again.`,
   },
   {
     exit: {

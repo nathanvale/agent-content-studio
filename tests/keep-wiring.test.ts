@@ -155,8 +155,8 @@ describe("the drive Keep Adapter in the composition root", () => {
       );
       const badAccount = await ready();
       expect({ noAccount, badAccount }).toEqual({
-        noAccount: `The keep-account Setting is not set in the user Layer at ${where}. Add { "keep-account": "<the Google account that owns the keep-folder>" } to ${where}, then run this command again. gog auth list names the accounts gog has signed in; sign one in with gog auth add <account> --services drive.`,
-        badAccount: `The keep-account Setting in ${where} is not a Google account: one email address. Write the Google account's email address into ${where} as { "keep-account": "<the Google account that owns the keep-folder>" }. gog auth list names the accounts gog has signed in; sign one in with gog auth add <account> --services drive.`,
+        noAccount: `The keep-account Setting is not set in the user Layer at ${where}. Add { "keep-account": "<the Google account that owns the keep-folder>" } to ${where}, then run this command again. gog auth list names the accounts gog has signed in; sign in one that is not there yet with gog auth add <account> --services drive --drive-scope file.`,
+        badAccount: `The keep-account Setting in ${where} is not a Google account: one email address. Write the Google account's email address into ${where} as { "keep-account": "<the Google account that owns the keep-folder>" }. gog auth list names the accounts gog has signed in; sign in one that is not there yet with gog auth add <account> --services drive --drive-scope file.`,
       });
       expect({ unset, unreadable, malformed, set }).toEqual({
         unset: `The keep-folder Setting is not set in the user Layer at ${where}. Write { "keep-folder": "<the ID of a Drive folder you own>" } to ${where}, then run this command again.`,
@@ -181,7 +181,7 @@ describe("the drive Keep Adapter in the composition root", () => {
         kind: "refused",
         cause: "The Keep Port runs gog, and gog is not on PATH",
         repair:
-          "Install gog, sign it in with gog auth add <your Google account> --services drive, then run this command again.",
+          "Install gog. If gog auth list does not name your Google account, sign it in with gog auth add <your Google account> --services drive --drive-scope file. Then run this command again.",
       });
     } finally {
       rmSync(home, { recursive: true });
@@ -287,7 +287,7 @@ test("the released CLI promotes through the drive Keep Adapter: it reads keep-fo
       noGog: {
         exitCode: 3,
         stderr:
-          "agent-content-studio: The Keep Port runs gog, and gog is not on PATH. Install gog, sign it in with gog auth add <your Google account> --services drive, then run this command again. [DOMAIN_KEEP_REFUSED]\nRepair: Do what the message names: follow the Keep Adapter's repair, or set the keep-folder or keep-account Setting in user state. Then run this command again.\n",
+          "agent-content-studio: The Keep Port runs gog, and gog is not on PATH. Install gog. If gog auth list does not name your Google account, sign it in with gog auth add <your Google account> --services drive --drive-scope file. Then run this command again. [DOMAIN_KEEP_REFUSED]\nRepair: Do what the message names: follow the Keep Adapter's repair, or set the keep-folder or keep-account Setting in user state. Then run this command again.\n",
       },
     });
   } finally {

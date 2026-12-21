@@ -53,6 +53,7 @@ export function fakeKeepGog(script: Script = {}) {
     [
       "#!/bin/sh",
       `printf '%s\\n' "$*" >> "${path("calls")}"`,
+      `printf '%s|' "$GOG_CLIENT" "$GOG_ACCESS_TOKEN" "$GOG_AUTH_MODE" "$GOG_GOOGLE_API_BASE_URL" "$GOG_HOME" >> "${path("environment")}"; echo >> "${path("environment")}"`,
       'case "$*" in',
       `  *"auth status"*) ${answers("status", script.status ?? "auth-status")} ;;`,
       `  *"auth credentials list"*) ${answers("clients", "auth-credentials-list")} ;;`,
@@ -79,6 +80,7 @@ export function fakeKeepGog(script: Script = {}) {
     calls,
     callsWith: (words: string) =>
       calls().filter((call) => call.includes(words)),
+    environments: () => [...new Set(read("environment").trim().split("\n"))],
     handed: () => read("handed"),
     childPid: () => Number(read("child.pid")),
   };

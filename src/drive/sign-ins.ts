@@ -1,12 +1,16 @@
 import { fieldOf } from "../settings/rules.ts";
 
+export const signInFlags = ["--services", "drive", "--drive-scope", "file"];
+export const signInText = `Look at the keep-account Setting's account in gog auth list --json first. If it has no sign-in there, or its scopes show only drive.file, run gog auth add <keep-account> ${signInFlags.join(" ")}. A new sign-in replaces a wider one and narrows it, so to keep that access sign in again with the services and scopes it has now, drive among them.`;
+
 type SignIn = {
   readonly email: string;
   readonly client: string;
   readonly serviceAccount: boolean;
   readonly services: readonly string[];
+  readonly scopes: readonly string[];
   readonly createdAt: number | undefined;
-  readonly valid: boolean;
+  readonly valid: boolean | undefined;
   readonly error: string;
 };
 
@@ -17,25 +21,48 @@ type AccountStatus = {
 };
 
 const defaultClient = "default";
+const thisToolScopes = new Set([
+  "https://www.googleapis.com/auth/drive.file",
+  "https://www.googleapis.com/auth/userinfo.email",
+  "email",
+  "openid",
+]);
 
 function textAt(entry: unknown, key: string): string {
   const value = fieldOf(entry, key);
   return typeof value === "string" ? value : "";
 }
 
+function textsAt(entry: unknown, key: string): readonly string[] | undefined {
+  const value = fieldOf(entry, key) ?? [];
+  return Array.isArray(value) && value.every((each) => typeof each === "string")
+    ? value
+    : undefined;
+}
+
 function signInOf(entry: unknown): SignIn | undefined {
-  const email = fieldOf(entry, "email");
-  if (typeof email !== "string") return undefined;
+  const email = textAt(entry, "email");
+  const auth = textAt(entry, "auth");
+  const services = textsAt(entry, "services");
+  const scopes = textsAt(entry, "scopes");
+  if (
+    email === "" ||
+    auth === "" ||
+    services === undefined ||
+    scopes === undefined
+  )
+    return undefined;
   const createdAt = Date.parse(textAt(entry, "created_at"));
   const client = textAt(entry, "client").trim();
-  const services = fieldOf(entry, "services");
+  const valid = fieldOf(entry, "valid");
   return {
     email,
     client: client === "" ? defaultClient : client,
-    serviceAccount: textAt(entry, "auth") === "service_account",
-    services: Array.isArray(services) ? services.map(String) : [],
+    serviceAccount: auth === "service_account",
+    services,
+    scopes,
     createdAt: Number.isNaN(createdAt) ? undefined : createdAt,
-    valid: fieldOf(entry, "valid") === true,
+    valid: typeof valid === "boolean" ? valid : undefined,
     error: textAt(entry, "error"),
   };
 }
@@ -51,12 +78,16 @@ export function signInsOf(listed: unknown): readonly SignIn[] | undefined {
 export function accountStatusOf(status: unknown): AccountStatus | undefined {
   const account = fieldOf(status, "account");
   const client = textAt(account, "client");
-  return client === ""
+  const credentialExists = fieldOf(account, "credentials_exists");
+  const preferred = textAt(account, "auth_preferred");
+  return client === "" ||
+    typeof credentialExists !== "boolean" ||
+    preferred === ""
     ? undefined
     : {
-        credentialExists: fieldOf(account, "credentials_exists") === true,
+        credentialExists,
         client,
-        serviceAccount: textAt(account, "auth_preferred") === "service_account",
+        serviceAccount: preferred === "service_account",
       };
 }
 
@@ -86,6 +117,10 @@ export function signInForDrive({ serviceAccount, services }: SignIn): boolean {
   return serviceAccount || services.length === 0 || services.includes("drive");
 }
 
-export function signInForOther({ services }: SignIn): boolean {
-  return services.some((service) => service !== "drive");
+export function signInFromSetup({ services, scopes }: SignIn): boolean {
+  return (
+    services.length > 0 &&
+    scopes.length > 0 &&
+    scopes.every((scope) => thisToolScopes.has(scope))
+  );
 }

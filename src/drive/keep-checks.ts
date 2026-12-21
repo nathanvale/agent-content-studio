@@ -8,7 +8,9 @@ import {
   accountSignInFrom,
   accountStatusOf,
   signInForDrive,
-  signInForOther,
+  signInText,
+  signInFlags,
+  signInFromSetup,
   signInsOf,
 } from "./sign-ins.ts";
 
@@ -24,6 +26,7 @@ type CheckTools = {
   readonly now: () => number;
   readonly timeoutMilliseconds: number;
   readonly credentialGiven?: boolean;
+  readonly clientChosen?: boolean;
   readonly fixes?: Parameters<typeof keepChecks>[1];
 };
 
@@ -42,8 +45,11 @@ const testingSignInMilliseconds = 7 * 24 * 60 * 60 * 1000;
 const quiet = ["--json", "--no-input"];
 const clientRepair = `Create a Desktop OAuth client in Google Cloud and download its JSON file, then run ${setupCommand} --google-client <the client file>`;
 const signInRepair = `Sign gog in as the keep-account Setting's account: run ${setupCommand}`;
-const widerSignInRepair = `Signing in again replaces this sign-in, so Setup leaves it to you: run gog auth add <keep-account> --services <the services it has now>,drive --drive-scope file, then run ${setupCommand}`;
-const driveAccessRepair = `Give gog Drive access again with gog auth add <keep-account> --services drive --drive-scope file, then run ${setupCommand}`;
+const widerSignInRepair = `Signing in again replaces this sign-in and narrows it to the services and scopes you name, so Setup leaves it to you: gog auth list --json shows what it covers now. To keep that access, run gog auth add <keep-account> with those same services and scopes, drive among them. To limit gog to the files this tool makes, run gog auth add <keep-account> ${signInFlags.join(" ")}. Then run ${setupCommand}`;
+const clientChosenRepair = `Run unset GOG_CLIENT, then run ${setupCommand}`;
+const clientChosenCause =
+  "GOG_CLIENT is set, and gog saves the client of a sign-in made with it as the one it uses for this account everywhere.";
+const driveAccessRepair = `Give gog Drive access again. ${signInText} Then run ${setupCommand}`;
 const otherFolderRepair = `Correct the keep-folder Setting in the user Settings file, or remove it from there so Setup makes a new folder, then run ${setupCommand}`;
 
 function waitFor(cause: string): CheckReport {
@@ -178,6 +184,11 @@ export function driveKeepChecks(tools: CheckTools) {
     }
   }
 
+  const signInNeeded = (cause: string) =>
+    tools.clientChosen === true
+      ? personFix(`${cause} ${clientChosenCause}`, clientChosenRepair)
+      : setupFix(cause, signInRepair);
+
   const noClient = (tools.credentialGiven === true ? setupFix : personFix)(
     "gog has no Google client (an OAuth client ID JSON file) for the keep-account Setting's account.",
     clientRepair,
@@ -213,7 +224,7 @@ export function driveKeepChecks(tools: CheckTools) {
       ? {
           kind: "unknown" as const,
           report: unknownReport(
-            `${what} did not say which Google client the keep-account Setting's account uses.`,
+            `${what} did not say which Google client the keep-account Setting's account uses, or whether gog has it.`,
           ),
         }
       : { kind: "status" as const, status };
@@ -285,22 +296,28 @@ export function driveKeepChecks(tools: CheckTools) {
     );
     if (found.kind === "unknown") return found.report;
     if (found.kind === "other-client")
-      return setupFix(
+      return signInNeeded(
         "The keep-account Setting's account is signed in to gog only under a Google client that gog does not use for it, so Drive calls would not use that sign-in.",
-        signInRepair,
       );
     if (found.kind === "none")
-      return setupFix(
+      return signInNeeded(
         found.total === 0
           ? "No account is signed in to gog."
           : `A different account is signed in to gog: the keep-account Setting's account is not one of its ${String(found.total)} signed-in accounts.`,
-        signInRepair,
       );
     const { signIn } = found;
     if (!signInForDrive(signIn))
       return personFix(
         "The keep-account Setting's gog sign-in has no Drive access.",
         widerSignInRepair,
+      );
+    if (signIn.valid === undefined)
+      return unknownReport(
+        "gog auth list --check did not say whether Google accepts the keep-account Setting's sign-in.",
+      );
+    if (signIn.valid && signIn.services.length === 0)
+      return unknownReport(
+        "gog recorded no services for the keep-account Setting's sign-in, so the Keep Port cannot tell whether it covers Drive. gog auth list --json shows what gog recorded.",
       );
     if (signIn.valid)
       return pass(
@@ -309,9 +326,9 @@ export function driveKeepChecks(tools: CheckTools) {
     const error = hidden(firstLine(signIn.error));
     if (error.includes("invalid_grant")) {
       const cause = `Google refused the keep-account Setting's sign-in as expired or revoked (a Google client in Testing ends sign-ins after 7 days): ${error}`;
-      return signInForOther(signIn)
-        ? personFix(cause, widerSignInRepair)
-        : setupFix(cause, signInRepair);
+      return signInFromSetup(signIn)
+        ? signInNeeded(cause)
+        : personFix(cause, widerSignInRepair);
     }
     return waitFor(
       `gog could not check the keep-account Setting's sign-in: ${error}`,

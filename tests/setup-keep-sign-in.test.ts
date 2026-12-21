@@ -48,6 +48,7 @@ function mac(
             ? {}
             : { signInMilliseconds: options.signInMilliseconds }),
         },
+        { PATH: `${fake.root}:/usr/bin:/bin` },
         options.noScreen === true
           ? { ok: false, cause: "this run came in over SSH" }
           : { ok: true },
@@ -376,6 +377,7 @@ describe("what a Keep Fix does when the Mac changed after Setup looked", () => {
       },
       signIn: { ok: true },
       signInMilliseconds: 600_000,
+      clientChosen: false,
     })["keep.client.present"];
     expect(
       await fix?.run(() => Promise.reject(new Error("no program runs here"))),

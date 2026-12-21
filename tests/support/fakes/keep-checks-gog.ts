@@ -13,6 +13,8 @@ type Client =
   | "auth-status-home-client"
   | "auth-status-service-account"
   | "auth-status-no-client-name"
+  | "auth-status-no-credential-field"
+  | "auth-status-no-preferred-field"
   | "auth-credentials-list";
 type SignIns =
   | "auth-list"
@@ -30,7 +32,14 @@ type Account =
   | "auth-list-check-gmail-only"
   | "auth-list-check-expired-with-gmail"
   | "auth-list-check-unnamed-client"
-  | "auth-list-check-service-account";
+  | "auth-list-check-service-account"
+  | "auth-list-check-expired-full-drive"
+  | "auth-list-check-expired-no-scopes"
+  | "auth-list-check-expired-no-services"
+  | "auth-list-check-expired-drive-and-more"
+  | "auth-list-check-no-services"
+  | "auth-list-check-no-valid"
+  | "auth-list-check-no-auth";
 type Folder =
   | "drive-get-folder"
   | "drive-get-folder-read-only"

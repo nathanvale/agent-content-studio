@@ -317,3 +317,6 @@ export class RecordedDrive {
     return this.shaped(this.outputs.upload, [entry]);
   }
 }
+
+export const gogAgain =
+  "Look at the keep-account Setting's account in gog auth list --json first. If it has no sign-in there, or its scopes show only drive.file, run gog auth add <keep-account> --services drive --drive-scope file. A new sign-in replaces a wider one and narrows it, so to keep that access sign in again with the services and scopes it has now, drive among them.";

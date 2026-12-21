@@ -8,6 +8,7 @@ import {
   decodeDrive,
   parseDrive,
 } from "./rules.ts";
+import { signInText, signInFlags } from "./sign-ins.ts";
 
 type GogExit = Parameters<typeof decodeDrive>[0];
 
@@ -15,8 +16,7 @@ const notStartedRepair =
   "Check that gog is installed and runs from a terminal, then run this command again";
 const notInstalled = {
   cause: "The Keep Port runs gog, and gog is not on PATH",
-  repair:
-    "Install gog, sign it in with gog auth add <your Google account> --services drive, then run this command again.",
+  repair: `Install gog. If gog auth list does not name your Google account, sign it in with gog auth add <your Google account> ${signInFlags.join(" ")}. Then run this command again.`,
 };
 type DriveItem = Extract<
   ReturnType<typeof parseDrive>,
@@ -44,20 +44,19 @@ const contentHashPattern = /^[0-9a-f]{64}$/;
 const rerun = "artifact promote <artifact>";
 
 function withAccountHint(repair: string): string {
-  return `${repair} gog auth list names the accounts gog has signed in; sign one in with gog auth add <account> --services drive.`;
+  return `${repair} gog auth list names the accounts gog has signed in; sign in one that is not there yet with gog auth add <account> ${signInFlags.join(" ")}.`;
 }
 
 function signInRepair(
   reason: "no-account" | "no-credentials" | "no-token",
-  account: string,
 ): string {
   switch (reason) {
     case "no-account":
       return "Set the keep-account Setting in the user Layer to the gog account that owns the keep-folder (gog auth list names them), then run this command again.";
     case "no-credentials":
-      return `Give gog its OAuth client with gog auth credentials <the OAuth client ID JSON file>, then sign in with gog auth add ${account} --services drive, then run this command again.`;
+      return `Give gog its OAuth client with gog auth credentials <the OAuth client ID JSON file>, then sign in. ${signInText} Then run this command again.`;
     case "no-token":
-      return `Sign gog in again with gog auth add ${account} --services drive, check it with gog auth list --check, then run this command again.`;
+      return `Sign gog in again. ${signInText} Check it with gog auth list --check, then run this command again.`;
     default: {
       const unhandled: never = reason;
       return unhandled;
@@ -117,7 +116,7 @@ export class DriveKeep implements KeepPort {
       case "signed-out":
         throw refusedWith(
           `gog is not signed in to Drive (${answer.cause})`,
-          signInRepair(answer.reason, account.value),
+          signInRepair(answer.reason),
         );
       case "rate-limited":
         throw refusedWith(
@@ -241,7 +240,7 @@ export class DriveKeep implements KeepPort {
         return {
           kind: "refused",
           cause: `gog is not signed in to Drive (${answer.cause})`,
-          repair: signInRepair(answer.reason, account),
+          repair: signInRepair(answer.reason),
         };
       case "missing":
         return {
