@@ -1,4 +1,5 @@
-import { expect, test } from "bun:test";
+import { describe, expect, test } from "bun:test";
+import { signInsOf } from "../src/drive/sign-ins.ts";
 import { DriveKeep } from "../src/drive/keep.ts";
 import { gogAgain, RecordedDrive, keepFolder } from "./support/fakes/drive.ts";
 
@@ -75,3 +76,27 @@ test.each([
     expect(await keep.ready()).toEqual({ kind: "refused", cause, repair });
   },
 );
+
+describe("the client of a gog sign-in", () => {
+  const listed = (client: unknown) => ({
+    accounts: [
+      {
+        email: "keep@example.com",
+        client,
+        services: ["drive"],
+        auth: "oauth",
+      },
+    ],
+  });
+
+  test.each([null, "", "  "])("%p counts as gog's default client", (client) => {
+    expect(signInsOf(listed(client))?.[0]?.client).toBe("default");
+  });
+
+  test.each([[5], [true], [["work"]], [{ name: "work" }]])(
+    "%p is no client gog writes, so the list cannot be read",
+    (client) => {
+      expect(signInsOf(listed(client))).toBeUndefined();
+    },
+  );
+});

@@ -45,7 +45,9 @@ function signInOf(entry: unknown): SignIn | undefined {
   const auth = textAt(entry, "auth");
   const services = textsAt(entry, "services");
   const scopes = textsAt(entry, "scopes");
+  const rawClient = fieldOf(entry, "client") ?? "";
   if (
+    typeof rawClient !== "string" ||
     email === "" ||
     auth === "" ||
     services === undefined ||
@@ -53,7 +55,7 @@ function signInOf(entry: unknown): SignIn | undefined {
   )
     return undefined;
   const createdAt = Date.parse(textAt(entry, "created_at"));
-  const client = textAt(entry, "client").trim();
+  const client = rawClient.trim();
   const valid = fieldOf(entry, "valid");
   return {
     email,
