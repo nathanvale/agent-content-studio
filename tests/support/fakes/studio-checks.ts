@@ -24,10 +24,20 @@ export type SignInOutput =
   | "crashed"
   | "timeout";
 
-const studioSignInFixture = join(
-  import.meta.dir,
-  "../../fixtures/studio-checks/sign-in-0.20.3.json",
-);
+export type StartOutput =
+  | "default-profile"
+  | "profiles-none"
+  | "profiles-same-account"
+  | "profiles-other-account"
+  | "profiles-folded-account"
+  | "profiles-unknown-account"
+  | "profiles-invalid"
+  | "profiles-crashed"
+  | "sign-in-done"
+  | "sign-in-timeout"
+  | "sign-in-refused";
+
+const studioFixtures = join(import.meta.dir, "../../fixtures/studio-checks");
 
 export const studioAccount = "studio@example.com";
 export const otherAccount = "someone-else@example.com";
@@ -37,13 +47,18 @@ export const foldedAccount =
   "studio.with-a-very-long-local-part.with-a-very-long-local-part.for-a-made-up-account@example.com";
 export const colouredAccount = "42@example.com";
 
-const outputs = fieldOf(
-  JSON.parse(readFileSync(studioSignInFixture, "utf8")),
-  "outputs",
+const outputs = ["sign-in-0.20.3.json", "sign-in-start-0.20.3.json"].map(
+  (file) =>
+    fieldOf(
+      JSON.parse(readFileSync(join(studioFixtures, file), "utf8")),
+      "outputs",
+    ),
 );
 
-export function studioSignInOutput(name: SignInOutput): HandMade {
-  const raw = fieldOf(outputs, name);
+export function studioSignInOutput(name: SignInOutput | StartOutput): HandMade {
+  const raw = outputs
+    .map((each) => fieldOf(each, name))
+    .find((each) => each !== undefined);
   const [args, exitCode, stdout, stderr] = [
     "args",
     "exitCode",

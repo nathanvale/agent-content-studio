@@ -11,6 +11,7 @@ import { setupChecks } from "../doctor/rules.ts";
 import type { FixEnding, FixProgram, ProgramRun } from "../doctor/rules.ts";
 import { publishChecks } from "../publish/rules.ts";
 import type { Ports } from "../shared/ports.ts";
+import { programEnding } from "./program-start.ts";
 import type { Wiring } from "./wiring.ts";
 
 const lockfileLimitBytes = 8 * 1024 * 1024;
@@ -18,25 +19,26 @@ const lockfileLimitBytes = 8 * 1024 * 1024;
 const installMilliseconds = 600_000;
 
 function endingOf(program: string, ran: ProgramResult): FixEnding {
-  if (ran.kind === "not-started")
-    return {
-      kind: "unconfirmed",
-      cause: `${program} did not start: ${ran.message}`,
-    };
-  if (
-    !ran.terminationConfirmed ||
-    ran.exitCode === null ||
-    programDetails(ran)?.timedOut !== false
-  )
-    return {
-      kind: "unconfirmed",
-      cause: `${program} did not finish within its time limit.`,
-    };
-  return {
-    kind: "ended",
-    exitCode: ran.exitCode,
-    said: ran.stderr.trim().split("\n").at(-1) ?? "",
-  };
+  const ending = programEnding(program, ran);
+  switch (ending.kind) {
+    case "unconfirmed":
+      return ending;
+    case "timed-out":
+      return {
+        kind: "unconfirmed",
+        cause: `${program} did not finish within its time limit.`,
+      };
+    case "exited":
+      return {
+        kind: "ended",
+        exitCode: ending.exitCode,
+        said: ending.stderr.trim().split("\n").at(-1) ?? "",
+      };
+    default: {
+      const unhandled: never = ending;
+      return unhandled;
+    }
+  }
 }
 
 function requestOf(

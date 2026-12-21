@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { runChecks } from "../src/doctor/rules.ts";
+import type { Fix } from "../src/doctor/rules.ts";
 import { studioSignInChecks } from "../src/studio/sign-in-checks.ts";
 import { FakeStudio } from "./support/fakes/studio.ts";
 import {
@@ -17,9 +18,14 @@ const endsInDoctor: unknown = expect.stringMatching(
   / agent-content-studio doctor$/,
 );
 const signInRepair = {
-  applicability: "person",
+  applicability: "setup",
   action:
-    "Sign in to NotebookLM, then run setup again: agent-content-studio setup",
+    "Run agent-content-studio setup, which opens a browser on this Mac for the person to sign in to NotebookLM",
+};
+const madeUpFix: Fix = {
+  program: "made-up sign-in",
+  person: true,
+  run: () => Promise.reject(new Error("Doctor starts no sign-in.")),
 };
 const waitRepair = { applicability: "wait", action: endsInDoctor };
 
@@ -28,6 +34,7 @@ function checksOver(nlm: HandMadeStudioCheck, tools: Partial<Tools> = {}) {
     account: { ok: true, value: studioAccount },
     nlm: nlm.nlm,
     timeoutMilliseconds: 10_000,
+    signIn: { kind: "here", fix: madeUpFix },
     ...tools,
   });
 }
@@ -68,7 +75,7 @@ describe("the Studio Adapter's studio.signed-in check, driven by hand-made nlm f
     expect(await exitOf("signed-in")).toMatchObject({ exitCode: 0 });
   });
 
-  test("an expired sign-in fails studio.signed-in with a person repair to sign in to NotebookLM and run setup again, and doctor exits 3", async () => {
+  test("an expired sign-in fails studio.signed-in with a setup repair that signs in to NotebookLM, and doctor exits 3", async () => {
     const { report } = await reportOf("expired");
     expect(report).toMatchObject({
       status: "fail",
@@ -88,7 +95,7 @@ describe("the Studio Adapter's studio.signed-in check, driven by hand-made nlm f
     ["the signed-out page Google served", "rejected-session"],
     ["a redirect to Google's sign-in page", "redirected-session"],
   ] as const)(
-    "a session refused with %s fails studio.signed-in as expired with the person repair, though nlm calls it unverified, and doctor exits 3",
+    "a session refused with %s fails studio.signed-in as expired with the setup repair, though nlm calls it unverified, and doctor exits 3",
     async (_label, output) => {
       const { report } = await reportOf(output);
       expect(report.checks[0]).toMatchObject({
@@ -105,7 +112,7 @@ describe("the Studio Adapter's studio.signed-in check, driven by hand-made nlm f
     ["no saved sign-in", "signed-out"],
     ["no NotebookLM profile", "no-profile"],
   ] as const)(
-    "%s fails studio.signed-in with the same person repair",
+    "%s fails studio.signed-in with the same setup repair",
     async (_label, output) => {
       const { report } = await reportOf(output);
       expect(report.checks[0]).toMatchObject({
@@ -228,6 +235,7 @@ describe("studio.signed-in reads nlm's exit code before its text", () => {
           account: { ok: true, value: studioAccount },
           nlm: () => Promise.resolve({ ...said, exitCode }),
           timeoutMilliseconds: 10_000,
+          signIn: { kind: "here", fix: madeUpFix },
         }),
         new AbortController().signal,
       );

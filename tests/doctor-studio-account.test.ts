@@ -20,6 +20,7 @@ async function entryFrom(nlm: Tools["nlm"], account: string) {
       account: { ok: true, value: account },
       nlm,
       timeoutMilliseconds: 10_000,
+      signIn: { kind: "elsewhere", cause: "made-up" },
     }),
     new AbortController().signal,
   );

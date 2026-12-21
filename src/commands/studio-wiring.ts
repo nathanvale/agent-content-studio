@@ -1,6 +1,10 @@
 import { boundary } from "agent-cli-kernel";
 import { studioSignInChecks } from "../studio/sign-in-checks.ts";
+import { localSignIn } from "../shared/local-sign-in.ts";
+import type { LocalSignIn } from "../shared/local-sign-in.ts";
+import { studioSignInFix } from "../studio/sign-in-fix.ts";
 import { studioAccountFromState } from "./keep-settings.ts";
+import { programStart } from "./program-start.ts";
 import type { Wiring } from "./wiring.ts";
 
 type Environment = Readonly<Record<string, string | undefined>>;
@@ -19,14 +23,36 @@ function programEnvironment(environment: Environment): Record<string, string> {
 export function studioSignInChecksFor(
   stateRoot: string,
   nlmPath: string | null = Bun.which("nlm"),
-  limits: { readonly timeoutMilliseconds: number } = {
-    timeoutMilliseconds: 10_000,
-  },
+  limits: {
+    readonly timeoutMilliseconds: number;
+    readonly signInMilliseconds?: number;
+  } = { timeoutMilliseconds: 10_000 },
   environment: Environment = process.env,
+  screen: LocalSignIn = localSignIn(environment, process.platform),
 ): Wiring["checks"] {
-  return (inspect) =>
-    studioSignInChecks({
-      account: studioAccountFromState(stateRoot),
+  return (inspect) => {
+    const account = studioAccountFromState(stateRoot);
+    return studioSignInChecks({
+      account,
+      signIn:
+        nlmPath !== null && screen.ok
+          ? {
+              kind: "here",
+              fix: studioSignInFix({
+                account,
+                start: programStart({
+                  name: "nlm login",
+                  path: nlmPath,
+                  environment: programEnvironment(environment),
+                }),
+                now: () => Date.now(),
+                limitMilliseconds: limits.signInMilliseconds ?? 600_000,
+              }),
+            }
+          : {
+              kind: "elsewhere",
+              cause: screen.ok ? "nlm is not on PATH" : screen.cause,
+            },
       nlm:
         nlmPath === null
           ? null
@@ -52,4 +78,5 @@ export function studioSignInChecksFor(
             },
       timeoutMilliseconds: limits.timeoutMilliseconds,
     });
+  };
 }

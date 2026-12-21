@@ -82,6 +82,25 @@ export type FixEnding =
 
 export type ProgramRun = (request: ProgramRequest) => Promise<ProgramResult>;
 
+export type ProgramEnding =
+  | {
+      readonly kind: "exited";
+      readonly exitCode: number;
+      readonly stdout: string;
+      readonly stderr: string;
+    }
+  | { readonly kind: "timed-out" }
+  | { readonly kind: "unconfirmed"; readonly cause: string };
+
+export type StartProgram = (
+  change: ProgramRun,
+  args: readonly string[],
+  limits: {
+    readonly timeoutMilliseconds: number;
+    readonly input?: Uint8Array;
+  },
+) => Promise<ProgramEnding>;
+
 export type Fix = {
   readonly program: string;
   readonly person: boolean;
@@ -130,6 +149,13 @@ export type Check = {
 
 export const doctorCommand = "agent-content-studio doctor";
 export const setupCommand = "agent-content-studio setup";
+
+export function timeoutText(milliseconds: number): string {
+  const seconds = milliseconds / 1000;
+  return seconds >= 60 && seconds % 60 === 0
+    ? `${String(seconds / 60)} minutes`
+    : `${String(seconds)} seconds`;
+}
 
 const orderAcrossPorts: Partial<Record<CheckId, CheckId>> = {
   "studio.signed-in": "tools.pinned",

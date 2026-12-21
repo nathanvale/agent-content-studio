@@ -43,6 +43,7 @@ function mac(
           : { ...account, applicability: "setup" },
         nlm: studio === "no-nlm" ? null : new HandMadeStudioCheck(studio).nlm,
         timeoutMilliseconds: 10_000,
+        signIn: { kind: "elsewhere", cause: "made-up" },
       }),
       ...publishChecks("missing"),
     ],
