@@ -1,5 +1,6 @@
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { sleepsAndSays, startedPipe } from "../program-ready.ts";
 import { testFolder } from "../test-folder.ts";
 import { studioSignInOutput } from "./studio-checks.ts";
 import type { SignInOutput, StartOutput } from "./studio-checks.ts";
@@ -34,7 +35,11 @@ export function fakeNlm(script: {
   const waits =
     step.sleepSeconds === undefined
       ? ""
-      : `sleep ${String(step.sleepSeconds)} & echo $! > "${path("browser.new")}"; mv "${path("browser.new")}" "${path("browser.pid")}"; wait; `;
+      : sleepsAndSays(
+          startedPipe(root),
+          path("browser.pid"),
+          step.sleepSeconds,
+        );
   writeFileSync(
     path("nlm"),
     [

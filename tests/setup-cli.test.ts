@@ -1,11 +1,11 @@
 import { describe, expect, setDefaultTimeout, test } from "bun:test";
-import { mkdirSync, readFileSync, watch, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { boundedWait } from "./support/bounded-wait.ts";
 import { keepAccount } from "./support/fakes/keep-checks-gog.ts";
 import { fakeKeepGog } from "./support/fakes/keep-gog.ts";
 import { studioAccount } from "./support/fakes/studio-checks.ts";
 import { fakeNlm } from "./support/fakes/studio-nlm.ts";
+import { startedProgram } from "./support/program-ready.ts";
 import { processLives } from "./support/program-state.ts";
 import { testFolder } from "./support/test-folder.ts";
 
@@ -63,35 +63,10 @@ function mac(tools: {
   return {
     nlm,
     gog,
+    calls: () => ({ nlm: nlm.calls(), gog: gog.calls() }),
     start,
     settings: (): unknown => JSON.parse(readFileSync(settings, "utf8")),
   };
-}
-
-async function waitingChild(
-  folder: string,
-  pid: () => number,
-  ended: Promise<unknown>,
-) {
-  const seen = Promise.withResolvers<number>();
-  const look = () => {
-    if (pid() !== 0) seen.resolve(pid());
-  };
-  const watcher = watch(folder, look);
-  look();
-  try {
-    return await boundedWait(
-      [
-        seen.promise,
-        ended.then((ran) => {
-          throw new Error(`Setup ended first: ${JSON.stringify(ran)}`);
-        }),
-      ],
-      { limitMilliseconds: 60_000, what: "The made-up browser's start" },
-    );
-  } finally {
-    watcher.close();
-  }
 }
 
 const ready = {
@@ -110,7 +85,6 @@ describe("through src/cli.ts, with made-up nlm, gog, mise and bun alone on PATH"
           signIn: { output: "sign-in-done", sleepSeconds: 60 },
         },
       } as const,
-      pid: (each: ReturnType<typeof mac>) => each.nlm.browserPid(),
       root: (each: ReturnType<typeof mac>) => each.nlm.root,
     },
     {
@@ -119,15 +93,17 @@ describe("through src/cli.ts, with made-up nlm, gog, mise and bun alone on PATH"
         ...ready,
         gog: { check: "auth-list-check-other-account", signInSleeps: 60 },
       } as const,
-      pid: (each: ReturnType<typeof mac>) => each.gog.childPid(),
       root: (each: ReturnType<typeof mac>) => each.gog.root,
     },
   ])(
     "stopping Setup in the middle of the $label sign-in stops the sign-in with its browser, and starts nothing after it",
-    async ({ tools, pid, root }) => {
+    async ({ tools, root }) => {
       const each = mac(tools);
       const { child, ended } = each.start();
-      const browser = await waitingChild(root(each), () => pid(each), ended);
+      const browser = await startedProgram(root(each), {
+        ended,
+        calls: each.calls,
+      });
       expect(processLives(browser)).toBe(true);
       child.kill("SIGTERM");
       const ran = await ended;
@@ -141,11 +117,10 @@ describe("through src/cli.ts, with made-up nlm, gog, mise and bun alone on PATH"
   test("a run killed after Drive made the folder and before its ID was saved leaves one folder, which the next run saves", async () => {
     const each = mac({ ...ready, gog: { madeSleeps: 60 } });
     const { child, ended } = each.start();
-    const making = await waitingChild(
-      each.gog.root,
-      () => each.gog.childPid(),
+    const making = await startedProgram(each.gog.root, {
       ended,
-    );
+      calls: each.calls,
+    });
     child.kill("SIGKILL");
     await ended;
     process.kill(making, "SIGKILL");

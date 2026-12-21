@@ -1,5 +1,6 @@
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { sleepsAndSays, startedPipe } from "../program-ready.ts";
 import { testFolder } from "../test-folder.ts";
 import { keepCheckOutput } from "./keep-checks-gog.ts";
 
@@ -20,6 +21,7 @@ type Script = {
 export function fakeKeepGog(script: Script = {}) {
   const root = testFolder("keep-gog-");
   const path = (name: string) => join(root, name);
+  const pipe = startedPipe(root);
   const store = (role: string, fixture: string) => {
     const { exitCode, stdout, stderr } = keepCheckOutput(fixture);
     writeFileSync(path(`${role}.out`), stdout);
@@ -44,7 +46,7 @@ export function fakeKeepGog(script: Script = {}) {
   const sleeps = (seconds: number | undefined) =>
     seconds === undefined
       ? ""
-      : `sleep ${String(seconds)} & echo $! > "${path("child.new")}"; mv "${path("child.new")}" "${path("child.pid")}"; wait; `;
+      : sleepsAndSays(pipe, path("child.pid"), seconds);
   store("search-made", "folder-search-one");
   writeFileSync(
     path("gog"),
