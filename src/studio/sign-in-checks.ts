@@ -1,6 +1,7 @@
 import { doctorCommand, setupCommand, unknownReport } from "../doctor/rules.ts";
 import type { Check, CheckReport, Fix } from "../doctor/rules.ts";
 import type { SettingRead } from "../settings/rules.ts";
+import { removeAccounts } from "../shared/account-text.ts";
 import { studioChecks } from "./rules.ts";
 import { accountIn, otherAccountRepair } from "./sign-in-text.ts";
 
@@ -106,7 +107,7 @@ function reportOf(
       `Install nlm (the notebooklm-mcp-cli package), then run setup again: ${setupCommand}`,
     );
   if ("notStarted" in exit)
-    return waitFor(`nlm did not start: ${exit.notStarted}`);
+    return waitFor(`nlm did not start: ${removeAccounts(exit.notStarted)}`);
   if ("unfinished" in exit)
     return unknownReport(
       exit.unfinished === "truncated"

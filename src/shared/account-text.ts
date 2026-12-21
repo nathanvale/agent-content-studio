@@ -1,0 +1,6 @@
+const accountAddress =
+  /[^\s@<>"'`(),;:=/&?#[\]{}|\\]+(?:@|%40)(?:[\p{L}\p{N}-]+\.)+\p{L}[\p{L}\p{N}-]+/giu;
+
+export function removeAccounts(text: string): string {
+  return text.replaceAll(accountAddress, "<an account>");
+}

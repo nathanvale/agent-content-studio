@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import type { KeepCopy } from "../keep/rules.ts";
 import type { Parsed } from "../settings/rules.ts";
+import { removeAccounts } from "../shared/account-text.ts";
 import type { KeepPort } from "../shared/ports.ts";
 import {
   decideContent,
@@ -64,6 +65,13 @@ function signInRepair(
   }
 }
 
+function answerOf(exit: GogExit): ReturnType<typeof decodeDrive> {
+  const answer = decodeDrive(exit);
+  return "cause" in answer
+    ? { ...answer, cause: removeAccounts(answer.cause) }
+    : answer;
+}
+
 function md5Of(bytes: Uint8Array): string {
   return createHash("md5").update(bytes).digest("hex");
 }
@@ -102,7 +110,7 @@ export class DriveKeep implements KeepPort {
     if (!account.ok)
       throw refusedWith(account.cause, withAccountHint(account.repair));
     const full = ["--account", account.value, ...args, "--json", "--no-input"];
-    const answer = decodeDrive(
+    const answer = answerOf(
       await (channel === "write"
         ? this.tools.write(full)
         : this.tools.gog(full)),
@@ -203,7 +211,7 @@ export class DriveKeep implements KeepPort {
         repair: withAccountHint(chosen.repair),
       };
     const account = chosen.value;
-    const answer = decodeDrive(
+    const answer = answerOf(
       await this.tools.gog([
         "--account",
         account,

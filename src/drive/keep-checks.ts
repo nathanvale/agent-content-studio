@@ -3,6 +3,7 @@ import type { CheckReport } from "../doctor/rules.ts";
 import { keepChecks } from "../keep/rules.ts";
 import { fieldOf } from "../settings/rules.ts";
 import type { SettingRead } from "../settings/rules.ts";
+import { removeAccounts } from "../shared/account-text.ts";
 import { decodeDrive, parseDrive } from "./rules.ts";
 import {
   accountSignInFrom,
@@ -121,12 +122,14 @@ export function driveKeepChecks(tools: CheckTools) {
     [folder, "<keep-folder>"],
   ] as const;
   const hidden = (text: string) =>
-    masks.reduce(
-      (masked, [setting, stand]) =>
-        setting.ok
-          ? masked.replaceAll(new RegExp(escaped(setting.value), "gi"), stand)
-          : masked,
-      text,
+    removeAccounts(
+      masks.reduce(
+        (masked, [setting, stand]) =>
+          setting.ok
+            ? masked.replaceAll(new RegExp(escaped(setting.value), "gi"), stand)
+            : masked,
+        text,
+      ),
     );
 
   async function ran(

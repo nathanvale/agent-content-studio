@@ -9,6 +9,7 @@ import type { Checkout, ToolList } from "../doctor/local.ts";
 import { setupChecks } from "../doctor/rules.ts";
 import type { FixEnding, FixProgram } from "../doctor/rules.ts";
 import { publishChecks } from "../publish/rules.ts";
+import { removeAccounts } from "../shared/account-text.ts";
 import type { Ports } from "../shared/ports.ts";
 import { findFromMise } from "./program-find.ts";
 import { programEnding } from "./program-start.ts";
@@ -32,7 +33,7 @@ function endingOf(program: string, ran: ProgramResult): FixEnding {
       return {
         kind: "ended",
         exitCode: ending.exitCode,
-        said: ending.stderr.trim().split("\n").at(-1) ?? "",
+        said: removeAccounts(ending.stderr.trim().split("\n").at(-1) ?? ""),
       };
     default: {
       const unhandled: never = ending;

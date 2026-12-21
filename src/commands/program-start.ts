@@ -2,6 +2,7 @@ import { boundary } from "agent-cli-kernel";
 import type { ProgramResult } from "agent-cli-kernel";
 import { programDetails } from "agent-cli-kernel/addons/programs";
 import type { ProgramEnding, StartProgram } from "../doctor/rules.ts";
+import { removeAccounts } from "../shared/account-text.ts";
 import type { ProgramFind } from "./program-find.ts";
 
 export function programEnding(
@@ -11,7 +12,7 @@ export function programEnding(
   if (ran.kind === "not-started")
     return {
       kind: "unconfirmed",
-      cause: `${program} did not start: ${ran.message}`,
+      cause: `${program} did not start: ${removeAccounts(ran.message)}`,
     };
   if (!ran.terminationConfirmed)
     return {

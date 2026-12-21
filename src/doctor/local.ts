@@ -1,3 +1,4 @@
+import { removeAccounts } from "../shared/account-text.ts";
 import { fieldOf } from "../settings/rules.ts";
 import { unknownReport, setupCommand } from "./rules.ts";
 import type { Check, CheckReport, FixProgram } from "./rules.ts";
@@ -94,7 +95,7 @@ async function toolsPinned(checkout: Checkout): Promise<CheckReport> {
     listing.exitCode === 0 ? pinnedToolsOf(parsedJson(listing.stdout)) : null;
   if (tools === null)
     return unknownReport(
-      `mise ls exited ${String(listing.exitCode)}: ${listing.stderr.trim().split("\n")[0] ?? ""}`,
+      `mise ls exited ${String(listing.exitCode)}: ${removeAccounts(listing.stderr.trim().split("\n")[0] ?? "")}`,
     );
   if (tools === undefined)
     return unknownReport("mise ls printed a tool list this tool cannot read.");
