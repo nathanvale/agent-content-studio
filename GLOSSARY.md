@@ -14,8 +14,9 @@ Use `_Avoid_:` for words a name and agent-doc prose must refuse.
 **Account**:
 One signed-in identity at a Studio, such as one Google account in NotebookLM,
 with its own Notebooks. It is proved through Sign-in. Accounts are named in user
-config and can be switched per Run. The Publish and Keep Ports authenticate
-with Credentials, not Accounts. See also Sign-in, Credential and Profile
+config and can be switched per Run. The Keep Port signs in to the Google account
+its keep-account Setting names, which is not a Studio's Account. The Publish
+Port authenticates with Credentials. See also Sign-in, Credential and Profile
 (NotebookLM).
 _Avoid_: a login (the identity, for an account), user (for an account)
 
@@ -85,12 +86,21 @@ also Episode, Series and Publish.
 _Avoid_: channel, show (for a feed)
 
 **Fix**:
-The one program a Setup check names for its setup repair, such as `mise
-install` or `bun install --frozen-lockfile`. Setup runs a Fix only when its
-Setup check fails with a setup repair, never for unknown, and checks again
-after it; Setup plan lists the Fixes without running them. See also Setup and
-Setup check.
+What Setup runs for one Setup check's setup repair, named after its main
+program, such as `mise install`, `nlm login` or `gog drive mkdir`. Its Port's
+Adapter supplies it. Setup runs one Fix at a time, only when its Setup check
+fails with a setup repair, never for unknown, and runs the Setup checks again
+after it. A Fix that signs in needs the person and is stopped after 10 minutes.
+Setup plan lists the Fixes, and which need the person, without running them. See
+also Setup, Setup check and Sign-in.
 _Avoid_: remedy, auto-repair (for a fix)
+
+**Google client**:
+The OAuth client from Google Cloud that gog needs before it can start Google's
+Sign-in for the Keep Port. Its file comes from the person; Setup hands it to gog
+and keeps no copy. It names the app, not the person, and the Credentials Port
+never holds it, so it is not a Credential. See also Keep, Sign-in and Setup.
+_Avoid_: OAuth credentials (for a google client)
 
 **Job**:
 One generation that a Studio queues, from queued to running to completed or
@@ -206,7 +216,8 @@ One value Setup asks for when neither a flag nor the user Setting holds it: the
 Setting it fills, the text shown, the allowed values and a check of the answer.
 A Question is never for a secret. Setup asks it only on a terminal and never
 with `--no-input`; otherwise it lists every unanswered Question, with its flag,
-in one stop. See also Setup and Setting.
+in one stop. A file a Fix hands on, such as the Google client, comes only by its
+flag and fills no Setting. See also Setup and Setting.
 _Avoid_: prompt field (for a question)
 
 **Reference role**:
@@ -258,8 +269,9 @@ _Avoid_: schema entry, option declaration (for a setting declaration)
 **Setup**:
 The command that brings this machine to where it can make Artifacts and hold
 them in the Keep Port: it runs every Setup check in order and fixes only those
-that fail, leaving a warn alone, and asks the person only for a Sign-in or a
-user Setting it cannot find. It records no "done" state: the Setup checks
+that fail, leaving a warn alone, and asks the person only for a Sign-in, a
+user Setting it cannot find or the Google client file. With `--no-input` it
+starts no Sign-in and lists the step. It records no "done" state: the Setup checks
 are the state, so running it again does only what is missing. Each Adapter
 supplies its own Setup checks for its Port. See also Doctor, Extra, Sign-in,
 Port and Adapter.
@@ -283,7 +295,10 @@ Proving an Account to its Studio, or checking that it is still proved, once per
 Account through the Sign-in Port. Each sign-in method is an Adapter behind that
 Port: NotebookLM's browser sign-in first, others such as a cloud directory or a
 password manager later. Only user config and the Run choose which Account signs
-in; a Pack never does. See also Account and Credential.
+in; a Pack never does. The word also covers Google's own sign-in for the Keep
+Port: it proves the Google account the keep-account Setting names, which is not
+an Account, and gog holds it, not the Sign-in Port. See also Account, Credential
+and Google client.
 _Avoid_: auth, authentication, login (the act, for sign-in)
 
 **Source**:

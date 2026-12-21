@@ -66,14 +66,48 @@ type CheckEntry = CheckReport & {
   readonly port: CheckPort;
 };
 
+export type FixSetting = "keep-folder";
+
 export type FixEnding =
   | { readonly kind: "ended"; readonly exitCode: number; readonly said: string }
+  | {
+      readonly kind: "person";
+      readonly said: string;
+      readonly signIns: "go-on" | "stop";
+    }
+  | {
+      readonly kind: "setting";
+      readonly setting: FixSetting;
+      readonly value: string;
+      readonly saved?: () => void;
+    }
   | { readonly kind: "unconfirmed"; readonly cause: string };
 
 export type ProgramRun = (request: ProgramRequest) => Promise<ProgramResult>;
 
+export type ProgramEnding =
+  | {
+      readonly kind: "exited";
+      readonly exitCode: number;
+      readonly stdout: string;
+      readonly stderr: string;
+      readonly truncated: boolean;
+    }
+  | { readonly kind: "timed-out" }
+  | { readonly kind: "unconfirmed"; readonly cause: string };
+
+export type StartProgram = (
+  change: ProgramRun,
+  args: readonly string[],
+  limits: {
+    readonly timeoutMilliseconds: number;
+    readonly input?: Uint8Array;
+  },
+) => Promise<ProgramEnding>;
+
 export type Fix = {
   readonly program: string;
+  readonly person: boolean;
   run(change: ProgramRun): Promise<FixEnding>;
 };
 
@@ -95,6 +129,18 @@ export type Question = {
     | { readonly ok: false; readonly cause: string };
 };
 
+export type BytesQuestion = {
+  readonly flag: string;
+  readonly check: CheckId;
+  readonly text: string;
+  readonly allowed: string;
+  parse(
+    bytes: Uint8Array,
+  ): { readonly ok: true } | { readonly ok: false; readonly cause: string };
+};
+
+export type FlagBytes = ReadonlyMap<string, Uint8Array>;
+
 export type KeepSetupCheck = Extract<CheckId, `keep.${string}`>;
 
 export type Check = {
@@ -107,6 +153,27 @@ export type Check = {
 
 export const doctorCommand = "agent-content-studio doctor";
 export const setupCommand = "agent-content-studio setup";
+
+export function timeoutText(milliseconds: number): string {
+  const seconds = milliseconds / 1000;
+  return seconds >= 60 && seconds % 60 === 0
+    ? `${String(seconds / 60)} minutes`
+    : `${String(seconds)} seconds`;
+}
+
+const orderAcrossPorts: Partial<Record<CheckId, CheckId>> = {
+  "studio.signed-in": "tools.pinned",
+  "keep.client.present": "tools.pinned",
+};
+
+export function setupChecks(checks: readonly Check[]): readonly Check[] {
+  return checks.map((check) => {
+    const first = orderAcrossPorts[check.id];
+    return first === undefined || !checks.some(({ id }) => id === first)
+      ? check
+      : { ...check, requires: [first, ...check.requires] };
+  });
+}
 
 export function unknownReport(cause: string): CheckReport {
   return {

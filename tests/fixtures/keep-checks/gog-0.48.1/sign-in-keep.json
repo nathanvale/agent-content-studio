@@ -1,0 +1,157 @@
+{
+  "gog": "0.48.1",
+  "about": "Hand-made gog 0.48.1 outputs for sign-ins that Setup must not replace, and for answers that miss a field gog 0.48.1 writes, with made-up values only.",
+  "outputs": {
+    "auth-list-check-expired-full-drive": {
+      "verdict": "confirmed from source",
+      "args": [
+        "auth",
+        "list",
+        "--check",
+        "--timeout",
+        "10000ms",
+        "--json",
+        "--no-input"
+      ],
+      "exitCode": 0,
+      "stdout": "{\n  \"accounts\": [\n    {\n      \"email\": \"keep@example.com\",\n      \"client\": \"default\",\n      \"services\": [\n        \"drive\"\n      ],\n      \"scopes\": [\n        \"email\",\n        \"https://www.googleapis.com/auth/drive\",\n        \"https://www.googleapis.com/auth/userinfo.email\",\n        \"openid\"\n      ],\n      \"created_at\": \"2026-11-02T09:00:00Z\",\n      \"auth\": \"oauth\",\n      \"valid\": false,\n      \"error\": \"OAuth token expired or revoked (invalid_grant); run 'gog auth add <email>' to re-authorize.\"\n    }\n  ]\n}\n",
+      "stderr": "",
+      "source": "openclaw/gogcli v0.48.1 (44364d3) internal/cmd/auth_accounts.go:128-162 and internal/cmd/auth_list_helpers.go:33-44, 178-194, 207-233: exit 0; {\"accounts\":[...]} with email, client, services, created_at (UTC RFC 3339, omitted when zero) and auth; --check adds valid (a *bool, so false is printed) and error from errfmt.Format (auth_list_helpers.go:235-252); --timeout is a Go duration (auth_accounts.go:18-21); the exit stays 0 whatever each token's check says; an invalid_grant refusal is rendered as fixed text by internal/errfmt/errfmt.go:35-39 (corrected from the raw oauth2 message); services and scopes are the ones gog saved with the token, and each is left out when the token has none (auth_list_helpers.go:33-44, 178-187; internal/cmd/auth_add.go:319-326 saves the scopes that internal/googleauth/service.go:553-564 and 640-655 resolve)",
+      "handMade": true
+    },
+    "auth-list-check-expired-no-scopes": {
+      "verdict": "confirmed from source",
+      "args": [
+        "auth",
+        "list",
+        "--check",
+        "--timeout",
+        "10000ms",
+        "--json",
+        "--no-input"
+      ],
+      "exitCode": 0,
+      "stdout": "{\n  \"accounts\": [\n    {\n      \"email\": \"keep@example.com\",\n      \"client\": \"default\",\n      \"services\": [\n        \"drive\"\n      ],\n      \"created_at\": \"2026-11-02T09:00:00Z\",\n      \"auth\": \"oauth\",\n      \"valid\": false,\n      \"error\": \"OAuth token expired or revoked (invalid_grant); run 'gog auth add <email>' to re-authorize.\"\n    }\n  ]\n}\n",
+      "stderr": "",
+      "source": "openclaw/gogcli v0.48.1 (44364d3) internal/cmd/auth_accounts.go:128-162 and internal/cmd/auth_list_helpers.go:33-44, 178-194, 207-233: exit 0; {\"accounts\":[...]} with email, client, services, created_at (UTC RFC 3339, omitted when zero) and auth; --check adds valid (a *bool, so false is printed) and error from errfmt.Format (auth_list_helpers.go:235-252); --timeout is a Go duration (auth_accounts.go:18-21); the exit stays 0 whatever each token's check says; an invalid_grant refusal is rendered as fixed text by internal/errfmt/errfmt.go:35-39 (corrected from the raw oauth2 message); services and scopes are the ones gog saved with the token, and each is left out when the token has none (auth_list_helpers.go:33-44, 178-187; internal/cmd/auth_add.go:319-326 saves the scopes that internal/googleauth/service.go:553-564 and 640-655 resolve); a token saved without scopes",
+      "handMade": true
+    },
+    "auth-list-check-expired-no-services": {
+      "verdict": "confirmed from source",
+      "args": [
+        "auth",
+        "list",
+        "--check",
+        "--timeout",
+        "10000ms",
+        "--json",
+        "--no-input"
+      ],
+      "exitCode": 0,
+      "stdout": "{\n  \"accounts\": [\n    {\n      \"email\": \"keep@example.com\",\n      \"client\": \"default\",\n      \"scopes\": [\n        \"email\",\n        \"https://www.googleapis.com/auth/drive.file\",\n        \"https://www.googleapis.com/auth/userinfo.email\",\n        \"openid\"\n      ],\n      \"created_at\": \"2026-11-02T09:00:00Z\",\n      \"auth\": \"oauth\",\n      \"valid\": false,\n      \"error\": \"OAuth token expired or revoked (invalid_grant); run 'gog auth add <email>' to re-authorize.\"\n    }\n  ]\n}\n",
+      "stderr": "",
+      "source": "openclaw/gogcli v0.48.1 (44364d3) internal/cmd/auth_accounts.go:128-162 and internal/cmd/auth_list_helpers.go:33-44, 178-194, 207-233: exit 0; {\"accounts\":[...]} with email, client, services, created_at (UTC RFC 3339, omitted when zero) and auth; --check adds valid (a *bool, so false is printed) and error from errfmt.Format (auth_list_helpers.go:235-252); --timeout is a Go duration (auth_accounts.go:18-21); the exit stays 0 whatever each token's check says; an invalid_grant refusal is rendered as fixed text by internal/errfmt/errfmt.go:35-39 (corrected from the raw oauth2 message); services and scopes are the ones gog saved with the token, and each is left out when the token has none (auth_list_helpers.go:33-44, 178-187; internal/cmd/auth_add.go:319-326 saves the scopes that internal/googleauth/service.go:553-564 and 640-655 resolve); a token saved without services",
+      "handMade": true
+    },
+    "auth-list-check-expired-drive-and-more": {
+      "verdict": "confirmed from source",
+      "args": [
+        "auth",
+        "list",
+        "--check",
+        "--timeout",
+        "10000ms",
+        "--json",
+        "--no-input"
+      ],
+      "exitCode": 0,
+      "stdout": "{\n  \"accounts\": [\n    {\n      \"email\": \"keep@example.com\",\n      \"client\": \"default\",\n      \"services\": [\n        \"drive\"\n      ],\n      \"scopes\": [\n        \"email\",\n        \"https://www.googleapis.com/auth/drive.file\",\n        \"https://www.googleapis.com/auth/userinfo.email\",\n        \"openid\",\n        \"https://www.googleapis.com/auth/calendar\"\n      ],\n      \"created_at\": \"2026-11-02T09:00:00Z\",\n      \"auth\": \"oauth\",\n      \"valid\": false,\n      \"error\": \"OAuth token expired or revoked (invalid_grant); run 'gog auth add <email>' to re-authorize.\"\n    }\n  ]\n}\n",
+      "stderr": "",
+      "source": "openclaw/gogcli v0.48.1 (44364d3) internal/cmd/auth_accounts.go:128-162 and internal/cmd/auth_list_helpers.go:33-44, 178-194, 207-233: exit 0; {\"accounts\":[...]} with email, client, services, created_at (UTC RFC 3339, omitted when zero) and auth; --check adds valid (a *bool, so false is printed) and error from errfmt.Format (auth_list_helpers.go:235-252); --timeout is a Go duration (auth_accounts.go:18-21); the exit stays 0 whatever each token's check says; an invalid_grant refusal is rendered as fixed text by internal/errfmt/errfmt.go:35-39 (corrected from the raw oauth2 message); services and scopes are the ones gog saved with the token, and each is left out when the token has none (auth_list_helpers.go:33-44, 178-187; internal/cmd/auth_add.go:319-326 saves the scopes that internal/googleauth/service.go:553-564 and 640-655 resolve); an extra scope from --extra-scopes",
+      "handMade": true
+    },
+    "auth-list-check-no-services": {
+      "verdict": "confirmed from source",
+      "args": [
+        "auth",
+        "list",
+        "--check",
+        "--timeout",
+        "10000ms",
+        "--json",
+        "--no-input"
+      ],
+      "exitCode": 0,
+      "stdout": "{\n  \"accounts\": [\n    {\n      \"email\": \"keep@example.com\",\n      \"client\": \"default\",\n      \"scopes\": [\n        \"email\",\n        \"https://www.googleapis.com/auth/drive.file\",\n        \"https://www.googleapis.com/auth/userinfo.email\",\n        \"openid\"\n      ],\n      \"created_at\": \"2026-11-02T09:00:00Z\",\n      \"auth\": \"oauth\",\n      \"valid\": true\n    }\n  ]\n}\n",
+      "stderr": "",
+      "source": "openclaw/gogcli v0.48.1 (44364d3) internal/cmd/auth_accounts.go:128-162 and internal/cmd/auth_list_helpers.go:33-44, 178-194, 207-233: exit 0; {\"accounts\":[...]} with email, client, services, created_at (UTC RFC 3339, omitted when zero) and auth; --check adds valid (a *bool, so false is printed) and error from errfmt.Format (auth_list_helpers.go:235-252); --timeout is a Go duration (auth_accounts.go:18-21); the exit stays 0 whatever each token's check says; services and scopes are the ones gog saved with the token, and each is left out when the token has none (auth_list_helpers.go:33-44, 178-187; internal/cmd/auth_add.go:319-326 saves the scopes that internal/googleauth/service.go:553-564 and 640-655 resolve); a token saved without services",
+      "handMade": true
+    },
+    "auth-list-check-no-valid": {
+      "verdict": "still guessed",
+      "args": [
+        "auth",
+        "list",
+        "--check",
+        "--timeout",
+        "10000ms",
+        "--json",
+        "--no-input"
+      ],
+      "exitCode": 0,
+      "stdout": "{\n  \"accounts\": [\n    {\n      \"email\": \"keep@example.com\",\n      \"client\": \"default\",\n      \"services\": [\n        \"drive\"\n      ],\n      \"created_at\": \"2026-11-02T09:00:00Z\",\n      \"auth\": \"oauth\"\n    }\n  ]\n}\n",
+      "stderr": "",
+      "source": "openclaw/gogcli v0.48.1 (44364d3) internal/cmd/auth_accounts.go:128-162 and internal/cmd/auth_list_helpers.go:33-44, 178-194, 207-233: exit 0; {\"accounts\":[...]} with email, client, services, created_at (UTC RFC 3339, omitted when zero) and auth; --check adds valid (a *bool, so false is printed) and error from errfmt.Format (auth_list_helpers.go:235-252); --timeout is a Go duration (auth_accounts.go:18-21); the exit stays 0 whatever each token's check says; a made-up answer without valid, which gog 0.48.1 always writes with --check",
+      "handMade": true
+    },
+    "auth-list-check-no-auth": {
+      "verdict": "still guessed",
+      "args": [
+        "auth",
+        "list",
+        "--check",
+        "--timeout",
+        "10000ms",
+        "--json",
+        "--no-input"
+      ],
+      "exitCode": 0,
+      "stdout": "{\n  \"accounts\": [\n    {\n      \"email\": \"keep@example.com\",\n      \"client\": \"default\",\n      \"services\": [\n        \"drive\"\n      ],\n      \"created_at\": \"2026-11-02T09:00:00Z\",\n      \"valid\": true\n    }\n  ]\n}\n",
+      "stderr": "",
+      "source": "openclaw/gogcli v0.48.1 (44364d3) internal/cmd/auth_accounts.go:128-162 and internal/cmd/auth_list_helpers.go:33-44, 178-194, 207-233: exit 0; {\"accounts\":[...]} with email, client, services, created_at (UTC RFC 3339, omitted when zero) and auth; --check adds valid (a *bool, so false is printed) and error from errfmt.Format (auth_list_helpers.go:235-252); --timeout is a Go duration (auth_accounts.go:18-21); the exit stays 0 whatever each token's check says; a made-up answer without auth, which gog 0.48.1 always writes",
+      "handMade": true
+    },
+    "auth-status-no-client-field": {
+      "verdict": "still guessed",
+      "args": [
+        "--account",
+        "keep@example.com",
+        "auth",
+        "status",
+        "--json",
+        "--no-input"
+      ],
+      "exitCode": 0,
+      "stdout": "{\n  \"account\": {\n    \"auth_preferred\": \"oauth\",\n    \"client\": \"default\",\n    \"client_secret_in_keyring\": true,\n    \"credentials_path\": \"/made-up/gog-home/data/credentials.json\",\n    \"email\": \"keep@example.com\",\n    \"service_account_configured\": false,\n    \"service_account_path\": \"\"\n  },\n  \"config\": {\n    \"exists\": false,\n    \"path\": \"/made-up/gog-home/config/config.json\"\n  },\n  \"keyring\": {\n    \"backend\": \"auto\",\n    \"source\": \"default\"\n  }\n}\n",
+      "stderr": "",
+      "source": "openclaw/gogcli v0.48.1 (44364d3) internal/cmd/auth_accounts.go:25-106: exit 0; JSON map (keys sorted by encoding/json) of account, config and keyring; credentials_exists comes from ClientCredentialsStore.ExistingPath (auth_accounts.go:62-69, internal/config/client_credentials_store.go:176-190); a made-up answer without credentials_exists, which gog 0.48.1 always writes",
+      "handMade": true
+    },
+    "auth-status-no-preferred-field": {
+      "verdict": "still guessed",
+      "args": [
+        "--account",
+        "keep@example.com",
+        "auth",
+        "status",
+        "--json",
+        "--no-input"
+      ],
+      "exitCode": 0,
+      "stdout": "{\n  \"account\": {\n    \"client\": \"default\",\n    \"client_secret_in_keyring\": true,\n    \"credentials_exists\": true,\n    \"credentials_path\": \"/made-up/gog-home/data/credentials.json\",\n    \"email\": \"keep@example.com\",\n    \"service_account_configured\": false,\n    \"service_account_path\": \"\"\n  },\n  \"config\": {\n    \"exists\": false,\n    \"path\": \"/made-up/gog-home/config/config.json\"\n  },\n  \"keyring\": {\n    \"backend\": \"auto\",\n    \"source\": \"default\"\n  }\n}\n",
+      "stderr": "",
+      "source": "openclaw/gogcli v0.48.1 (44364d3) internal/cmd/auth_accounts.go:25-106: exit 0; JSON map (keys sorted by encoding/json) of account, config and keyring; credentials_exists comes from ClientCredentialsStore.ExistingPath (auth_accounts.go:62-69, internal/config/client_credentials_store.go:176-190); a made-up answer without auth_preferred, which gog 0.48.1 always writes",
+      "handMade": true
+    }
+  }
+}

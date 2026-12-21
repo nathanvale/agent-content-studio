@@ -1,11 +1,13 @@
 import { expect, test } from "bun:test";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { writeMissingSetting } from "../src/commands/setup-settings.ts";
 import { localChecks } from "../src/doctor/local.ts";
 import type { Check, Question } from "../src/doctor/rules.ts";
 import { fieldOf } from "../src/settings/rules.ts";
 import { FakeCheckout, installedAsLocked } from "./support/fakes/checkout.ts";
 import { skeleton } from "./support/skeleton.ts";
+import { testFolder } from "./support/test-folder.ts";
 
 function question(setting: string, allowed: readonly string[]): Question {
   return {
@@ -406,4 +408,19 @@ test("a flag equal to the stored value still wins when another writer changes th
     "made-up-other": "kept",
     "made-up-size": "small",
   });
+});
+
+test("a Setting is read and written in one turn, so another writer in this process cannot come between", () => {
+  const root = join(testFolder("setup-settings-"), "state");
+  mkdirSync(root, { recursive: true });
+  writeFileSync(join(root, "settings.json"), '{ "made-up-other": "kept" }\n');
+  const saving = writeMissingSetting(root, {
+    setting: "keep-folder",
+    value: "made-up-folder",
+  });
+  expect(storedSettings(root)).toEqual({
+    "made-up-other": "kept",
+    "keep-folder": "made-up-folder",
+  });
+  expect(saving).toEqual({ kind: "saved", setting: "keep-folder" });
 });

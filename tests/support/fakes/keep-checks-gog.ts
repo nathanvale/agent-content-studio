@@ -1,13 +1,7 @@
-import { readdirSync, readFileSync } from "node:fs";
+import { readdirSync } from "node:fs";
 import { join } from "node:path";
-import { fieldOf } from "../../../src/settings/rules.ts";
-
-type HandMade = {
-  readonly args: readonly string[];
-  readonly exitCode: number | null;
-  readonly stdout: string;
-  readonly stderr: string;
-};
+import { programOutputs } from "./program-text.ts";
+import type { HandMade } from "./program-text.ts";
 
 type GogExit = Omit<HandMade, "args"> | { readonly notStarted: string };
 
@@ -15,18 +9,37 @@ type Client =
   | "auth-status"
   | "auth-status-no-client"
   | "auth-status-not-json"
+  | "auth-status-work-client"
+  | "auth-status-home-client"
+  | "auth-status-service-account"
+  | "auth-status-no-client-name"
+  | "auth-status-no-client-field"
+  | "auth-status-no-preferred-field"
   | "auth-credentials-list";
 type SignIns =
   | "auth-list"
   | "auth-list-new-sign-in"
-  | "auth-list-no-created-at";
+  | "auth-list-no-created-at"
+  | "auth-list-two-clients";
 type Account =
   | "auth-list-check"
   | "auth-list-check-other-account"
   | "auth-list-check-expired"
   | "auth-list-check-offline"
   | "auth-list-check-accounts-not-a-list"
-  | "auth-list-check-timeout";
+  | "auth-list-check-timeout"
+  | "auth-list-check-two-clients"
+  | "auth-list-check-gmail-only"
+  | "auth-list-check-expired-with-gmail"
+  | "auth-list-check-unnamed-client"
+  | "auth-list-check-service-account"
+  | "auth-list-check-expired-full-drive"
+  | "auth-list-check-expired-no-scopes"
+  | "auth-list-check-expired-no-services"
+  | "auth-list-check-expired-drive-and-more"
+  | "auth-list-check-no-services"
+  | "auth-list-check-no-valid"
+  | "auth-list-check-no-auth";
 type Folder =
   | "drive-get-folder"
   | "drive-get-folder-read-only"
@@ -56,35 +69,9 @@ export const keepFolder = "made-up-keep-folder-01";
 
 const recordedTimeout = "10000ms";
 
-const outputs = readdirSync(fixtureFolder).map((file) =>
-  fieldOf(
-    JSON.parse(readFileSync(join(fixtureFolder, file), "utf8")),
-    "outputs",
-  ),
+export const keepCheckOutput = programOutputs(
+  readdirSync(fixtureFolder).map((file) => join(fixtureFolder, file)),
 );
-
-export function keepCheckOutput(name: string): HandMade {
-  const raw = outputs
-    .map((each) => fieldOf(each, name))
-    .find((each) => each !== undefined);
-  const [args, exitCode, stdout, stderr] = [
-    "args",
-    "exitCode",
-    "stdout",
-    "stderr",
-  ].map((key) => fieldOf(raw, key));
-  if (
-    !Array.isArray(args) ||
-    !args.every((arg) => typeof arg === "string") ||
-    (typeof exitCode !== "number" && exitCode !== null) ||
-    typeof stdout !== "string" ||
-    typeof stderr !== "string"
-  )
-    throw new Error(
-      `The hand-made ${name} output has no args, exitCode, stdout and stderr.`,
-    );
-  return { args, exitCode, stdout, stderr };
-}
 
 const notStartedArgs = {
   client: "auth-status",

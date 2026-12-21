@@ -7,7 +7,19 @@ import { writeRootedFile } from "agent-cli-kernel/rooted-file";
 import type { ProgramRequest, ProgramResult } from "agent-cli-kernel";
 import { DriveKeep } from "../drive/keep.ts";
 import { driveKeepChecks } from "../drive/keep-checks.ts";
-import { keepSettingsFromState } from "./keep-settings.ts";
+import { parseStrictJson } from "../catalogue/strict-text.ts";
+import type { BytesQuestion } from "../doctor/rules.ts";
+import { googleClientCause } from "../drive/google-client.ts";
+import { keepFixes } from "../drive/keep-fixes.ts";
+import { localSignIn } from "../shared/local-sign-in.ts";
+import type { LocalSignIn } from "../shared/local-sign-in.ts";
+import { programEnvironment } from "./program-environment.ts";
+import type { Environment } from "./program-environment.ts";
+import { keepFind } from "./program-find.ts";
+import type { ProgramFind } from "./program-find.ts";
+import { programStart } from "./program-start.ts";
+import { keepCheckSettings, keepSettingsFromState } from "./keep-settings.ts";
+import { keepStateFor } from "./keep-state.ts";
 import type { Ports } from "../shared/ports.ts";
 import type { Wiring } from "./wiring.ts";
 
@@ -47,12 +59,26 @@ function stage(files: KeepFiles) {
 
 type Start = (request: ProgramRequest) => Promise<ProgramResult>;
 
-function gogThrough(start: Start, gogPath: string) {
-  const executable = boundary.path(gogPath);
+export const keepProgram = "gog";
+
+const otherIdentities = {
+  GOG_ACCESS_TOKEN: undefined,
+  GOG_AUTH_MODE: undefined,
+  GOG_GOOGLE_API_BASE_URL: undefined,
+};
+
+function gogThrough(
+  start: Start,
+  find: ProgramFind,
+  environment: Record<string, string>,
+) {
   return async (args: readonly string[], timeoutMilliseconds: number) => {
+    const path = await find(start);
+    if (path === null) return { notInstalled: true as const };
     const ran = await start({
-      executable,
+      executable: boundary.path(path),
       args,
+      environment,
       timeoutMilliseconds,
       outputLimitBytes: 4_194_304,
       shutdownMilliseconds: 2_000,
@@ -72,20 +98,57 @@ function gogThrough(start: Start, gogPath: string) {
   };
 }
 
+export const googleClientQuestion: BytesQuestion = {
+  flag: "google-client",
+  check: "keep.client.present",
+  text: "Which Google client file should Setup hand to gog?",
+  allowed:
+    "the JSON file Google Cloud gives for an OAuth client of type Desktop app",
+  parse(bytes) {
+    const file = parseStrictJson(bytes);
+    const cause =
+      file.kind === "ok"
+        ? googleClientCause(file.value)
+        : "it is not a UTF-8 JSON file";
+    return cause === undefined ? { ok: true } : { ok: false, cause };
+  },
+};
+
 export function driveKeepChecksFor(
   stateRoot: string,
-  gogPath: string | null = Bun.which("gog"),
+  find: ProgramFind,
   limits: {
     readonly timeoutMilliseconds: number;
     readonly now: () => number;
+    readonly signInMilliseconds?: number;
   } = { timeoutMilliseconds: 10_000, now: () => Date.now() },
+  environment: Environment = process.env,
+  signIn: LocalSignIn = localSignIn(environment, process.platform),
 ): Wiring["checks"] {
-  return (inspect) => {
-    const [folder, account] = keepSettingsFromState(stateRoot);
+  const gogEnvironment = programEnvironment(environment, otherIdentities);
+  const clientChosen = (environment.GOG_CLIENT ?? "").trim() !== "";
+  return (inspect, files) => {
+    const gog = keepFind(find);
+    const settings = keepCheckSettings(stateRoot);
+    const client = files?.get(googleClientQuestion.flag);
     return driveKeepChecks({
-      folder: folder.ok ? { ok: true, value: folder.value.value } : folder,
-      account: account.ok ? { ok: true, value: account.value.value } : account,
-      gog: gogPath === null ? null : gogThrough(inspect, gogPath),
+      ...settings,
+      clientGiven: client !== undefined,
+      clientChosen,
+      fixes: keepFixes({
+        ...settings,
+        client,
+        folderState: (email) => keepStateFor(stateRoot, email),
+        start: programStart({
+          name: keepProgram,
+          find: gog,
+          environment: gogEnvironment,
+        }),
+        clientChosen,
+        signIn,
+        signInMilliseconds: limits.signInMilliseconds ?? 600_000,
+      }),
+      gog: gogThrough(inspect, gog, gogEnvironment),
       now: limits.now,
       timeoutMilliseconds: limits.timeoutMilliseconds,
     });
@@ -94,8 +157,10 @@ export function driveKeepChecksFor(
 
 export function driveKeepFor(
   stateRoot: string,
-  gogPath: string | null = Bun.which("gog"),
+  find: ProgramFind,
+  environment: Environment = process.env,
 ): Ports["keep"] {
+  const gogEnvironment = programEnvironment(environment, otherIdentities);
   const settings = () => keepSettingsFromState(stateRoot);
   return {
     kind: "per-run",
@@ -104,15 +169,9 @@ export function driveKeepFor(
     make(programs) {
       const [folder, account] = settings();
       if (!folder.ok) return folder;
-      if (gogPath === null)
-        return {
-          ok: false,
-          cause: "The Keep Port runs gog, and gog is not on PATH",
-          repair:
-            "Install gog, sign it in with gog auth add <your Google account> --services drive, then run this command again.",
-        };
+      const gog = keepFind(find);
       const through = (start: Start) => {
-        const run = gogThrough(start, gogPath);
+        const run = gogThrough(start, gog, gogEnvironment);
         return (args: readonly string[]) => run(args, 300_000);
       };
       return {

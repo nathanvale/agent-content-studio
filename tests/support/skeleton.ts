@@ -32,6 +32,7 @@ type Options = {
   readonly stateFolder?: string;
   readonly checks?: Wiring["checks"];
   readonly questions?: Wiring["questions"];
+  readonly files?: Wiring["files"];
   readonly prompt?: Wiring["prompt"];
 };
 
@@ -87,6 +88,7 @@ export function skeleton(options: Options = {}) {
     pollMilliseconds: 1000,
     checks: options.checks ?? (() => localChecks(new FakeCheckout())),
     questions: options.questions ?? [],
+    files: options.files ?? [],
     prompt: options.prompt ?? null,
   });
   const invoke = runInProcess(cli.contract, cli.setup);

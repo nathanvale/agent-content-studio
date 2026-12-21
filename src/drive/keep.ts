@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import type { KeepCopy } from "../keep/rules.ts";
 import type { Parsed } from "../settings/rules.ts";
+import { removeAccounts } from "../shared/account-text.ts";
 import type { KeepPort } from "../shared/ports.ts";
 import {
   decideContent,
@@ -8,11 +9,16 @@ import {
   decodeDrive,
   parseDrive,
 } from "./rules.ts";
+import { signInText, signInFlags } from "./sign-ins.ts";
 
 type GogExit = Parameters<typeof decodeDrive>[0];
 
 const notStartedRepair =
   "Check that gog is installed and runs from a terminal, then run this command again";
+const notInstalled = {
+  cause: "The Keep Port runs gog, and gog is not on PATH",
+  repair: `Install gog. If gog auth list does not name your Google account, sign it in with gog auth add <your Google account> ${signInFlags.join(" ")}. Then run this command again.`,
+};
 type DriveItem = Extract<
   ReturnType<typeof parseDrive>,
   { readonly ok: true }
@@ -39,25 +45,31 @@ const contentHashPattern = /^[0-9a-f]{64}$/;
 const rerun = "artifact promote <artifact>";
 
 function withAccountHint(repair: string): string {
-  return `${repair} gog auth list names the accounts gog has signed in; sign one in with gog auth add <account> --services drive.`;
+  return `${repair} gog auth list names the accounts gog has signed in; sign in one that is not there yet with gog auth add <account> ${signInFlags.join(" ")}.`;
 }
 
 function signInRepair(
   reason: "no-account" | "no-credentials" | "no-token",
-  account: string,
 ): string {
   switch (reason) {
     case "no-account":
       return "Set the keep-account Setting in the user Layer to the gog account that owns the keep-folder (gog auth list names them), then run this command again.";
     case "no-credentials":
-      return `Give gog its OAuth client with gog auth credentials <the OAuth client ID JSON file>, then sign in with gog auth add ${account} --services drive, then run this command again.`;
+      return `Give gog its OAuth client with gog auth credentials <the OAuth client ID JSON file>, then sign in. ${signInText} Then run this command again.`;
     case "no-token":
-      return `Sign gog in again with gog auth add ${account} --services drive, check it with gog auth list --check, then run this command again.`;
+      return `Sign gog in again. ${signInText} Check it with gog auth list --check, then run this command again.`;
     default: {
       const unhandled: never = reason;
       return unhandled;
     }
   }
+}
+
+function answerOf(exit: GogExit): ReturnType<typeof decodeDrive> {
+  const answer = decodeDrive(exit);
+  return "cause" in answer
+    ? { ...answer, cause: removeAccounts(answer.cause) }
+    : answer;
 }
 
 function md5Of(bytes: Uint8Array): string {
@@ -98,7 +110,7 @@ export class DriveKeep implements KeepPort {
     if (!account.ok)
       throw refusedWith(account.cause, withAccountHint(account.repair));
     const full = ["--account", account.value, ...args, "--json", "--no-input"];
-    const answer = decodeDrive(
+    const answer = answerOf(
       await (channel === "write"
         ? this.tools.write(full)
         : this.tools.gog(full)),
@@ -112,7 +124,7 @@ export class DriveKeep implements KeepPort {
       case "signed-out":
         throw refusedWith(
           `gog is not signed in to Drive (${answer.cause})`,
-          signInRepair(answer.reason, account.value),
+          signInRepair(answer.reason),
         );
       case "rate-limited":
         throw refusedWith(
@@ -124,6 +136,8 @@ export class DriveKeep implements KeepPort {
           `Drive has no item that the Keep Port asked for (${answer.cause})`,
           `Run ${rerun} again; if it repeats, check the keep-folder Setting`,
         );
+      case "not-installed":
+        throw refusedWith(notInstalled.cause, notInstalled.repair);
       case "not-started":
         throw refusedWith(
           `gog did not start (${answer.cause})`,
@@ -197,7 +211,7 @@ export class DriveKeep implements KeepPort {
         repair: withAccountHint(chosen.repair),
       };
     const account = chosen.value;
-    const answer = decodeDrive(
+    const answer = answerOf(
       await this.tools.gog([
         "--account",
         account,
@@ -234,7 +248,7 @@ export class DriveKeep implements KeepPort {
         return {
           kind: "refused",
           cause: `gog is not signed in to Drive (${answer.cause})`,
-          repair: signInRepair(answer.reason, account),
+          repair: signInRepair(answer.reason),
         };
       case "missing":
         return {
@@ -242,6 +256,8 @@ export class DriveKeep implements KeepPort {
           cause: `Drive has no folder with the keep-folder Setting's ID (${answer.cause})`,
           repair: setRepair,
         };
+      case "not-installed":
+        return { kind: "refused", ...notInstalled };
       case "not-started":
         return {
           kind: "refused",

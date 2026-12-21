@@ -1,0 +1,164 @@
+{
+  "gog": "0.48.1",
+  "about": "Hand-made gog 0.48.1 outputs for one address signed in under more than one Google client, with made-up values only.",
+  "outputs": {
+    "auth-status-work-client": {
+      "verdict": "confirmed from source",
+      "args": [
+        "--account",
+        "keep@example.com",
+        "auth",
+        "status",
+        "--json",
+        "--no-input"
+      ],
+      "exitCode": 0,
+      "stdout": "{\n  \"account\": {\n    \"auth_preferred\": \"oauth\",\n    \"client\": \"work\",\n    \"client_secret_in_keyring\": true,\n    \"credentials_exists\": true,\n    \"credentials_path\": \"/made-up/gog-home/data/credentials.json\",\n    \"email\": \"keep@example.com\",\n    \"service_account_configured\": false,\n    \"service_account_path\": \"\"\n  },\n  \"config\": {\n    \"exists\": true,\n    \"path\": \"/made-up/gog-home/config/config.json\"\n  },\n  \"keyring\": {\n    \"backend\": \"auto\",\n    \"source\": \"default\"\n  }\n}\n",
+      "stderr": "",
+      "source": "openclaw/gogcli v0.48.1 (44364d3) internal/cmd/auth_accounts.go:49-106 reports the client that internal/config/clients.go:77-109 resolves for the address when --client is not given (account_clients, then client_domains, then a client file named after the domain, then default); Drive calls resolve the same client (internal/googleapi/auth_dependencies.go:120-131) and read only that client's token (internal/googleapi/client_auth.go:384, 428); here the address is mapped to a client named work",
+      "handMade": true
+    },
+    "auth-status-home-client": {
+      "verdict": "confirmed from source",
+      "args": [
+        "--account",
+        "keep@example.com",
+        "auth",
+        "status",
+        "--json",
+        "--no-input"
+      ],
+      "exitCode": 0,
+      "stdout": "{\n  \"account\": {\n    \"auth_preferred\": \"oauth\",\n    \"client\": \"home\",\n    \"client_secret_in_keyring\": true,\n    \"credentials_exists\": true,\n    \"credentials_path\": \"/made-up/gog-home/data/credentials.json\",\n    \"email\": \"keep@example.com\",\n    \"service_account_configured\": false,\n    \"service_account_path\": \"\"\n  },\n  \"config\": {\n    \"exists\": true,\n    \"path\": \"/made-up/gog-home/config/config.json\"\n  },\n  \"keyring\": {\n    \"backend\": \"auto\",\n    \"source\": \"default\"\n  }\n}\n",
+      "stderr": "",
+      "source": "openclaw/gogcli v0.48.1 (44364d3) internal/cmd/auth_accounts.go:49-106 reports the client that internal/config/clients.go:77-109 resolves for the address when --client is not given (account_clients, then client_domains, then a client file named after the domain, then default); Drive calls resolve the same client (internal/googleapi/auth_dependencies.go:120-131) and read only that client's token (internal/googleapi/client_auth.go:384, 428); here the address is mapped to a client named home",
+      "handMade": true
+    },
+    "auth-status-service-account": {
+      "verdict": "confirmed from source",
+      "args": [
+        "--account",
+        "keep@example.com",
+        "auth",
+        "status",
+        "--json",
+        "--no-input"
+      ],
+      "exitCode": 0,
+      "stdout": "{\n  \"account\": {\n    \"auth_preferred\": \"service_account\",\n    \"client\": \"default\",\n    \"client_secret_in_keyring\": true,\n    \"credentials_exists\": true,\n    \"credentials_path\": \"/made-up/gog-home/data/credentials.json\",\n    \"email\": \"keep@example.com\",\n    \"service_account_configured\": true,\n    \"service_account_path\": \"/made-up/gog-home/data/service-account.json\"\n  },\n  \"config\": {\n    \"exists\": true,\n    \"path\": \"/made-up/gog-home/config/config.json\"\n  },\n  \"keyring\": {\n    \"backend\": \"auto\",\n    \"source\": \"default\"\n  }\n}\n",
+      "stderr": "",
+      "source": "openclaw/gogcli v0.48.1 (44364d3) internal/cmd/auth_accounts.go:49-106 reports the client that internal/config/clients.go:77-109 resolves for the address when --client is not given (account_clients, then client_domains, then a client file named after the domain, then default); Drive calls resolve the same client (internal/googleapi/auth_dependencies.go:120-131) and read only that client's token (internal/googleapi/client_auth.go:384, 428); a service account set for the address is used before any client's token (internal/googleapi/client_auth.go:374-382)",
+      "handMade": true
+    },
+    "auth-status-no-client-name": {
+      "verdict": "still guessed",
+      "args": [
+        "--account",
+        "keep@example.com",
+        "auth",
+        "status",
+        "--json",
+        "--no-input"
+      ],
+      "exitCode": 0,
+      "stdout": "{\n  \"account\": {\n    \"auth_preferred\": \"oauth\",\n    \"client\": \"\",\n    \"client_secret_in_keyring\": true,\n    \"credentials_exists\": true,\n    \"credentials_path\": \"/made-up/gog-home/data/credentials.json\",\n    \"email\": \"keep@example.com\",\n    \"service_account_configured\": false,\n    \"service_account_path\": \"\"\n  },\n  \"config\": {\n    \"exists\": true,\n    \"path\": \"/made-up/gog-home/config/config.json\"\n  },\n  \"keyring\": {\n    \"backend\": \"auto\",\n    \"source\": \"default\"\n  }\n}\n",
+      "stderr": "",
+      "source": "openclaw/gogcli v0.48.1 (44364d3) internal/cmd/auth_accounts.go:49-106 reports the client that internal/config/clients.go:77-109 resolves for the address when --client is not given (account_clients, then client_domains, then a client file named after the domain, then default); Drive calls resolve the same client (internal/googleapi/auth_dependencies.go:120-131) and read only that client's token (internal/googleapi/client_auth.go:384, 428); a made-up answer with an empty client, which gog 0.48.1 never writes",
+      "handMade": true
+    },
+    "auth-list-two-clients": {
+      "verdict": "confirmed from source",
+      "args": ["auth", "list", "--json", "--no-input"],
+      "exitCode": 0,
+      "stdout": "{\n  \"accounts\": [\n    {\n      \"email\": \"keep@example.com\",\n      \"client\": \"default\",\n      \"services\": [\n        \"gmail\"\n      ],\n      \"created_at\": \"2026-12-18T09:00:00Z\",\n      \"auth\": \"oauth\"\n    },\n    {\n      \"email\": \"keep@example.com\",\n      \"client\": \"work\",\n      \"services\": [\n        \"drive\"\n      ],\n      \"created_at\": \"2026-11-02T09:00:00Z\",\n      \"auth\": \"oauth\"\n    }\n  ]\n}\n",
+      "stderr": "",
+      "source": "openclaw/gogcli v0.48.1 (44364d3) internal/cmd/auth_list_helpers.go:33-44, 83-153, 207-233: one entry per client and address, sorted by address and then by client; here the address signed in twice, and only the default client's sign-in is new",
+      "handMade": true
+    },
+    "auth-list-check-two-clients": {
+      "verdict": "confirmed from source",
+      "args": [
+        "auth",
+        "list",
+        "--check",
+        "--timeout",
+        "10000ms",
+        "--json",
+        "--no-input"
+      ],
+      "exitCode": 0,
+      "stdout": "{\n  \"accounts\": [\n    {\n      \"email\": \"keep@example.com\",\n      \"client\": \"default\",\n      \"services\": [\n        \"gmail\"\n      ],\n      \"created_at\": \"2026-11-02T09:00:00Z\",\n      \"auth\": \"oauth\",\n      \"valid\": false,\n      \"error\": \"OAuth client credentials missing (OAuth client ID JSON).\\nDownload from: https://console.cloud.google.com/apis/credentials (Create Credentials → OAuth client ID → Desktop app → Download JSON)\\nThen run: gog auth credentials <credentials.json> (expected at /made-up/gog-home/data/credentials.json)\"\n    },\n    {\n      \"email\": \"keep@example.com\",\n      \"client\": \"work\",\n      \"services\": [\n        \"drive\"\n      ],\n      \"created_at\": \"2026-11-02T09:00:00Z\",\n      \"auth\": \"oauth\",\n      \"valid\": true\n    }\n  ]\n}\n",
+      "stderr": "",
+      "source": "openclaw/gogcli v0.48.1 (44364d3) internal/cmd/auth_list_helpers.go:33-44, 83-153, 207-233: one entry per client and address, sorted by address and then by client; --check adds valid and error (auth_list_helpers.go:235-252); the default client's file is missing, so its entry is not valid (internal/errfmt/errfmt.go:83-89)",
+      "handMade": true
+    },
+    "auth-list-check-gmail-only": {
+      "verdict": "confirmed from source",
+      "args": [
+        "auth",
+        "list",
+        "--check",
+        "--timeout",
+        "10000ms",
+        "--json",
+        "--no-input"
+      ],
+      "exitCode": 0,
+      "stdout": "{\n  \"accounts\": [\n    {\n      \"email\": \"keep@example.com\",\n      \"client\": \"default\",\n      \"services\": [\n        \"gmail\"\n      ],\n      \"created_at\": \"2026-11-02T09:00:00Z\",\n      \"auth\": \"oauth\",\n      \"valid\": true\n    }\n  ]\n}\n",
+      "stderr": "",
+      "source": "openclaw/gogcli v0.48.1 (44364d3) internal/cmd/auth_list_helpers.go:33-44, 83-153, 207-233: one entry per client and address, sorted by address and then by client; --check adds valid and error (auth_list_helpers.go:235-252); services holds what auth add was asked for (internal/cmd/auth_add.go:309-333)",
+      "handMade": true
+    },
+    "auth-list-check-expired-with-gmail": {
+      "verdict": "confirmed from source",
+      "args": [
+        "auth",
+        "list",
+        "--check",
+        "--timeout",
+        "10000ms",
+        "--json",
+        "--no-input"
+      ],
+      "exitCode": 0,
+      "stdout": "{\n  \"accounts\": [\n    {\n      \"email\": \"keep@example.com\",\n      \"client\": \"default\",\n      \"services\": [\n        \"drive\",\n        \"gmail\"\n      ],\n      \"created_at\": \"2026-11-02T09:00:00Z\",\n      \"auth\": \"oauth\",\n      \"valid\": false,\n      \"error\": \"OAuth token expired or revoked (invalid_grant); run 'gog auth add <email>' to re-authorize.\"\n    }\n  ]\n}\n",
+      "stderr": "",
+      "source": "openclaw/gogcli v0.48.1 (44364d3) internal/cmd/auth_list_helpers.go:33-44, 83-153, 207-233: one entry per client and address, sorted by address and then by client; --check adds valid and error (auth_list_helpers.go:235-252); auth add replaces the whole token of one client and address, so signing in for Drive alone would drop Gmail (internal/cmd/auth_add.go:324-333)",
+      "handMade": true
+    },
+    "auth-list-check-unnamed-client": {
+      "verdict": "confirmed from source",
+      "args": [
+        "auth",
+        "list",
+        "--check",
+        "--timeout",
+        "10000ms",
+        "--json",
+        "--no-input"
+      ],
+      "exitCode": 0,
+      "stdout": "{\n  \"accounts\": [\n    {\n      \"email\": \"keep@example.com\",\n      \"services\": [\n        \"drive\"\n      ],\n      \"created_at\": \"2026-11-02T09:00:00Z\",\n      \"auth\": \"oauth\",\n      \"valid\": true\n    }\n  ]\n}\n",
+      "stderr": "",
+      "source": "openclaw/gogcli v0.48.1 (44364d3) internal/cmd/auth_list_helpers.go:33-44, 83-153, 207-233: one entry per client and address, sorted by address and then by client; --check adds valid and error (auth_list_helpers.go:235-252); a token stored without a client leaves the field out and means default (auth_list_helpers.go:159-165)",
+      "handMade": true
+    },
+    "auth-list-check-service-account": {
+      "verdict": "confirmed from source",
+      "args": [
+        "auth",
+        "list",
+        "--check",
+        "--timeout",
+        "10000ms",
+        "--json",
+        "--no-input"
+      ],
+      "exitCode": 0,
+      "stdout": "{\n  \"accounts\": [\n    {\n      \"email\": \"keep@example.com\",\n      \"services\": [\n        \"service-account\"\n      ],\n      \"created_at\": \"2026-11-02T09:00:00Z\",\n      \"auth\": \"service_account\",\n      \"valid\": true,\n      \"error\": \"service account (not checked)\"\n    },\n    {\n      \"email\": \"keep@example.com\",\n      \"client\": \"default\",\n      \"services\": [\n        \"gmail\"\n      ],\n      \"created_at\": \"2026-11-02T09:00:00Z\",\n      \"auth\": \"oauth\",\n      \"valid\": false,\n      \"error\": \"OAuth token expired or revoked (invalid_grant); run 'gog auth add <email>' to re-authorize.\"\n    }\n  ]\n}\n",
+      "stderr": "",
+      "source": "openclaw/gogcli v0.48.1 (44364d3) internal/cmd/auth_list_helpers.go:33-44, 83-153, 207-233: one entry per client and address, sorted by address and then by client; --check adds valid and error (auth_list_helpers.go:235-252); a service account is listed without a client and is never checked (auth_list_helpers.go:242-245)",
+      "handMade": true
+    }
+  }
+}

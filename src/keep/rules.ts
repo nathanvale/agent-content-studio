@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import type { Check, KeepSetupCheck } from "../doctor/rules.ts";
+import type { Check, KeepSetupCheck, Fix } from "../doctor/rules.ts";
 
 type KeepEntry = { readonly path: string; readonly bytes: Uint8Array };
 
@@ -53,8 +53,13 @@ type KeepLooks = {
   readonly [I in KeepSetupCheck]: Check["look"];
 };
 
-export function keepChecks(looks: KeepLooks): readonly Check[] {
-  return [
+type KeepFixes = { readonly [I in KeepSetupCheck]?: Fix };
+
+export function keepChecks(
+  looks: KeepLooks,
+  fixes: KeepFixes = {},
+): readonly Check[] {
+  const checks: readonly (Check & { readonly id: KeepSetupCheck })[] = [
     {
       id: "keep.client.present",
       requires: [],
@@ -63,6 +68,7 @@ export function keepChecks(looks: KeepLooks): readonly Check[] {
     {
       id: "keep.account.signed-in",
       requires: ["keep.client.present"],
+      settings: ["keep-account"],
       look: looks["keep.account.signed-in"],
     },
     {
@@ -71,4 +77,8 @@ export function keepChecks(looks: KeepLooks): readonly Check[] {
       look: looks["keep.folder.ready"],
     },
   ];
+  return checks.map((check) => {
+    const fix = fixes[check.id];
+    return fix === undefined ? check : { ...check, fix };
+  });
 }

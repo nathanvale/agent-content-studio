@@ -1,4 +1,11 @@
-import type { Check, DoctorReport, Fix, Question } from "../doctor/rules.ts";
+import { setupCommand } from "../doctor/rules.ts";
+import type {
+  Check,
+  DoctorReport,
+  BytesQuestion,
+  Fix,
+  Question,
+} from "../doctor/rules.ts";
 import { fieldOf } from "../settings/rules.ts";
 
 const readyStatuses: readonly string[] = ["pass", "warn", "not set up"];
@@ -23,6 +30,43 @@ export function fixesFor(
       ? [{ id: entry.id, fix }]
       : [];
   });
+}
+
+export type SignInRule = "start" | "no-input" | "stopped";
+
+export function findFix(
+  report: DoctorReport,
+  checks: readonly Check[],
+  tried: ReadonlySet<string>,
+  signIns: SignInRule,
+): DueFix | undefined {
+  return fixesFor(report, checks, tried).find(
+    ({ fix }) => !fix.person || signIns === "start",
+  );
+}
+
+export function signInsWaitText(
+  report: DoctorReport,
+  checks: readonly Check[],
+  signIns: SignInRule,
+): string {
+  const held = fixesFor(report, checks, new Set())
+    .filter(({ fix }) => fix.person)
+    .map(({ id }) => id)
+    .join(", ");
+  if (held === "") return "";
+  switch (signIns) {
+    case "start":
+      return "";
+    case "no-input":
+      return ` With --no-input Setup starts no sign-in: ${held}. Run ${setupCommand} without --no-input once the person is at the screen.`;
+    case "stopped":
+      return ` Setup starts no more sign-ins in this run: ${held}.`;
+    default: {
+      const unhandled: never = signIns;
+      return unhandled;
+    }
+  }
 }
 
 export function fixesMissing(
@@ -63,6 +107,24 @@ export function waitsOnFixes(
   return again;
 }
 
+export function fixesOnWait(
+  report: DoctorReport,
+  checks: readonly Check[],
+): readonly DueFix[] {
+  const open = new Set<string>();
+  return report.checks.flatMap((entry) => {
+    const check = checks.find((each) => each.id === entry.id);
+    if (entry.status === "fail") open.add(entry.id);
+    if (
+      entry.status !== "unknown" ||
+      check?.requires.some((id) => open.has(id)) !== true
+    )
+      return [];
+    open.add(entry.id);
+    return check.fix === undefined ? [] : [{ id: entry.id, fix: check.fix }];
+  });
+}
+
 export function repairsOf(
   report: DoctorReport,
   applicability: "setup" | "person",
@@ -95,7 +157,7 @@ export function flagOf(setting: string): string {
 }
 
 export type MissingValue = {
-  readonly setting: string;
+  readonly setting: string | null;
   readonly question: string;
   readonly allowed: string;
   readonly flag: string;
@@ -110,6 +172,41 @@ function missingOf(question: Question, cause: string): MissingValue {
     flag: flagOf(question.setting),
     cause,
   };
+}
+
+export function missingBytes(
+  question: BytesQuestion,
+  cause: string,
+): MissingValue {
+  return {
+    setting: null,
+    question: question.text,
+    allowed: question.allowed,
+    flag: flagOf(question.flag),
+    cause,
+  };
+}
+
+export function flagsNotReadText(
+  files: readonly BytesQuestion[],
+  report: DoctorReport,
+  fixed: readonly string[],
+): string {
+  return files
+    .filter(
+      ({ check }) =>
+        !fixed.includes(check) &&
+        report.checks.some(
+          (entry) =>
+            entry.id === check &&
+            (entry.status === "pass" || entry.status === "warn"),
+        ),
+    )
+    .map(
+      ({ flag, check }) =>
+        ` Setup did not use ${flagOf(flag)}: ${check} already passes.`,
+    )
+    .join("");
 }
 
 type ValueSources = {
@@ -170,15 +267,16 @@ function flagValue(
   return parsed.ok ? parsed.value : undefined;
 }
 
+export type SettingValues = {
+  readonly written: ReadonlyMap<string, string>;
+  readonly flagged: ReadonlyMap<string, string>;
+};
+
 export async function resolveValues(
   questions: readonly Question[],
   asked: ReadonlySet<string>,
   sources: ValueSources,
-): Promise<{
-  readonly written: ReadonlyMap<string, string>;
-  readonly flagged: ReadonlyMap<string, string>;
-  readonly missing: readonly MissingValue[];
-}> {
+): Promise<SettingValues & { readonly missing: readonly MissingValue[] }> {
   const written = new Map<string, string>();
   const flagged = new Map<string, string>();
   const missing: MissingValue[] = [];
@@ -196,8 +294,7 @@ export async function resolveValues(
 
 export function settingsChanged(
   fresh: unknown,
-  written: ReadonlyMap<string, string>,
-  flagged: ReadonlyMap<string, string>,
+  { written, flagged }: SettingValues,
 ): ReadonlyMap<string, string> {
   return new Map(
     [
@@ -211,10 +308,9 @@ export function settingsChanged(
 
 export function settingsOf(
   stored: unknown,
-  written: ReadonlyMap<string, string>,
 ): Record<string, unknown> | undefined {
-  if (stored === undefined) return Object.fromEntries(written);
-  if (typeof stored !== "object" || stored === null || Array.isArray(stored))
-    return undefined;
-  return { ...stored, ...Object.fromEntries(written) };
+  if (stored === undefined) return {};
+  return typeof stored !== "object" || stored === null || Array.isArray(stored)
+    ? undefined
+    : { ...stored };
 }

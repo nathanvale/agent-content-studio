@@ -1,9 +1,15 @@
+import type { Question } from "../doctor/rules.ts";
+
 export type Refused = {
   readonly ok: false;
   readonly cause: string;
   readonly repair: string;
 };
 export type Parsed<T> = { readonly ok: true; readonly value: T } | Refused;
+
+export type SettingRead =
+  | { readonly ok: true; readonly value: string }
+  | (Refused & { readonly applicability: "setup" | "person" });
 
 type SettingName = "language" | "format" | "length" | "focus";
 export type PackReference = `${string}@${number}`;
@@ -301,6 +307,31 @@ export function accountOf(value: unknown): string | undefined {
     ? value
     : undefined;
 }
+
+function accountQuestion(setting: string, text: string): Question {
+  return {
+    setting,
+    text,
+    allowed: "one Google account's email address",
+    secret: false,
+    parse(value) {
+      const account = accountOf(value);
+      return account === undefined
+        ? { ok: false, cause: "it is not one email address" }
+        : { ok: true, value: account };
+    },
+  };
+}
+
+export const studioAccountQuestion = accountQuestion(
+  "studio-account",
+  "Which Google account owns your NotebookLM Notebooks?",
+);
+
+export const keepAccountQuestion = accountQuestion(
+  "keep-account",
+  "Which Google account should own the Keep folder?",
+);
 
 function resolveAccount<N extends string>(
   setting: {

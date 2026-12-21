@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { FakeKeep } from "./support/fakes/keep.ts";
 import { skeleton } from "./support/skeleton.ts";
+import { notInstalled } from "./support/program-ready.ts";
 import {
   HandMadeGog,
   keepAccount,
@@ -107,12 +108,12 @@ describe("the drive Keep Adapter's Setup checks, driven by hand-made gog fixture
     ).toMatchObject({ exitCode: 3 });
   });
 
-  test("a missing keep-folder fails keep.folder.ready with a setup repair, and doctor exits 3", async () => {
+  test("a missing keep-folder fails keep.folder.ready with a person repair, because Setup never replaces a keep-folder that is set, and doctor exits 3", async () => {
     const { report } = await reportOf({ folder: "drive-get-missing" });
     expect(report.checks[2]).toMatchObject({
       id: "keep.folder.ready",
       status: "fail",
-      repair: { applicability: "setup", action: endsInSetup },
+      repair: { applicability: "person", action: endsInSetup },
     });
     expect(await exitOf({ folder: "drive-get-missing" })).toMatchObject({
       exitCode: 3,
@@ -240,7 +241,7 @@ describe("the drive Keep Adapter's Setup checks, driven by hand-made gog fixture
   });
 
   test("gog not on PATH fails keep.client.present with a person repair, and the network checks wait", async () => {
-    const { report } = await reportOf({}, { gog: null });
+    const { report } = await reportOf({}, { gog: notInstalled });
     expect(report.checks).toMatchObject([
       {
         id: "keep.client.present",
@@ -253,11 +254,12 @@ describe("the drive Keep Adapter's Setup checks, driven by hand-made gog fixture
     ]);
   });
 
-  test("an unset keep-account or keep-folder Setting fails its check with a setup repair naming the Setting key, without calling gog for it", async () => {
+  test("an unset keep-account or keep-folder Setting fails its check with the repair its reader gives, without calling gog for it", async () => {
     const unset = {
       ok: false,
       cause: "made-up: not set",
-      repair: "made-up",
+      repair: "Give the made-up Setting a value",
+      applicability: "setup",
     } as const;
     const noAccount = await reportOf(
       { client: "auth-credentials-list" },
@@ -272,7 +274,7 @@ describe("the drive Keep Adapter's Setup checks, driven by hand-made gog fixture
       status: "fail",
       repair: {
         applicability: "setup",
-        action: containing("keep-account"),
+        action: unset.repair,
       },
     });
     expect(
@@ -284,7 +286,7 @@ describe("the drive Keep Adapter's Setup checks, driven by hand-made gog fixture
       status: "fail",
       repair: {
         applicability: "setup",
-        action: containing("keep-folder"),
+        action: unset.repair,
       },
     });
     expect(noFolder.gog.calls.some(({ args }) => args.includes("drive"))).toBe(

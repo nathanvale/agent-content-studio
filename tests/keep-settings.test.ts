@@ -5,11 +5,16 @@ import {
   driveKeepChecksFor,
   driveKeepFor,
 } from "../src/commands/keep-wiring.ts";
-import { keepSettingsFromState } from "../src/commands/keep-settings.ts";
+import {
+  keepCheckSettings,
+  keepSettingsFromState,
+} from "../src/commands/keep-settings.ts";
 import { accountOf } from "../src/settings/rules.ts";
 import { fakeGog } from "./support/fakes/keep-checks-fake-gog.ts";
 import { makePreview, skeleton } from "./support/skeleton.ts";
+import { containing } from "./support/keep-checks-reports.ts";
 import { testFolder } from "./support/test-folder.ts";
+import { foundAt } from "./support/program-ready.ts";
 
 function refusalFor(prepare: (home: string, where: string) => void) {
   const home = testFolder("keep-settings-");
@@ -62,7 +67,7 @@ describe("a user Settings file that is not JSON, with an address outside quotes"
     mkdirSync(state);
     writeFileSync(join(state, "settings.json"), malformed);
     const ran = await skeleton({
-      checks: driveKeepChecksFor(state, fake.gog),
+      checks: driveKeepChecksFor(state, foundAt(fake.gog)),
     }).runPlain(args);
     const printed = `${ran.stdout}${ran.stderr}`;
     expect(printed).toContain("is not UTF-8 JSON");
@@ -76,7 +81,8 @@ describe("a user Settings file that is not JSON, with an address outside quotes"
     [["artifact", "promote", "plan"], ["--json"]],
   ])("prints none of the file's own words from %j %j", async (route, flags) => {
     const studio = skeleton({
-      keepAdapter: (stateRoot) => driveKeepFor(stateRoot, "/made-up/bin/gog"),
+      keepAdapter: (stateRoot) =>
+        driveKeepFor(stateRoot, foundAt("/made-up/bin/gog")),
     });
     const key = await makePreview(studio, "run-malformed-settings");
     writeFileSync(join(studio.stateRoot, "settings.json"), malformed);
@@ -103,4 +109,31 @@ test.each([
   "made-up@example..com",
 ])("the account %s is refused", (account) => {
   expect(accountOf(account)).toBeUndefined();
+});
+
+describe("a user Settings file that is not a JSON object", () => {
+  test.each(["[]", "null", '"words"', "7"])(
+    "%s is the person's to rewrite, and no Keep Fix may make a folder",
+    (text) => {
+      const stateRoot = testFolder("keep-settings-");
+      writeFileSync(join(stateRoot, "settings.json"), text);
+      const read = keepCheckSettings(stateRoot);
+      expect(read.folderUnset).toBe(false);
+      expect(read.folder).toMatchObject({
+        ok: false,
+        applicability: "person",
+        cause: containing("is not a JSON object"),
+      });
+    },
+  );
+
+  test.each([undefined, "{}"])(
+    "%s leaves the folder for Setup to make",
+    (text) => {
+      const stateRoot = testFolder("keep-settings-");
+      if (text !== undefined)
+        writeFileSync(join(stateRoot, "settings.json"), text);
+      expect(keepCheckSettings(stateRoot).folderUnset).toBe(true);
+    },
+  );
 });

@@ -1,0 +1,353 @@
+{
+  "gog": "0.48.1",
+  "about": "Hand-made gog 0.48.1 outputs for the calls Setup makes to change something, with made-up values only.",
+  "outputs": {
+    "client-set": {
+      "verdict": "confirmed from source",
+      "args": [
+        "auth",
+        "credentials",
+        "set",
+        "-",
+        "--client",
+        "default",
+        "--json",
+        "--no-input"
+      ],
+      "exitCode": 0,
+      "stdout": "{\n  \"client\": \"default\",\n  \"client_secret_in_keyring\": true,\n  \"path\": \"/made-up/gog-home/data/credentials.json\",\n  \"saved\": true\n}\n",
+      "stderr": "",
+      "source": "openclaw/gogcli v0.48.1 (44364d3) internal/cmd/auth_credentials.go:28-126: - reads the client file from stdin, --client names the client it is saved as, exit 0; {client, client_secret_in_keyring, path, saved}",
+      "handMade": true
+    },
+    "client-set-refused": {
+      "verdict": "still guessed",
+      "args": [
+        "auth",
+        "credentials",
+        "set",
+        "-",
+        "--client",
+        "default",
+        "--json",
+        "--no-input"
+      ],
+      "exitCode": 1,
+      "stdout": "{\n  \"error\": {\n    \"class\": \"error\",\n    \"code\": 1,\n    \"message\": \"made-up refusal that quotes made-up-client-words\"\n  }\n}\n",
+      "stderr": "",
+      "source": "openclaw/gogcli v0.48.1 (44364d3) internal/cmd/auth_credentials.go:56-61 returns the parse error, exit 1; the words here are made up to prove Setup never prints them; with --json an error is {\"error\":{class,code,message}} on stdout (internal/cmd/root_output.go:101-110)",
+      "handMade": true
+    },
+    "sign-in-done": {
+      "verdict": "confirmed from source",
+      "args": [
+        "auth",
+        "add",
+        "keep@example.com",
+        "--services",
+        "drive",
+        "--drive-scope",
+        "file",
+        "--timeout",
+        "600000ms",
+        "--json",
+        "--no-input"
+      ],
+      "exitCode": 0,
+      "stdout": "{\n  \"client\": \"default\",\n  \"email\": \"keep@example.com\",\n  \"services\": [\n    \"drive\"\n  ],\n  \"stored\": true\n}\n",
+      "stderr": "Google sign-in requires a Google Account or Google Workspace account; if consent fails, retry with explicit --services and preserve existing services when reauthorizing.\nOpening browser for authorization…\nIf the browser doesn't open, visit this URL:\nhttps://accounts.google.com/o/oauth2/auth?made-up=browser-address\n",
+      "source": "openclaw/gogcli v0.48.1 (44364d3) internal/cmd/auth_add.go:274-361: exit 0 after the token is saved; {client,email,services,stored}; the browser address goes to stderr (internal/googleauth/oauth_flow.go:258-265)",
+      "handMade": true
+    },
+    "sign-in-other-account": {
+      "verdict": "confirmed from source",
+      "args": [
+        "auth",
+        "add",
+        "keep@example.com",
+        "--services",
+        "drive",
+        "--drive-scope",
+        "file",
+        "--timeout",
+        "600000ms",
+        "--json",
+        "--no-input"
+      ],
+      "exitCode": 1,
+      "stdout": "{\n  \"error\": {\n    \"class\": \"error\",\n    \"code\": 1,\n    \"message\": \"authorized as other@example.com, expected keep@example.com\"\n  }\n}\n",
+      "stderr": "Google sign-in requires a Google Account or Google Workspace account; if consent fails, retry with explicit --services and preserve existing services when reauthorizing.\nOpening browser for authorization…\nIf the browser doesn't open, visit this URL:\nhttps://accounts.google.com/o/oauth2/auth?made-up=browser-address\n",
+      "source": "openclaw/gogcli v0.48.1 (44364d3) internal/cmd/auth_add.go:298-301: the address is compared before anything is saved, exit 1; with --json an error is {\"error\":{class,code,message}} on stdout (internal/cmd/root_output.go:101-110)",
+      "handMade": true
+    },
+    "sign-in-timeout": {
+      "verdict": "confirmed from source",
+      "args": [
+        "auth",
+        "add",
+        "keep@example.com",
+        "--services",
+        "drive",
+        "--drive-scope",
+        "file",
+        "--timeout",
+        "600000ms",
+        "--json",
+        "--no-input"
+      ],
+      "exitCode": 8,
+      "stdout": "{\n  \"error\": {\n    \"class\": \"retryable\",\n    \"code\": 8,\n    \"message\": \"authorization canceled: context deadline exceeded\"\n  }\n}\n",
+      "stderr": "Google sign-in requires a Google Account or Google Workspace account; if consent fails, retry with explicit --services and preserve existing services when reauthorizing.\nOpening browser for authorization…\nIf the browser doesn't open, visit this URL:\nhttps://accounts.google.com/o/oauth2/auth?made-up=browser-address\n",
+      "source": "openclaw/gogcli v0.48.1 (44364d3) internal/googleauth/oauth_flow.go:123-124, 294-297: --timeout ends the wait; a deadline exits 8 (internal/cmd/exit_codes.go:121-123); with --json an error is {\"error\":{class,code,message}} on stdout (internal/cmd/root_output.go:101-110)",
+      "handMade": true
+    },
+    "sign-in-refused": {
+      "verdict": "confirmed from source",
+      "args": [
+        "auth",
+        "add",
+        "keep@example.com",
+        "--services",
+        "drive",
+        "--drive-scope",
+        "file",
+        "--timeout",
+        "600000ms",
+        "--json",
+        "--no-input"
+      ],
+      "exitCode": 1,
+      "stdout": "{\n  \"error\": {\n    \"class\": \"error\",\n    \"code\": 1,\n    \"message\": \"authorization error: access_denied\"\n  }\n}\n",
+      "stderr": "Google sign-in requires a Google Account or Google Workspace account; if consent fails, retry with explicit --services and preserve existing services when reauthorizing.\nOpening browser for authorization…\nIf the browser doesn't open, visit this URL:\nhttps://accounts.google.com/o/oauth2/auth?made-up=browser-address\n",
+      "source": "openclaw/gogcli v0.48.1 (44364d3) internal/googleauth/oauth_flow.go:189-201: the person chose Cancel, exit 1; with --json an error is {\"error\":{class,code,message}} on stdout (internal/cmd/root_output.go:101-110)",
+      "handMade": true
+    },
+    "remote-start": {
+      "verdict": "confirmed from source",
+      "args": [
+        "auth",
+        "add",
+        "keep@example.com",
+        "--services",
+        "drive",
+        "--drive-scope",
+        "file",
+        "--remote",
+        "--step",
+        "1",
+        "--json",
+        "--no-input"
+      ],
+      "exitCode": 0,
+      "stdout": "{\n  \"auth_url\": \"https://accounts.google.com/o/oauth2/auth?made-up=remote-address\",\n  \"state_reused\": false\n}\n",
+      "stderr": "",
+      "source": "openclaw/gogcli v0.48.1 (44364d3) internal/cmd/auth_add.go:244-268: remote step 1 prints the address and waits for nobody; exit 0; {auth_url, state_reused}",
+      "handMade": true
+    },
+    "remote-start-other-site": {
+      "verdict": "still guessed",
+      "args": [
+        "auth",
+        "add",
+        "keep@example.com",
+        "--services",
+        "drive",
+        "--drive-scope",
+        "file",
+        "--remote",
+        "--step",
+        "1",
+        "--json",
+        "--no-input"
+      ],
+      "exitCode": 0,
+      "stdout": "{\n  \"auth_url\": \"https://example.com/made-up-address\",\n  \"state_reused\": false\n}\n",
+      "stderr": "",
+      "source": "openclaw/gogcli v0.48.1 (44364d3) Not a gog answer: gog 0.48.1 always builds the address from Google's endpoint (internal/googleauth/oauth_flow.go:62). This case proves Setup prints no other site's address.",
+      "handMade": true
+    },
+    "remote-start-failed": {
+      "verdict": "still guessed",
+      "args": [
+        "auth",
+        "add",
+        "keep@example.com",
+        "--services",
+        "drive",
+        "--drive-scope",
+        "file",
+        "--remote",
+        "--step",
+        "1",
+        "--json",
+        "--no-input"
+      ],
+      "exitCode": 1,
+      "stdout": "{\n  \"error\": {\n    \"class\": \"error\",\n    \"code\": 1,\n    \"message\": \"made-up failure\"\n  }\n}\n",
+      "stderr": "",
+      "source": "openclaw/gogcli v0.48.1 (44364d3) internal/cmd/auth_add.go:257-259 returns the error, exit 1; with --json an error is {\"error\":{class,code,message}} on stdout (internal/cmd/root_output.go:101-110)",
+      "handMade": true
+    },
+    "folder-search-none": {
+      "verdict": "confirmed from source",
+      "args": [
+        "--account",
+        "keep@example.com",
+        "drive",
+        "search",
+        "name = 'Agent Content Studio Keep' and mimeType = 'application/vnd.google-apps.folder' and 'me' in owners and trashed = false",
+        "--raw-query",
+        "--no-all-drives",
+        "--max",
+        "10",
+        "--json",
+        "--no-input"
+      ],
+      "exitCode": 0,
+      "stdout": "{\n  \"count\": 0,\n  \"files\": [],\n  \"has_more\": false,\n  \"nextPageToken\": \"\"\n}\n",
+      "stderr": "",
+      "source": "openclaw/gogcli v0.48.1 (44364d3) internal/cmd/drive_listing.go:67-139: exit 0 with an empty files list",
+      "handMade": true
+    },
+    "folder-search-one": {
+      "verdict": "confirmed from source",
+      "args": [
+        "--account",
+        "keep@example.com",
+        "drive",
+        "search",
+        "name = 'Agent Content Studio Keep' and mimeType = 'application/vnd.google-apps.folder' and 'me' in owners and trashed = false",
+        "--raw-query",
+        "--no-all-drives",
+        "--max",
+        "10",
+        "--json",
+        "--no-input"
+      ],
+      "exitCode": 0,
+      "stdout": "{\n  \"count\": 1,\n  \"files\": [\n    {\n      \"id\": \"made-up-keep-folder-02\",\n      \"name\": \"Agent Content Studio Keep\",\n      \"mimeType\": \"application/vnd.google-apps.folder\",\n      \"size\": \"0\",\n      \"parents\": [\n        \"made-up-drive-root\"\n      ]\n    }\n  ],\n  \"has_more\": false,\n  \"nextPageToken\": \"\"\n}\n",
+      "stderr": "",
+      "source": "openclaw/gogcli v0.48.1 (44364d3) internal/cmd/drive_listing.go:67-139: exit 0; {count, files, has_more, nextPageToken}",
+      "handMade": true
+    },
+    "folder-search-two": {
+      "verdict": "confirmed from source",
+      "args": [
+        "--account",
+        "keep@example.com",
+        "drive",
+        "search",
+        "name = 'Agent Content Studio Keep' and mimeType = 'application/vnd.google-apps.folder' and 'me' in owners and trashed = false",
+        "--raw-query",
+        "--no-all-drives",
+        "--max",
+        "10",
+        "--json",
+        "--no-input"
+      ],
+      "exitCode": 0,
+      "stdout": "{\n  \"count\": 2,\n  \"files\": [\n    {\n      \"id\": \"made-up-keep-folder-02\",\n      \"name\": \"Agent Content Studio Keep\",\n      \"mimeType\": \"application/vnd.google-apps.folder\",\n      \"size\": \"0\",\n      \"parents\": [\n        \"made-up-drive-root\"\n      ]\n    },\n    {\n      \"id\": \"made-up-keep-folder-03\",\n      \"name\": \"Agent Content Studio Keep\",\n      \"mimeType\": \"application/vnd.google-apps.folder\",\n      \"size\": \"0\",\n      \"parents\": [\n        \"made-up-drive-root\"\n      ]\n    }\n  ],\n  \"has_more\": false,\n  \"nextPageToken\": \"\"\n}\n",
+      "stderr": "",
+      "source": "openclaw/gogcli v0.48.1 (44364d3) internal/cmd/drive_listing.go:67-139: exit 0; {count, files, has_more, nextPageToken}; Drive lets two folders share a name",
+      "handMade": true
+    },
+    "folder-search-offline": {
+      "verdict": "confirmed from source",
+      "args": [
+        "--account",
+        "keep@example.com",
+        "drive",
+        "search",
+        "name = 'Agent Content Studio Keep' and mimeType = 'application/vnd.google-apps.folder' and 'me' in owners and trashed = false",
+        "--raw-query",
+        "--no-all-drives",
+        "--max",
+        "10",
+        "--json",
+        "--no-input"
+      ],
+      "exitCode": 1,
+      "stdout": "{\n  \"error\": {\n    \"class\": \"error\",\n    \"code\": 1,\n    \"message\": \"Get \\\"https://www.googleapis.com/drive/v3/files\\\": dial tcp: lookup www.googleapis.com: no such host\"\n  }\n}\n",
+      "stderr": "",
+      "source": "openclaw/gogcli v0.48.1 (44364d3) internal/errfmt/errfmt.go:106 passes a network error through, exit 1; with --json an error is {\"error\":{class,code,message}} on stdout (internal/cmd/root_output.go:101-110)",
+      "handMade": true
+    },
+    "folder-made": {
+      "verdict": "confirmed from source",
+      "args": [
+        "--account",
+        "keep@example.com",
+        "drive",
+        "mkdir",
+        "Agent Content Studio Keep",
+        "--json",
+        "--no-input"
+      ],
+      "exitCode": 0,
+      "stdout": "{\n  \"folder\": {\n    \"id\": \"made-up-keep-folder-02\",\n    \"name\": \"Agent Content Studio Keep\",\n    \"webViewLink\": \"https://drive.google.com/drive/folders/made-up-keep-folder-02\"\n  }\n}\n",
+      "stderr": "",
+      "source": "openclaw/gogcli v0.48.1 (44364d3) internal/cmd/drive.go:186-238: exit 0; {folder:{id,name,webViewLink}}",
+      "handMade": true
+    },
+    "folder-made-no-answer": {
+      "verdict": "confirmed from source",
+      "args": [
+        "--account",
+        "keep@example.com",
+        "drive",
+        "mkdir",
+        "Agent Content Studio Keep",
+        "--json",
+        "--no-input"
+      ],
+      "exitCode": 1,
+      "stdout": "{\n  \"error\": {\n    \"class\": \"error\",\n    \"code\": 1,\n    \"message\": \"Post \\\"https://www.googleapis.com/drive/v3/files\\\": read: connection reset by peer\"\n  }\n}\n",
+      "stderr": "",
+      "source": "openclaw/gogcli v0.48.1 (44364d3) internal/errfmt/errfmt.go:106 passes a network error through, exit 1, and Drive may have made the folder all the same; with --json an error is {\"error\":{class,code,message}} on stdout (internal/cmd/root_output.go:101-110)",
+      "handMade": true
+    },
+    "sign-in-not-saved": {
+      "verdict": "confirmed from source",
+      "args": [
+        "auth",
+        "add",
+        "keep@example.com",
+        "--services",
+        "drive",
+        "--drive-scope",
+        "file",
+        "--timeout",
+        "600000ms",
+        "--json",
+        "--no-input"
+      ],
+      "exitCode": 1,
+      "stdout": "{\n  \"error\": {\n    \"class\": \"error\",\n    \"code\": 1,\n    \"message\": \"OAuth completed, but saving the refresh token failed: store token: made-up keyring is locked\"\n  }\n}\n",
+      "stderr": "Google sign-in requires a Google Account or Google Workspace account; if consent fails, retry with explicit --services and preserve existing services when reauthorizing.\nOpening browser for authorization…\nIf the browser doesn't open, visit this URL:\nhttps://accounts.google.com/o/oauth2/auth?made-up=browser-address\n",
+      "source": "openclaw/gogcli v0.48.1 (44364d3) internal/cmd/auth_add.go:319-328 and 369-375: the person approved and gog could not write its token store, exit 1; with --json an error is {\"error\":{class,code,message}} on stdout (internal/cmd/root_output.go:101-110)",
+      "handMade": true
+    },
+    "remote-start-reused": {
+      "verdict": "confirmed from source",
+      "args": [
+        "auth",
+        "add",
+        "keep@example.com",
+        "--services",
+        "drive",
+        "--drive-scope",
+        "file",
+        "--remote",
+        "--step",
+        "1",
+        "--json",
+        "--no-input"
+      ],
+      "exitCode": 0,
+      "stdout": "{\n  \"auth_url\": \"https://accounts.google.com/o/oauth2/auth?made-up=remote-address\",\n  \"state_reused\": true\n}\n",
+      "stderr": "",
+      "source": "openclaw/gogcli v0.48.1 (44364d3) internal/cmd/auth_add.go:244-268: remote step 1 prints the address and waits for nobody; exit 0; {auth_url, state_reused}; state_reused is true when an address made up to 10 minutes earlier is used again (internal/googleauth/manual_state.go:29-31)",
+      "handMade": true
+    }
+  }
+}

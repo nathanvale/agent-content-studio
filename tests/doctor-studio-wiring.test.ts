@@ -13,6 +13,7 @@ import {
 import type { SignInOutput } from "./support/fakes/studio-checks.ts";
 import { skeleton } from "./support/skeleton.ts";
 import { testFolder } from "./support/test-folder.ts";
+import { foundAt } from "./support/program-ready.ts";
 
 setDefaultTimeout(30_000);
 
@@ -71,7 +72,7 @@ test("studio.signed-in runs exactly nlm login --check through the kernel's progr
       () => localChecks(new FakeCheckout()),
       studioSignInChecksFor(
         signedInState(),
-        stub.nlm,
+        foundAt(stub.nlm),
         { timeoutMilliseconds: 10_000 },
         {
           HOME: stub.home,
@@ -99,7 +100,7 @@ test("an expired sign-in through the real programs capability fails with the per
   const result = await skeleton({
     checks: studioSignInChecksFor(
       signedInState(),
-      stub.nlm,
+      foundAt(stub.nlm),
       { timeoutMilliseconds: 10_000 },
       {},
     ),
@@ -115,7 +116,7 @@ test("a sign-in check that runs past its time limit through the real programs ca
   const result = await skeleton({
     checks: studioSignInChecksFor(
       signedInState(),
-      stub.nlm,
+      foundAt(stub.nlm),
       { timeoutMilliseconds: 200 },
       {},
     ),
@@ -130,7 +131,7 @@ test("nlm not on PATH fails studio.signed-in with a person repair", async () => 
   const result = await skeleton({
     checks: studioSignInChecksFor(
       signedInState(),
-      null,
+      foundAt(null),
       { timeoutMilliseconds: 10_000 },
       {},
     ),
@@ -154,7 +155,7 @@ test("nlm that writes more than the Studio Port reads gives unknown naming the c
   const result = await skeleton({
     checks: studioSignInChecksFor(
       signedInState(),
-      stub.nlm,
+      foundAt(stub.nlm),
       { timeoutMilliseconds: 10_000 },
       {},
     ),
@@ -170,7 +171,7 @@ test("nlm that writes more than the Studio Port reads gives unknown naming the c
 test("nlm whose process group the kernel could not confirm ended gives unknown naming the unconfirmed end, not a time limit or being offline", async () => {
   const checks = studioSignInChecksFor(
     signedInState(),
-    "/made-up/nlm",
+    foundAt("/made-up/nlm"),
     { timeoutMilliseconds: 10_000 },
     {},
   )(() =>
@@ -197,6 +198,12 @@ const privateWord = "janedoe";
 const studioExample =
   '{ "studio-account": "<the Google account that owns your Notebooks>" }';
 
+const setupRepair = {
+  applicability: "setup",
+  action:
+    "Run agent-content-studio setup --studio-account <the Google account that owns your Notebooks>",
+} as const;
+
 const unusableSettings = [
   {
     label: "unset",
@@ -204,8 +211,7 @@ const unusableSettings = [
       "a-made-up-setting": `${privateWord}@example.com`,
     }),
     says: "is not set in the user Layer at",
-    repair: (where: string) =>
-      `Add ${studioExample} to ${where}, then run agent-content-studio doctor.`,
+    repair: () => setupRepair,
   },
   {
     label: "not one email address",
@@ -213,8 +219,7 @@ const unusableSettings = [
       "studio-account": `${privateWord}@example.com ${privateWord}@example.com`,
     }),
     says: "is not a Google account: one email address",
-    repair: (where: string) =>
-      `Write the Google account's email address into ${where} as ${studioExample}.`,
+    repair: () => setupRepair,
   },
   {
     label: "an address with a trailing comma",
@@ -222,15 +227,16 @@ const unusableSettings = [
       "studio-account": `${privateWord}@example.com,`,
     }),
     says: "is not a Google account: one email address",
-    repair: (where: string) =>
-      `Write the Google account's email address into ${where} as ${studioExample}.`,
+    repair: () => setupRepair,
   },
   {
     label: "in a user Settings file that is not JSON",
     settings: `{ "studio-account": ${privateWord}@example.com }`,
     says: "is not UTF-8 JSON",
-    repair: (where: string) =>
-      `Rewrite ${where} as a JSON object such as ${studioExample}, then run agent-content-studio doctor.`,
+    repair: (where: string) => ({
+      applicability: "person",
+      action: `Rewrite ${where} as a JSON object such as ${studioExample}, then run agent-content-studio doctor.`,
+    }),
   },
 ] as const;
 
@@ -243,7 +249,7 @@ describe.each(unusableSettings)(
       const cli = skeleton({
         checks: studioSignInChecksFor(
           state,
-          stub.nlm,
+          foundAt(stub.nlm),
           { timeoutMilliseconds: 10_000 },
           {},
         ),
@@ -251,7 +257,7 @@ describe.each(unusableSettings)(
       return { cli, stub, where: join(state, "settings.json") };
     };
 
-    test("fails studio.signed-in with a setup repair that shows what to write and where, and never starts nlm", async () => {
+    test("fails studio.signed-in with a repair that works, and never starts nlm", async () => {
       const { cli, stub, where } = over();
       const containing = (text: string): unknown =>
         expect.stringContaining(text);
@@ -264,7 +270,7 @@ describe.each(unusableSettings)(
               id: "studio.signed-in",
               status: "fail",
               cause: containing(says),
-              repair: { applicability: "setup", action: repair(where) },
+              repair: repair(where),
             },
           ],
         },

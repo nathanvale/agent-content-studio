@@ -1,15 +1,18 @@
 import { realpath } from "node:fs/promises";
-import { isAbsolute, join } from "node:path";
+import { join } from "node:path";
 import { boundary } from "agent-cli-kernel";
 import type { ProgramRequest, ProgramResult } from "agent-cli-kernel";
-import { programDetails } from "agent-cli-kernel/addons/programs";
 import { readRootedFile } from "agent-cli-kernel/rooted-file";
 import { decodeStrict } from "../catalogue/strict-text.ts";
 import { localChecks } from "../doctor/local.ts";
 import type { Checkout, ToolList } from "../doctor/local.ts";
-import type { FixEnding, FixProgram, ProgramRun } from "../doctor/rules.ts";
+import { setupChecks } from "../doctor/rules.ts";
+import type { FixEnding, FixProgram } from "../doctor/rules.ts";
 import { publishChecks } from "../publish/rules.ts";
+import { removeAccounts } from "../shared/account-text.ts";
 import type { Ports } from "../shared/ports.ts";
+import { findFromMise } from "./program-find.ts";
+import { programEnding } from "./program-start.ts";
 import type { Wiring } from "./wiring.ts";
 
 const lockfileLimitBytes = 8 * 1024 * 1024;
@@ -17,25 +20,28 @@ const lockfileLimitBytes = 8 * 1024 * 1024;
 const installMilliseconds = 600_000;
 
 function endingOf(program: string, ran: ProgramResult): FixEnding {
-  if (ran.kind === "not-started")
-    return {
-      kind: "unconfirmed",
-      cause: `${program} did not start: ${ran.message}`,
-    };
-  if (
-    !ran.terminationConfirmed ||
-    ran.exitCode === null ||
-    programDetails(ran)?.timedOut !== false
-  )
-    return {
-      kind: "unconfirmed",
-      cause: `${program} did not finish within its time limit.`,
-    };
-  return {
-    kind: "ended",
-    exitCode: ran.exitCode,
-    said: ran.stderr.trim().split("\n").at(-1) ?? "",
-  };
+  const ending = programEnding(program, ran);
+  switch (ending.kind) {
+    case "unconfirmed":
+      return ending;
+    case "timed-out":
+      return {
+        kind: "unconfirmed",
+        cause: `${program} did not finish within its time limit.`,
+      };
+    case "exited":
+      return {
+        kind: "ended",
+        exitCode: ending.exitCode,
+        said: ending.truncated
+          ? "it printed more than Setup reads, so its last words are missing."
+          : removeAccounts(ending.stderr.trim().split("\n").at(-1) ?? ""),
+      };
+    default: {
+      const unhandled: never = ending;
+      return unhandled;
+    }
+  }
 }
 
 function requestOf(
@@ -54,25 +60,6 @@ function requestOf(
   };
 }
 
-async function pathThroughMise(
-  root: string,
-  change: ProgramRun,
-  misePath: string | null,
-  tool: string,
-): Promise<string | null> {
-  if (misePath === null) return null;
-  const ran = await change(requestOf(root, misePath, ["which", tool], 10_000));
-  if (
-    ran.kind !== "ran" ||
-    !ran.terminationConfirmed ||
-    programDetails(ran)?.timedOut !== false ||
-    ran.exitCode !== 0
-  )
-    return null;
-  const path = ran.stdout.trim();
-  return isAbsolute(path) ? path : null;
-}
-
 function fixProgramOf(
   root: string,
   paths: ReadonlyMap<string, string | null>,
@@ -83,7 +70,7 @@ function fixProgramOf(
       paths.get(tool) ??
       (tool === "mise"
         ? null
-        : await pathThroughMise(root, change, misePath, tool));
+        : await findFromMise(root, change, misePath, tool));
     if (path === null)
       return {
         kind: "unconfirmed",
@@ -166,7 +153,8 @@ export function checkoutChecks(
 export function setupChecksFrom(
   ...sources: readonly Wiring["checks"][]
 ): Wiring["checks"] {
-  return (inspect) => sources.flatMap((source) => source(inspect));
+  return (inspect, files) =>
+    setupChecks(sources.flatMap((source) => source(inspect, files)));
 }
 
 export function publishChecksFor(publish: Ports["publish"]): Wiring["checks"] {

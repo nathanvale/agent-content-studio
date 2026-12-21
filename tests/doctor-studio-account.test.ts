@@ -20,6 +20,7 @@ async function entryFrom(nlm: Tools["nlm"], account: string) {
       account: { ok: true, value: account },
       nlm,
       timeoutMilliseconds: 10_000,
+      signIn: { kind: "elsewhere", cause: "made-up" },
     }),
     new AbortController().signal,
   );
@@ -34,11 +35,11 @@ const differentAccount = {
   port: "studio",
   status: "fail",
   cause:
-    "NotebookLM accepts the saved sign-in of nlm's default NotebookLM profile, but nlm saved it for a different account, not the studio-account Setting's account.",
+    "NotebookLM accepts the saved sign-in of nlm's default NotebookLM profile, but nlm saved it for a different account, not the studio-account Setting's account. On a wrong account nlm opens a second browser and saves whichever account signs in there over that profile's saved sign-in.",
   repair: {
     applicability: "person",
     action:
-      "Sign nlm in as the studio-account Setting's account with nlm login --clear --force, or choose the NotebookLM profile that holds it with nlm login switch <profile>, or change the studio-account Setting, then run setup again: agent-content-studio setup",
+      "Sign nlm in as the studio-account Setting's account under a profile of its own, which leaves the saved sign-in alone: run nlm login --profile <a new profile name>, then nlm login switch <that name>. If a profile already holds that account, run nlm login switch <its name>. Or change the studio-account Setting. Then run setup again: agent-content-studio setup",
   },
 } as const;
 
@@ -47,7 +48,7 @@ const noAccount = {
   port: "studio",
   status: "unknown",
   cause:
-    "NotebookLM accepts the saved sign-in of nlm's default NotebookLM profile, but nlm printed no account the Studio Port can read, so it cannot tell whether that is the studio-account Setting's account. Run nlm login --force to sign nlm in again so that it can save the account.",
+    "NotebookLM accepts the saved sign-in of nlm's default NotebookLM profile, but nlm printed no account the Studio Port can read, so it cannot tell whether that is the studio-account Setting's account. Run nlm login --force to sign nlm in again so that it can save the account; that replaces the saved sign-in of that profile.",
   repair: {
     applicability: "wait",
     action: "Fix what the cause names, then run agent-content-studio doctor",

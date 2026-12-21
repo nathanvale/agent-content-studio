@@ -227,3 +227,23 @@ test("mise which output from a run whose end is not confirmed is not used as bun
   });
   expect(requests).toEqual([join(root, "made-up-mise")]);
 });
+
+test("a Fix that fails with more output than Setup reads does not pass off the cut-short text as its last words", async () => {
+  const root = testFolder("setup-wiring-");
+  writeFileSync(join(root, "bun.lock"), lockfile);
+  storeEntry(root, "turbo@2.11.13");
+  const mise = stub(root, "made-up-mise", "echo '{}'");
+  const bun = stub(
+    root,
+    "made-up-bun",
+    "head -c 2000000 /dev/zero | tr '\\0' 'x' >&2\nexit 1",
+  );
+  const studio = skeleton({
+    checks: checkoutChecks(root, mise, { bunPath: bun }),
+  });
+  const { message } = await studio.run(["setup"]);
+  expect(message).toContain(
+    "exited 1: it printed more than Setup reads, so its last words are missing",
+  );
+  expect(message).not.toContain("xxxx");
+});

@@ -112,6 +112,7 @@ test("unknown never triggers a fix: setup runs nothing and exits 75 with a retry
         requires: [],
         fix: {
           program: "made-up install",
+          person: false,
           run: () => {
             ran.push("made-up install");
             return Promise.resolve(ended);
@@ -240,6 +241,7 @@ test("a failing check with a Fix but a person repair never has its Fix run", asy
         requires: [],
         fix: {
           program: "made-up-fix",
+          person: false,
           run: () => {
             ran.push("made-up-fix");
             return Promise.resolve(ended);

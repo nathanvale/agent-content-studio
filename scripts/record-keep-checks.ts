@@ -55,13 +55,13 @@ function cases(real: Real) {
   return [
     {
       name: "auth-status",
-      file: "credential.json",
+      file: "google-client.json",
       exits: [0],
       args: ["--account", real.account, "auth", "status", ...quiet],
     },
     {
       name: "auth-credentials-list",
-      file: "credential.json",
+      file: "google-client.json",
       exits: [0],
       args: ["auth", "credentials", "list", ...quiet],
     },

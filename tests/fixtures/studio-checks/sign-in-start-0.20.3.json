@@ -1,0 +1,94 @@
+{
+  "nlm": "0.20.3",
+  "about": "Hand-made nlm 0.20.3 outputs for the NotebookLM sign-in that Setup starts, with made-up values only: example.com accounts, the NotebookLM profile name default and made-up paths. No real sign-in was run. Each case cites the installed notebooklm-mcp-cli 0.20.3 source its shape comes from. Rich prints to stdout and wraps lines at 80 columns when stdout is not a terminal.",
+  "outputs": {
+    "default-profile": {
+      "handMade": true,
+      "args": ["config", "get", "auth.default_profile"],
+      "exitCode": 0,
+      "stdout": "default\n",
+      "stderr": "",
+      "source": "notebooklm_tools/cli/commands/config.py:36-65 get_config_value prints the value alone; notebooklm_tools/cli/ai_docs.py:877 names auth.default_profile and its default, 'default'; exit 0"
+    },
+    "profiles-none": {
+      "handMade": true,
+      "args": ["login", "profile", "list"],
+      "exitCode": 0,
+      "stdout": "No profiles found.\n\nRun 'nlm login' to create a profile.\n",
+      "stderr": "",
+      "source": "notebooklm_tools/cli/main.py:956-967 profile_list; exit 0"
+    },
+    "profiles-same-account": {
+      "handMade": true,
+      "args": ["login", "profile", "list"],
+      "exitCode": 0,
+      "stdout": "Available profiles:\n  work: someone-else@example.com\n  default: Studio@example.com\n",
+      "stderr": "",
+      "source": "notebooklm_tools/cli/main.py:956-976 profile_list prints 'Available profiles:' then '  <name>: <email>' for each profile that loads, with 'Unknown' for one that holds no email and '(invalid)' for one that does not load; exit 0. It reads local files only."
+    },
+    "profiles-other-account": {
+      "handMade": true,
+      "args": ["login", "profile", "list"],
+      "exitCode": 0,
+      "stdout": "Available profiles:\n  default: someone-else@example.com\n  work: studio@example.com\n",
+      "stderr": "",
+      "source": "notebooklm_tools/cli/main.py:956-976 profile_list prints 'Available profiles:' then '  <name>: <email>' for each profile that loads, with 'Unknown' for one that holds no email and '(invalid)' for one that does not load; exit 0. It reads local files only."
+    },
+    "profiles-folded-account": {
+      "handMade": true,
+      "args": ["login", "profile", "list"],
+      "exitCode": 0,
+      "stdout": "Available profiles:\n  default: \nstudio.with-a-very-long-local-part.with-a-very-long-local-part.for-a-made-up-acco\nunt@example.com\n  work: someone-else@example.com\n",
+      "stderr": "",
+      "source": "notebooklm_tools/cli/main.py:956-976 profile_list prints 'Available profiles:' then '  <name>: <email>' for each profile that loads, with 'Unknown' for one that holds no email and '(invalid)' for one that does not load; exit 0. It reads local files only. Rich folds an address longer than the line."
+    },
+    "profiles-unknown-account": {
+      "handMade": true,
+      "args": ["login", "profile", "list"],
+      "exitCode": 0,
+      "stdout": "Available profiles:\n  default: Unknown\n",
+      "stderr": "",
+      "source": "notebooklm_tools/cli/main.py:956-976 profile_list prints 'Available profiles:' then '  <name>: <email>' for each profile that loads, with 'Unknown' for one that holds no email and '(invalid)' for one that does not load; exit 0. It reads local files only."
+    },
+    "profiles-invalid": {
+      "handMade": true,
+      "args": ["login", "profile", "list"],
+      "exitCode": 0,
+      "stdout": "Available profiles:\n  default: (invalid)\n",
+      "stderr": "",
+      "source": "notebooklm_tools/cli/main.py:956-976 profile_list prints 'Available profiles:' then '  <name>: <email>' for each profile that loads, with 'Unknown' for one that holds no email and '(invalid)' for one that does not load; exit 0. It reads local files only."
+    },
+    "profiles-crashed": {
+      "handMade": true,
+      "args": ["login", "profile", "list"],
+      "exitCode": 1,
+      "stdout": "Traceback (most recent call last):\n",
+      "stderr": "",
+      "source": "Made up: any exit other than 0 is not a profile list."
+    },
+    "sign-in-done": {
+      "handMade": true,
+      "args": ["login"],
+      "exitCode": 0,
+      "stdout": "Authenticating profile: default\nLaunching Google Chrome for authentication...\nUsing Chrome DevTools Protocol\n\nStarting Google Chrome...\nClosing Google Chrome...\n\n✓ Successfully authenticated!\n  Profile: default\n  Provider: builtin\n  Cookies: 21 extracted\n  CSRF Token: Yes\n  Account: studio@example.com\n  Credentials saved to: /made-up/.notebooklm-mcp-cli/profiles/default\n",
+      "stderr": "",
+      "source": "notebooklm_tools/cli/main.py:527-532, 726-822, 846-863: login with no flag prints these lines and exits 0 once the cookies are saved"
+    },
+    "sign-in-timeout": {
+      "handMade": true,
+      "args": ["login"],
+      "exitCode": 1,
+      "stdout": "Authenticating profile: default\nLaunching Google Chrome for authentication...\nUsing Chrome DevTools Protocol\n\nStarting Google Chrome...\n\nError: Login timeout\n\nHint: Please log in to NotebookLM in the connected browser window.\n",
+      "stderr": "",
+      "source": "notebooklm_tools/utils/cdp.py:1870-1875 raises AuthenticationError 'Login timeout' after its own login_timeout, fixed at 300 seconds by notebooklm_tools/cli/main.py:816-822; notebooklm_tools/cli/main.py:937-942 closes the browser, prints the message and hint and exits 1"
+    },
+    "sign-in-refused": {
+      "handMade": true,
+      "args": ["login"],
+      "exitCode": 1,
+      "stdout": "Authenticating profile: default\nLaunching Google Chrome for authentication...\nUsing Chrome DevTools Protocol\n\nStarting Google Chrome...\n\nError: Failed to launch browser\n\nHint: made-up hint for studio@example.com\n",
+      "stderr": "",
+      "source": "notebooklm_tools/utils/cdp.py:1705 raises 'Failed to launch browser'; notebooklm_tools/cli/main.py:937-942 prints it and exits 1. The hint is made up, to prove Setup prints none of nlm's words."
+    }
+  }
+}

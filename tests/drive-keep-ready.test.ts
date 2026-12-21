@@ -104,7 +104,7 @@ describe("the drive Keep Adapter checks the keep-folder's write access at ready"
       kind: "refused",
       cause: "The keep-account Setting is not set",
       repair:
-        "Set it, then run this command again. gog auth list names the accounts gog has signed in; sign one in with gog auth add <account> --services drive.",
+        "Set it, then run this command again. gog auth list names the accounts gog has signed in; sign in one that is not there yet with gog auth add <account> --services drive --drive-scope file.",
     });
   });
   test("find without ready adds the same gog account hint to an unset keep-account refusal", async () => {
@@ -125,7 +125,7 @@ describe("the drive Keep Adapter checks the keep-folder's write access at ready"
         error instanceof Error ? error.message : String(error),
     );
     expect(refusal).toBe(
-      "The keep-account Setting is not set. Set it, then run this command again. gog auth list names the accounts gog has signed in; sign one in with gog auth add <account> --services drive.",
+      "The keep-account Setting is not set. Set it, then run this command again. gog auth list names the accounts gog has signed in; sign in one that is not there yet with gog auth add <account> --services drive --drive-scope file.",
     );
   });
 });

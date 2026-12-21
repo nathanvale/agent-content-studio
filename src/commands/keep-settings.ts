@@ -5,13 +5,16 @@ import {
   readRootedFile,
 } from "agent-cli-kernel/rooted-file";
 import { parseStrictJson } from "../catalogue/strict-text.ts";
+import { setupCommand } from "../doctor/rules.ts";
 import {
+  fieldOf,
   resolveKeepAccount,
   resolveKeepSetting,
   resolveStudioAccount,
   studioAccountSetting,
 } from "../settings/rules.ts";
-import type { Parsed } from "../settings/rules.ts";
+import type { Parsed, SettingRead } from "../settings/rules.ts";
+import { settingsOf } from "../setup/rules.ts";
 
 type UserLayer =
   | { readonly kind: "read"; readonly value: unknown }
@@ -96,7 +99,13 @@ function userLayerFrom(
         repair: `Rewrite ${where} as a JSON object such as ${words.example}, then run ${words.rerun}.`,
       };
     case "read":
-      return { ok: true, value: { settings: userLayer.value, where } };
+      return settingsOf(userLayer.value) === undefined
+        ? {
+            ok: false,
+            cause: `The user Layer at ${where} is not a JSON object`,
+            repair: `Rewrite ${where} as a JSON object such as ${words.example}, then run ${words.rerun}.`,
+          }
+        : { ok: true, value: { settings: userLayer.value, where } };
     default: {
       const unhandled: never = userLayer;
       return unhandled;
@@ -114,9 +123,66 @@ export function keepSettingsFromState(stateRoot: string) {
   ] as const;
 }
 
-export function studioAccountFromState(stateRoot: string): Parsed<string> {
+function settingRead(
+  resolved: Parsed<{ readonly value: string }>,
+  unusable: {
+    readonly applicability: "setup" | "person";
+    readonly repair: string;
+  },
+): SettingRead {
+  return resolved.ok
+    ? { ok: true, value: resolved.value.value }
+    : { ok: false, cause: resolved.cause, ...unusable };
+}
+
+function accountRead(
+  resolved: Parsed<{ readonly value: string }>,
+  flag: string,
+): SettingRead {
+  return settingRead(resolved, {
+    applicability: "setup",
+    repair: `Run ${setupCommand} ${flag}`,
+  });
+}
+
+export function keepCheckSettings(stateRoot: string): {
+  readonly folder: SettingRead;
+  readonly folderUnset: boolean;
+  readonly account: SettingRead;
+} {
+  const layer = userLayerFrom(stateRoot, keepWords);
+  if (!layer.ok) {
+    const unusable = { ...layer, applicability: "person" } as const;
+    return { folder: unusable, folderUnset: false, account: unusable };
+  }
+  const { settings, where } = layer.value;
+  const folderUnset = fieldOf(settings, "keep-folder") === undefined;
+  return {
+    folderUnset,
+    folder: settingRead(
+      resolveKeepSetting(settings, where),
+      folderUnset
+        ? {
+            applicability: "setup",
+            repair: `Let Setup make a Keep folder and save its ID in the keep-folder Setting: run ${setupCommand}`,
+          }
+        : {
+            applicability: "person",
+            repair: `Correct the keep-folder Setting in ${where}, or remove it from that file so Setup makes a new folder, then run ${setupCommand}`,
+          },
+    ),
+    account: accountRead(
+      resolveKeepAccount(settings, where),
+      "--keep-account <the Google account that owns the keep-folder>",
+    ),
+  };
+}
+
+export function studioAccountFromState(stateRoot: string): SettingRead {
   const layer = userLayerFrom(stateRoot, studioAccountSetting);
-  if (!layer.ok) return layer;
-  const account = resolveStudioAccount(layer.value.settings, layer.value.where);
-  return account.ok ? { ok: true, value: account.value.value } : account;
+  if (!layer.ok) return { ...layer, applicability: "person" };
+  return accountRead(
+    resolveStudioAccount(layer.value.settings, layer.value.where),
+    "--studio-account <the Google account that owns your Notebooks>",
+  );
 }
