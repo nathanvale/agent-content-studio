@@ -88,23 +88,30 @@ function flagText(input: unknown, name: string): string | undefined {
   return typeof value === "string" ? value : undefined;
 }
 
-function fileAt(path: string): RootedFileResult {
+type FileRead =
+  | RootedFileResult
+  | { readonly kind: "unopened"; readonly code: string };
+
+function fileAt(path: string): FileRead {
   try {
     return readRootedFile(dirname(path), basename(path), fileLimitBytes);
   } catch (error) {
     const code: unknown = Reflect.get(Object(error), "code");
     if (code === "ENOENT" || code === "ENOTDIR") return { kind: "missing" };
+    if (typeof code === "string") return { kind: "unopened", code };
     throw error;
   }
 }
 
 function fileProblem(
   question: BytesQuestion,
-  read: RootedFileResult,
+  read: FileRead,
 ): string | undefined {
   switch (read.kind) {
     case "missing":
       return "no file is at that path";
+    case "unopened":
+      return `it cannot be read (${read.code})`;
     case "refused":
       return `it is not a regular file of at most ${String(fileLimitBytes / 1024)} KiB (${read.reason})`;
     case "read": {
@@ -130,7 +137,7 @@ function filesFrom(
     const read = fileAt(resolve(wiring.workingFolder, path));
     const problem = fileProblem(question, read);
     if (problem !== undefined) missing.push(missingBytes(question, problem));
-    if (read.kind === "read") given.set(question.flag, read.bytes);
+    else if (read.kind === "read") given.set(question.flag, read.bytes);
   }
   return { given, missing };
 }

@@ -152,6 +152,24 @@ describe("a file Setup is given by flag", () => {
       },
       cause: "the file does not say made-up",
     },
+    {
+      label: "not readable by this user",
+      place: (home: string) => {
+        writeFileSync(join(home, "locked.json"), secret, { mode: 0o000 });
+        return join(home, "locked.json");
+      },
+      cause: "it cannot be read (EACCES)",
+    },
+    {
+      label: "named with more letters than a file name takes",
+      place: (home: string) => join(home, "k".repeat(300)),
+      cause: "it cannot be read (ENAMETOOLONG)",
+    },
+    {
+      label: "the root folder",
+      place: () => "/",
+      cause: "it is not a regular file of at most 64 KiB (not-regular)",
+    },
   ])(
     "a file that is $label is refused before any Setup check looks, in one stop with the values that are missing too",
     async ({ place, cause }) => {
