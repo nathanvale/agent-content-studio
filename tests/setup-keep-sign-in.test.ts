@@ -3,6 +3,7 @@ import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { gogCredentialQuestion } from "../src/commands/credential-question.ts";
 import { driveKeepChecksFor } from "../src/commands/keep-wiring.ts";
+import { keepFixes } from "../src/drive/keep-fixes.ts";
 import { keepAccountQuestion } from "../src/settings/rules.ts";
 import {
   keepAccount,
@@ -353,6 +354,33 @@ describe("setup makes the Keep folder once", () => {
   );
 });
 
+describe("what a Keep Fix does when the Mac changed after Setup looked", () => {
+  test("a Google client that gog got in the meantime is left alone, because the Fix looks again before it hands one over", async () => {
+    const asked: string[] = [];
+    const fix = keepFixes({
+      account: { ok: true, value: keepAccount },
+      folder: { ok: true, value: keepFolder },
+      credential: new TextEncoder().encode(clientFile),
+      start: (_change, args) => {
+        asked.push(args.join(" "));
+        const { exitCode, stdout, stderr } = keepCheckOutput("auth-status");
+        return Promise.resolve({
+          kind: "exited",
+          exitCode: exitCode ?? 1,
+          stdout,
+          stderr,
+        });
+      },
+      signIn: { ok: true },
+      signInMilliseconds: 600_000,
+    })["keep.client.present"];
+    expect(
+      await fix?.run(() => Promise.reject(new Error("no program runs here"))),
+    ).toEqual({ kind: "ended", exitCode: 0, said: "" });
+    expect(asked).toEqual([argvOf("auth-status")]);
+  });
+});
+
 describe("the whole Keep order", () => {
   const fresh = { ...noClient, ...signedOut } as const;
 
@@ -396,6 +424,13 @@ describe("the whole Keep order", () => {
     expect(
       fake.calls().filter((call) => !call.includes("auth credentials list")),
     ).toEqual([]);
+  });
+
+  test("with keep-folder set, the plan lists no folder step for later", async () => {
+    const { studio } = mac({ check: signedOut.check });
+    const { message } = await studio.run(["setup", "plan"]);
+    expect(message).toContain("gog auth add (needs the person)");
+    expect(message).not.toContain("mkdir");
   });
 
   test("a sign-in check that cannot tell starts no sign-in and makes no folder", async () => {
