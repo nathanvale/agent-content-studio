@@ -4,6 +4,13 @@ import { keepChecks } from "../keep/rules.ts";
 import { fieldOf } from "../settings/rules.ts";
 import type { SettingRead } from "../settings/rules.ts";
 import { decodeDrive, parseDrive } from "./rules.ts";
+import {
+  accountSignInFrom,
+  accountStatusOf,
+  signInForDrive,
+  signInForOther,
+  signInsOf,
+} from "./sign-ins.ts";
 
 type GogExit = Parameters<typeof decodeDrive>[0];
 
@@ -30,18 +37,12 @@ type GogJson =
   | { readonly kind: "json"; readonly value: unknown }
   | { readonly kind: "unknown"; readonly report: CheckReport };
 
-type SignIn = {
-  readonly email: string;
-  readonly createdAt: number | undefined;
-  readonly valid: boolean;
-  readonly error: string;
-};
-
 const localMilliseconds = 10_000;
 const testingSignInMilliseconds = 7 * 24 * 60 * 60 * 1000;
 const quiet = ["--json", "--no-input"];
 const clientRepair = `Create a Desktop OAuth client in Google Cloud and download its JSON file, then run ${setupCommand} --google-client <the client file>`;
 const signInRepair = `Sign gog in as the keep-account Setting's account: run ${setupCommand}`;
+const widerSignInRepair = `Signing in again replaces this sign-in, so Setup leaves it to you: run gog auth add <keep-account> --services <the services it has now>,drive --drive-scope file, then run ${setupCommand}`;
 const driveAccessRepair = `Give gog Drive access again with gog auth add <keep-account> --services drive --drive-scope file, then run ${setupCommand}`;
 const otherFolderRepair = `Correct the keep-folder Setting in the user Settings file, or remove it from there so Setup makes a new folder, then run ${setupCommand}`;
 
@@ -94,27 +95,9 @@ function escaped(text: string): string {
   return text.replaceAll(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
 
-function signInOf(entry: unknown): SignIn | undefined {
-  const email = fieldOf(entry, "email");
-  const created = fieldOf(entry, "created_at");
-  const error = fieldOf(entry, "error");
-  if (typeof email !== "string") return undefined;
-  const createdAt = typeof created === "string" ? Date.parse(created) : NaN;
-  return {
-    email,
-    createdAt: Number.isNaN(createdAt) ? undefined : createdAt,
-    valid: fieldOf(entry, "valid") === true,
-    error: typeof error === "string" ? error : "",
-  };
-}
-
-function signInsOf(listed: unknown): readonly SignIn[] | undefined {
-  const accounts = fieldOf(listed, "accounts");
-  if (!Array.isArray(accounts)) return undefined;
-  const entries: readonly unknown[] = accounts;
-  const signIns = entries.map(signInOf);
-  return signIns.every((signIn) => signIn !== undefined) ? signIns : undefined;
-}
+const clientReady = pass(
+  "gog has the Google client that the keep-account Setting's account uses.",
+);
 
 const unreadableSignIns = (what: string) =>
   unknownReport(`${what} printed a sign-in list the Keep Port cannot read.`);
@@ -196,71 +179,90 @@ export function driveKeepChecks(tools: CheckTools) {
     }
   }
 
-  const isKeepAccount = (signIn: SignIn) =>
-    account.ok && signIn.email.toLowerCase() === account.value.toLowerCase();
+  const noClient = personFix(
+    "gog has no Google client (an OAuth client ID JSON file) for the keep-account Setting's account.",
+    clientRepair,
+  );
 
-  async function clientFileFound(
-    signal: AbortSignal,
-  ): Promise<CheckReport | undefined> {
-    const noClient = personFix(
-      "gog has no Google client (an OAuth client ID JSON file) for the keep-account Setting's account.",
-      clientRepair,
-    );
-    if (!account.ok) {
-      const listed = await jsonFrom(
-        ["auth", "credentials", "list", ...quiet],
-        "gog auth credentials list",
-        localMilliseconds,
-        signal,
-      );
-      if (listed.kind === "unknown") return listed.report;
-      const clients = fieldOf(listed.value, "clients");
-      if (!Array.isArray(clients))
-        return unknownReport(
-          "gog auth credentials list printed a client list the Keep Port cannot read.",
-        );
-      return clients.length === 0 ? noClient : undefined;
-    }
-    const status = await jsonFrom(
-      ["--account", account.value, "auth", "status", ...quiet],
-      "gog auth status",
-      localMilliseconds,
-      signal,
-    );
-    if (status.kind === "unknown") return status.report;
-    return fieldOf(fieldOf(status.value, "account"), "credentials_exists") ===
-      true
-      ? undefined
-      : noClient;
-  }
-
-  async function clientPresent(signal: AbortSignal): Promise<CheckReport> {
-    const missing = await clientFileFound(signal);
-    if (missing !== undefined) return missing;
-    const present = pass(
-      "gog has the Google client that the keep-account Setting's account uses.",
-    );
-    if (!account.ok) return present;
+  async function anyClientPresent(signal: AbortSignal): Promise<CheckReport> {
     const listed = await jsonFrom(
-      ["auth", "list", ...quiet],
-      "gog auth list",
+      ["auth", "credentials", "list", ...quiet],
+      "gog auth credentials list",
       localMilliseconds,
       signal,
     );
     if (listed.kind === "unknown") return listed.report;
+    const clients = fieldOf(listed.value, "clients");
+    if (!Array.isArray(clients))
+      return unknownReport(
+        "gog auth credentials list printed a client list the Keep Port cannot read.",
+      );
+    return clients.length === 0 ? noClient : clientReady;
+  }
+
+  async function accountStatus(email: string, signal: AbortSignal) {
+    const what = "gog auth status";
+    const answered = await jsonFrom(
+      ["--account", email, "auth", "status", ...quiet],
+      what,
+      localMilliseconds,
+      signal,
+    );
+    if (answered.kind === "unknown") return answered;
+    const status = accountStatusOf(answered.value);
+    return status === undefined
+      ? {
+          kind: "unknown" as const,
+          report: unknownReport(
+            `${what} did not say which Google client the keep-account Setting's account uses.`,
+          ),
+        }
+      : { kind: "status" as const, status };
+  }
+
+  async function signInOf(
+    email: string,
+    args: readonly string[],
+    limit: number,
+    signal: AbortSignal,
+  ) {
+    const answered = await accountStatus(email, signal);
+    if (answered.kind === "unknown") return answered;
+    const { status } = answered;
+    if (!status.credentialExists)
+      return { kind: "unknown" as const, report: noClient };
+    const what = `gog ${args.slice(0, 3).join(" ")}`;
+    const listed = await jsonFrom([...args, ...quiet], what, limit, signal);
+    if (listed.kind === "unknown") return listed;
     const signIns = signInsOf(listed.value);
-    if (signIns === undefined) return unreadableSignIns("gog auth list");
-    const signIn = signIns.find(isKeepAccount);
-    if (signIn === undefined) return present;
-    if (signIn.createdAt === undefined)
+    return signIns === undefined
+      ? { kind: "unknown" as const, report: unreadableSignIns(what) }
+      : {
+          total: signIns.length,
+          ...accountSignInFrom(signIns, email, status),
+        };
+  }
+
+  async function clientPresent(signal: AbortSignal): Promise<CheckReport> {
+    if (!account.ok) return await anyClientPresent(signal);
+    const found = await signInOf(
+      account.value,
+      ["auth", "list"],
+      localMilliseconds,
+      signal,
+    );
+    if (found.kind === "unknown") return found.report;
+    if (found.kind !== "ready") return clientReady;
+    const { createdAt } = found.signIn;
+    if (createdAt === undefined)
       return unknownReport(
         "gog auth list gave no readable created_at for the keep-account Setting's sign-in, so a Testing client's deadline cannot be told.",
       );
-    const deadline = signIn.createdAt + testingSignInMilliseconds;
-    if (deadline <= tools.now()) return present;
+    const deadline = createdAt + testingSignInMilliseconds;
+    if (deadline <= tools.now()) return clientReady;
     return {
       status: "warn",
-      cause: `The keep-account Setting's account signed in to gog at ${moment(signIn.createdAt)}; if the Google client is still in Testing, Google ends that sign-in at ${moment(deadline)}.`,
+      cause: `The keep-account Setting's account signed in to gog at ${moment(createdAt)}; if the Google client is still in Testing, Google ends that sign-in at ${moment(deadline)}.`,
       repair: {
         applicability: "person",
         action: `If the Google client is still in Testing, move it to In production in Google Cloud before ${moment(deadline)}, then run ${doctorCommand}`,
@@ -270,41 +272,48 @@ export function driveKeepChecks(tools: CheckTools) {
 
   async function accountSignedIn(signal: AbortSignal): Promise<CheckReport> {
     if (!account.ok) return settingFix(account);
-    const what = "gog auth list --check";
-    const checked = await jsonFrom(
+    const found = await signInOf(
+      account.value,
       [
         "auth",
         "list",
         "--check",
         "--timeout",
         `${String(timeoutMilliseconds)}ms`,
-        ...quiet,
       ],
-      what,
       timeoutMilliseconds,
       signal,
     );
-    if (checked.kind === "unknown") return checked.report;
-    const signIns = signInsOf(checked.value);
-    if (signIns === undefined) return unreadableSignIns(what);
-    const signIn = signIns.find(isKeepAccount);
-    if (signIn === undefined)
+    if (found.kind === "unknown") return found.report;
+    if (found.kind === "other-client")
       return setupFix(
-        signIns.length === 0
-          ? "No account is signed in to gog."
-          : `A different account is signed in to gog: the keep-account Setting's account is not one of its ${String(signIns.length)} signed-in accounts.`,
+        "The keep-account Setting's account is signed in to gog only under a Google client that gog does not use for it, so Drive calls would not use that sign-in.",
         signInRepair,
+      );
+    if (found.kind === "none")
+      return setupFix(
+        found.total === 0
+          ? "No account is signed in to gog."
+          : `A different account is signed in to gog: the keep-account Setting's account is not one of its ${String(found.total)} signed-in accounts.`,
+        signInRepair,
+      );
+    const { signIn } = found;
+    if (!signInForDrive(signIn))
+      return personFix(
+        "The keep-account Setting's gog sign-in has no Drive access.",
+        widerSignInRepair,
       );
     if (signIn.valid)
       return pass(
         "The keep-account Setting's account is signed in to gog, and Google accepts its sign-in.",
       );
     const error = hidden(firstLine(signIn.error));
-    if (error.includes("invalid_grant"))
-      return setupFix(
-        `Google refused the keep-account Setting's sign-in as expired or revoked (a Google client in Testing ends sign-ins after 7 days): ${error}`,
-        signInRepair,
-      );
+    if (error.includes("invalid_grant")) {
+      const cause = `Google refused the keep-account Setting's sign-in as expired or revoked (a Google client in Testing ends sign-ins after 7 days): ${error}`;
+      return signInForOther(signIn)
+        ? personFix(cause, widerSignInRepair)
+        : setupFix(cause, signInRepair);
+    }
     return waitFor(
       `gog could not check the keep-account Setting's sign-in: ${error}`,
     );

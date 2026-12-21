@@ -15,18 +15,28 @@ type Client =
   | "auth-status"
   | "auth-status-no-client"
   | "auth-status-not-json"
+  | "auth-status-work-client"
+  | "auth-status-home-client"
+  | "auth-status-service-account"
+  | "auth-status-no-client-name"
   | "auth-credentials-list";
 type SignIns =
   | "auth-list"
   | "auth-list-new-sign-in"
-  | "auth-list-no-created-at";
+  | "auth-list-no-created-at"
+  | "auth-list-two-clients";
 type Account =
   | "auth-list-check"
   | "auth-list-check-other-account"
   | "auth-list-check-expired"
   | "auth-list-check-offline"
   | "auth-list-check-accounts-not-a-list"
-  | "auth-list-check-timeout";
+  | "auth-list-check-timeout"
+  | "auth-list-check-two-clients"
+  | "auth-list-check-gmail-only"
+  | "auth-list-check-expired-with-gmail"
+  | "auth-list-check-unnamed-client"
+  | "auth-list-check-service-account";
 type Folder =
   | "drive-get-folder"
   | "drive-get-folder-read-only"
