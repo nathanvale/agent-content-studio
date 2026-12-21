@@ -5,3 +5,17 @@ uv = "0.14.0"
 "pypi:notebooklm-mcp-cli" = "0.20.3"
 "npm:wrangler" = "4.176.0"
 "github:openclaw/gogcli" = "0.48.1"
+
+[tasks.setup]
+description = "Install the pinned tools and packages, then run agent-content-studio setup with the arguments given"
+interactive = true
+raw_args = true
+run = '''
+#!/bin/sh
+set -e
+PATH="$PATH:$HOME/.local/bin"
+export PATH
+mise install >&2
+mise exec -- bun install --frozen-lockfile >&2
+exec mise exec -- bun run --silent start setup "$@"
+'''
