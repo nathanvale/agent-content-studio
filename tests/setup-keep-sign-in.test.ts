@@ -118,7 +118,7 @@ describe("setup hands the person the Google sign-in for the keep-account Setting
 
   test.each([
     ["gog's own time limit", { signIn: "sign-in-timeout" }, 600_000],
-    ["Setup's time limit", { signInSleeps: 60 }, 700],
+    ["Setup's time limit", { signInSleeps: 60 }, 3000],
   ] as const)(
     "a sign-in nobody finishes ends at %s and says what to do next",
     async (_label, script, signInMilliseconds) => {
@@ -132,10 +132,12 @@ describe("setup hands the person the Google sign-in for the keep-account Setting
         effects: { completed: ["keep.account.signed-in"], uncertain: [] },
       });
       expect(result.message).toContain(
-        `Nobody finished the Google sign-in within ${signInMilliseconds === 700 ? "0.7 seconds" : "10 minutes"}`,
+        `Nobody finished the Google sign-in within ${signInMilliseconds === 3000 ? "3 seconds" : "10 minutes"}`,
       );
-      if ("signInSleeps" in script)
+      if ("signInSleeps" in script) {
+        expect(fake.childPid()).toBeGreaterThan(0);
         expect(processLives(fake.childPid())).toBe(false);
+      }
     },
   );
 

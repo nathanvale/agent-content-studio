@@ -20,6 +20,7 @@ export function setupCli(tools: {
   readonly gog: Parameters<typeof fakeKeepGog>[0];
   readonly fromMise?: boolean;
   readonly environment?: Readonly<Record<string, string>>;
+  readonly settings?: Readonly<Record<string, string>>;
 }) {
   const root = testFolder("setup-cli-");
   const nlm = fakeNlm(tools.nlm);
@@ -29,10 +30,12 @@ export function setupCli(tools: {
   const settings = join(state, "agent-content-studio", "settings.json");
   writeFileSync(
     settings,
-    JSON.stringify({
-      "studio-account": studioAccount,
-      "keep-account": keepAccount,
-    }),
+    JSON.stringify(
+      tools.settings ?? {
+        "studio-account": studioAccount,
+        "keep-account": keepAccount,
+      },
+    ),
   );
   const installed = join(root, "installed");
   const script = (tool: string, lines: readonly string[]) =>
@@ -87,6 +90,8 @@ export function setupCli(tools: {
     calls: () => ({ nlm: nlm.calls(), gog: gog.calls() }),
     run,
     start: (...args: readonly string[]) => run("setup", ...args),
+    root,
+    stateRoot: join(state, "agent-content-studio"),
     settings: (): unknown => JSON.parse(readFileSync(settings, "utf8")),
   };
 }

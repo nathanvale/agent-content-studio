@@ -105,7 +105,7 @@ describe("setup hands the person NotebookLM's own sign-in", () => {
         check: "expired",
         signIn: { output: "sign-in-done", sleepSeconds: 60 },
       },
-      { signInMilliseconds: 700 },
+      { signInMilliseconds: 3000 },
     );
     const result = await studio.run(["setup"]);
     expect(result).toMatchObject({
@@ -114,10 +114,53 @@ describe("setup hands the person NotebookLM's own sign-in", () => {
       effects: { completed: ["studio.signed-in"], uncertain: [] },
     });
     expect(result.message).toContain(
-      "Nobody finished the NotebookLM sign-in within 0.7 seconds, so Setup stopped.",
+      "Nobody finished the NotebookLM sign-in within 3 seconds, so Setup stopped.",
     );
     expect(result.message).toContain("run agent-content-studio setup again");
+    expect(fake.browserPid()).toBeGreaterThan(0);
     expect(processLives(fake.browserPid())).toBe(false);
+  });
+
+  test("when nobody sets another limit, nlm login may run for 10 minutes", async () => {
+    const fake = fakeNlm({
+      check: "expired",
+      signIn: { output: "sign-in-done", leaves: "signed-in" },
+    });
+    const limits: (number | undefined)[] = [];
+    const studio = skeleton({
+      questions: [studioAccountQuestion],
+      checks: (inspect) =>
+        studioSignInChecksFor(
+          studio.stateRoot,
+          foundAt(fake.nlm),
+          undefined,
+          { PATH: `${fake.root}:/usr/bin:/bin` },
+          { ok: true },
+        )(inspect).map((check) => {
+          const { fix } = check;
+          return fix === undefined
+            ? check
+            : {
+                ...check,
+                fix: {
+                  ...fix,
+                  run: (change) =>
+                    fix.run((request) => {
+                      if (request.args.join(" ") === "login")
+                        limits.push(request.timeoutMilliseconds);
+                      return change(request);
+                    }),
+                },
+              };
+        }),
+    });
+    mkdirSync(studio.stateRoot, { recursive: true });
+    writeFileSync(
+      join(studio.stateRoot, "settings.json"),
+      JSON.stringify({ "studio-account": studioAccount }),
+    );
+    await studio.run(["setup"]);
+    expect(limits).toEqual([600_000]);
   });
 
   test.each([

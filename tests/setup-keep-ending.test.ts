@@ -61,3 +61,18 @@ describe("Setup says only what gog's answer proves", () => {
     ).toContain("Drive did not confirm the new Keep folder");
   });
 });
+
+test("the Google client file goes to the client gog uses for that account, not to gog's default one", async () => {
+  const status = endingFrom("auth-status-no-client");
+  if (status.kind !== "exited") throw new Error("no answer");
+  const { asked } = await ranKeepFix("keep.client.present", [
+    {
+      ...status,
+      stdout: status.stdout.replace('"client": "default"', '"client": "work"'),
+    },
+    endingFrom("client-set"),
+  ]);
+  expect(asked[1]).toBe(
+    "auth credentials set - --client work --json --no-input",
+  );
+});
