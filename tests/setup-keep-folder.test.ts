@@ -3,12 +3,11 @@ import { mkdirSync, readdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { driveKeepChecksFor } from "../src/commands/keep-wiring.ts";
 import type { Check } from "../src/doctor/rules.ts";
-import { keepFixes } from "../src/drive/keep-fixes.ts";
 import {
   keepAccount,
   keepCheckOutput,
-  noFolderState,
 } from "./support/fakes/keep-checks-gog.ts";
+import { endingFrom, ranKeepFix } from "./support/keep-fix.ts";
 import { containing } from "./support/keep-checks-reports.ts";
 import { fakeKeepGog } from "./support/fakes/keep-gog.ts";
 import { foundAt } from "./support/program-ready.ts";
@@ -90,30 +89,18 @@ describe("Setup makes at most one Keep folder", () => {
 });
 
 test("when Setup cannot write down that it asks Drive, it does not ask", async () => {
-  const asked: string[] = [];
-  const fix = keepFixes({
-    account: { ok: true, value: keepAccount },
-    folderUnset: true,
-    folderState: noFolderState,
-    credential: undefined,
-    start: (_change, args) => {
-      asked.push(args.join(" "));
-      const { exitCode, stdout, stderr } =
-        keepCheckOutput("folder-search-none");
-      return Promise.resolve({
-        kind: "exited",
-        exitCode: exitCode ?? -1,
-        stdout,
-        stderr,
-      });
+  const { ending, asked } = await ranKeepFix(
+    "keep.folder.ready",
+    [endingFrom("folder-search-none")],
+    {
+      folderState: () => ({
+        asked: () => false,
+        ask: () => false,
+        saved: () => undefined,
+      }),
     },
-    signIn: { ok: true },
-    signInMilliseconds: 1,
-    clientChosen: false,
-  })["keep.folder.ready"];
-  expect(
-    await fix?.run(() => Promise.reject(new Error("no start"))),
-  ).toMatchObject({
+  );
+  expect(ending).toMatchObject({
     kind: "person",
     said: containing("could not write in its state folder"),
   });

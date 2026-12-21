@@ -91,6 +91,7 @@ export type ProgramEnding =
       readonly exitCode: number;
       readonly stdout: string;
       readonly stderr: string;
+      readonly truncated: boolean;
     }
   | { readonly kind: "timed-out" }
   | { readonly kind: "unconfirmed"; readonly cause: string };

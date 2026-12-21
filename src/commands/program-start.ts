@@ -30,6 +30,7 @@ export function programEnding(
     exitCode: ran.exitCode,
     stdout: ran.stdout,
     stderr: ran.stderr,
+    truncated: ran.outputTruncated,
   };
 }
 

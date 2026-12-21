@@ -24,6 +24,7 @@ export async function findFromMise(
     ran.kind !== "ran" ||
     !ran.terminationConfirmed ||
     programDetails(ran)?.timedOut !== false ||
+    ran.outputTruncated ||
     ran.exitCode !== 0
   )
     return null;

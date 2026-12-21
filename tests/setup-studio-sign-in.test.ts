@@ -156,7 +156,13 @@ describe("setup hands the person NotebookLM's own sign-in", () => {
 
 const exited = (name: StartOutput): ProgramEnding => {
   const { exitCode, stdout, stderr } = studioSignInOutput(name);
-  return { kind: "exited", exitCode: exitCode ?? 1, stdout, stderr };
+  return {
+    kind: "exited",
+    exitCode: exitCode ?? 1,
+    stdout,
+    stderr,
+    truncated: false,
+  };
 };
 
 function driven(
@@ -268,6 +274,7 @@ describe("the NotebookLM sign-in never replaces another account's saved sign-in"
   test.each([
     { profiles: "profiles-crashed" as const },
     { profiles: { kind: "timed-out" } as const },
+    { profiles: { ...exited("profiles-none"), truncated: true } },
     { profiles: { kind: "unconfirmed", cause: "made-up" } as const },
   ])(
     "a profile list that cannot be read ($profiles) starts nothing",

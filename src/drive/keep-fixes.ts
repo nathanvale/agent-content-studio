@@ -33,6 +33,10 @@ const quiet = ["--json", "--no-input"];
 const limits = { timeoutMilliseconds: 60_000 };
 const folderName = "Agent Content Studio Keep";
 const again = `run ${setupCommand} again`;
+const approvedWords = [
+  "saving the refresh token failed",
+  "fetch authorized email",
+];
 const googleSignIn = "https://accounts.google.com/";
 
 function forPerson(
@@ -43,7 +47,8 @@ function forPerson(
 }
 
 function jsonFrom(ran: ProgramEnding): unknown {
-  if (ran.kind !== "exited" || ran.exitCode !== 0) return undefined;
+  if (ran.kind !== "exited" || ran.truncated || ran.exitCode !== 0)
+    return undefined;
   try {
     return JSON.parse(ran.stdout);
   } catch (error) {
@@ -53,7 +58,7 @@ function jsonFrom(ran: ProgramEnding): unknown {
 }
 
 function foldersIn(ran: ProgramEnding) {
-  if (ran.kind !== "exited") return undefined;
+  if (ran.kind !== "exited" || ran.truncated) return undefined;
   const answer = decodeDrive(ran);
   if (answer.kind !== "answered") return undefined;
   const parsed = parseDrive(answer.json);
@@ -125,22 +130,33 @@ function localEnding(ran: ProgramEnding, limitMilliseconds: number): FixEnding {
       `Nobody finished the Google sign-in within ${timeoutText(limitMilliseconds)}, so Setup stopped it. When the person is at the screen, ${again}.`,
       "stop",
     );
+  if (printed.includes("authorized as "))
+    return forPerson(
+      `The browser signed in to a different account, so gog saved nothing. Choose the keep-account Setting's account when you ${again}.`,
+    );
+  if (approvedWords.some((words) => printed.includes(words)))
+    return forPerson(
+      `The person approved the Google sign-in, but gog could not save it. Run gog auth doctor to see why, then ${again} to sign in once more.`,
+    );
   return forPerson(
-    printed.includes("authorized as ")
-      ? `The browser signed in to a different account, so gog saved nothing. Choose the keep-account Setting's account when you ${again}.`
-      : `gog auth add exited ${String(ran.exitCode)} without signing in, so gog saved nothing. To try once more, ${again}.`,
+    `gog auth add exited ${String(ran.exitCode)} and reported no sign-in. To try once more, ${again}.`,
   );
 }
 
 function remoteEnding(ran: ProgramEnding, cause: string): FixEnding {
   if (ran.kind === "unconfirmed") return ran;
-  const address = fieldOf(jsonFrom(ran), "auth_url");
+  const answer = jsonFrom(ran);
+  const address = fieldOf(answer, "auth_url");
   if (typeof address !== "string" || !address.startsWith(googleSignIn))
     return forPerson(
       `gog gave no Google sign-in address, and this Mac's screen cannot be used (${cause}). Look with gog auth status, then ${again}.`,
     );
+  const limit =
+    fieldOf(answer, "state_reused") === false
+      ? "from now"
+      : "from when it first made that address, in an earlier run, so less may be left";
   return forPerson(
-    `This Mac's screen cannot be used (${cause}), so the person signs in from any browser within 10 minutes. First open ${address} and sign in as the keep-account Setting's account. The browser then ends on an address that starts with http://127.0.0.1 and does not load: copy it. Then run gog auth add <keep-account> ${signInFlags.join(" ")} --remote --step 2 --auth-url '<the copied address>' and ${again}.`,
+    `This Mac's screen cannot be used (${cause}), so the person signs in from any browser. gog takes the sign-in for 10 minutes ${limit}; after that, ${again} for a new address. First open ${address} and sign in as the keep-account Setting's account. The browser then ends on an address that starts with http://127.0.0.1 and does not load: copy it. Then run gog auth add <keep-account> ${signInFlags.join(" ")} --remote --step 2 --auth-url '<the copied address>' and ${again}.`,
     "stop",
   );
 }

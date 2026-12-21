@@ -5,15 +5,14 @@ import {
   driveKeepChecksFor,
   keepCredentialQuestion,
 } from "../src/commands/keep-wiring.ts";
-import { keepFixes } from "../src/drive/keep-fixes.ts";
 import { keepAccountQuestion } from "../src/settings/rules.ts";
 import {
   keepAccount,
   keepCheckOutput,
   keepFolder,
-  noFolderState,
 } from "./support/fakes/keep-checks-gog.ts";
 import { fakeKeepGog } from "./support/fakes/keep-gog.ts";
+import { endingFrom, ranKeepFix } from "./support/keep-fix.ts";
 import { processLives } from "./support/program-state.ts";
 import { skeleton } from "./support/skeleton.ts";
 import { foundAt } from "./support/program-ready.ts";
@@ -142,8 +141,10 @@ describe("setup hands the person the Google sign-in for the keep-account Setting
 
   test("a sign-in the person refused gives the way to try again, without gog's words", async () => {
     const { studio } = mac({ ...signedOut, signIn: "sign-in-refused" });
-    const { message } = await studio.run(["setup"]);
-    expect(message).toContain("gog auth add exited 1 without signing in");
+    const { message, causeCode } = await studio.run(["setup"]);
+    expect(causeCode).toBe("DOMAIN_SETUP_UNFINISHED");
+    expect(message).toContain("gog auth add exited 1 and reported no sign-in");
+    expect(message).toContain("keep.account.signed-in fail");
     expect(message).not.toContain("access_denied");
   });
 
@@ -275,11 +276,13 @@ describe("setup --google-client hands gog the Google client file", () => {
       ...noClient,
       credentialSet: "credential-set-refused",
     });
-    const { message } = await studio.run([
+    const { message, causeCode } = await studio.run([
       "setup",
       "--google-client",
       file(clientFile),
     ]);
+    expect(causeCode).toBe("DOMAIN_SETUP_UNFINISHED");
+    expect(message).toContain("keep.client.present fail");
     expect(message).toContain("gog did not take the Google client file");
     expect(message).not.toContain("made-up");
   });
@@ -361,29 +364,10 @@ describe("setup makes the Keep folder once", () => {
 
 describe("what a Keep Fix does when the Mac changed after Setup looked", () => {
   test("a Google client that gog got in the meantime is left alone, because the Fix looks again before it hands one over", async () => {
-    const asked: string[] = [];
-    const fix = keepFixes({
-      account: { ok: true, value: keepAccount },
-      folderUnset: false,
-      folderState: noFolderState,
-      credential: new TextEncoder().encode(clientFile),
-      start: (_change, args) => {
-        asked.push(args.join(" "));
-        const { exitCode, stdout, stderr } = keepCheckOutput("auth-status");
-        return Promise.resolve({
-          kind: "exited",
-          exitCode: exitCode ?? 1,
-          stdout,
-          stderr,
-        });
-      },
-      signIn: { ok: true },
-      signInMilliseconds: 600_000,
-      clientChosen: false,
-    })["keep.client.present"];
-    expect(
-      await fix?.run(() => Promise.reject(new Error("no program runs here"))),
-    ).toEqual({ kind: "ended", exitCode: 0, said: "" });
+    const { ending, asked } = await ranKeepFix("keep.client.present", [
+      endingFrom("auth-status"),
+    ]);
+    expect(ending).toEqual({ kind: "ended", exitCode: 0, said: "" });
     expect(asked).toEqual([argvOf("auth-status")]);
   });
 });

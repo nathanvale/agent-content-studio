@@ -35,8 +35,9 @@ export function fakeKeepGog(script: Script = {}) {
     store(role, fixture);
     return say(role);
   };
-  const becomes = (role: string, fixture: string) => {
+  const becomes = (role: string, fixture: string, by: string) => {
     store(`${role}-next`, fixture);
+    if (keepCheckOutput(by).exitCode !== 0) return "";
     return ["out", "err", "code"]
       .map(
         (part) =>
@@ -58,11 +59,11 @@ export function fakeKeepGog(script: Script = {}) {
       'case "$*" in',
       `  *"auth status"*) ${answers("status", script.status ?? "auth-status")} ;;`,
       `  *"auth credentials list"*) ${answers("clients", "auth-credentials-list")} ;;`,
-      `  *"auth credentials set"*) cat > "${path("handed")}"; ${becomes("status", "auth-status")}${answers("set", script.credentialSet ?? "credential-set")} ;;`,
+      `  *"auth credentials set"*) cat > "${path("handed")}"; ${becomes("status", "auth-status", script.credentialSet ?? "credential-set")}${answers("set", script.credentialSet ?? "credential-set")} ;;`,
       `  *"auth list --check"*) ${answers("check", script.check ?? "auth-list-check")} ;;`,
       `  *"auth list"*) ${answers("list", "auth-list")} ;;`,
       `  *"auth add"*"--remote"*) ${answers("remote", script.remote ?? "remote-start")} ;;`,
-      `  *"auth add"*) ${sleeps(script.signInSleeps)}${script.signInLeaves === undefined ? "" : becomes("check", script.signInLeaves)}${answers("sign-in", script.signIn ?? "sign-in-done")} ;;`,
+      `  *"auth add"*) ${sleeps(script.signInSleeps)}${script.signInLeaves === undefined ? "" : becomes("check", script.signInLeaves, script.signIn ?? "sign-in-done")}${answers("sign-in", script.signIn ?? "sign-in-done")} ;;`,
       `  *"drive search"*) if [ -e "${path("made")}" ]${script.unlisted === true ? " && false" : ""}; then ${say("search-made")}; fi; ${answers("search", script.search ?? "folder-search-none")} ;;`,
       `  *"drive mkdir"*) : > "${path("made")}"; ${sleeps(script.madeSleeps)}${answers("mkdir", script.made ?? "folder-made")} ;;`,
       `  *"drive get"*) ${answers("folder", script.folder ?? "drive-get-folder")} ;;`,

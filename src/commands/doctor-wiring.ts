@@ -33,7 +33,9 @@ function endingOf(program: string, ran: ProgramResult): FixEnding {
       return {
         kind: "ended",
         exitCode: ending.exitCode,
-        said: removeAccounts(ending.stderr.trim().split("\n").at(-1) ?? ""),
+        said: ending.truncated
+          ? "it printed more than Setup reads, so its last words are missing."
+          : removeAccounts(ending.stderr.trim().split("\n").at(-1) ?? ""),
       };
     default: {
       const unhandled: never = ending;

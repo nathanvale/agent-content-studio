@@ -305,6 +305,49 @@
       "stderr": "",
       "source": "openclaw/gogcli v0.48.1 (44364d3) internal/errfmt/errfmt.go:106 passes a network error through, exit 1, and Drive may have made the folder all the same; with --json an error is {\"error\":{class,code,message}} on stdout (internal/cmd/root_output.go:101-110)",
       "handMade": true
+    },
+    "sign-in-not-saved": {
+      "verdict": "confirmed from source",
+      "args": [
+        "auth",
+        "add",
+        "keep@example.com",
+        "--services",
+        "drive",
+        "--drive-scope",
+        "file",
+        "--timeout",
+        "600000ms",
+        "--json",
+        "--no-input"
+      ],
+      "exitCode": 1,
+      "stdout": "{\n  \"error\": {\n    \"class\": \"error\",\n    \"code\": 1,\n    \"message\": \"OAuth completed, but saving the refresh token failed: store token: made-up keyring is locked\"\n  }\n}\n",
+      "stderr": "Google sign-in requires a Google Account or Google Workspace account; if consent fails, retry with explicit --services and preserve existing services when reauthorizing.\nOpening browser for authorization…\nIf the browser doesn't open, visit this URL:\nhttps://accounts.google.com/o/oauth2/auth?made-up=browser-address\n",
+      "source": "openclaw/gogcli v0.48.1 (44364d3) internal/cmd/auth_add.go:319-328 and 369-375: the person approved and gog could not write its token store, exit 1; with --json an error is {\"error\":{class,code,message}} on stdout (internal/cmd/root_output.go:101-110)",
+      "handMade": true
+    },
+    "remote-start-reused": {
+      "verdict": "confirmed from source",
+      "args": [
+        "auth",
+        "add",
+        "keep@example.com",
+        "--services",
+        "drive",
+        "--drive-scope",
+        "file",
+        "--remote",
+        "--step",
+        "1",
+        "--json",
+        "--no-input"
+      ],
+      "exitCode": 0,
+      "stdout": "{\n  \"auth_url\": \"https://accounts.google.com/o/oauth2/auth?made-up=remote-address\",\n  \"state_reused\": true\n}\n",
+      "stderr": "",
+      "source": "openclaw/gogcli v0.48.1 (44364d3) internal/cmd/auth_add.go:244-268: remote step 1 prints the address and waits for nobody; exit 0; {auth_url, state_reused}; state_reused is true when an address made up to 10 minutes earlier is used again (internal/googleauth/manual_state.go:29-31)",
+      "handMade": true
     }
   }
 }

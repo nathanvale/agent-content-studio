@@ -2,16 +2,12 @@ import { describe, expect, test } from "bun:test";
 import type { ProgramResult } from "agent-cli-kernel";
 import { programEnding } from "../src/commands/program-start.ts";
 import { DriveKeep } from "../src/drive/keep.ts";
-import { keepFixes } from "../src/drive/keep-fixes.ts";
 import { runChecks } from "../src/doctor/rules.ts";
 import { removeAccounts } from "../src/shared/account-text.ts";
 import { FakeCheckout } from "./support/fakes/checkout.ts";
 import { localChecks } from "../src/doctor/local.ts";
-import {
-  HandMadeGog,
-  keepAccount,
-  noFolderState,
-} from "./support/fakes/keep-checks-gog.ts";
+import { HandMadeGog, keepAccount } from "./support/fakes/keep-checks-gog.ts";
+import { ranKeepFix } from "./support/keep-fix.ts";
 import { checksOver } from "./support/keep-checks-reports.ts";
 
 const other = "someone.else+work@mail.example.com";
@@ -36,6 +32,13 @@ describe("no account address in a program's words reaches Doctor, Setup or promo
     ],
   ])("%s", (text, shown) => {
     expect(removeAccounts(text)).toBe(shown);
+  });
+
+  test("a megabyte of one word is read in one pass", () => {
+    const long = "x".repeat(1_048_576);
+    const started = performance.now();
+    expect(removeAccounts(`${long} ${other}`)).toBe(`${long} <an account>`);
+    expect(performance.now() - started).toBeLessThan(5000);
   });
 
   test("the Keep checks: a failed listing, a refused sign-in and a folder answer", async () => {
@@ -86,23 +89,19 @@ describe("no account address in a program's words reaches Doctor, Setup or promo
 
   test("a Fix keeps the sign-in address whole, because the person has to open it", async () => {
     const address = `https://accounts.google.com/o/oauth2/auth?login_hint=${encodeURIComponent(keepAccount)}`;
-    const fix = keepFixes({
-      account: read,
-      folderUnset: false,
-      folderState: noFolderState,
-      credential: undefined,
-      start: () =>
-        Promise.resolve({
+    const { ending } = await ranKeepFix(
+      "keep.account.signed-in",
+      [
+        {
           kind: "exited",
           exitCode: 0,
           stdout: JSON.stringify({ auth_url: address }),
           stderr: "",
-        }),
-      signIn: { ok: false, cause: "made-up cause" },
-      signInMilliseconds: 1,
-      clientChosen: false,
-    })["keep.account.signed-in"];
-    const ending = await fix?.run(() => Promise.reject(new Error("no start")));
+          truncated: false,
+        },
+      ],
+      { signIn: { ok: false, cause: "made-up cause" } },
+    );
     expect(JSON.stringify(ending)).toContain(address);
   });
 });

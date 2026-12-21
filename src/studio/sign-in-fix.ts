@@ -38,8 +38,10 @@ export function studioSignInFix(tools: FixTools): Fix {
     const listed = await start(change, ["login", "profile", "list"], limits);
     if (
       named.kind !== "exited" ||
+      named.truncated ||
       named.exitCode !== 0 ||
       listed.kind !== "exited" ||
+      listed.truncated ||
       listed.exitCode !== 0
     )
       return unreadableProfile;
