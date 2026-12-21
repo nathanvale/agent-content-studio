@@ -8,12 +8,15 @@ import {
   publishChecksFor,
   setupChecksFrom,
 } from "./commands/doctor-wiring.ts";
-import { driveKeepChecksFor, driveKeepFor } from "./commands/keep-wiring.ts";
+import {
+  driveKeepChecksFor,
+  driveKeepFor,
+  keepCredentialQuestion,
+} from "./commands/keep-wiring.ts";
 import { studioCli } from "./commands/studio-cli.ts";
 import { studioSignInChecksFor } from "./commands/studio-wiring.ts";
 import { builtInPacks } from "./commands/settings.ts";
 import { uuidFrom } from "./commands/uuid.ts";
-import { gogCredentialQuestion } from "./commands/credential-question.ts";
 import {
   keepAccountQuestion,
   studioAccountQuestion,
@@ -65,7 +68,7 @@ const { contract, setup } = studioCli({
     publishChecksFor(ports.publish),
   ),
   questions: [studioAccountQuestion, keepAccountQuestion],
-  files: [gogCredentialQuestion],
+  files: [keepCredentialQuestion],
   prompt: null,
 });
 

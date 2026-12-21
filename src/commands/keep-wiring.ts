@@ -7,7 +7,9 @@ import { writeRootedFile } from "agent-cli-kernel/rooted-file";
 import type { ProgramRequest, ProgramResult } from "agent-cli-kernel";
 import { DriveKeep } from "../drive/keep.ts";
 import { driveKeepChecks } from "../drive/keep-checks.ts";
-import { gogCredentialQuestion } from "./credential-question.ts";
+import { parseStrictJson } from "../catalogue/strict-text.ts";
+import type { BytesQuestion } from "../doctor/rules.ts";
+import { credentialCause } from "../drive/credential.ts";
 import { keepFixes } from "../drive/keep-fixes.ts";
 import { localSignIn } from "../shared/local-sign-in.ts";
 import type { LocalSignIn } from "../shared/local-sign-in.ts";
@@ -77,6 +79,22 @@ function gogThrough(start: Start, gogPath: string) {
   };
 }
 
+export const keepCredentialQuestion: BytesQuestion = {
+  flag: "google-client",
+  check: "keep.client.present",
+  text: "Which Google client file should Setup hand to gog?",
+  allowed:
+    "the JSON file Google Cloud gives for an OAuth client of type Desktop app",
+  parse(bytes) {
+    const file = parseStrictJson(bytes);
+    const cause =
+      file.kind === "ok"
+        ? credentialCause(file.value)
+        : "it is not a UTF-8 JSON file";
+    return cause === undefined ? { ok: true } : { ok: false, cause };
+  },
+};
+
 export function driveKeepChecksFor(
   stateRoot: string,
   gogPath: string | null = Bun.which("gog"),
@@ -89,7 +107,7 @@ export function driveKeepChecksFor(
 ): Wiring["checks"] {
   return (inspect, files) => {
     const settings = keepCheckSettings(stateRoot);
-    const credential = files?.get(gogCredentialQuestion.flag);
+    const credential = files?.get(keepCredentialQuestion.flag);
     return driveKeepChecks({
       ...settings,
       credentialGiven: credential !== undefined,

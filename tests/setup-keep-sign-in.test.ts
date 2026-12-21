@@ -1,8 +1,10 @@
 import { describe, expect, setDefaultTimeout, test } from "bun:test";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { gogCredentialQuestion } from "../src/commands/credential-question.ts";
-import { driveKeepChecksFor } from "../src/commands/keep-wiring.ts";
+import {
+  driveKeepChecksFor,
+  keepCredentialQuestion,
+} from "../src/commands/keep-wiring.ts";
 import { keepFixes } from "../src/drive/keep-fixes.ts";
 import { keepAccountQuestion } from "../src/settings/rules.ts";
 import {
@@ -33,7 +35,7 @@ function mac(
   const fake = fakeKeepGog(script);
   const studio = skeleton({
     questions: [keepAccountQuestion],
-    files: [gogCredentialQuestion],
+    files: [keepCredentialQuestion],
     checks: (inspect, files) =>
       driveKeepChecksFor(
         studio.stateRoot,
