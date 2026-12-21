@@ -189,5 +189,12 @@ export function decideWait(clock: {
 }
 
 export function studioChecks(look: Check["look"]): readonly Check[] {
-  return [{ id: "studio.signed-in", requires: [], look }];
+  return [
+    {
+      id: "studio.signed-in",
+      requires: [],
+      settings: ["studio-account"],
+      look,
+    },
+  ];
 }

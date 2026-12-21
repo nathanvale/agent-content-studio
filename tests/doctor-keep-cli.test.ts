@@ -17,6 +17,9 @@ async function doctorThroughCli(answers: Parameters<typeof fakeGog>[0]) {
     join(state, "agent-content-studio", "settings.json"),
     JSON.stringify({ "keep-account": keepAccount, "keep-folder": keepFolder }),
   );
+  writeFileSync(join(fake.root, "mise"), "#!/bin/sh\necho '{}'\n", {
+    mode: 0o755,
+  });
   const child = Bun.spawn([process.execPath, cli, "doctor", "--json"], {
     cwd: fake.root,
     env: {

@@ -63,6 +63,7 @@ export function keepChecks(looks: KeepLooks): readonly Check[] {
     {
       id: "keep.account.signed-in",
       requires: ["keep.client.present"],
+      settings: ["keep-account"],
       look: looks["keep.account.signed-in"],
     },
     {

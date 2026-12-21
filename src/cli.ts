@@ -13,6 +13,10 @@ import { studioCli } from "./commands/studio-cli.ts";
 import { studioSignInChecksFor } from "./commands/studio-wiring.ts";
 import { builtInPacks } from "./commands/settings.ts";
 import { uuidFrom } from "./commands/uuid.ts";
+import {
+  keepAccountQuestion,
+  studioAccountQuestion,
+} from "./settings/rules.ts";
 
 const stateHome =
   xdgBaseFolder(process.env, "state") ?? join(homedir(), ".local", "state");
@@ -59,7 +63,7 @@ const { contract, setup } = studioCli({
     driveKeepChecksFor(stateRoot),
     publishChecksFor(ports.publish),
   ),
-  questions: [],
+  questions: [studioAccountQuestion, keepAccountQuestion],
   files: [],
   prompt: null,
 });

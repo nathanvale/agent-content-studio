@@ -7,6 +7,7 @@ import { readRootedFile } from "agent-cli-kernel/rooted-file";
 import { decodeStrict } from "../catalogue/strict-text.ts";
 import { localChecks } from "../doctor/local.ts";
 import type { Checkout, ToolList } from "../doctor/local.ts";
+import { setupChecks } from "../doctor/rules.ts";
 import type { FixEnding, FixProgram, ProgramRun } from "../doctor/rules.ts";
 import { publishChecks } from "../publish/rules.ts";
 import type { Ports } from "../shared/ports.ts";
@@ -167,7 +168,7 @@ export function setupChecksFrom(
   ...sources: readonly Wiring["checks"][]
 ): Wiring["checks"] {
   return (inspect, files) =>
-    sources.flatMap((source) => source(inspect, files));
+    setupChecks(sources.flatMap((source) => source(inspect, files)));
 }
 
 export function publishChecksFor(publish: Ports["publish"]): Wiring["checks"] {

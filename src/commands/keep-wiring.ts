@@ -7,7 +7,7 @@ import { writeRootedFile } from "agent-cli-kernel/rooted-file";
 import type { ProgramRequest, ProgramResult } from "agent-cli-kernel";
 import { DriveKeep } from "../drive/keep.ts";
 import { driveKeepChecks } from "../drive/keep-checks.ts";
-import { keepSettingsFromState } from "./keep-settings.ts";
+import { keepCheckSettings, keepSettingsFromState } from "./keep-settings.ts";
 import type { Ports } from "../shared/ports.ts";
 import type { Wiring } from "./wiring.ts";
 
@@ -81,10 +81,8 @@ export function driveKeepChecksFor(
   } = { timeoutMilliseconds: 10_000, now: () => Date.now() },
 ): Wiring["checks"] {
   return (inspect) => {
-    const [folder, account] = keepSettingsFromState(stateRoot);
     return driveKeepChecks({
-      folder: folder.ok ? { ok: true, value: folder.value.value } : folder,
-      account: account.ok ? { ok: true, value: account.value.value } : account,
+      ...keepCheckSettings(stateRoot),
       gog: gogPath === null ? null : gogThrough(inspect, gogPath),
       now: limits.now,
       timeoutMilliseconds: limits.timeoutMilliseconds,

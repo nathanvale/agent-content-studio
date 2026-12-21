@@ -131,6 +131,20 @@ export type Check = {
 export const doctorCommand = "agent-content-studio doctor";
 export const setupCommand = "agent-content-studio setup";
 
+const orderAcrossPorts: Partial<Record<CheckId, CheckId>> = {
+  "studio.signed-in": "tools.pinned",
+  "keep.client.present": "tools.pinned",
+};
+
+export function setupChecks(checks: readonly Check[]): readonly Check[] {
+  return checks.map((check) => {
+    const first = orderAcrossPorts[check.id];
+    return first === undefined || !checks.some(({ id }) => id === first)
+      ? check
+      : { ...check, requires: [first, ...check.requires] };
+  });
+}
+
 export function unknownReport(cause: string): CheckReport {
   return {
     status: "unknown",

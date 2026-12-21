@@ -2,14 +2,14 @@ import { doctorCommand, setupCommand, unknownReport } from "../doctor/rules.ts";
 import type { CheckReport } from "../doctor/rules.ts";
 import { keepChecks } from "../keep/rules.ts";
 import { fieldOf } from "../settings/rules.ts";
-import type { Parsed } from "../settings/rules.ts";
+import type { SettingRead } from "../settings/rules.ts";
 import { decodeDrive, parseDrive } from "./rules.ts";
 
 type GogExit = Parameters<typeof decodeDrive>[0];
 
 type CheckTools = {
-  readonly account: Parsed<string>;
-  readonly folder: Parsed<string>;
+  readonly account: SettingRead;
+  readonly folder: SettingRead;
   readonly gog:
     | ((
         args: readonly string[],
@@ -42,7 +42,8 @@ const testingSignInMilliseconds = 7 * 24 * 60 * 60 * 1000;
 const quiet = ["--json", "--no-input"];
 const clientRepair = `Create a Desktop OAuth client in Google Cloud and download its JSON file, then run ${setupCommand} --google-client <the client file>`;
 const signInRepair = `Sign gog in as the keep-account Setting's account: run ${setupCommand}`;
-const makeFolderRepair = `Let Setup make a Keep folder and save its ID in the keep-folder Setting: run ${setupCommand}`;
+const driveAccessRepair = `Give gog Drive access again with gog auth add <keep-account> --services drive --drive-scope file, then run ${setupCommand}`;
+const otherFolderRepair = `Correct the keep-folder Setting in the user Settings file, or remove it from there so Setup makes a new folder, then run ${setupCommand}`;
 
 function waitFor(cause: string): CheckReport {
   return {
@@ -52,6 +53,16 @@ function waitFor(cause: string): CheckReport {
       applicability: "wait",
       action: `Wait a minute and check that this Mac is online, then run ${doctorCommand}`,
     },
+  };
+}
+
+function settingFix(
+  setting: Extract<SettingRead, { readonly ok: false }>,
+): CheckReport {
+  return {
+    status: "fail",
+    cause: setting.cause,
+    repair: { applicability: setting.applicability, action: setting.repair },
   };
 }
 
@@ -258,11 +269,7 @@ export function driveKeepChecks(tools: CheckTools) {
   }
 
   async function accountSignedIn(signal: AbortSignal): Promise<CheckReport> {
-    if (!account.ok)
-      return setupFix(
-        account.cause,
-        `Set the keep-account Setting to the Google account that owns the keep-folder: run ${setupCommand}`,
-      );
+    if (!account.ok) return settingFix(account);
     const what = "gog auth list --check";
     const checked = await jsonFrom(
       [
@@ -304,8 +311,8 @@ export function driveKeepChecks(tools: CheckTools) {
   }
 
   async function folderReady(signal: AbortSignal): Promise<CheckReport> {
-    if (!folder.ok) return setupFix(folder.cause, makeFolderRepair);
-    if (!account.ok) return setupFix(account.cause, signInRepair);
+    if (!folder.ok) return settingFix(folder);
+    if (!account.ok) return settingFix(account);
     const answered = await ran(
       [
         "--account",
@@ -329,9 +336,9 @@ export function driveKeepChecks(tools: CheckTools) {
         if (!parsed.ok) return unknownReport(hidden(parsed.cause));
         const [item] = parsed.value;
         if (item?.folder !== true)
-          return setupFix(
+          return personFix(
             "The keep-folder Setting names a Drive item that is not a folder.",
-            makeFolderRepair,
+            otherFolderRepair,
           );
         switch (item.writeAccess) {
           case "writable":
@@ -355,14 +362,14 @@ export function driveKeepChecks(tools: CheckTools) {
         }
       }
       case "missing":
-        return setupFix(
-          `Drive has no folder with the keep-folder Setting's ID (${hidden(answer.cause)}).`,
-          makeFolderRepair,
+        return personFix(
+          `Drive has no folder with the keep-folder Setting's ID that this Google client can see (${hidden(answer.cause)}).`,
+          otherFolderRepair,
         );
       case "signed-out":
-        return setupFix(
+        return personFix(
           `gog is not signed in to Drive for the keep-account Setting's account (${hidden(answer.cause)}).`,
-          signInRepair,
+          driveAccessRepair,
         );
       case "rate-limited":
         return waitFor(

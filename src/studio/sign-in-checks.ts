@@ -2,7 +2,7 @@ import { stripVTControlCharacters } from "node:util";
 import { doctorCommand, setupCommand, unknownReport } from "../doctor/rules.ts";
 import type { Check, CheckReport } from "../doctor/rules.ts";
 import { accountOf } from "../settings/rules.ts";
-import type { Parsed } from "../settings/rules.ts";
+import type { SettingRead } from "../settings/rules.ts";
 import { studioChecks } from "./rules.ts";
 
 type ProgramExit =
@@ -15,7 +15,7 @@ type ProgramExit =
     };
 
 type CheckTools = {
-  readonly account: Parsed<string>;
+  readonly account: SettingRead;
   readonly nlm:
     | ((
         args: readonly string[],
@@ -140,7 +140,10 @@ export function studioSignInChecks(tools: CheckTools): readonly Check[] {
       return {
         status: "fail",
         cause: account.cause,
-        repair: { applicability: "setup", action: account.repair },
+        repair: {
+          applicability: account.applicability,
+          action: account.repair,
+        },
       };
     if (signal.aborted)
       return waitFor(`${named} did not start, because the run stopped first.`);

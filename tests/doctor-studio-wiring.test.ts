@@ -197,6 +197,12 @@ const privateWord = "janedoe";
 const studioExample =
   '{ "studio-account": "<the Google account that owns your Notebooks>" }';
 
+const setupRepair = {
+  applicability: "setup",
+  action:
+    "Run agent-content-studio setup --studio-account <the Google account that owns your Notebooks>",
+} as const;
+
 const unusableSettings = [
   {
     label: "unset",
@@ -204,8 +210,7 @@ const unusableSettings = [
       "a-made-up-setting": `${privateWord}@example.com`,
     }),
     says: "is not set in the user Layer at",
-    repair: (where: string) =>
-      `Add ${studioExample} to ${where}, then run agent-content-studio doctor.`,
+    repair: () => setupRepair,
   },
   {
     label: "not one email address",
@@ -213,8 +218,7 @@ const unusableSettings = [
       "studio-account": `${privateWord}@example.com ${privateWord}@example.com`,
     }),
     says: "is not a Google account: one email address",
-    repair: (where: string) =>
-      `Write the Google account's email address into ${where} as ${studioExample}.`,
+    repair: () => setupRepair,
   },
   {
     label: "an address with a trailing comma",
@@ -222,15 +226,16 @@ const unusableSettings = [
       "studio-account": `${privateWord}@example.com,`,
     }),
     says: "is not a Google account: one email address",
-    repair: (where: string) =>
-      `Write the Google account's email address into ${where} as ${studioExample}.`,
+    repair: () => setupRepair,
   },
   {
     label: "in a user Settings file that is not JSON",
     settings: `{ "studio-account": ${privateWord}@example.com }`,
     says: "is not UTF-8 JSON",
-    repair: (where: string) =>
-      `Rewrite ${where} as a JSON object such as ${studioExample}, then run agent-content-studio doctor.`,
+    repair: (where: string) => ({
+      applicability: "person",
+      action: `Rewrite ${where} as a JSON object such as ${studioExample}, then run agent-content-studio doctor.`,
+    }),
   },
 ] as const;
 
@@ -251,7 +256,7 @@ describe.each(unusableSettings)(
       return { cli, stub, where: join(state, "settings.json") };
     };
 
-    test("fails studio.signed-in with a setup repair that shows what to write and where, and never starts nlm", async () => {
+    test("fails studio.signed-in with a repair that works, and never starts nlm", async () => {
       const { cli, stub, where } = over();
       const containing = (text: string): unknown =>
         expect.stringContaining(text);
@@ -264,7 +269,7 @@ describe.each(unusableSettings)(
               id: "studio.signed-in",
               status: "fail",
               cause: containing(says),
-              repair: { applicability: "setup", action: repair(where) },
+              repair: repair(where),
             },
           ],
         },

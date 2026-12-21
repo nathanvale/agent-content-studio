@@ -1,8 +1,13 @@
 import { expect, test } from "bun:test";
+import { mkdirSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
 import { localChecks } from "../src/doctor/local.ts";
 import type { FixEnding, FixProgram } from "../src/doctor/rules.ts";
 import { publishChecks } from "../src/publish/rules.ts";
-import { resolveStudioAccount } from "../src/settings/rules.ts";
+import {
+  resolveStudioAccount,
+  studioAccountQuestion,
+} from "../src/settings/rules.ts";
 import { studioSignInChecks } from "../src/studio/sign-in-checks.ts";
 import { FakeCheckout, installedAsLocked } from "./support/fakes/checkout.ts";
 import {
@@ -35,13 +40,19 @@ function mac(
       ...studioSignInChecks({
         account: account.ok
           ? { ok: true, value: account.value.value }
-          : account,
+          : { ...account, applicability: "setup" },
         nlm: studio === "no-nlm" ? null : new HandMadeStudioCheck(studio).nlm,
         timeoutMilliseconds: 10_000,
       }),
       ...publishChecks("missing"),
     ],
+    questions: [studioAccountQuestion],
   });
+  mkdirSync(cli.stateRoot, { recursive: true });
+  writeFileSync(
+    join(cli.stateRoot, "settings.json"),
+    JSON.stringify(userLayer),
+  );
   return { cli, ran };
 }
 
@@ -98,7 +109,7 @@ test("a Studio sign-in that is unknown with a wait repair is never fixed", async
   });
 });
 
-test("a studio-account Setting that is unset is listed as nothing Setup can run yet, by setup plan and by setup", async () => {
+test("a studio-account Setting that is unset is one value Setup asks for, with its flag, and Setup runs nothing before it is given", async () => {
   const { cli, ran } = mac("signed-in", {});
   const plan = await cli.run(["setup", "plan"]);
   expect(plan).toMatchObject({
@@ -106,23 +117,15 @@ test("a studio-account Setting that is unset is listed as nothing Setup can run 
     data: {
       fixes: [{ id: "packages.locked" }],
       person: [],
-      notYet: [
-        {
-          id: "studio.signed-in",
-          action:
-            'Add { "studio-account": "<the Google account that owns your Notebooks>" } to /made-up/settings.json, then run agent-content-studio doctor.',
-        },
-      ],
-      questions: [],
+      notYet: [],
+      questions: [{ setting: "studio-account", flag: "--studio-account" }],
     },
   });
-  expect(plan.message).toContain(
-    "Nothing Setup can run yet: studio.signed-in.",
-  );
   const result = await cli.run(["setup"]);
-  expect(result.exitCode, result.message).toBe(3);
-  expect(result.message).toContain(
-    "Nothing Setup can run yet: studio.signed-in.",
-  );
-  expect(ran).toEqual(["bun install --frozen-lockfile"]);
+  expect(result).toMatchObject({
+    causeCode: "DOMAIN_SETUP_INPUT_NEEDED",
+    exitCode: 3,
+    data: { missing: [{ flag: "--studio-account", cause: "not set" }] },
+  });
+  expect(ran).toEqual([]);
 });

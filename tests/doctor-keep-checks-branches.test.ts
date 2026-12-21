@@ -79,14 +79,14 @@ describe("the Keep checks' remaining branches", () => {
     ],
     ["gog signed out of Drive", "drive-get-signed-out", "not signed in"],
   ] as const)(
-    "%s fails keep.folder.ready with a setup repair",
+    "%s fails keep.folder.ready with a person repair",
     async (_label, folder, named) => {
       const { report } = await reportOf({ folder });
       expect(report.checks[2]).toMatchObject({
         id: "keep.folder.ready",
         status: "fail",
         cause: containing(named),
-        repair: { applicability: "setup", action: endsInSetup },
+        repair: { applicability: "person", action: endsInSetup },
       });
     },
   );
