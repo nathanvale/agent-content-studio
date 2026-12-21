@@ -5,12 +5,16 @@ A Bun command-line tool on the CLI kernel.
 Source packet: `https://github.com/nathanvale/agent-content-studio`
 
 ```sh
-git init -b main
-bun install --frozen-lockfile
-bun run start -- --help
-bun run start -- status
-bun run check
+curl -fsSL https://mise.run | sh
+export PATH="$HOME/.local/bin:$PATH"
+git clone https://github.com/nathanvale/agent-content-studio
+cd agent-content-studio
+mise run setup
 ```
+
+Setup installs the pinned tools and packages, then stops and lists what is left for you to do; it does not sign you in to anything yet.
+
+Contributors: run `mise exec -- bun run check` before you push.
 
 Commit every path Bootstrap wrote, the `.claude/skills/` links included; "First commit" in `AGENTS.md` has the staging line.
 
