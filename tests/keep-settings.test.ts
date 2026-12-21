@@ -5,10 +5,14 @@ import {
   driveKeepChecksFor,
   driveKeepFor,
 } from "../src/commands/keep-wiring.ts";
-import { keepSettingsFromState } from "../src/commands/keep-settings.ts";
+import {
+  keepCheckSettings,
+  keepSettingsFromState,
+} from "../src/commands/keep-settings.ts";
 import { accountOf } from "../src/settings/rules.ts";
 import { fakeGog } from "./support/fakes/keep-checks-fake-gog.ts";
 import { makePreview, skeleton } from "./support/skeleton.ts";
+import { containing } from "./support/keep-checks-reports.ts";
 import { testFolder } from "./support/test-folder.ts";
 import { foundAt } from "./support/program-ready.ts";
 
@@ -105,4 +109,31 @@ test.each([
   "made-up@example..com",
 ])("the account %s is refused", (account) => {
   expect(accountOf(account)).toBeUndefined();
+});
+
+describe("a user Settings file that is not a JSON object", () => {
+  test.each(["[]", "null", '"words"', "7"])(
+    "%s is the person's to rewrite, and no Keep Fix may make a folder",
+    (text) => {
+      const stateRoot = testFolder("keep-settings-");
+      writeFileSync(join(stateRoot, "settings.json"), text);
+      const read = keepCheckSettings(stateRoot);
+      expect(read.folderUnset).toBe(false);
+      expect(read.folder).toMatchObject({
+        ok: false,
+        applicability: "person",
+        cause: containing("is not a JSON object"),
+      });
+    },
+  );
+
+  test.each([undefined, "{}"])(
+    "%s leaves the folder for Setup to make",
+    (text) => {
+      const stateRoot = testFolder("keep-settings-");
+      if (text !== undefined)
+        writeFileSync(join(stateRoot, "settings.json"), text);
+      expect(keepCheckSettings(stateRoot).folderUnset).toBe(true);
+    },
+  );
 });

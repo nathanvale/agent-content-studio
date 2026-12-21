@@ -14,6 +14,7 @@ import {
   studioAccountSetting,
 } from "../settings/rules.ts";
 import type { Parsed, SettingRead } from "../settings/rules.ts";
+import { settingsOf } from "../setup/rules.ts";
 
 type UserLayer =
   | { readonly kind: "read"; readonly value: unknown }
@@ -98,7 +99,13 @@ function userLayerFrom(
         repair: `Rewrite ${where} as a JSON object such as ${words.example}, then run ${words.rerun}.`,
       };
     case "read":
-      return { ok: true, value: { settings: userLayer.value, where } };
+      return settingsOf(userLayer.value) === undefined
+        ? {
+            ok: false,
+            cause: `The user Layer at ${where} is not a JSON object`,
+            repair: `Rewrite ${where} as a JSON object such as ${words.example}, then run ${words.rerun}.`,
+          }
+        : { ok: true, value: { settings: userLayer.value, where } };
     default: {
       const unhandled: never = userLayer;
       return unhandled;
