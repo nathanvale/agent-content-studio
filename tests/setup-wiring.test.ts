@@ -236,7 +236,7 @@ test("a Fix that fails with more output than Setup reads does not pass off the c
   const bun = stub(
     root,
     "made-up-bun",
-    "head -c 2000000 /dev/zero | tr '\\\\0' 'x' >&2\nexit 1",
+    "head -c 2000000 /dev/zero | tr '\\0' 'x' >&2\nexit 1",
   );
   const studio = skeleton({
     checks: checkoutChecks(root, mise, { bunPath: bun }),
