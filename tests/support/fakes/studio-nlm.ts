@@ -34,7 +34,7 @@ export function fakeNlm(script: {
   const waits =
     step.sleepSeconds === undefined
       ? ""
-      : `sleep ${String(step.sleepSeconds)} & echo $! > "${path("browser.pid")}"; wait; `;
+      : `sleep ${String(step.sleepSeconds)} & echo $! > "${path("browser.new")}"; mv "${path("browser.new")}" "${path("browser.pid")}"; wait; `;
   writeFileSync(
     path("nlm"),
     [

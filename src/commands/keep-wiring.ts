@@ -7,6 +7,11 @@ import { writeRootedFile } from "agent-cli-kernel/rooted-file";
 import type { ProgramRequest, ProgramResult } from "agent-cli-kernel";
 import { DriveKeep } from "../drive/keep.ts";
 import { driveKeepChecks } from "../drive/keep-checks.ts";
+import { gogCredentialQuestion } from "./credential-question.ts";
+import { keepFixes } from "../drive/keep-fixes.ts";
+import { localSignIn } from "../shared/local-sign-in.ts";
+import type { LocalSignIn } from "../shared/local-sign-in.ts";
+import { programStart } from "./program-start.ts";
 import { keepCheckSettings, keepSettingsFromState } from "./keep-settings.ts";
 import type { Ports } from "../shared/ports.ts";
 import type { Wiring } from "./wiring.ts";
@@ -78,11 +83,27 @@ export function driveKeepChecksFor(
   limits: {
     readonly timeoutMilliseconds: number;
     readonly now: () => number;
+    readonly signInMilliseconds?: number;
   } = { timeoutMilliseconds: 10_000, now: () => Date.now() },
+  signIn: LocalSignIn = localSignIn(process.env, process.platform),
 ): Wiring["checks"] {
-  return (inspect) => {
+  return (inspect, files) => {
+    const settings = keepCheckSettings(stateRoot);
+    const credential = files?.get(gogCredentialQuestion.flag);
     return driveKeepChecks({
-      ...keepCheckSettings(stateRoot),
+      ...settings,
+      credentialGiven: credential !== undefined,
+      ...(gogPath === null
+        ? {}
+        : {
+            fixes: keepFixes({
+              ...settings,
+              credential,
+              start: programStart({ name: "gog", path: gogPath }),
+              signIn,
+              signInMilliseconds: limits.signInMilliseconds ?? 600_000,
+            }),
+          }),
       gog: gogPath === null ? null : gogThrough(inspect, gogPath),
       now: limits.now,
       timeoutMilliseconds: limits.timeoutMilliseconds,

@@ -14,6 +14,7 @@ import {
 } from "./support/fakes/studio-checks.ts";
 import type { StartOutput } from "./support/fakes/studio-checks.ts";
 import { fakeNlm } from "./support/fakes/studio-nlm.ts";
+import { processLives } from "./support/program-state.ts";
 import { skeleton } from "./support/skeleton.ts";
 
 setDefaultTimeout(30_000);
@@ -56,15 +57,6 @@ function mac(
 
 const signIns = (calls: readonly string[]) =>
   calls.filter((call) => call === "login");
-
-function processLives(pid: number): boolean {
-  try {
-    process.kill(pid, 0);
-    return true;
-  } catch {
-    return false;
-  }
-}
 
 describe("setup hands the person NotebookLM's own sign-in", () => {
   test("starts nlm login once and is ready when the studio-account Setting's account signed in; a rerun starts none", async () => {

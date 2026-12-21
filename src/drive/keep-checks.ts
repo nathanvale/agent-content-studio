@@ -25,6 +25,8 @@ type CheckTools = {
     | null;
   readonly now: () => number;
   readonly timeoutMilliseconds: number;
+  readonly credentialGiven?: boolean;
+  readonly fixes?: Parameters<typeof keepChecks>[1];
 };
 
 type GogRan = Exclude<GogExit, { readonly notStarted: string }>;
@@ -179,7 +181,7 @@ export function driveKeepChecks(tools: CheckTools) {
     }
   }
 
-  const noClient = personFix(
+  const noClient = (tools.credentialGiven === true ? setupFix : personFix)(
     "gog has no Google client (an OAuth client ID JSON file) for the keep-account Setting's account.",
     clientRepair,
   );
@@ -396,9 +398,12 @@ export function driveKeepChecks(tools: CheckTools) {
     }
   }
 
-  return keepChecks({
-    "keep.client.present": clientPresent,
-    "keep.account.signed-in": accountSignedIn,
-    "keep.folder.ready": folderReady,
-  });
+  return keepChecks(
+    {
+      "keep.client.present": clientPresent,
+      "keep.account.signed-in": accountSignedIn,
+      "keep.folder.ready": folderReady,
+    },
+    tools.fixes,
+  );
 }
