@@ -39,6 +39,7 @@ const listHeader = "Available profiles:";
 type ProfileAccount =
   | { readonly kind: "none" }
   | { readonly kind: "unreadable" }
+  | { readonly kind: "unknown-account" }
   | { readonly kind: "account"; readonly account: string };
 
 export function profileAccountIn(
@@ -55,7 +56,9 @@ export function profileAccountIn(
     `${profile}:`,
     (line) => line.includes(":"),
   );
-  if (value === undefined || value === "Unknown") return { kind: "none" };
+  if (value === undefined) return { kind: "none" };
+  if (value === "Unknown" || value === "(invalid)")
+    return { kind: "unknown-account" };
   const account = accountOf(value);
   return account === undefined
     ? { kind: "unreadable" }

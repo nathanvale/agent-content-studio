@@ -48,6 +48,10 @@ export function studioSignInFix(tools: FixTools): Fix {
         return undefined;
       case "unreadable":
         return unreadableProfile;
+      case "unknown-account":
+        return forPerson(
+          `nlm's default NotebookLM profile holds a saved sign-in whose account nlm does not name, so Setup started no sign-in that could replace it. ${otherAccountRepair}.`,
+        );
       case "account":
         return saved.account.toLowerCase() === wanted.toLowerCase()
           ? undefined

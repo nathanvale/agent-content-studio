@@ -298,7 +298,11 @@ describe("the NotebookLM sign-in stays open for Setup's whole time limit", () =>
 });
 
 describe("the NotebookLM sign-in never replaces another account's saved sign-in", () => {
-  test.each(["profiles-other-account", "profiles-invalid"] as const)(
+  test.each([
+    "profiles-other-account",
+    "profiles-invalid",
+    "profiles-unknown-account",
+  ] as const)(
     "%s: nothing starts, and the step is the person's",
     async (profiles) => {
       const { run, calls } = driven(profiles);
@@ -309,11 +313,18 @@ describe("the NotebookLM sign-in never replaces another account's saved sign-in"
     },
   );
 
-  test("the other account's saved sign-in gets the repair Doctor prints for it", async () => {
-    const ending = JSON.stringify(await driven("profiles-other-account").run());
-    expect(ending).toContain("nlm login --profile <a new profile name>");
-    expect(ending).not.toContain("--clear");
-  });
+  test.each([
+    "profiles-other-account",
+    "profiles-invalid",
+    "profiles-unknown-account",
+  ] as const)(
+    "%s gets the separate-profile repair Doctor prints for another account",
+    async (profiles) => {
+      const ending = JSON.stringify(await driven(profiles).run());
+      expect(ending).toContain("nlm login --profile <a new profile name>");
+      expect(ending).not.toContain("--clear");
+    },
+  );
 
   test.each([
     { profiles: "profiles-crashed" as const, kind: "person" },
@@ -339,7 +350,6 @@ describe("the NotebookLM sign-in never replaces another account's saved sign-in"
     ["profiles-none", studioAccount],
     ["profiles-same-account", studioAccount],
     ["profiles-folded-account", foldedAccount],
-    ["profiles-unknown-account", studioAccount],
   ] as const)("%s lets the sign-in start", async (profiles, account) => {
     const { run, calls } = driven(
       profiles,

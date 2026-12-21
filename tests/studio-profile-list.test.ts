@@ -31,6 +31,17 @@ describe("only nlm 0.20.3's own no-profile answers let the NotebookLM sign-in st
   });
 });
 
+describe("a saved default profile whose account nlm cannot name", () => {
+  test.each([
+    ["Unknown", studioSignInOutput("profiles-unknown-account").stdout],
+    ["(invalid)", studioSignInOutput("profiles-invalid").stdout],
+  ])("%s is a saved sign-in of an unknown account", (_label, stdout) => {
+    expect(profileAccountIn(stdout, "default")).toEqual({
+      kind: "unknown-account",
+    });
+  });
+});
+
 describe("a probe that did not reach a confirmed end", () => {
   test("is returned at once, and the second probe never starts", async () => {
     const asked: string[] = [];
