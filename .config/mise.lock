@@ -84,8 +84,12 @@ url = "https://nodejs.org/dist/v24.24.0/node-v24.24.0-win-x64.zip"
 
 [[tools."npm:wrangler"]]
 version = "4.176.0"
+aube = { path = "mise/locks/npm-wrangler/4.176.0", digest = "sha256:2d676af7f96e2916d9ac5a31386a7352c26181d1c6ac1fcd18766ff76b2ce03f" }
 backend = "npm:wrangler"
 specifiers = ["4.176.0"]
+
+[tools."npm:wrangler".provenance]
+repository = "github.com/cloudflare/workers-sdk"
 
 [[tools."pypi:notebooklm-mcp-cli"]]
 version = "0.20.3"
