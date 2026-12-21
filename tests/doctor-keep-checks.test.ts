@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { FakeKeep } from "./support/fakes/keep.ts";
 import { skeleton } from "./support/skeleton.ts";
+import { notInstalled } from "./support/program-ready.ts";
 import {
   HandMadeGog,
   keepAccount,
@@ -240,7 +241,7 @@ describe("the drive Keep Adapter's Setup checks, driven by hand-made gog fixture
   });
 
   test("gog not on PATH fails keep.client.present with a person repair, and the network checks wait", async () => {
-    const { report } = await reportOf({}, { gog: null });
+    const { report } = await reportOf({}, { gog: notInstalled });
     expect(report.checks).toMatchObject([
       {
         id: "keep.client.present",

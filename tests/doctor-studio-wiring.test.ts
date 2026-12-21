@@ -13,6 +13,7 @@ import {
 import type { SignInOutput } from "./support/fakes/studio-checks.ts";
 import { skeleton } from "./support/skeleton.ts";
 import { testFolder } from "./support/test-folder.ts";
+import { foundAt } from "./support/program-ready.ts";
 
 setDefaultTimeout(30_000);
 
@@ -71,7 +72,7 @@ test("studio.signed-in runs exactly nlm login --check through the kernel's progr
       () => localChecks(new FakeCheckout()),
       studioSignInChecksFor(
         signedInState(),
-        stub.nlm,
+        foundAt(stub.nlm),
         { timeoutMilliseconds: 10_000 },
         {
           HOME: stub.home,
@@ -99,7 +100,7 @@ test("an expired sign-in through the real programs capability fails with the per
   const result = await skeleton({
     checks: studioSignInChecksFor(
       signedInState(),
-      stub.nlm,
+      foundAt(stub.nlm),
       { timeoutMilliseconds: 10_000 },
       {},
     ),
@@ -115,7 +116,7 @@ test("a sign-in check that runs past its time limit through the real programs ca
   const result = await skeleton({
     checks: studioSignInChecksFor(
       signedInState(),
-      stub.nlm,
+      foundAt(stub.nlm),
       { timeoutMilliseconds: 200 },
       {},
     ),
@@ -130,7 +131,7 @@ test("nlm not on PATH fails studio.signed-in with a person repair", async () => 
   const result = await skeleton({
     checks: studioSignInChecksFor(
       signedInState(),
-      null,
+      foundAt(null),
       { timeoutMilliseconds: 10_000 },
       {},
     ),
@@ -154,7 +155,7 @@ test("nlm that writes more than the Studio Port reads gives unknown naming the c
   const result = await skeleton({
     checks: studioSignInChecksFor(
       signedInState(),
-      stub.nlm,
+      foundAt(stub.nlm),
       { timeoutMilliseconds: 10_000 },
       {},
     ),
@@ -170,7 +171,7 @@ test("nlm that writes more than the Studio Port reads gives unknown naming the c
 test("nlm whose process group the kernel could not confirm ended gives unknown naming the unconfirmed end, not a time limit or being offline", async () => {
   const checks = studioSignInChecksFor(
     signedInState(),
-    "/made-up/nlm",
+    foundAt("/made-up/nlm"),
     { timeoutMilliseconds: 10_000 },
     {},
   )(() =>
@@ -248,7 +249,7 @@ describe.each(unusableSettings)(
       const cli = skeleton({
         checks: studioSignInChecksFor(
           state,
-          stub.nlm,
+          foundAt(stub.nlm),
           { timeoutMilliseconds: 10_000 },
           {},
         ),

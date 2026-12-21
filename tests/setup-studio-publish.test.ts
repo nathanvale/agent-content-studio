@@ -16,6 +16,7 @@ import {
 } from "./support/fakes/studio-checks.ts";
 import type { SignInOutput } from "./support/fakes/studio-checks.ts";
 import { skeleton } from "./support/skeleton.ts";
+import { notInstalled } from "./support/program-ready.ts";
 
 const ended: FixEnding = { kind: "ended", exitCode: 0, said: "" };
 
@@ -41,7 +42,10 @@ function mac(
         account: account.ok
           ? { ok: true, value: account.value.value }
           : { ...account, applicability: "setup" },
-        nlm: studio === "no-nlm" ? null : new HandMadeStudioCheck(studio).nlm,
+        nlm:
+          studio === "no-nlm"
+            ? notInstalled
+            : new HandMadeStudioCheck(studio).nlm,
         timeoutMilliseconds: 10_000,
         signIn: { kind: "elsewhere", cause: "made-up" },
       }),

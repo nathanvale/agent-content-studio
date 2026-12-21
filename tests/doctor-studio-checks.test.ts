@@ -10,6 +10,7 @@ import {
 } from "./support/fakes/studio-checks.ts";
 import type { SignInOutput } from "./support/fakes/studio-checks.ts";
 import { skeleton } from "./support/skeleton.ts";
+import { notInstalled } from "./support/program-ready.ts";
 
 type Tools = Parameters<typeof studioSignInChecks>[0];
 
@@ -160,7 +161,7 @@ describe("the Studio Adapter's studio.signed-in check, driven by hand-made nlm f
   });
 
   test("nlm not on PATH fails studio.signed-in with a person repair to install it", async () => {
-    const { report } = await reportOf("signed-in", { nlm: null });
+    const { report } = await reportOf("signed-in", { nlm: notInstalled });
     expect(report.checks[0]).toMatchObject({
       id: "studio.signed-in",
       status: "fail",

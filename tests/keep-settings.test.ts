@@ -10,6 +10,7 @@ import { accountOf } from "../src/settings/rules.ts";
 import { fakeGog } from "./support/fakes/keep-checks-fake-gog.ts";
 import { makePreview, skeleton } from "./support/skeleton.ts";
 import { testFolder } from "./support/test-folder.ts";
+import { foundAt } from "./support/program-ready.ts";
 
 function refusalFor(prepare: (home: string, where: string) => void) {
   const home = testFolder("keep-settings-");
@@ -62,7 +63,7 @@ describe("a user Settings file that is not JSON, with an address outside quotes"
     mkdirSync(state);
     writeFileSync(join(state, "settings.json"), malformed);
     const ran = await skeleton({
-      checks: driveKeepChecksFor(state, fake.gog),
+      checks: driveKeepChecksFor(state, foundAt(fake.gog)),
     }).runPlain(args);
     const printed = `${ran.stdout}${ran.stderr}`;
     expect(printed).toContain("is not UTF-8 JSON");
@@ -76,7 +77,8 @@ describe("a user Settings file that is not JSON, with an address outside quotes"
     [["artifact", "promote", "plan"], ["--json"]],
   ])("prints none of the file's own words from %j %j", async (route, flags) => {
     const studio = skeleton({
-      keepAdapter: (stateRoot) => driveKeepFor(stateRoot, "/made-up/bin/gog"),
+      keepAdapter: (stateRoot) =>
+        driveKeepFor(stateRoot, foundAt("/made-up/bin/gog")),
     });
     const key = await makePreview(studio, "run-malformed-settings");
     writeFileSync(join(studio.stateRoot, "settings.json"), malformed);

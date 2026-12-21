@@ -16,6 +16,7 @@ import type { StartOutput } from "./support/fakes/studio-checks.ts";
 import { fakeNlm } from "./support/fakes/studio-nlm.ts";
 import { processLives } from "./support/program-state.ts";
 import { skeleton } from "./support/skeleton.ts";
+import { foundAt } from "./support/program-ready.ts";
 
 setDefaultTimeout(30_000);
 
@@ -38,7 +39,7 @@ function mac(
     checks: (inspect) =>
       studioSignInChecksFor(
         studio.stateRoot,
-        fake.nlm,
+        foundAt(fake.nlm),
         {
           timeoutMilliseconds: 10_000,
           signInMilliseconds: options.signInMilliseconds ?? 20_000,

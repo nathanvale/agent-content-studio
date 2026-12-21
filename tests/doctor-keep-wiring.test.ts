@@ -8,6 +8,7 @@ import { FakeCheckout } from "./support/fakes/checkout.ts";
 import { keepAccount, keepFolder } from "./support/fakes/keep-checks-gog.ts";
 import { skeleton } from "./support/skeleton.ts";
 import { fakeGog } from "./support/fakes/keep-checks-fake-gog.ts";
+import { foundAt } from "./support/program-ready.ts";
 
 setDefaultTimeout(30_000);
 
@@ -31,7 +32,7 @@ test("the drive Keep Adapter's checks, with their default time limit and clock, 
   const result = await skeleton({
     checks: setupChecksFrom(
       () => localChecks(new FakeCheckout()),
-      driveKeepChecksFor(fake.state, fake.gog),
+      driveKeepChecksFor(fake.state, foundAt(fake.gog)),
     ),
   }).run(["doctor", "--verbose"]);
   expect(result, result.message).toMatchObject({
@@ -58,7 +59,7 @@ test("a sign-in check that runs past its time limit through the real programs ca
   });
   settingsIn(fake.state, bothSettings);
   const result = await skeleton({
-    checks: driveKeepChecksFor(fake.state, fake.gog, {
+    checks: driveKeepChecksFor(fake.state, foundAt(fake.gog), {
       timeoutMilliseconds: 200,
       now,
     }),
@@ -76,7 +77,7 @@ test("unset keep Settings fail their checks with setup repairs, and gog not on P
   const fake = fakeGogIn();
   settingsIn(fake.state, {});
   const unset = await skeleton({
-    checks: driveKeepChecksFor(fake.state, fake.gog, {
+    checks: driveKeepChecksFor(fake.state, foundAt(fake.gog), {
       timeoutMilliseconds: 10_000,
       now,
     }),
@@ -96,7 +97,7 @@ test("unset keep Settings fail their checks with setup repairs, and gog not on P
     },
   });
   const noGog = await skeleton({
-    checks: driveKeepChecksFor(fake.state, null, {
+    checks: driveKeepChecksFor(fake.state, foundAt(null), {
       timeoutMilliseconds: 10_000,
       now,
     }),
@@ -126,7 +127,7 @@ test.each([
     const fake = fakeGogIn({ folder: { fixture } });
     settingsIn(fake.state, bothSettings);
     const result = await skeleton({
-      checks: driveKeepChecksFor(fake.state, fake.gog, {
+      checks: driveKeepChecksFor(fake.state, foundAt(fake.gog), {
         timeoutMilliseconds: 10_000,
         now,
       }),

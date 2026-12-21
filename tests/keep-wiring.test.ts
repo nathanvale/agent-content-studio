@@ -17,6 +17,7 @@ import { keepCopyFor } from "../src/keep/rules.ts";
 import { RecordedDrive, keepFolder } from "./support/fakes/drive.ts";
 import { makePreview, skeleton } from "./support/skeleton.ts";
 import { testFolder } from "./support/test-folder.ts";
+import { foundAt } from "./support/program-ready.ts";
 
 setDefaultTimeout(30_000);
 
@@ -97,7 +98,7 @@ describe("the drive Keep Adapter in the composition root", () => {
     const home = testFolder("keep-wiring-");
     try {
       writeFileSync(join(home, "settings.json"), bothSettings);
-      const adapter = driveKeepFor(home, "/made-up/bin/gog");
+      const adapter = driveKeepFor(home, foundAt("/made-up/bin/gog"));
       if (adapter.kind !== "per-run") throw new Error("not per-run");
       const truncated = () =>
         Promise.resolve({
@@ -125,7 +126,7 @@ describe("the drive Keep Adapter in the composition root", () => {
     try {
       const where = join(home, "settings.json");
       const make = () => {
-        const adapter = driveKeepFor(home, "/made-up/bin/gog");
+        const adapter = driveKeepFor(home, foundAt("/made-up/bin/gog"));
         if (adapter.kind !== "per-run") return adapter.kind;
         const made = adapter.make(refuseAll);
         return made.ok ? "made" : `${made.cause}. ${made.repair}`;
@@ -138,7 +139,7 @@ describe("the drive Keep Adapter in the composition root", () => {
       writeFileSync(where, JSON.stringify({ "keep-folder": keepFolder }));
       const set = make();
       const ready = async () => {
-        const adapter = driveKeepFor(home, "/made-up/bin/gog");
+        const adapter = driveKeepFor(home, foundAt("/made-up/bin/gog"));
         if (adapter.kind !== "per-run") return adapter.kind;
         const made = adapter.make(refuseAll);
         if (!made.ok) return made.cause;
@@ -168,15 +169,16 @@ describe("the drive Keep Adapter in the composition root", () => {
     }
   });
 
-  test("with no gog on PATH the Keep Port is refused with the install repair", () => {
+  test("with no gog on PATH the Keep Port is refused with the install repair", async () => {
     const home = testFolder("keep-wiring-");
     try {
       writeFileSync(join(home, "settings.json"), bothSettings);
-      const adapter = driveKeepFor(home, null);
+      const adapter = driveKeepFor(home, foundAt(null));
       const made =
         adapter.kind === "per-run" ? adapter.make(refuseAll) : undefined;
-      expect(made).toEqual({
-        ok: false,
+      if (made?.ok !== true) throw new Error("no Keep Port");
+      expect(await made.value.ready()).toEqual({
+        kind: "refused",
         cause: "The Keep Port runs gog, and gog is not on PATH",
         repair:
           "Install gog, sign it in with gog auth add <your Google account> --services drive, then run this command again.",
@@ -192,7 +194,7 @@ describe("the drive Keep Adapter in the composition root", () => {
       writeFileSync(join(home, "settings.json"), bothSettings);
       const drive = new RecordedDrive();
       const seen: { channel: string; request: ProgramRequest }[] = [];
-      const adapter = driveKeepFor(home, "/made-up/bin/gog");
+      const adapter = driveKeepFor(home, foundAt("/made-up/bin/gog"));
       if (adapter.kind !== "per-run") throw new Error("not per-run");
       const made = adapter.make(programsOver(drive, seen));
       if (!made.ok) throw new Error(made.cause);
@@ -275,7 +277,7 @@ test("the released CLI promotes through the drive Keep Adapter: it reads keep-fo
     const where = join(studio.stateRoot, "settings.json");
     const unset = promote();
     mkdirSync(studio.stateRoot, { recursive: true });
-    writeFileSync(where, JSON.stringify({ "keep-folder": keepFolder }));
+    writeFileSync(where, bothSettings);
     const noGog = promote();
     expect({ unset, noGog }).toEqual({
       unset: {
@@ -298,7 +300,7 @@ test("a user Layer that is a folder is refused with a replace-it repair, not thr
   const where = join(home, "settings.json");
   try {
     mkdirSync(where);
-    const adapter = driveKeepFor(home, "/made-up/bin/gog");
+    const adapter = driveKeepFor(home, foundAt("/made-up/bin/gog"));
     const made =
       adapter.kind === "per-run" ? adapter.make(refuseAll) : undefined;
     expect(made).toEqual({
@@ -315,7 +317,7 @@ test("a gog answer whose process group did not end is refused, not read as finis
   const home = testFolder("keep-wiring-");
   try {
     writeFileSync(join(home, "settings.json"), bothSettings);
-    const adapter = driveKeepFor(home, "/made-up/bin/gog");
+    const adapter = driveKeepFor(home, foundAt("/made-up/bin/gog"));
     if (adapter.kind !== "per-run") throw new Error("not per-run");
     const lingering = () =>
       Promise.resolve({
@@ -348,7 +350,7 @@ test("staging that fails part-way removes its temporary folder", async () => {
   const home = testFolder("keep-wiring-");
   try {
     writeFileSync(join(home, "settings.json"), bothSettings);
-    const adapter = driveKeepFor(home, "/made-up/bin/gog");
+    const adapter = driveKeepFor(home, foundAt("/made-up/bin/gog"));
     if (adapter.kind !== "per-run") throw new Error("not per-run");
     const made = adapter.make(programsOver(new RecordedDrive(), []));
     if (!made.ok) throw new Error(made.cause);
@@ -456,7 +458,7 @@ test("artifact promote runs the Keep Port's Drive writes through the kernel's pr
 
 test("artifact promote plan prints the keep-folder and keep-account Settings with their user Layer, or why each is unset", async () => {
   const studio = skeleton({
-    keepAdapter: (stateRoot) => driveKeepFor(stateRoot, null),
+    keepAdapter: (stateRoot) => driveKeepFor(stateRoot, foundAt(null)),
   });
   try {
     const key = await makePreview(studio, "run-plan-keep");

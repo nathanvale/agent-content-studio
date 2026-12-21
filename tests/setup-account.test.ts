@@ -12,14 +12,15 @@ import {
 import { FakeCheckout, pinnedBun } from "./support/fakes/checkout.ts";
 import { skeleton } from "./support/skeleton.ts";
 import { testFolder } from "./support/test-folder.ts";
+import { foundAt } from "./support/program-ready.ts";
 
 function freshMac(settings?: string) {
   const studio = skeleton({
     questions: [studioAccountQuestion, keepAccountQuestion],
     checks: (inspect, files) =>
       setupChecksFrom(
-        studioSignInChecksFor(studio.stateRoot, null),
-        driveKeepChecksFor(studio.stateRoot, null),
+        studioSignInChecksFor(studio.stateRoot, foundAt(null)),
+        driveKeepChecksFor(studio.stateRoot, foundAt(null)),
       )(inspect, files),
   });
   if (settings !== undefined) {
@@ -113,8 +114,8 @@ test("the Studio's and Keep's first Setup checks wait on the pinned tools when b
     checks: (inspect, files) =>
       setupChecksFrom(
         () => localChecks(new FakeCheckout({ tools: pinnedBun(false) })),
-        studioSignInChecksFor(testFolder("setup-order-"), null),
-        driveKeepChecksFor(testFolder("setup-order-"), null),
+        studioSignInChecksFor(testFolder("setup-order-"), foundAt(null)),
+        driveKeepChecksFor(testFolder("setup-order-"), foundAt(null)),
       )(inspect, files),
   });
   expect((await studio.run(["doctor"])).data).toMatchObject({

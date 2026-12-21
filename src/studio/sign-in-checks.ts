@@ -5,6 +5,7 @@ import { studioChecks } from "./rules.ts";
 import { accountIn, otherAccountRepair } from "./sign-in-text.ts";
 
 type ProgramExit =
+  | { readonly notInstalled: true }
   | { readonly notStarted: string }
   | { readonly unfinished: "truncated" | "unconfirmed" }
   | {
@@ -15,12 +16,10 @@ type ProgramExit =
 
 type CheckTools = {
   readonly account: SettingRead;
-  readonly nlm:
-    | ((
-        args: readonly string[],
-        timeoutMilliseconds: number,
-      ) => Promise<ProgramExit>)
-    | null;
+  readonly nlm: (
+    args: readonly string[],
+    timeoutMilliseconds: number,
+  ) => Promise<ProgramExit>;
   readonly timeoutMilliseconds: number;
   readonly signIn:
     | { readonly kind: "here"; readonly fix: Fix }
@@ -101,6 +100,11 @@ function reportOf(
   limit: number,
   signIn: CheckTools["signIn"],
 ): CheckReport {
+  if ("notInstalled" in exit)
+    return personFix(
+      "nlm is not on PATH, so the Studio Port cannot reach NotebookLM.",
+      `Install nlm (the notebooklm-mcp-cli package), then run setup again: ${setupCommand}`,
+    );
   if ("notStarted" in exit)
     return waitFor(`nlm did not start: ${exit.notStarted}`);
   if ("unfinished" in exit)
@@ -138,11 +142,6 @@ export function studioSignInChecks(tools: CheckTools): readonly Check[] {
   const { account, nlm, timeoutMilliseconds, signIn } = tools;
   return studioChecks(
     async (signal) => {
-      if (nlm === null)
-        return personFix(
-          "nlm is not on PATH, so the Studio Port cannot reach NotebookLM.",
-          `Install nlm (the notebooklm-mcp-cli package), then run setup again: ${setupCommand}`,
-        );
       if (!account.ok)
         return {
           status: "fail",
@@ -163,6 +162,6 @@ export function studioSignInChecks(tools: CheckTools): readonly Check[] {
         signIn,
       );
     },
-    signIn.kind === "here" && nlm !== null ? signIn.fix : undefined,
+    signIn.kind === "here" ? signIn.fix : undefined,
   );
 }

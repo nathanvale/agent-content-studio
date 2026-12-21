@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { driveKeepFor } from "../src/commands/keep-wiring.ts";
 import { keepFolder } from "./support/fakes/drive.ts";
 import { testFolder } from "./support/test-folder.ts";
+import { foundAt } from "./support/program-ready.ts";
 
 const settings = JSON.stringify({
   "keep-folder": keepFolder,
@@ -15,7 +16,7 @@ describe("the drive Keep Adapter when gog cannot start", () => {
     const home = testFolder("keep-wiring-");
     try {
       writeFileSync(join(home, "settings.json"), settings);
-      const adapter = driveKeepFor(home, "/made-up/bin/gog");
+      const adapter = driveKeepFor(home, foundAt("/made-up/bin/gog"));
       if (adapter.kind !== "per-run") throw new Error("not per-run");
       const unstarted = () =>
         Promise.resolve({

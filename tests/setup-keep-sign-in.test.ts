@@ -15,6 +15,7 @@ import {
 import { fakeKeepGog } from "./support/fakes/keep-gog.ts";
 import { processLives } from "./support/program-state.ts";
 import { skeleton } from "./support/skeleton.ts";
+import { foundAt } from "./support/program-ready.ts";
 
 setDefaultTimeout(30_000);
 
@@ -39,7 +40,7 @@ function mac(
     checks: (inspect, files) =>
       driveKeepChecksFor(
         studio.stateRoot,
-        fake.gog,
+        foundAt(fake.gog),
         {
           timeoutMilliseconds: 10_000,
           now,

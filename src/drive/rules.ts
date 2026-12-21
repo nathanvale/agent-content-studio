@@ -7,7 +7,10 @@ type GogRan = {
   readonly stderr: string;
 };
 
-type GogExit = GogRan | { readonly notStarted: string };
+type GogExit =
+  | GogRan
+  | { readonly notStarted: string }
+  | { readonly notInstalled: true };
 
 type GogAnswer =
   | { readonly kind: "answered"; readonly json: unknown }
@@ -19,6 +22,7 @@ type GogAnswer =
   | { readonly kind: "rate-limited"; readonly cause: string }
   | { readonly kind: "missing"; readonly cause: string }
   | { readonly kind: "not-started"; readonly cause: string }
+  | { readonly kind: "not-installed" }
   | { readonly kind: "refused"; readonly cause: string };
 
 type DriveItem = {
@@ -93,6 +97,7 @@ function readJson(stdout: string): Parsed<unknown> {
 }
 
 export function decodeDrive(exit: GogExit): GogAnswer {
+  if ("notInstalled" in exit) return { kind: "not-installed" };
   if ("notStarted" in exit)
     return { kind: "not-started", cause: exit.notStarted };
   const message = errorMessage(exit);

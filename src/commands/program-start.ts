@@ -2,6 +2,7 @@ import { boundary } from "agent-cli-kernel";
 import type { ProgramResult } from "agent-cli-kernel";
 import { programDetails } from "agent-cli-kernel/addons/programs";
 import type { ProgramEnding, StartProgram } from "../doctor/rules.ts";
+import type { ProgramFind } from "./program-find.ts";
 
 export function programEnding(
   program: string,
@@ -33,12 +34,15 @@ export function programEnding(
 
 export function programStart(program: {
   readonly name: string;
-  readonly path: string;
+  readonly find: ProgramFind;
   readonly environment?: Record<string, string>;
 }): StartProgram {
-  const { name, path, environment } = program;
-  return async (change, args, { timeoutMilliseconds, input }) =>
-    programEnding(
+  const { name, find, environment } = program;
+  return async (change, args, { timeoutMilliseconds, input }) => {
+    const path = await find(change);
+    if (path === null)
+      return { kind: "unconfirmed", cause: `${name} is not installed.` };
+    return programEnding(
       name,
       await change({
         executable: boundary.path(path),
@@ -50,4 +54,5 @@ export function programStart(program: {
         shutdownMilliseconds: 10_000,
       }),
     );
+  };
 }

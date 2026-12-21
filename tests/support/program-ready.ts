@@ -49,3 +49,11 @@ export async function startedProgram(
     reader.kill();
   }
 }
+
+export function foundAt(path: string | null): () => Promise<string | null> {
+  return () => Promise.resolve(path);
+}
+
+export function notInstalled() {
+  return Promise.resolve({ notInstalled: true as const });
+}

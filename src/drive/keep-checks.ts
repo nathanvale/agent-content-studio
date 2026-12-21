@@ -17,19 +17,17 @@ type GogExit = Parameters<typeof decodeDrive>[0];
 type CheckTools = {
   readonly account: SettingRead;
   readonly folder: SettingRead;
-  readonly gog:
-    | ((
-        args: readonly string[],
-        timeoutMilliseconds: number,
-      ) => Promise<GogExit>)
-    | null;
+  readonly gog: (
+    args: readonly string[],
+    timeoutMilliseconds: number,
+  ) => Promise<GogExit>;
   readonly now: () => number;
   readonly timeoutMilliseconds: number;
   readonly credentialGiven?: boolean;
   readonly fixes?: Parameters<typeof keepChecks>[1];
 };
 
-type GogRan = Exclude<GogExit, { readonly notStarted: string }>;
+type GogRan = Extract<GogExit, { readonly stdout: string }>;
 
 type GogAnswered =
   | { readonly kind: "ran"; readonly exit: GogRan }
@@ -101,6 +99,12 @@ const clientReady = pass(
   "gog has the Google client that the keep-account Setting's account uses.",
 );
 
+const noGog = () =>
+  personFix(
+    "gog is not on PATH, so the Keep Port cannot reach Drive.",
+    `Install gog, then run ${setupCommand}`,
+  );
+
 const unreadableSignIns = (what: string) =>
   unknownReport(`${what} printed a sign-in list the Keep Port cannot read.`);
 
@@ -125,20 +129,13 @@ export function driveKeepChecks(tools: CheckTools) {
     limit: number,
     signal: AbortSignal,
   ): Promise<GogAnswered> {
-    if (gog === null)
-      return {
-        kind: "unknown",
-        report: personFix(
-          "gog is not on PATH, so the Keep Port cannot reach Drive.",
-          `Install gog, then run ${setupCommand}`,
-        ),
-      };
     if (signal.aborted)
       return {
         kind: "unknown",
         report: waitFor(`The run stopped before ${what} started.`),
       };
     const exit = await gog(args, limit);
+    if ("notInstalled" in exit) return { kind: "unknown", report: noGog() };
     if ("notStarted" in exit)
       return {
         kind: "unknown",
@@ -386,6 +383,8 @@ export function driveKeepChecks(tools: CheckTools) {
         return waitFor(
           `Drive rate limited the keep-folder check (${hidden(answer.cause)}).`,
         );
+      case "not-installed":
+        return noGog();
       case "not-started":
       case "refused":
         return waitFor(

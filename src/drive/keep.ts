@@ -13,6 +13,11 @@ type GogExit = Parameters<typeof decodeDrive>[0];
 
 const notStartedRepair =
   "Check that gog is installed and runs from a terminal, then run this command again";
+const notInstalled = {
+  cause: "The Keep Port runs gog, and gog is not on PATH",
+  repair:
+    "Install gog, sign it in with gog auth add <your Google account> --services drive, then run this command again.",
+};
 type DriveItem = Extract<
   ReturnType<typeof parseDrive>,
   { readonly ok: true }
@@ -124,6 +129,8 @@ export class DriveKeep implements KeepPort {
           `Drive has no item that the Keep Port asked for (${answer.cause})`,
           `Run ${rerun} again; if it repeats, check the keep-folder Setting`,
         );
+      case "not-installed":
+        throw refusedWith(notInstalled.cause, notInstalled.repair);
       case "not-started":
         throw refusedWith(
           `gog did not start (${answer.cause})`,
@@ -242,6 +249,8 @@ export class DriveKeep implements KeepPort {
           cause: `Drive has no folder with the keep-folder Setting's ID (${answer.cause})`,
           repair: setRepair,
         };
+      case "not-installed":
+        return { kind: "refused", ...notInstalled };
       case "not-started":
         return {
           kind: "refused",

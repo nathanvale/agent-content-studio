@@ -1,6 +1,7 @@
 import { describe, expect, setDefaultTimeout, test } from "bun:test";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { pinnedBun } from "./support/fakes/checkout.ts";
 import { keepAccount } from "./support/fakes/keep-checks-gog.ts";
 import { fakeKeepGog } from "./support/fakes/keep-gog.ts";
 import { studioAccount } from "./support/fakes/studio-checks.ts";
@@ -13,9 +14,17 @@ setDefaultTimeout(90_000);
 
 const cli = join(import.meta.dir, "../src/cli.ts");
 
+function toolsListed(installed: boolean): string {
+  const listed = pinnedBun(installed);
+  if (listed.kind !== "listed") throw new Error("mise listed no tools.");
+  return listed.stdout;
+}
+
 function mac(tools: {
   readonly nlm: Parameters<typeof fakeNlm>[0];
   readonly gog: Parameters<typeof fakeKeepGog>[0];
+  readonly fromMise?: boolean;
+  readonly environment?: Readonly<Record<string, string>>;
 }) {
   const root = testFolder("setup-cli-");
   const nlm = fakeNlm(tools.nlm);
@@ -30,22 +39,39 @@ function mac(tools: {
       "keep-account": keepAccount,
     }),
   );
-  for (const [tool, says] of [
-    ["mise", "{}"],
-    ["bun", ""],
-  ] as const)
-    writeFileSync(join(root, tool), `#!/bin/sh\necho '${says}'\n`, {
+  const installed = join(root, "installed");
+  const script = (tool: string, lines: readonly string[]) =>
+    writeFileSync(join(root, tool), ["#!/bin/sh", ...lines, ""].join("\n"), {
       mode: 0o755,
     });
+  script("bun", ["exit 0"]);
+  script(
+    "mise",
+    tools.fromMise === true
+      ? [
+          `[ -e "${installed}" ] && have=1`,
+          'case "$*" in',
+          `  install) : > "${installed}" ;;`,
+          `  ls*) if [ "$have" ]; then echo '${toolsListed(true)}'; else echo '${toolsListed(false)}'; fi ;;`,
+          `  "which nlm") [ "$have" ] || exit 1; echo "${nlm.nlm}" ;;`,
+          `  "which gog") [ "$have" ] || exit 1; echo "${gog.gog}" ;;`,
+          "  *) exit 64 ;;",
+          "esac",
+        ]
+      : ["echo '{}'"],
+  );
+  const programs =
+    tools.fromMise === true ? [root] : [root, nlm.root, gog.root];
   const start = (...args: readonly string[]) => {
     const child = Bun.spawn([process.execPath, cli, "setup", ...args], {
       cwd: root,
       env: {
-        PATH: `${root}:${nlm.root}:${gog.root}:/usr/bin:/bin`,
+        PATH: `${programs.join(":")}:/usr/bin:/bin`,
         HOME: root,
         XDG_STATE_HOME: state,
         DISPLAY: "made-up-display",
         NO_COLOR: "1",
+        ...tools.environment,
       },
       stdout: "pipe",
       stderr: "pipe",
@@ -145,5 +171,21 @@ describe("through src/cli.ts, with made-up nlm, gog, mise and bun alone on PATH"
     );
     expect(each.nlm.calls()).toEqual(["login --check"]);
     expect(each.gog.callsWith("auth add")).toEqual([]);
+  });
+
+  test("nlm and gog that Setup's own mise install adds are found through mise in the same run, although neither is on PATH", async () => {
+    const each = mac({
+      nlm: {
+        check: "expired",
+        signIn: { output: "sign-in-done", leaves: "signed-in" },
+      },
+      gog: {},
+      fromMise: true,
+    });
+    const ran = await each.start("--json").ended;
+    expect(ran.exitCode, ran.printed).toBe(0);
+    expect(ran.printed).not.toContain("not on PATH");
+    expect(each.nlm.calls()).toContain("login");
+    expect(each.settings()).toHaveProperty("keep-folder");
   });
 });

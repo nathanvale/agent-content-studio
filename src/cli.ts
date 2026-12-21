@@ -12,7 +12,9 @@ import {
   driveKeepChecksFor,
   driveKeepFor,
   keepCredentialQuestion,
+  keepProgram,
 } from "./commands/keep-wiring.ts";
+import { programFind } from "./commands/program-find.ts";
 import { studioCli } from "./commands/studio-cli.ts";
 import { studioSignInChecksFor } from "./commands/studio-wiring.ts";
 import { builtInPacks } from "./commands/settings.ts";
@@ -27,6 +29,10 @@ const stateHome =
 
 const stateRoot = join(stateHome, "agent-content-studio");
 
+const checkout = join(import.meta.dir, "..");
+const misePath = Bun.which("mise");
+const find = (tool: string) => programFind(checkout, misePath, tool);
+
 const missing = (module: string) => ({ kind: "missing", module }) as const;
 
 const ports = {
@@ -34,7 +40,7 @@ const ports = {
   studio: missing("notebooklm"),
   credentials: missing("credentials"),
   publish: missing("r2"),
-  keep: driveKeepFor(stateRoot),
+  keep: driveKeepFor(stateRoot, find(keepProgram)),
 };
 
 const { contract, setup } = studioCli({
@@ -60,11 +66,11 @@ const { contract, setup } = studioCli({
   packs: builtInPacks,
   pollMilliseconds: 10_000,
   checks: setupChecksFrom(
-    checkoutChecks(join(import.meta.dir, ".."), Bun.which("mise"), {
+    checkoutChecks(checkout, misePath, {
       bunPath: Bun.which("bun"),
     }),
-    studioSignInChecksFor(stateRoot),
-    driveKeepChecksFor(stateRoot),
+    studioSignInChecksFor(stateRoot, find("nlm")),
+    driveKeepChecksFor(stateRoot, find(keepProgram)),
     publishChecksFor(ports.publish),
   ),
   questions: [studioAccountQuestion, keepAccountQuestion],

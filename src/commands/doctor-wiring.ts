@@ -1,16 +1,16 @@
 import { realpath } from "node:fs/promises";
-import { isAbsolute, join } from "node:path";
+import { join } from "node:path";
 import { boundary } from "agent-cli-kernel";
 import type { ProgramRequest, ProgramResult } from "agent-cli-kernel";
-import { programDetails } from "agent-cli-kernel/addons/programs";
 import { readRootedFile } from "agent-cli-kernel/rooted-file";
 import { decodeStrict } from "../catalogue/strict-text.ts";
 import { localChecks } from "../doctor/local.ts";
 import type { Checkout, ToolList } from "../doctor/local.ts";
 import { setupChecks } from "../doctor/rules.ts";
-import type { FixEnding, FixProgram, ProgramRun } from "../doctor/rules.ts";
+import type { FixEnding, FixProgram } from "../doctor/rules.ts";
 import { publishChecks } from "../publish/rules.ts";
 import type { Ports } from "../shared/ports.ts";
+import { findFromMise } from "./program-find.ts";
 import { programEnding } from "./program-start.ts";
 import type { Wiring } from "./wiring.ts";
 
@@ -57,25 +57,6 @@ function requestOf(
   };
 }
 
-async function pathThroughMise(
-  root: string,
-  change: ProgramRun,
-  misePath: string | null,
-  tool: string,
-): Promise<string | null> {
-  if (misePath === null) return null;
-  const ran = await change(requestOf(root, misePath, ["which", tool], 10_000));
-  if (
-    ran.kind !== "ran" ||
-    !ran.terminationConfirmed ||
-    programDetails(ran)?.timedOut !== false ||
-    ran.exitCode !== 0
-  )
-    return null;
-  const path = ran.stdout.trim();
-  return isAbsolute(path) ? path : null;
-}
-
 function fixProgramOf(
   root: string,
   paths: ReadonlyMap<string, string | null>,
@@ -86,7 +67,7 @@ function fixProgramOf(
       paths.get(tool) ??
       (tool === "mise"
         ? null
-        : await pathThroughMise(root, change, misePath, tool));
+        : await findFromMise(root, change, misePath, tool));
     if (path === null)
       return {
         kind: "unconfirmed",
