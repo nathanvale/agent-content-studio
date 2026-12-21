@@ -1,6 +1,6 @@
 import { fieldOf } from "../settings/rules.ts";
 
-export function credentialCause(file: unknown): string | undefined {
+export function googleClientCause(file: unknown): string | undefined {
   const client = fieldOf(file, "installed");
   if (client === undefined && fieldOf(file, "web") !== undefined)
     return "it holds a Web application client, and a sign-in from this Mac needs a Desktop app client";

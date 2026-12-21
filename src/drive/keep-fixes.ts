@@ -20,7 +20,7 @@ type FixTools = {
     readonly ask: () => boolean;
     readonly saved: () => void;
   };
-  readonly credential: Uint8Array | undefined;
+  readonly client: Uint8Array | undefined;
   readonly start: StartProgram;
   readonly signIn: LocalSignIn;
   readonly signInMilliseconds: number;
@@ -79,7 +79,7 @@ function fixFor(
   };
 }
 
-function credentialFix(
+function clientFix(
   owner: SettingRead,
   bytes: Uint8Array,
   start: StartProgram,
@@ -99,8 +99,7 @@ function credentialFix(
       return forPerson(
         `gog did not say which Google client it uses, so Setup handed it no client file. Look with gog auth status, then ${again}.`,
       );
-    if (status.credentialExists)
-      return { kind: "ended", exitCode: 0, said: "" };
+    if (status.clientExists) return { kind: "ended", exitCode: 0, said: "" };
     const ran = await start(
       change,
       ["auth", "credentials", "set", "-", "--client", status.client, ...quiet],
@@ -252,11 +251,11 @@ function folderFix(owner: SettingRead, tools: FixTools): Fix {
 export function keepFixes(tools: FixTools): {
   readonly [I in KeepSetupCheck]?: Fix;
 } {
-  const { account, folderUnset, credential, start } = tools;
+  const { account, folderUnset, client, start } = tools;
   return {
-    ...(credential === undefined
+    ...(client === undefined
       ? {}
-      : { "keep.client.present": credentialFix(account, credential, start) }),
+      : { "keep.client.present": clientFix(account, client, start) }),
     ...(tools.clientChosen
       ? {}
       : { "keep.account.signed-in": signInFix(account, tools) }),

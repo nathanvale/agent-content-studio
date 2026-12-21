@@ -11,7 +11,7 @@ import {
 import {
   driveKeepChecksFor,
   driveKeepFor,
-  keepCredentialQuestion,
+  googleClientQuestion,
   keepProgram,
 } from "./commands/keep-wiring.ts";
 import { programFind } from "./commands/program-find.ts";
@@ -74,7 +74,7 @@ const { contract, setup } = studioCli({
     publishChecksFor(ports.publish),
   ),
   questions: [studioAccountQuestion, keepAccountQuestion],
-  files: [keepCredentialQuestion],
+  files: [googleClientQuestion],
   prompt: null,
 });
 

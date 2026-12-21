@@ -121,7 +121,7 @@
       "source": "openclaw/gogcli v0.48.1 (44364d3) internal/cmd/auth_accounts.go:128-162 and internal/cmd/auth_list_helpers.go:33-44, 178-194, 207-233: exit 0; {\"accounts\":[...]} with email, client, services, created_at (UTC RFC 3339, omitted when zero) and auth; --check adds valid (a *bool, so false is printed) and error from errfmt.Format (auth_list_helpers.go:235-252); --timeout is a Go duration (auth_accounts.go:18-21); the exit stays 0 whatever each token's check says; a made-up answer without auth, which gog 0.48.1 always writes",
       "handMade": true
     },
-    "auth-status-no-credential-field": {
+    "auth-status-no-client-field": {
       "verdict": "still guessed",
       "args": [
         "--account",

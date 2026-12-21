@@ -15,7 +15,7 @@ type SignIn = {
 };
 
 type AccountStatus = {
-  readonly credentialExists: boolean;
+  readonly clientExists: boolean;
   readonly client: string;
   readonly serviceAccount: boolean;
 };
@@ -78,14 +78,12 @@ export function signInsOf(listed: unknown): readonly SignIn[] | undefined {
 export function accountStatusOf(status: unknown): AccountStatus | undefined {
   const account = fieldOf(status, "account");
   const client = textAt(account, "client");
-  const credentialExists = fieldOf(account, "credentials_exists");
+  const clientExists = fieldOf(account, "credentials_exists");
   const preferred = textAt(account, "auth_preferred");
-  return client === "" ||
-    typeof credentialExists !== "boolean" ||
-    preferred === ""
+  return client === "" || typeof clientExists !== "boolean" || preferred === ""
     ? undefined
     : {
-        credentialExists,
+        clientExists,
         client,
         serviceAccount: preferred === "service_account",
       };

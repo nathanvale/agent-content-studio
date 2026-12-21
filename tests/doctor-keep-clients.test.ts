@@ -120,7 +120,7 @@ describe("a sign-in Setup would have to replace belongs to the person unless its
 
 describe("a gog answer without a field the checks need gives unknown, never a pass or a Fix", () => {
   test.each([
-    [{ client: "auth-status-no-credential-field" }, 0, "whether gog has it"],
+    [{ client: "auth-status-no-client-field" }, 0, "whether gog has it"],
     [{ client: "auth-status-no-preferred-field" }, 0, "whether gog has it"],
     [{ account: "auth-list-check-no-valid" }, 1, "whether Google accepts"],
     [{ account: "auth-list-check-no-auth" }, 1, "cannot read"],

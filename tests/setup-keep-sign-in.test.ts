@@ -3,7 +3,7 @@ import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import {
   driveKeepChecksFor,
-  keepCredentialQuestion,
+  googleClientQuestion,
 } from "../src/commands/keep-wiring.ts";
 import { keepAccountQuestion } from "../src/settings/rules.ts";
 import {
@@ -36,7 +36,7 @@ function mac(
   const fake = fakeKeepGog(script);
   const studio = skeleton({
     questions: [keepAccountQuestion],
-    files: [keepCredentialQuestion],
+    files: [googleClientQuestion],
     checks: (inspect, files) =>
       driveKeepChecksFor(
         studio.stateRoot,
@@ -226,9 +226,7 @@ describe("setup --google-client hands gog the Google client file", () => {
       data: { fixed: ["keep.client.present"] },
     });
     expect(fake.handed()).toBe(clientFile);
-    expect(fake.callsWith("credentials set")).toEqual([
-      argvOf("credential-set"),
-    ]);
+    expect(fake.callsWith("credentials set")).toEqual([argvOf("client-set")]);
     expect([...studio.outputs, ...fake.calls()].join("")).not.toMatch(
       /private-name|made-up-client/,
     );
@@ -274,7 +272,7 @@ describe("setup --google-client hands gog the Google client file", () => {
   test("a file gog refuses is a fail without gog's words", async () => {
     const { studio, file } = mac({
       ...noClient,
-      credentialSet: "credential-set-refused",
+      clientSet: "client-set-refused",
     });
     const { message, causeCode } = await studio.run([
       "setup",

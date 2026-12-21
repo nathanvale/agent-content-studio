@@ -26,7 +26,7 @@ type CheckTools = {
   ) => Promise<GogExit>;
   readonly now: () => number;
   readonly timeoutMilliseconds: number;
-  readonly credentialGiven?: boolean;
+  readonly clientGiven?: boolean;
   readonly clientChosen?: boolean;
   readonly fixes?: Parameters<typeof keepChecks>[1];
 };
@@ -192,7 +192,7 @@ export function driveKeepChecks(tools: CheckTools) {
       ? personFix(`${cause} ${clientChosenCause}`, clientChosenRepair)
       : setupFix(cause, signInRepair);
 
-  const noClient = (tools.credentialGiven === true ? setupFix : personFix)(
+  const noClient = (tools.clientGiven === true ? setupFix : personFix)(
     "gog has no Google client (an OAuth client ID JSON file) for the keep-account Setting's account.",
     clientRepair,
   );
@@ -242,7 +242,7 @@ export function driveKeepChecks(tools: CheckTools) {
     const answered = await accountStatus(email, signal);
     if (answered.kind === "unknown") return answered;
     const { status } = answered;
-    if (!status.credentialExists)
+    if (!status.clientExists)
       return { kind: "unknown" as const, report: noClient };
     const what = `gog ${args.slice(0, 3).join(" ")}`;
     const listed = await jsonFrom([...args, ...quiet], what, limit, signal);

@@ -7,7 +7,7 @@ import { keepCheckOutput } from "./keep-checks-gog.ts";
 type Script = {
   readonly status?: string;
   readonly check?: string;
-  readonly credentialSet?: string;
+  readonly clientSet?: string;
   readonly signIn?: string;
   readonly signInLeaves?: string;
   readonly signInSleeps?: number;
@@ -59,7 +59,7 @@ export function fakeKeepGog(script: Script = {}) {
       'case "$*" in',
       `  *"auth status"*) ${answers("status", script.status ?? "auth-status")} ;;`,
       `  *"auth credentials list"*) ${answers("clients", "auth-credentials-list")} ;;`,
-      `  *"auth credentials set"*) cat > "${path("handed")}"; ${becomes("status", "auth-status", script.credentialSet ?? "credential-set")}${answers("set", script.credentialSet ?? "credential-set")} ;;`,
+      `  *"auth credentials set"*) cat > "${path("handed")}"; ${becomes("status", "auth-status", script.clientSet ?? "client-set")}${answers("set", script.clientSet ?? "client-set")} ;;`,
       `  *"auth list --check"*) ${answers("check", script.check ?? "auth-list-check")} ;;`,
       `  *"auth list"*) ${answers("list", "auth-list")} ;;`,
       `  *"auth add"*"--remote"*) ${answers("remote", script.remote ?? "remote-start")} ;;`,

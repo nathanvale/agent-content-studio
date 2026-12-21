@@ -30,7 +30,7 @@ export async function ranKeepFix(
       ask: () => true,
       saved: () => undefined,
     }),
-    credential: new TextEncoder().encode("{}"),
+    client: new TextEncoder().encode("{}"),
     start: (_change, args) => {
       asked.push(args.join(" "));
       const next = queue.shift();

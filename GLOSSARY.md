@@ -95,6 +95,13 @@ Setup plan lists the Fixes, and which need the person, without running them. See
 also Setup, Setup check and Sign-in.
 _Avoid_: remedy, auto-repair (for a fix)
 
+**Google client**:
+The OAuth client from Google Cloud that gog needs before it can start Google's
+Sign-in for the Keep Port. Its file comes from the person; Setup hands it to gog
+and keeps no copy. It names the app, not the person, and the Credentials Port
+never holds it, so it is not a Credential. See also Keep, Sign-in and Setup.
+_Avoid_: OAuth credentials (for a google client)
+
 **Job**:
 One generation that a Studio queues, from queued to running to completed or
 failed. A Job can outlive the Run that started it: after a crash, the Job
@@ -288,7 +295,10 @@ Proving an Account to its Studio, or checking that it is still proved, once per
 Account through the Sign-in Port. Each sign-in method is an Adapter behind that
 Port: NotebookLM's browser sign-in first, others such as a cloud directory or a
 password manager later. Only user config and the Run choose which Account signs
-in; a Pack never does. See also Account and Credential.
+in; a Pack never does. The word also covers Google's own sign-in for the Keep
+Port: it proves the Google account the keep-account Setting names, which is not
+an Account, and gog holds it, not the Sign-in Port. See also Account, Credential
+and Google client.
 _Avoid_: auth, authentication, login (the act, for sign-in)
 
 **Source**:

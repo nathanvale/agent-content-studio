@@ -9,7 +9,7 @@ import { DriveKeep } from "../drive/keep.ts";
 import { driveKeepChecks } from "../drive/keep-checks.ts";
 import { parseStrictJson } from "../catalogue/strict-text.ts";
 import type { BytesQuestion } from "../doctor/rules.ts";
-import { credentialCause } from "../drive/credential.ts";
+import { googleClientCause } from "../drive/google-client.ts";
 import { keepFixes } from "../drive/keep-fixes.ts";
 import { localSignIn } from "../shared/local-sign-in.ts";
 import type { LocalSignIn } from "../shared/local-sign-in.ts";
@@ -98,7 +98,7 @@ function gogThrough(
   };
 }
 
-export const keepCredentialQuestion: BytesQuestion = {
+export const googleClientQuestion: BytesQuestion = {
   flag: "google-client",
   check: "keep.client.present",
   text: "Which Google client file should Setup hand to gog?",
@@ -108,7 +108,7 @@ export const keepCredentialQuestion: BytesQuestion = {
     const file = parseStrictJson(bytes);
     const cause =
       file.kind === "ok"
-        ? credentialCause(file.value)
+        ? googleClientCause(file.value)
         : "it is not a UTF-8 JSON file";
     return cause === undefined ? { ok: true } : { ok: false, cause };
   },
@@ -130,14 +130,14 @@ export function driveKeepChecksFor(
   return (inspect, files) => {
     const gog = keepFind(find);
     const settings = keepCheckSettings(stateRoot);
-    const credential = files?.get(keepCredentialQuestion.flag);
+    const client = files?.get(googleClientQuestion.flag);
     return driveKeepChecks({
       ...settings,
-      credentialGiven: credential !== undefined,
+      clientGiven: client !== undefined,
       clientChosen,
       fixes: keepFixes({
         ...settings,
-        credential,
+        client,
         folderState: (email) => keepStateFor(stateRoot, email),
         start: programStart({
           name: keepProgram,

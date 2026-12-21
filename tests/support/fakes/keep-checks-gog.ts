@@ -13,7 +13,7 @@ type Client =
   | "auth-status-home-client"
   | "auth-status-service-account"
   | "auth-status-no-client-name"
-  | "auth-status-no-credential-field"
+  | "auth-status-no-client-field"
   | "auth-status-no-preferred-field"
   | "auth-credentials-list";
 type SignIns =

@@ -2,7 +2,7 @@
   "gog": "0.48.1",
   "about": "Hand-made gog 0.48.1 outputs for the calls Setup makes to change something, with made-up values only.",
   "outputs": {
-    "credential-set": {
+    "client-set": {
       "verdict": "confirmed from source",
       "args": [
         "auth",
@@ -20,7 +20,7 @@
       "source": "openclaw/gogcli v0.48.1 (44364d3) internal/cmd/auth_credentials.go:28-126: - reads the client file from stdin, --client names the client it is saved as, exit 0; {client, client_secret_in_keyring, path, saved}",
       "handMade": true
     },
-    "credential-set-refused": {
+    "client-set-refused": {
       "verdict": "still guessed",
       "args": [
         "auth",
