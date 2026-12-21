@@ -217,6 +217,15 @@ const unusableSettings = [
       `Write the Google account's email address into ${where} as ${studioExample}.`,
   },
   {
+    label: "an address with a trailing comma",
+    settings: JSON.stringify({
+      "studio-account": `${privateWord}@example.com,`,
+    }),
+    says: "is not a Google account: one email address",
+    repair: (where: string) =>
+      `Write the Google account's email address into ${where} as ${studioExample}.`,
+  },
+  {
     label: "in a user Settings file that is not JSON",
     settings: `{ "studio-account": ${privateWord}@example.com }`,
     says: "is not UTF-8 JSON",

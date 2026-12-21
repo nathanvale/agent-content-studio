@@ -294,7 +294,7 @@ type AccountSetting<N extends string> = {
   readonly from: string;
 };
 
-const accountPattern = /^[^\s@]+@[^\s@]+$/;
+const accountPattern = /^[^\s@]+@[\p{L}\p{N}-]+(?:\.[\p{L}\p{N}-]+)+$/u;
 
 export function accountOf(value: unknown): string | undefined {
   return typeof value === "string" && accountPattern.test(value)

@@ -6,6 +6,7 @@ import {
   driveKeepFor,
 } from "../src/commands/keep-wiring.ts";
 import { keepSettingsFromState } from "../src/commands/keep-settings.ts";
+import { accountOf } from "../src/settings/rules.ts";
 import { fakeGog } from "./support/fakes/keep-checks-fake-gog.ts";
 import { makePreview, skeleton } from "./support/skeleton.ts";
 import { testFolder } from "./support/test-folder.ts";
@@ -84,4 +85,22 @@ describe("a user Settings file that is not JSON, with an address outside quotes"
     expect(printed).toContain("is not UTF-8 JSON");
     expect(printed).not.toContain("janedoe");
   });
+});
+
+test.each([
+  "made-up@example.com",
+  "made-up+notes@example.com",
+  "made-up@mail.made-up.example.com",
+])("the account %s is one email address", (account) => {
+  expect(accountOf(account)).toBe(account);
+});
+
+test.each([
+  "made-up@example.com,",
+  "made-up@example.com.",
+  "<made-up@example.com>",
+  "made-up@example",
+  "made-up@example..com",
+])("the account %s is refused", (account) => {
+  expect(accountOf(account)).toBeUndefined();
 });
