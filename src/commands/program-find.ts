@@ -11,10 +11,7 @@ const limit = { milliseconds: 10_000, said: "10-second time limit" };
 
 function hasNone(line: string, tool: string): boolean {
   const said = line.replace(/^mise ERROR /, "");
-  return (
-    said.startsWith(`${tool} is not a mise bin`) ||
-    said.startsWith(`${tool} is a mise bin however`)
-  );
+  return said.startsWith(`${tool} is not a mise bin`);
 }
 
 export async function findFromMise(

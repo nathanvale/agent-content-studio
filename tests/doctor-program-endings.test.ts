@@ -265,13 +265,17 @@ describe("a mise that gives no answer makes the tools check unknown, naming how 
     expect(endings).toEqual([
       {
         kind: "unconfirmed",
-        cause: "mise install left a process running after it ended.",
+        cause:
+          "mise install did not finish within its time limit, and a process it started could not be stopped.",
       },
     ]);
   });
 
-  test("with a process left running", async () => {
-    const checks = toolsChecks({ body: "echo '{}'" });
+  test.each([
+    ["with a process left running", "echo '{}'"],
+    ["with a process left running, which comes before cut-short output", flood],
+  ])("%s", async (_label, body) => {
+    const checks = toolsChecks({ body });
     await expectUnknown(
       (inspect) => checks(leavingOneRunning(inspect, "ls")),
       `tools.pinned unknown: mise ls left a process running after it exited, so Content Studio cannot trust its answer. Next (wait): ${namedCause}`,
@@ -349,6 +353,13 @@ describe("a mise that cannot say whether it has gog or nlm makes their checks un
       `mise which ${tool} exited 1: mise ERROR other-${tool} is not a mise bin.`,
     ],
     [
+      "having the tool, but not for this repository",
+      {
+        body: `echo "mise ERROR ${tool} is a mise bin however it is not currently active." >&2; exit 1`,
+      },
+      `mise which ${tool} exited 1: mise ERROR ${tool} is a mise bin however it is not currently active.`,
+    ],
+    [
       "failing without a word",
       { body: "exit 1" },
       `mise which ${tool} exited 1 and printed no reason.`,
@@ -387,10 +398,6 @@ describe("a mise that cannot say whether it has gog or nlm makes their checks un
     [
       "does not know the tool, after a warning",
       `echo "mise WARN made-up warning" >&2; ${miseWhichFindsNone}`,
-    ],
-    [
-      "has the tool, but not for this repository",
-      'echo "mise ERROR $2 is a mise bin however it is not currently active. Use \\`mise use\\` to activate it in this directory." >&2; exit 1',
     ],
   ])(
     "while a mise that %s fails both checks with the install repair",
