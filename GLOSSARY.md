@@ -60,6 +60,12 @@ how an Artifact was composed; its Artifact kind says what it is. See also
 Artifact, Archetype, Plain Archetype and Keep copy.
 _Avoid_: media type, file type (for an artifact kind)
 
+**Concept**:
+One written idea for a meme, before any picture is made: its captions, what the
+picture shows and why it is funny. The person's agent writes Concepts and the
+person picks one. See also Lens.
+_Avoid_: draft, prompt (for a concept)
+
 **Content Studio**:
 This tool as a whole, run as `agent-content-studio`. A bare Studio always means
 a service behind the Studio Port, such as NotebookLM, never this tool. See also
@@ -149,7 +155,7 @@ One final Artifact as the Keep Port holds it: the Artifact, its Provenance and a
 copy of its inputs, sealed with a fingerprint so any change shows. A Keep copy
 is found by its fingerprint, never by the folder it sits in, so moving or
 renaming folders loses nothing. A Keep copy is part of a Keep folder. See also
-Keep, Keep folder, Archetype and Artifact kind.
+Keep, Keep folder, Archetype, Artifact kind and Reaction.
 _Avoid_: backup, snapshot (for a keep copy)
 
 **Keep folder**:
@@ -174,10 +180,19 @@ default. A higher Layer overrides a lower one; within one Layer, two Packs that
 disagree on a single value conflict, except an Overlay over its base.
 _Avoid_: scope, level, tier (for a layer)
 
+**Lens**:
+A kind of Pack that teaches one way of being funny: a book, its author, one
+grounding line and written rules, such as dry wit or puns. A Lens is either a
+delivery (how the joke is said) or a trick (the wordplay), and a meme has one
+delivery and at most one trick. See also Pack and Concept.
+_Avoid_: tone, persona, studio archetype (for a lens)
+
 **Merge key**:
-The key that marks two items of a Keyed list as the same item across Packs and
-Layers, such as `teaser`. Merge keys are shared vocabulary, not free text. See
-also Setting declaration.
+The name that marks two items of a Keyed list as the same item across Packs and
+Layers. Its Setting declaration says whether the names come from a fixed list,
+such as `teaser`, or are open, so a Pack may choose its own, such as the prop
+`beach-umbrella`. It counts only within its own Keyed list, and two Packs that
+use one for different things conflict. See also Setting declaration.
 _Avoid_: id, slug (for a merge key)
 
 **Notebook**:
@@ -193,10 +208,11 @@ Pack.
 _Avoid_: child pack, extension (for an overlay)
 
 **Pack**:
-Plain-data Setting values with a name and a version, released on its own. A
-Pack never chooses an Account. A released Pack version never changes; a change
-releases a new version. An Overlay is a kind of Pack, and Packs are part of an
-Archetype. See also Pack reference and Archetype.
+Plain-data Setting values with a name and a version, released on its own or kept
+private. A Pack never chooses an Account. A Pack version never changes once it
+is released or a final Artifact has used it; a change makes a new version. An
+Overlay and a Lens are each a kind of Pack, and Packs are part of an Archetype.
+See also Pack reference and Archetype.
 _Avoid_: plugin, theme, preset (a set of values, for a pack), package (for a
 pack; package means an npm package)
 
@@ -271,11 +287,17 @@ in one stop. A file a Fix hands on, such as the Google client, comes only by its
 flag and fills no Setting. See also Setup and Setting.
 _Avoid_: prompt field (for a question)
 
+**Reaction**:
+How a meme went down with one person, typed in by its owner: loved it, liked it
+or fell flat. The sender's and the recipient's are kept apart, and no Reaction
+means not known. It is never part of a Keep copy. See also Keep copy.
+_Avoid_: rating, score (for a reaction)
+
 **Reference role**:
 The part an image passed to an image Studio plays: style, layout, frame,
-typography, outfit or expression. Write "style reference" for the role and
-"style Pack" for a Pack. See also Studio.
-_Avoid_: image type, tag (for a reference role)
+typography, character, wardrobe, prop, place or expression. Write "style
+reference" for the role and "style Pack" for a Pack. See also Studio.
+_Avoid_: image type, tag, outfit (for a reference role)
 
 **Remake**:
 Generate a final Artifact again from everything its Provenance records, as a
