@@ -2,11 +2,20 @@ import { isAbsolute } from "node:path";
 import { boundary } from "agent-cli-kernel";
 import { unknownCause } from "../doctor/rules.ts";
 import type { ProgramFound, ProgramRun } from "../doctor/rules.ts";
+import { removeAccounts } from "../shared/account-text.ts";
 import { programExit } from "./program-exit.ts";
 
 export type ProgramFind = (run: ProgramRun) => Promise<ProgramFound>;
 
 const limit = { milliseconds: 10_000, said: "10-second time limit" };
+
+function hasNone(line: string, tool: string): boolean {
+  const said = line.replace(/^mise ERROR /, "");
+  return (
+    said.startsWith(`${tool} is not a mise bin`) ||
+    said.startsWith(`${tool} is a mise bin however`)
+  );
+}
 
 export async function findFromMise(
   root: string,
@@ -39,7 +48,16 @@ export async function findFromMise(
         timeLimit: limit.said,
       }),
     );
-  if (exit.exitCode !== 0) return { kind: "not-found" };
+  if (exit.exitCode !== 0) {
+    const lines = Bun.stripANSI(exit.stderr).trim().split("\n");
+    if (lines.some((line) => hasNone(line, tool))) return { kind: "not-found" };
+    const said = removeAccounts(lines[0] ?? "")
+      .trim()
+      .replace(/\.$/, "");
+    return untold(
+      `${command} exited ${String(exit.exitCode)}${said === "" ? " and printed no reason" : `: ${said}`}`,
+    );
+  }
   const path = exit.stdout.trim();
   return isAbsolute(path)
     ? { kind: "found", path }

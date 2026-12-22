@@ -6,8 +6,10 @@ import { removeAccounts } from "../shared/account-text.ts";
 export function programExit(ran: ProgramResult): ProgramExit {
   if (ran.kind === "not-started")
     return { kind: "not-started", reason: removeAccounts(ran.message) };
-  if (!ran.terminationConfirmed) return { kind: "left-running" };
-  if (programDetails(ran)?.timedOut === true) return { kind: "timed-out" };
+  const timedOut = programDetails(ran)?.timedOut === true;
+  if (!ran.terminationConfirmed)
+    return { kind: timedOut ? "unstopped" : "left-running" };
+  if (timedOut) return { kind: "timed-out" };
   if (ran.exitCode === null) return { kind: "signalled" };
   return {
     kind: ran.outputTruncated ? "cut-short" : "exited",

@@ -58,6 +58,9 @@ export function foundAt(path: string | null): () => Promise<ProgramFound> {
     );
 }
 
+export const miseWhichFindsNone =
+  'if [ "$1" = which ]; then echo "mise ERROR $2 is not a mise bin. Perhaps you need to install it first." >&2; exit 1; fi';
+
 export function notInstalled() {
   return Promise.resolve({ kind: "not-found" as const });
 }

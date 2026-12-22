@@ -1,7 +1,8 @@
 import {
   doctorCommand,
-  unknownCause,
   setupCommand,
+  unknownCause,
+  unknownFind,
   unknownReport,
 } from "../doctor/rules.ts";
 import type { CheckReport, FoundProgramExit } from "../doctor/rules.ts";
@@ -157,6 +158,8 @@ export function driveKeepChecks(tools: CheckTools) {
         timeLimit: `${secondsOf(limit)} time limit`,
       })}.`,
     );
+    if (exit.kind === "could-not-tell")
+      return { kind: "unknown", report: unknownFind(cause, "gog") };
     return {
       kind: "unknown",
       report: exit.kind === "timed-out" ? waitFor(cause) : unknownReport(cause),

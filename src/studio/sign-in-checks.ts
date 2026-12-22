@@ -1,7 +1,8 @@
 import {
   doctorCommand,
-  unknownCause,
   setupCommand,
+  unknownCause,
+  unknownFind,
   unknownReport,
 } from "../doctor/rules.ts";
 import type {
@@ -30,6 +31,7 @@ type CheckTools = {
     | { readonly kind: "elsewhere"; readonly cause: string };
 };
 
+const nlmPackage = "nlm (the notebooklm-mcp-cli package)";
 const sessionCheck = ["login", "--check"];
 const named = "nlm login --check";
 const accepted =
@@ -107,7 +109,7 @@ function reportOf(
   if (exit.kind === "not-found")
     return personFix(
       "nlm is not on PATH, so the Studio Port cannot reach NotebookLM.",
-      `Install nlm (the notebooklm-mcp-cli package), then run setup again: ${setupCommand}`,
+      `Install ${nlmPackage}, then run setup again: ${setupCommand}`,
     );
   if (exit.kind !== "exited") {
     const cause = `${unknownCause(exit, {
@@ -116,6 +118,7 @@ function reportOf(
       reader: "the Studio Port",
       timeLimit: `${String(limit / 1000)}-second time limit`,
     })}.`;
+    if (exit.kind === "could-not-tell") return unknownFind(cause, nlmPackage);
     return exit.kind === "timed-out" ? waitFor(cause) : unknownReport(cause);
   }
   if (exit.exitCode === 0 && said(exit.stdout, ["Authentication valid"]))

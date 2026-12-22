@@ -114,7 +114,7 @@ describe("the drive Keep Adapter in the composition root", () => {
       expect(await made.value.ready()).toMatchObject({
         kind: "refused",
         cause:
-          "The Keep Port cannot reach Drive (gog wrote more output than the Keep Port reads, so its answer is cut short)",
+          "The Keep Port cannot reach Drive (gog gave only part of its output: it wrote more than the Keep Port reads, or another process kept that output open)",
       });
     } finally {
       rmSync(home, { recursive: true });

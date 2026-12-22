@@ -97,11 +97,13 @@ export function decodeDrive(exit: FoundProgramExit): GogAnswer {
       return { kind: "not-installed" };
     case "not-started":
       return { kind: "not-started", cause: exit.reason };
+    case "could-not-tell":
+      return { kind: "not-started", cause: exit.cause };
     case "cut-short":
     case "timed-out":
     case "signalled":
     case "left-running":
-    case "could-not-tell":
+    case "unstopped":
       return {
         kind: "refused",
         cause: unknownCause(exit, {
