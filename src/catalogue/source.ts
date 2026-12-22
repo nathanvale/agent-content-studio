@@ -1,7 +1,7 @@
 import { basename, dirname, resolve } from "node:path";
-import { readRootedFile } from "agent-cli-kernel/rooted-file";
 import { sha256Of } from "../keep/rules.ts";
 import type { Parsed } from "../settings/rules.ts";
+import { readBytes } from "../shared/read-bytes.ts";
 import { decodeStrict } from "./strict-text.ts";
 
 export type Source = {
@@ -32,7 +32,7 @@ export function sourceFromBytes(
 export function readSource(path: string, folder: string): Parsed<Source> {
   const full = resolve(folder, path);
   const name = basename(full);
-  const read = readRootedFile(dirname(full), name, sourceLimitBytes);
+  const read = readBytes(dirname(full), name, sourceLimitBytes);
   switch (read.kind) {
     case "read":
       return sourceFromBytes(name, read.bytes);
@@ -41,6 +41,20 @@ export function readSource(path: string, folder: string): Parsed<Source> {
         ok: false,
         cause: `No Source file at ${path}`,
         repair: "Pass --source with the path of an existing Markdown file.",
+      };
+    case "unopened":
+      return {
+        ok: false,
+        cause: `The Source ${path} cannot be read (${read.code})`,
+        repair:
+          "Check the path and its disk, or pass --source with another file.",
+      };
+    case "locked":
+      return {
+        ok: false,
+        cause: `The Source ${path} cannot be read (${read.code})`,
+        repair:
+          "Give your user read permission on it and its folders, or pass --source with a file your user can read.",
       };
     case "refused":
       return {

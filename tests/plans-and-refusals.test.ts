@@ -212,6 +212,49 @@ describe("AC-12: the built-in Pack loads through the Pack parser", () => {
     ]);
     expect(refused).toMatchObject({ causeCode: "DOMAIN_PACK_UNREADABLE" });
   });
+
+  test.each([
+    {
+      label: "a Pack with a top-level field this release does not know",
+      packs: [{ ...Object(builtInPacks[0]), props: [] }],
+      message:
+        'Pack audio-overview@1 has the field "props", which packFormat 1 does not have. Remove "props" from Pack audio-overview@1; a Pack holds only $schema, packFormat, name, version, settings.',
+    },
+    {
+      label: "two loaded Packs with one Pack reference",
+      packs: [
+        builtInPacks[0],
+        { ...Object(builtInPacks[0]), settings: { length: "long" } },
+      ],
+      message:
+        "Two loaded Packs have the Pack reference audio-overview@1. Keep one of them, or give the changed Pack a new version.",
+    },
+    {
+      label: "two loaded Packs with one Pack reference no Archetype names",
+      packs: [
+        builtInPacks[0],
+        { ...Object(builtInPacks[0]), version: 2 },
+        { ...Object(builtInPacks[0]), version: 2 },
+      ],
+      message:
+        "Two loaded Packs have the Pack reference audio-overview@2. Keep one of them, or give the changed Pack a new version.",
+    },
+  ])("$label is refused", async ({ packs, message }) => {
+    const studio = skeleton({ packs });
+    expect(
+      await studio.run(["artifact", "make", "plan", "--source", studio.note]),
+    ).toMatchObject({ causeCode: "DOMAIN_PACK_UNREADABLE", message });
+  });
+
+  test("two loaded Packs with one name and different versions are both read", async () => {
+    const [builtIn] = builtInPacks;
+    const studio = skeleton({
+      packs: [builtIn, { ...Object(builtIn), version: 2 }],
+    });
+    expect(
+      await studio.run(["artifact", "make", "plan", "--source", studio.note]),
+    ).toMatchObject({ causeCode: "SUCCESS_UNCHANGED" });
+  });
 });
 
 describe("AC-05: every refusal names its cause and repair, and no secret reaches output", () => {

@@ -193,9 +193,27 @@ function parsePackHeader(raw: unknown): Parsed<PackReference> {
   return { ok: true, value: `${name}@${version}` };
 }
 
+const packFields: readonly string[] = [
+  "$schema",
+  "packFormat",
+  "name",
+  "version",
+  "settings",
+];
+
 export function parsePack(raw: unknown): Parsed<Pack> {
   const header = parsePackHeader(raw);
   if (!header.ok) return header;
+  const unknownField = Object.keys(raw ?? {}).find(
+    (key) => !packFields.includes(key),
+  );
+  if (unknownField !== undefined) {
+    const field = JSON.stringify(unknownField);
+    return refuse(
+      `Pack ${header.value} has the field ${field}, which packFormat ${String(knownPackFormat)} does not have`,
+      `Remove ${field} from Pack ${header.value}; a Pack holds only ${packFields.join(", ")}.`,
+    );
+  }
   const settings = parsePackSettings(header.value, fieldOf(raw, "settings"));
   if (!settings.ok) return settings;
   return {
@@ -246,6 +264,15 @@ export function resolveSettings(
   packs: readonly Pack[],
   profile: Profile | null,
 ): Parsed<ResolvedSettings> {
+  const references = packs.map((pack) => pack.reference);
+  const repeated = references.find(
+    (reference, at) => references.indexOf(reference) !== at,
+  );
+  if (repeated !== undefined)
+    return refuse(
+      `Two loaded Packs have the Pack reference ${repeated}`,
+      "Keep one of them, or give the changed Pack a new version.",
+    );
   const composed: Pack[] = [];
   for (const reference of audioOverviewArchetype.packReferences) {
     const pack = packFor(reference, packs);
