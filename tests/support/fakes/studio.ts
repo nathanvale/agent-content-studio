@@ -14,7 +14,7 @@ type Script = {
 };
 
 type Held = {
-  readonly key: JobKey;
+  key: JobKey;
   readonly requestKey: string;
   ticks: number;
   readonly request: JobRequest | null;
@@ -35,6 +35,9 @@ export class FakeStudio implements StudioPort {
   failWith: string | undefined;
   loseCreateReplies: number;
   rateLimitCreates: number;
+  listing: "listed" | "unlisted" = "listed";
+  onTick: (() => void) | undefined;
+  findsBeforeUnlisting: number | undefined;
   private createGate:
     | { readonly reached: () => void; readonly released: Promise<void> }
     | undefined;
@@ -80,6 +83,14 @@ export class FakeStudio implements StudioPort {
 
   tick(): void {
     for (const held of this.jobs.values()) held.ticks += 1;
+    this.onTick?.();
+  }
+
+  giveEveryJobAnotherKey(): void {
+    for (const held of this.jobs.values()) {
+      this.serial += 1;
+      held.key = jobKeyOf(this.serial);
+    }
   }
 
   runElsewhere(count: number): void {
@@ -113,7 +124,7 @@ export class FakeStudio implements StudioPort {
   activeJobs(): Promise<readonly Job[]> {
     this.calls.push("activeJobs");
     return Promise.resolve(
-      [...this.jobs.values()]
+      (this.listing === "listed" ? [...this.jobs.values()] : [])
         .map((held) => this.view(held))
         .filter((job) => job.state === "queued" || job.state === "running"),
     );
@@ -121,7 +132,12 @@ export class FakeStudio implements StudioPort {
 
   findJob(requestKey: string): Promise<Job | undefined> {
     this.calls.push(`findJob ${requestKey}`);
-    const held = this.jobs.get(requestKey);
+    if (this.findsBeforeUnlisting !== undefined) {
+      if (this.findsBeforeUnlisting === 0) this.listing = "unlisted";
+      else this.findsBeforeUnlisting -= 1;
+    }
+    const held =
+      this.listing === "listed" ? this.jobs.get(requestKey) : undefined;
     return Promise.resolve(held === undefined ? undefined : this.view(held));
   }
 

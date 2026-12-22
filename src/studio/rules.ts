@@ -36,6 +36,7 @@ export type JobEnding =
         | "DOMAIN_JOB_LIMIT_REACHED"
         | "DOMAIN_SOURCE_CHANGED"
         | "DOMAIN_SETTINGS_CHANGED"
+        | "DOMAIN_JOB_NOT_LISTED"
         | "DOMAIN_JOB_NOT_RECORDED"
         | "DOMAIN_STATE_UNREADABLE";
       readonly message: string;
@@ -118,26 +119,52 @@ export function decideSourceMatch(
       );
 }
 
+type JobMismatch = Refused & {
+  readonly causeCode: "DOMAIN_JOB_NOT_LISTED" | "DOMAIN_JOB_NOT_RECORDED";
+};
+
+export function decideListedJob(
+  recorded: JobKey,
+  listed: Job | undefined,
+): { readonly ok: true; readonly value: Job } | JobMismatch {
+  if (listed === undefined)
+    return {
+      causeCode: "DOMAIN_JOB_NOT_LISTED",
+      ...refuse(
+        `The Studio does not list Job ${recorded.text}, which user state records for this request`,
+        "Run the same command again first, because a Studio can list a Job late. If the Job is still not listed, start a new Run: run artifact make without --run, and promote the new Preview.",
+      ),
+    };
+  return listed.key.text === recorded.text
+    ? { ok: true, value: listed }
+    : {
+        causeCode: "DOMAIN_JOB_NOT_RECORDED",
+        ...refuse(
+          `The Studio lists Job ${listed.key.text} for this request, and user state records Job ${recorded.text}, so the listed Job is not the one this Run made`,
+          "Start a new Run: run artifact make without --run, and promote the new Preview.",
+        ),
+      };
+}
+
 export function decideJobRecorded(job: {
-  readonly recorded: { readonly jobKey: string | null } | null;
-  readonly listed: string | undefined;
-}): Parsed<"bound" | "stale"> {
+  readonly recorded: { readonly jobKey: JobKey | null } | null;
+  readonly listed: Job | undefined;
+}): { readonly ok: true; readonly value: "bound" | "stale" } | JobMismatch {
   const { recorded, listed } = job;
   if (recorded === null)
     return listed === undefined
       ? { ok: true, value: "bound" }
-      : refuse(
-          "The Studio lists a Job for this request, and user state has no record of it, so nothing proves the Job was made from this Source and these Settings",
-          "Start a new Run: run artifact make without --run, and promote the new Preview.",
-        );
+      : {
+          causeCode: "DOMAIN_JOB_NOT_RECORDED",
+          ...refuse(
+            "The Studio lists a Job for this request, and user state has no record of it, so nothing proves the Job was made from this Source and these Settings",
+            "Start a new Run: run artifact make without --run, and promote the new Preview.",
+          ),
+        };
   if (recorded.jobKey === null)
     return { ok: true, value: listed === undefined ? "stale" : "bound" };
-  return listed === undefined || listed === recorded.jobKey
-    ? { ok: true, value: "bound" }
-    : refuse(
-        `The Studio lists Job ${listed} for this request, and user state records Job ${recorded.jobKey}, so the listed Job is not the one this Run made`,
-        "Start a new Run: run artifact make without --run, and promote the new Preview.",
-      );
+  const proved = decideListedJob(recorded.jobKey, listed);
+  return proved.ok ? { ok: true, value: "bound" } : proved;
 }
 
 export type StudioSettings = Readonly<Record<string, string>>;

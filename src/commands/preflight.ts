@@ -139,6 +139,7 @@ export async function startStudio(
       | "DOMAIN_JOB_LIMIT_REACHED"
       | "DOMAIN_SOURCE_CHANGED"
       | "DOMAIN_SETTINGS_CHANGED"
+      | "DOMAIN_JOB_NOT_LISTED"
       | "DOMAIN_JOB_NOT_RECORDED"
       | "DOMAIN_STATE_UNREADABLE"
     >
@@ -186,6 +187,7 @@ export function endingMessage(
         message: `Studio Job ${ending.job.key.text} completed, and a later step never started; run ${rerun} to finish it.`,
       };
     case "refused":
+      return { causeCode: "DOMAIN_CHANGE_PARTIAL", message: ending.message };
     case "unconfirmed":
     case undefined:
       return {
