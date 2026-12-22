@@ -79,8 +79,10 @@ function jobRefusalMessage(
   refusal: { readonly causeCode: string; readonly message: string },
 ): string {
   const key = ArtifactKey.forRun(run);
+  const recorded = catalogue.artifact(key);
   return refusal.causeCode === "DOMAIN_JOB_NOT_LISTED" &&
-    catalogue.artifact(key).kind === "found"
+    recorded.kind === "found" &&
+    recorded.value.stage === "preview"
     ? `The Studio does not list the Job of Run ${run.text}, and Preview ${key.text} is already recorded for that Run. Run artifact promote ${key.text} to use it; start a new Run with artifact make without --run only to make another Preview.`
     : refusal.message;
 }
