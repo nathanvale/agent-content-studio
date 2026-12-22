@@ -36,7 +36,11 @@ async function throughCli(
     ].join("\n"),
     { mode: 0o755 },
   );
-  writeFileSync(join(root, "mise"), "#!/bin/sh\necho '{}'\n", { mode: 0o755 });
+  writeFileSync(
+    join(root, "mise"),
+    "#!/bin/sh\n[ \"$1\" = which ] && exit 1\necho '{}'\n",
+    { mode: 0o755 },
+  );
   const child = Bun.spawn([process.execPath, cli, ...args], {
     cwd: root,
     env: {
