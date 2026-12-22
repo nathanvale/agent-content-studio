@@ -22,10 +22,14 @@ export function programEnding(
         cause: `${program} was stopped by a signal.`,
       };
     case "left-running":
-    case "unstopped":
       return {
         kind: "unconfirmed",
         cause: `${program} left a process running after it ended.`,
+      };
+    case "unstopped":
+      return {
+        kind: "unconfirmed",
+        cause: `${program} did not finish within its time limit, and a process it started could not be stopped.`,
       };
     case "not-started":
       return {
