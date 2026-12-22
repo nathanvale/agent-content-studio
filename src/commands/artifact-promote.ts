@@ -39,10 +39,10 @@ import {
 import { jobCoordination, recordAndWait } from "./studio-job.ts";
 import type { Wiring } from "./wiring.ts";
 import {
-  causeOf,
   completedFrom,
   keepEnding,
   causeFrom,
+  unknownText,
 } from "./change-ending.ts";
 import type { ChangeEnding } from "./change-ending.ts";
 
@@ -316,7 +316,7 @@ export function artifactPromote(
         return refuse(refused.causeCode, refused.message);
       }
       if (proof.transactionState === "partially-completed") {
-        const ended = endingMessage(work.result(), rerun);
+        const ended = endingMessage(outcome, work.result(), rerun);
         return context.result(
           { commandIdentity: identity, causeCode: ended.causeCode },
           {
@@ -331,7 +331,7 @@ export function artifactPromote(
         return context.result(
           { commandIdentity: identity, causeCode: "DOMAIN_CHANGE_UNCONFIRMED" },
           {
-            message: `Promoting ${key.text} is not confirmed${causeOf(work.result())}. To resume it, run ${rerun}.`,
+            message: `Promoting ${key.text} ${unknownText(outcome, work.result(), rerun)}`,
             data: null,
             transaction: proof,
             ...facts,

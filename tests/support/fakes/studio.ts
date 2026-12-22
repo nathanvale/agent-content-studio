@@ -87,6 +87,10 @@ export class FakeStudio implements StudioPort {
     this.onTick?.();
   }
 
+  holdJobs(): void {
+    for (const held of this.jobs.values()) held.ticks = 0;
+  }
+
   giveEveryJobAnotherKey(): void {
     for (const held of this.jobs.values()) {
       this.serial += 1;

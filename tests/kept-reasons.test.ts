@@ -28,7 +28,10 @@ const publishArgv = (key: string) => [
 ];
 
 const messageFirst = (rerun: string) =>
-  `Do what the message names first. Only when it names nothing else, run state report to see the change, then run ${rerun} with the same key; it finds what was done before doing anything again.`;
+  `Do what the message names first. Only when it names nothing else, run state report to see the change, then run ${rerun} with the same key.`;
+
+const jobMayExist = (rerun: string) =>
+  `A Studio Job may already exist, and running again starts another one when the Studio does not list it. Look in the Studio first, then run ${rerun}.`;
 
 async function finalArtifact(studio: Harness, run: string): Promise<string> {
   const key = await makePreview(studio, run);
@@ -84,7 +87,7 @@ describe("a Studio error thrown inside the work reaches the message", () => {
     studio.fakes.studio.findError = { finds: 2, text: thrown };
     expect(await studio.run(makeArgv(studio, "run-back"))).toMatchObject({
       causeCode: "DOMAIN_CHANGE_UNCONFIRMED",
-      message: `Run run-back is not confirmed: ${shown}. To resume it, run artifact make --source ${studio.note} --run run-back.`,
+      message: `Run run-back is not confirmed: ${shown}. ${jobMayExist(`artifact make --source ${studio.note} --run run-back`)}`,
       repairAction: messageFirst("artifact make --source <file> --run <key>"),
     });
   });
@@ -105,7 +108,7 @@ describe("a Studio error thrown inside the work reaches the message", () => {
     studio.fakes.studio.rateLimitCreates = 1;
     expect(await studio.run(["artifact", "promote", key])).toMatchObject({
       causeCode: "DOMAIN_CHANGE_UNCONFIRMED",
-      message: `Promoting ${key} is not confirmed: The Studio is rate limited. To resume it, run artifact promote ${key}.`,
+      message: `Promoting ${key} is not confirmed: The Studio is rate limited. ${jobMayExist(`artifact promote ${key}`)}`,
       repairAction: messageFirst("artifact promote <artifact>"),
     });
   });
@@ -115,8 +118,66 @@ describe("a Studio error thrown inside the work reaches the message", () => {
     studio.fakes.studio.listing = "unlisted";
     expect(await studio.run(makeArgv(studio, "run-quiet"))).toMatchObject({
       causeCode: "DOMAIN_CHANGE_UNCONFIRMED",
-      message: `Run run-quiet is not confirmed. To resume it, run artifact make --source ${studio.note} --run run-quiet.`,
+      message: `Run run-quiet is not confirmed. ${jobMayExist(`artifact make --source ${studio.note} --run run-quiet`)}`,
     });
+  });
+});
+
+describe("an error thrown by a check before the change reaches the message", () => {
+  const thrown = "The check for made-up@example.com lost its connection.";
+  const refusal = {
+    causeCode: "DOMAIN_STEP_FAILED",
+    exitCode: 3,
+    transactionState: "unchanged",
+    message:
+      "A check failed before anything changed: The check for <an account> lost its connection.",
+    repairAction: "Do what the message names, then run this command again.",
+  };
+  const reject = () => Promise.reject(new Error(thrown));
+
+  test.each([
+    [
+      "the Studio's Job list",
+      (studio: Harness) => {
+        studio.fakes.studio.findError = { finds: 0, text: thrown };
+      },
+    ],
+    [
+      "the Sign-in Port",
+      (studio: Harness) => {
+        studio.fakes.signIn.check = reject;
+      },
+    ],
+  ])("%s, in make and in promote", async (_which, breakCheck) => {
+    const studio = skeleton();
+    const key = await makePreview(studio, "run-check");
+    breakCheck(studio);
+    expect(await studio.run(makeArgv(studio, "run-check"))).toMatchObject(
+      refusal,
+    );
+    expect(await studio.run(["artifact", "promote", key])).toMatchObject(
+      refusal,
+    );
+  });
+
+  test("the Keep Port's readiness, in promote", async () => {
+    const studio = skeleton();
+    const key = await makePreview(studio, "run-ready");
+    studio.fakes.keep.ready = reject;
+    expect(await studio.run(["artifact", "promote", key])).toMatchObject(
+      refusal,
+    );
+  });
+});
+
+test("a failed Job's reason names no account and no URL query", async () => {
+  const studio = skeleton();
+  studio.fakes.studio.failWith =
+    "made-up@example.com has no quota, see https://studio.example.com/quota?token=made-up#top";
+  expect(await studio.run(makeArgv(studio, "run-failed"))).toMatchObject({
+    causeCode: "DOMAIN_JOB_FAILED",
+    message:
+      "Run run-failed: Studio Job fake-job-1 failed: <an account> has no quota, see https://studio.example.com/quota.",
   });
 });
 
@@ -167,7 +228,7 @@ describe("a catalogue error thrown inside the work reaches the message", () => {
       `Run run-blocked is not confirmed: ${join(folder, "run-blocked.preview.json")} was not written and is unchanged: `,
     );
     expect(made.message).toEndWith(
-      `${writeRepair} To resume it, run artifact make --source ${studio.note} --run run-blocked.`,
+      `${writeRepair} ${jobMayExist(`artifact make --source ${studio.note} --run run-blocked`)}`,
     );
     expect(studio.fakes.studio.created.length).toBe(0);
   });
@@ -253,3 +314,23 @@ test("a kept error is still thrown, so the kernel sees that the work failed", as
     caught: error,
   });
 });
+
+test.each([
+  [
+    'Post "https://upload.example.com/files?uploadType=resumable&upload_id=made-up": connection reset.',
+    'Post "https://upload.example.com/files": connection reset',
+  ],
+  [
+    "see HTTPS://example.com/a#made-up and ws://example.com?key=made-up now",
+    "see HTTPS://example.com/a and ws://example.com now",
+  ],
+  [
+    "no URL here? it's #1, and https://example.com/a stays",
+    "no URL here? it's #1, and https://example.com/a stays",
+  ],
+])(
+  "a shown error drops the query and fragment of each URL: %s",
+  (text, reason) => {
+    expect(causeFrom(new Error(text))).toEqual({ kind: "threw", reason });
+  },
+);

@@ -1,5 +1,11 @@
 import { expect, test } from "bun:test";
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import {
+  chmodSync,
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  writeFileSync,
+} from "node:fs";
 import { join } from "node:path";
 import { writeMissingSetting } from "../src/commands/setup-settings.ts";
 import { localChecks } from "../src/doctor/local.ts";
@@ -423,4 +429,16 @@ test("a Setting is read and written in one turn, so another writer in this proce
     "keep-folder": "made-up-folder",
   });
   expect(saving).toEqual({ kind: "saved", setting: "keep-folder" });
+});
+
+test("a user Settings file that cannot be written gives the kernel's reason", () => {
+  const stateRoot = testFolder("read-only-settings-");
+  chmodSync(stateRoot, 0o500);
+  const save = writeMissingSetting(stateRoot, {
+    setting: "keep-folder",
+    value: "made-up-folder",
+  });
+  expect(save).toMatchObject({ kind: "unconfirmed" });
+  expect(JSON.stringify(save)).toContain("EACCES");
+  expect(JSON.stringify(save)).not.toContain("(failed)");
 });

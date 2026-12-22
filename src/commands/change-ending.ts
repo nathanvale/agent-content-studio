@@ -22,16 +22,42 @@ export type ChangeEnding =
       readonly ending: Exclude<JobEnding, JobRefused>;
     };
 
-export function causeFrom(error: unknown): EndingCause {
-  const text = error instanceof Error ? error.message : String(error);
-  return {
-    kind: "threw",
-    reason: removeAccounts(text).replace(/[\s.]+$/, ""),
-  };
+const urlQuery = /(:\/\/[^\s?#"<>`]*)[?#][^\s"<>`]*/g;
+
+export function messageText(text: string): string {
+  return removeAccounts(text.replaceAll(urlQuery, "$1")).replace(/[\s.]+$/, "");
 }
 
-export function causeOf(result: ChangeEnding): string {
-  return result.kind === "threw" ? `: ${result.reason}` : "";
+export function causeFrom(error: unknown): EndingCause {
+  const text = error instanceof Error ? error.message : String(error);
+  return { kind: "threw", reason: messageText(text) };
+}
+
+type Stored = { readonly storageFailure?: string };
+
+export function stateText(outcome: Stored, message: string): string {
+  if (outcome.storageFailure === undefined) return "";
+  const reason = messageText(outcome.storageFailure);
+  const cause = message.includes(reason)
+    ? ""
+    : ` This command could not write its record of the change (${reason}).`;
+  return `${cause} Check that your user can write in its state folder and that the disk has room.`;
+}
+
+export function unknownText(
+  outcome: Stored & {
+    readonly proof: {
+      readonly effects: { readonly uncertain: readonly string[] };
+    };
+  },
+  result: ChangeEnding,
+  rerun: string,
+): string {
+  const reason = result.kind === "threw" ? `: ${result.reason}` : "";
+  const resume = outcome.proof.effects.uncertain.includes("job.start")
+    ? `A Studio Job may already exist, and running again starts another one when the Studio does not list it. Look in the Studio first, then run ${rerun}.`
+    : `To resume it, run ${rerun}.`;
+  return `is not confirmed${reason}.${stateText(outcome, reason)} ${resume}`;
 }
 
 export function keepEnding<T>(threw: (error: unknown) => T): {

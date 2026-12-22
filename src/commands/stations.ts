@@ -73,7 +73,7 @@ function resumeRepair(rerun: string): string {
 }
 
 function messageFirstRepair(rerun: string): string {
-  return `Do what the message names first. Only when it names nothing else, run state report to see the change, then run ${rerun} with the same key; it finds what was done before doing anything again.`;
+  return `Do what the message names first. Only when it names nothing else, run state report to see the change, then run ${rerun} with the same key`;
 }
 
 function heldStation<const I extends string>(identity: I) {
@@ -127,7 +127,7 @@ function unconfirmedStation<const I extends string>(
   identity: I,
   rerun: string,
 ) {
-  const repair = messageFirstRepair(rerun);
+  const repair = `${messageFirstRepair(rerun)}.`;
   return station(causes, {
     ...words(
       identity,
@@ -180,7 +180,7 @@ export function partialStation<const I extends string>(
   identity: I,
   rerun: string,
 ) {
-  const repair = messageFirstRepair(rerun);
+  const repair = `${messageFirstRepair(rerun)}; it finds what was done before doing anything again.`;
   return station(causes, {
     ...words(
       identity,

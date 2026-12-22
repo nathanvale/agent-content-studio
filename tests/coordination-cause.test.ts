@@ -73,6 +73,22 @@ describe("each kernel refusal keeps its own cause", () => {
     ],
     [
       {
+        kind: "unresolved-case",
+        operationId: "op-made-up",
+        notStarted: [
+          { effect: "keep.copy", program: "made-up-program", code: "ENOENT" },
+          { effect: "record.final", program: "other-program", code: "EACCES" },
+        ],
+        repairAction: "Inspect the made-up case.",
+      },
+      {
+        causeCode: "DOMAIN_RUN_UNRESOLVED",
+        message:
+          "Change op-made-up never finished, and this command cannot resume it. Program made-up-program could not start for keep.copy (ENOENT). Program other-program could not start for record.final (EACCES). Inspect the made-up case.",
+      },
+    ],
+    [
+      {
         kind: "unavailable",
         reason: "made-up-reason",
         detail: "made-up detail",

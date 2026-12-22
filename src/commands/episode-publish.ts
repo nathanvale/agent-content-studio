@@ -32,7 +32,7 @@ import {
   withdrawnStation,
 } from "./stations.ts";
 import type { Wiring } from "./wiring.ts";
-import { keepEnding, causeFrom } from "./change-ending.ts";
+import { keepEnding, causeFrom, stateText } from "./change-ending.ts";
 import type { NotRun, EndingCause } from "./change-ending.ts";
 
 const identity = "agent-content-studio.episode-publish";
@@ -364,11 +364,13 @@ export function episodePublish(
               "DOMAIN_STATE_UNAVAILABLE",
               `${nothing}: ${stopReason(done)}`,
             );
+      const reason = stopReason(done);
+      const stopped = `${reason}${stateText(outcome, reason)}`;
       if (proof.transactionState === "partially-completed")
         return context.result(
           { commandIdentity: identity, causeCode: "DOMAIN_CHANGE_PARTIAL" },
           {
-            message: `The guid of ${episodeKey} is recorded and the Episode is not published: ${stopReason(done)} Run the same command again; it keeps the same guid.`,
+            message: `The guid of ${episodeKey} is recorded and the Episode is not published: ${stopped} Run the same command again; it keeps the same guid.`,
             data: null,
             transaction: proof,
             ...facts,
@@ -378,7 +380,7 @@ export function episodePublish(
         return context.result(
           { commandIdentity: identity, causeCode: "DOMAIN_CHANGE_UNCONFIRMED" },
           {
-            message: `Publishing ${episodeKey} is not confirmed: ${stopReason(done)} Run episode publish ${artifact.key.text} --feed ${feed.text} again; it keeps the same guid.`,
+            message: `Publishing ${episodeKey} is not confirmed: ${stopped} Run episode publish ${artifact.key.text} --feed ${feed.text} again; it keeps the same guid.`,
             data: null,
             transaction: proof,
             ...facts,

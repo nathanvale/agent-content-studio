@@ -35,7 +35,7 @@ import {
 } from "./stations.ts";
 import { jobCoordination, recordAndWait } from "./studio-job.ts";
 import type { Wiring } from "./wiring.ts";
-import { causeOf, keepEnding, causeFrom } from "./change-ending.ts";
+import { keepEnding, causeFrom, unknownText } from "./change-ending.ts";
 import type { ChangeEnding } from "./change-ending.ts";
 
 const identity = "agent-content-studio.artifact-make";
@@ -307,7 +307,7 @@ export function artifactMake(
         );
       }
       if (proof.transactionState === "partially-completed") {
-        const ended = endingMessage(work.result(), rerun);
+        const ended = endingMessage(outcome, work.result(), rerun);
         return context.result(
           { commandIdentity: identity, causeCode: ended.causeCode },
           {
@@ -322,7 +322,7 @@ export function artifactMake(
         return context.result(
           { commandIdentity: identity, causeCode: "DOMAIN_CHANGE_UNCONFIRMED" },
           {
-            message: `Run ${run.value.text} is not confirmed${causeOf(work.result())}. To resume it, run ${rerun}.`,
+            message: `Run ${run.value.text} ${unknownText(outcome, work.result(), rerun)}`,
             data: null,
             transaction: proof,
             ...facts,
