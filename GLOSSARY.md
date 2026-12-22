@@ -137,10 +137,11 @@ Provenance and a copy of the inputs it records (its Sources, or its prompt and
 reference images), so Remake still works after a Source changes. The Keep Port
 holds no Previews, and holds each final Artifact once, however many Episodes
 point at it. It never drops a copy when an Episode is withdrawn or its Artifact
-is replaced; it drops one only when one of its Sources is deleted at the
-owner's request. Each final Artifact becomes one Keep copy in the Keep folder.
-Write "Keep Port" in prose, because keep is also an ordinary verb. See also
-Artifact, Keep copy, Keep folder, Provenance, Publish, Replace and Withdraw.
+is replaced; it drops one only at the owner's request, to delete one of its
+Sources or to delete an image Artifact. Each final Artifact becomes one Keep
+copy in the Keep folder. Write "Keep Port" in prose, because keep is also an
+ordinary verb. See also Artifact, Keep copy, Keep folder, Provenance, Publish,
+Replace and Withdraw.
 _Avoid_: storage (for keep: the private copy), archive (for keep)
 
 **Keep copy**:
@@ -224,9 +225,9 @@ the Feed is not a Port. Each Port has one or more Adapters. See also Adapter.
 _Avoid_: integration, interface (for a port)
 
 **Preview**:
-An Artifact at the preview stage, made under a Profile marked draft to check it
-cheaply. A Preview never reaches a Feed; Promote moves it to final. See also
-Promote.
+An Artifact at the preview stage: one made under a Profile marked draft to check
+it cheaply, or any picture an image Studio makes, until the person approves it.
+A Preview never reaches a Feed; Promote moves it to final. See also Promote.
 _Avoid_: draft artifact (for a preview); test episode (write "Episode in a test
 Feed")
 
@@ -238,18 +239,20 @@ marked draft makes Previews. See also Profile (NotebookLM).
 _Avoid_: preset (a run override, for a profile), mode, template (for a profile)
 
 **Promote**:
-Move a Preview to the final stage by generating it again from its Provenance,
-with the Layers resolved again without the draft Profile, so every value that
-Profile overrode returns. See also Preview and Remake.
+Move a Preview to the final stage. An image Preview becomes final exactly as it
+is, because the person approved that picture and a new one would differ. Any
+other Preview is generated again from its Provenance, with the Layers resolved
+again without the draft Profile, so every value that Profile overrode returns.
+See also Preview and Remake.
 _Avoid_: publish (for promoting a preview), finalise (for promote)
 
 **Provenance**:
 The record of what made an Artifact: its Sources, or for an image Studio its
 prompt and reference images with their Reference roles; its Archetypes; its Pack
-references; its Run Settings; and its Studio. Promote and Remake generate again
-from it. A remake is close, not exact: a Studio can change after the Artifact
-was made. Remake uses the Keep Port's copy of the Artifact's inputs. See also
-Artifact, Keep, Pack reference and Remake.
+references; its Run Settings; and its Studio. Remake generates again from it,
+and so does Promote, except for an image. A remake is close, not exact: a Studio
+can change after the Artifact was made. Remake uses the Keep Port's copy of the
+Artifact's inputs. See also Artifact, Keep, Pack reference and Remake.
 _Avoid_: lockfile, metadata (for provenance)
 
 **Publish**:
