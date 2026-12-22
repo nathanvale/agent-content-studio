@@ -10,7 +10,7 @@ import type { SettingRead } from "../settings/rules.ts";
 import { removeKeepAccount } from "../shared/account-text.ts";
 import type { LocalSignIn } from "../shared/local-sign-in.ts";
 import { fieldOf } from "../settings/rules.ts";
-import { decodeDrive, parseDrive } from "./rules.ts";
+import { decodeDrive, refusalField, parseDrive } from "./rules.ts";
 import { accountStatusOf, signInFlags, signInText } from "./sign-ins.ts";
 
 export type FolderState = {
@@ -46,9 +46,8 @@ const approvedWords = [
   "fetch authorized email",
 ];
 const googleSignIn = "https://accounts.google.com/";
-const makeByHand = `look in Drive for a folder named ${folderName}. If it is there, put its ID in the keep-folder Setting. If it is not, run gog --account <keep-account> drive mkdir "${folderName}". Then ${again}.`;
+const makeByHand = `Drive can list a new folder late, so wait a few minutes, then look in Drive for a folder named ${folderName}. If it is there, put its ID in the keep-folder Setting. If it is not, run gog --account <keep-account> drive mkdir "${folderName}". Then ${again}.`;
 const gogExits = { usage: 2, signedOut: 4, denied: 6, noClient: 10 } as const;
-const gogCrash = /^(?:panic|fatal error): /m;
 const noStoredSignIn = /^(?:No auth for drive |Secret not found in keyring )/;
 
 function forPerson(
@@ -117,12 +116,14 @@ function driveRepair(answer: Unanswered, denied: boolean): string {
 
 function refusalKind(
   exitCode: number | null,
-  stderr: string,
+  stdout: string,
   cause: string,
 ): "not-sent" | "refused" | "unclear" {
   switch (exitCode) {
     case gogExits.usage:
-      return gogCrash.test(stderr) ? "unclear" : "not-sent";
+      return refusalField(stdout, "code") === gogExits.usage
+        ? "not-sent"
+        : "unclear";
     case gogExits.noClient:
       return "not-sent";
     case gogExits.signedOut:
@@ -158,7 +159,7 @@ function driveAnswer(ran: ProgramEnding, account: string): DriveAnswer {
   }
   const cause = "cause" in answer ? answer.cause : "gog is not installed";
   return {
-    kind: refusalKind(exitCode, ran.kind === "exited" ? ran.stderr : "", cause),
+    kind: refusalKind(exitCode, ran.kind === "exited" ? ran.stdout : "", cause),
     cause: `${cause}.`,
     repair: driveRepair(answer, exitCode === gogExits.denied),
   };
@@ -299,7 +300,7 @@ function claimRefusal(state: FolderState): FixEnding | undefined {
     );
   if (asked.kind === "asked")
     return forPerson(
-      `Setup asked Drive for this folder before, Drive did not confirm it, and Drive lists none now, so Setup made no second one. Drive may list it later, it may have been deleted, or another Google client may have made it. To go on, ${makeByHand}`,
+      `Setup asked Drive for this folder before, Drive did not confirm it, and Drive lists none now, so Setup made no second one. It may have been deleted, or another Google client may have made it. ${makeByHand}`,
     );
   const claim = state.ask();
   switch (claim) {
@@ -346,7 +347,7 @@ function madeEnding(made: DriveAnswer, state: FolderState): FixEnding {
     }
     case "refused":
       return unconfirmed(
-        `Drive refused the new Keep folder. ${made.cause} ${made.repair} gog can send a request twice, so the folder may exist all the same, and Setup does not ask again. After that repair, ${makeByHand}`,
+        `gog could not make the new Keep folder. ${made.cause} ${made.repair} gog can send a request twice, so the folder may exist all the same, and Setup does not ask again. Do that repair first. ${makeByHand}`,
       );
     case "unclear":
       return unconfirmed(

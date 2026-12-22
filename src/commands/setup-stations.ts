@@ -14,7 +14,7 @@ const doctorIdentity = "agent-content-studio.doctor";
 
 const inputRepair = `Ask the person for each value and each person repair the data lists, then run ${setupCommand} again with each value after its flag.`;
 const failedRepair = `Do each person repair the message lists, then run ${setupCommand} again, without --no-input when it lists a sign-in.`;
-const stepRepair = `Do what the message names, then run ${setupCommand} again.`;
+const stepRepair = `Do what the message names, then run ${setupCommand} again. If you cannot repair it, report it as a fault in agent-content-studio.`;
 const unfinishedRepair = `Do what the message asks of the person, run ${doctorCommand} to see each Setup check that still fails or waits, do what its repair says, then run ${setupCommand} again.`;
 const heldRepair = `Wait for the other ${setupCommand} to end, then run it again.`;
 const unresolvedRepair = `Run ${doctorCommand}, then run ${setupCommand} again: every Setup fix is safe to run twice.`;
@@ -103,7 +103,7 @@ export function setupStations(retryMilliseconds: number) {
     station(causes, {
       ...handoffWords(
         "DOMAIN_CHANGE_UNCONFIRMED",
-        "A fix or the user Settings write did not reach a confirmed end: its program did not start, timed out, or the file did not read back.",
+        "A fix or the user Settings write did not reach a confirmed end: its program did not start, timed out or was refused when it may have made its change, or the file did not read back.",
         unresolvedRepair,
       ),
       commandIdentity: identity,

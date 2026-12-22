@@ -9,7 +9,7 @@ import type { CheckReport, FoundProgramExit } from "../doctor/rules.ts";
 import { keepChecks } from "../keep/rules.ts";
 import { fieldOf } from "../settings/rules.ts";
 import type { SettingRead } from "../settings/rules.ts";
-import { removeAccounts } from "../shared/account-text.ts";
+import { removeAccounts, removeKeepAccount } from "../shared/account-text.ts";
 import { decodeDrive, parseDrive } from "./rules.ts";
 import {
   accountSignInFrom,
@@ -121,20 +121,17 @@ const unreadableSignIns = (what: string) =>
 
 export function driveKeepChecks(tools: CheckTools) {
   const { account, folder, gog, timeoutMilliseconds } = tools;
-  const masks = [
-    [account, "<keep-account>"],
-    [folder, "<keep-folder>"],
-  ] as const;
-  const hidden = (text: string) =>
-    removeAccounts(
-      masks.reduce(
-        (masked, [setting, stand]) =>
-          setting.ok
-            ? masked.replaceAll(new RegExp(escaped(setting.value), "gi"), stand)
-            : masked,
-        text,
-      ),
-    );
+  const hidden = (text: string) => {
+    const masked = account.ok
+      ? removeKeepAccount(text, account.value)
+      : removeAccounts(text);
+    return folder.ok
+      ? masked.replaceAll(
+          new RegExp(escaped(folder.value), "gi"),
+          "<keep-folder>",
+        )
+      : masked;
+  };
 
   async function ran(
     args: readonly string[],

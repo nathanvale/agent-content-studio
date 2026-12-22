@@ -91,14 +91,17 @@ describe("Setup makes at most one Keep folder", () => {
     expect(first).toMatchObject({
       causeCode: "DOMAIN_CHANGE_UNCONFIRMED",
       effects: { uncertain: ["keep.folder.ready"] },
+      handoff: { reason: containing("was refused") },
     });
     expect(first.message).toContain(
       "Drive API is not enabled for this OAuth project",
     );
-    for (const { message } of [first, await run()])
+    for (const { message } of [first, await run()]) {
       expect(message).toContain(
         'gog --account <keep-account> drive mkdir "Content Studio"',
       );
+      expect(message).toContain("wait a few minutes, then look in Drive");
+    }
     expect(notes()).toHaveLength(1);
     expect(fake.callsWith("drive mkdir")).toHaveLength(1);
     expect(studio.outputs.join("")).not.toContain("example.com");

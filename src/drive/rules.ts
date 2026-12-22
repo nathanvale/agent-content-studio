@@ -62,18 +62,20 @@ function firstLine(text: string): string {
   return line.length > 200 ? `${line.slice(0, 200)}...` : line;
 }
 
+export function refusalField(
+  stdout: string,
+  field: "code" | "message",
+): unknown {
+  const read = readJson(stdout);
+  return read.ok ? fieldOf(fieldOf(read.value, "error"), field) : undefined;
+}
+
 function errorMessage(exit: GogRan): string {
   if (exit.exitCode === 0) return exit.stderr;
-  try {
-    const raw: unknown = JSON.parse(exit.stdout);
-    const message = fieldOf(fieldOf(raw, "error"), "message");
-    return typeof message === "string" && message.trim() !== ""
-      ? message
-      : exit.stderr;
-  } catch (error) {
-    if (!(error instanceof SyntaxError)) throw error;
-    return exit.stderr;
-  }
+  const message = refusalField(exit.stdout, "message");
+  return typeof message === "string" && message.trim() !== ""
+    ? message
+    : exit.stderr;
 }
 
 function readJson(stdout: string): Parsed<unknown> {

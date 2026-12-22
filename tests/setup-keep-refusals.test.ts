@@ -25,13 +25,9 @@ const notStarted: ProgramEnding = {
   repair: "Install gog.",
 };
 
-const crashed: ProgramEnding = {
-  kind: "exited",
-  exitCode: 2,
-  stdout: "",
-  stderr: "panic: made-up\n\ngoroutine 1 [running]:\n",
-  truncated: false,
-};
+function exitedTwo(stderr: string, stdout = ""): ProgramEnding {
+  return { kind: "exited", exitCode: 2, stdout, stderr, truncated: false };
+}
 
 const cutShort: ProgramEnding = {
   kind: "exited",
@@ -175,11 +171,11 @@ describe("a request to make the Keep folder", () => {
       expect(note).toBe("asked");
       expect(ending.kind).toBe("unconfirmed");
       const cause = "cause" in ending ? ending.cause : "";
-      expect(cause).toStartWith("Drive refused the new Keep folder.");
+      expect(cause).toStartWith("gog could not make the new Keep folder.");
       expect(cause).toContain(message);
       expect(cause).toContain(repair);
       expect(cause).toEndWith(
-        'gog can send a request twice, so the folder may exist all the same, and Setup does not ask again. After that repair, look in Drive for a folder named Content Studio. If it is there, put its ID in the keep-folder Setting. If it is not, run gog --account <keep-account> drive mkdir "Content Studio". Then run agent-content-studio setup again.',
+        'gog can send a request twice, so the folder may exist all the same, and Setup does not ask again. Do that repair first. Drive can list a new folder late, so wait a few minutes, then look in Drive for a folder named Content Studio. If it is there, put its ID in the keep-folder Setting. If it is not, run gog --account <keep-account> drive mkdir "Content Studio". Then run agent-content-studio setup again.',
       );
     },
   );
@@ -197,7 +193,17 @@ describe("a request to make the Keep folder", () => {
     ["a cancelled run", gogError(130, "made-up")],
     ["a time limit", { kind: "timed-out" }],
     ["a cut-short refusal", cutShort],
-    ["a crash, which also exits 2", crashed],
+    ["a panic, which also exits 2", exitedTwo("panic: made-up\n")],
+    ["a SIGQUIT, which also exits 2", exitedTwo("SIGQUIT: quit\nPC=0x0\n")],
+    ["an exit 2 with no output", exitedTwo("")],
+    [
+      "an exit 2 whose usage words are only on stderr",
+      exitedTwo("made-up usage error"),
+    ],
+    [
+      "an exit 2 whose JSON error has another code",
+      exitedTwo("", '{"error":{"code":8,"message":"made-up"}}'),
+    ],
     ["a program left running", leftRunning],
   ] as const satisfies readonly (readonly [string, ProgramEnding])[])(
     "%s proves nothing, so the note stays and the change is unconfirmed",

@@ -89,6 +89,8 @@ test("work that stops before its first Fix changed nothing, lists no Fix and nam
     causeCode: "DOMAIN_STEP_FAILED",
     transactionState: "unchanged",
     exitCode: 3,
+    repairAction:
+      "Do what the message names, then run agent-content-studio setup again. If you cannot repair it, report it as a fault in agent-content-studio.",
   });
   expect(ran).toEqual([]);
   expect(result.message).toContain(
