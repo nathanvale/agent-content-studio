@@ -109,7 +109,7 @@ test("mise that runs past its time limit gives unknown, not exited null", async 
   );
   expect(result.exitCode, result.message).toBe(75);
   expect(result.message).toContain(
-    "tools.pinned unknown: mise ls did not finish within its time limit or wrote more output than this tool reads.",
+    "tools.pinned unknown: mise ls did not finish within its time limit.",
   );
 });
 

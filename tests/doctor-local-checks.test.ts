@@ -66,8 +66,8 @@ test("a legacy package name with capital letters is compared, not refused", asyn
 
 test.each([
   [
-    { kind: "unfinished" },
-    "tools.pinned unknown: mise ls did not finish within its time limit or wrote more output than this tool reads.",
+    { kind: "timed-out" },
+    "tools.pinned unknown: mise ls did not finish within its time limit.",
   ],
   [
     { kind: "listed", exitCode: 0, stdout: "not json", stderr: "" },

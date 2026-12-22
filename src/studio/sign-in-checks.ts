@@ -1,7 +1,17 @@
-import { doctorCommand, setupCommand, unknownReport } from "../doctor/rules.ts";
-import type { Check, CheckReport, Fix } from "../doctor/rules.ts";
+import {
+  doctorCommand,
+  setupCommand,
+  unknownCause,
+  unknownFind,
+  unknownReport,
+} from "../doctor/rules.ts";
+import type {
+  Check,
+  CheckReport,
+  Fix,
+  FoundProgramExit,
+} from "../doctor/rules.ts";
 import type { SettingRead } from "../settings/rules.ts";
-import { removeAccounts } from "../shared/account-text.ts";
 import { studioChecks } from "./rules.ts";
 import {
   accountIn,
@@ -9,28 +19,19 @@ import {
   signInReplaceText,
 } from "./sign-in-text.ts";
 
-type ProgramExit =
-  | { readonly notInstalled: true }
-  | { readonly notStarted: string }
-  | { readonly unfinished: "truncated" | "unconfirmed" }
-  | {
-      readonly exitCode: number | null;
-      readonly stdout: string;
-      readonly stderr: string;
-    };
-
 type CheckTools = {
   readonly account: SettingRead;
   readonly nlm: (
     args: readonly string[],
     timeoutMilliseconds: number,
-  ) => Promise<ProgramExit>;
+  ) => Promise<FoundProgramExit>;
   readonly timeoutMilliseconds: number;
   readonly signIn:
     | { readonly kind: "here"; readonly fix: Fix }
     | { readonly kind: "elsewhere"; readonly cause: string };
 };
 
+const nlmPackage = "nlm (the notebooklm-mcp-cli package)";
 const sessionCheck = ["login", "--check"];
 const named = "nlm login --check";
 const accepted =
@@ -100,28 +101,26 @@ function acceptedReport(stdout: string, account: string): CheckReport {
 }
 
 function reportOf(
-  exit: ProgramExit,
+  exit: FoundProgramExit,
   account: string,
   limit: number,
   signIn: CheckTools["signIn"],
 ): CheckReport {
-  if ("notInstalled" in exit)
+  if (exit.kind === "not-found")
     return personFix(
       "nlm is not on PATH, so the Studio Port cannot reach NotebookLM.",
-      `Install nlm (the notebooklm-mcp-cli package), then run setup again: ${setupCommand}`,
+      `Install ${nlmPackage}, then run setup again: ${setupCommand}`,
     );
-  if ("notStarted" in exit)
-    return waitFor(`nlm did not start: ${removeAccounts(exit.notStarted)}`);
-  if ("unfinished" in exit)
-    return unknownReport(
-      exit.unfinished === "truncated"
-        ? `${named} wrote more output than the Studio Port reads, so its answer is cut short.`
-        : `${named} left a process running after it exited, so the Studio Port cannot trust its answer.`,
-    );
-  if (exit.exitCode === null)
-    return waitFor(
-      `${named} did not finish within its ${String(limit / 1000)}-second time limit.`,
-    );
+  if (exit.kind !== "exited") {
+    const cause = `${unknownCause(exit, {
+      program: "nlm",
+      command: named,
+      reader: "the Studio Port",
+      timeLimit: `${String(limit / 1000)}-second time limit`,
+    })}.`;
+    if (exit.kind === "could-not-tell") return unknownFind(cause, nlmPackage);
+    return exit.kind === "timed-out" ? waitFor(cause) : unknownReport(cause);
+  }
   if (exit.exitCode === 0 && said(exit.stdout, ["Authentication valid"]))
     return acceptedReport(exit.stdout, account);
   if (exit.exitCode === 2 && said(exit.stdout, expiredAnswers))

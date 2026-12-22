@@ -315,17 +315,23 @@ describe(`the drive Keep Adapter over ${RecordedDrive.provisional ? "provisional
 
   test.each([
     {
-      exit: { exitCode: 6, stdout: "", stderr: "made-up denial\n" },
+      exit: {
+        kind: "exited",
+        exitCode: 6,
+        stdout: "",
+        stderr: "made-up denial\n",
+      },
       cause:
         "The Keep Port cannot reach Drive (Drive denied the request: made-up denial)",
     },
     {
-      exit: { exitCode: null, stdout: "", stderr: "" },
+      exit: { kind: "timed-out" },
       cause:
-        "The Keep Port cannot reach Drive (gog did not finish, or wrote more than the Keep Port reads: )",
+        "The Keep Port cannot reach Drive (gog did not finish within its time limit)",
     },
     {
       exit: {
+        kind: "exited",
         exitCode: 1,
         stdout: "",
         stderr: "made-up failure\nsecond line\n",
@@ -333,12 +339,12 @@ describe(`the drive Keep Adapter over ${RecordedDrive.provisional ? "provisional
       cause: "The Keep Port cannot reach Drive (gog exited 1: made-up failure)",
     },
     {
-      exit: { exitCode: 0, stdout: "not json", stderr: "" },
+      exit: { kind: "exited", exitCode: 0, stdout: "not json", stderr: "" },
       cause:
         "The Keep Port cannot reach Drive (gog answered with output that is not JSON)",
     },
-  ])(
-    "ready refuses gog exit $exit.exitCode with its cause",
+  ] as const)(
+    "ready refuses with its cause: $cause",
     async ({ exit, cause }) => {
       const keep = new DriveKeep({
         folder: keepFolder,
@@ -380,6 +386,7 @@ describe(`the drive Keep Adapter over ${RecordedDrive.provisional ? "provisional
       account: { ok: true, value: madeUpAccount },
       gog: () =>
         Promise.resolve({
+          kind: "exited",
           exitCode: 0,
           stdout: '{"files":[{"name":3}]}',
           stderr: "",
