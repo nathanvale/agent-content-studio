@@ -176,7 +176,7 @@ export function partialStation<const I extends string>(
   identity: I,
   rerun: string,
 ) {
-  const repair = resumeRepair(rerun);
+  const repair = `Do what the message names first. Only when it names nothing else, run state report to see the change, then run ${rerun} with the same key; it finds what was done before doing anything again.`;
   return station(causes, {
     ...words(
       identity,

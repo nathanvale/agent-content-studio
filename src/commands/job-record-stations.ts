@@ -18,9 +18,10 @@ function jobNotRecordedStation<const I extends string>(identity: I) {
   });
 }
 
-function jobNotListedStation<const I extends string>(identity: I) {
-  const repair =
-    "Run the same command again first, because a Studio can list a Job late. If the Job is still not listed, start a new Run: run artifact make without --run, and promote the new Preview.";
+function jobNotListedStation<const I extends string>(
+  identity: I,
+  repair: string,
+) {
   return station(causes, {
     ...words(
       identity,
@@ -34,9 +35,12 @@ function jobNotListedStation<const I extends string>(identity: I) {
   });
 }
 
-export function jobRecordStations<const I extends string>(identity: I) {
+export function jobRecordStations<const I extends string>(
+  identity: I,
+  notListedRepair: string,
+) {
   return [
-    jobNotListedStation(identity),
+    jobNotListedStation(identity, notListedRepair),
     jobNotRecordedStation(identity),
   ] as const;
 }

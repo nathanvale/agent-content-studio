@@ -208,7 +208,10 @@ export function artifactPromote(
       signInStation(identity),
       sourceChangedStation(identity),
       settingsChangedStation(identity),
-      ...jobRecordStations(identity),
+      ...jobRecordStations(
+        identity,
+        "Run the same command again first, because a Studio can list a Job late. If the Job is still not listed, start a new Run: run artifact make without --run, and promote the new Preview.",
+      ),
       ...studioJobStations(identity, {
         rerun: "artifact promote <artifact>",
         failedRepair:

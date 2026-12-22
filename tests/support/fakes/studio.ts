@@ -37,6 +37,7 @@ export class FakeStudio implements StudioPort {
   rateLimitCreates: number;
   listing: "listed" | "unlisted" = "listed";
   onTick: (() => void) | undefined;
+  findsBeforeUnlisting: number | undefined;
   private createGate:
     | { readonly reached: () => void; readonly released: Promise<void> }
     | undefined;
@@ -131,6 +132,10 @@ export class FakeStudio implements StudioPort {
 
   findJob(requestKey: string): Promise<Job | undefined> {
     this.calls.push(`findJob ${requestKey}`);
+    if (this.findsBeforeUnlisting !== undefined) {
+      if (this.findsBeforeUnlisting === 0) this.listing = "unlisted";
+      else this.findsBeforeUnlisting -= 1;
+    }
     const held =
       this.listing === "listed" ? this.jobs.get(requestKey) : undefined;
     return Promise.resolve(held === undefined ? undefined : this.view(held));

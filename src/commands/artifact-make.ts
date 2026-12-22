@@ -73,6 +73,18 @@ function makeBlock(catalogue: Catalogue, key: ArtifactKey): MakeRefusal | null {
       };
 }
 
+function jobRefusalMessage(
+  catalogue: Catalogue,
+  run: RunKey,
+  refusal: { readonly causeCode: string; readonly message: string },
+): string {
+  const key = ArtifactKey.forRun(run);
+  return refusal.causeCode === "DOMAIN_JOB_NOT_LISTED" &&
+    catalogue.artifact(key).kind === "found"
+    ? `The Studio does not list the Job of Run ${run.text}, and Preview ${key.text} is already recorded for that Run. Run artifact promote ${key.text} to use it; start a new Run with artifact make without --run only to make another Preview.`
+    : refusal.message;
+}
+
 async function makePreview(
   transaction: MakeRecorder,
   found: {
@@ -179,7 +191,10 @@ export function artifactMake(
       sourceStation(identity),
       sourceChangedStation(identity),
       settingsChangedStation(identity),
-      ...jobRecordStations(identity),
+      ...jobRecordStations(
+        identity,
+        "If state report shows a Preview for this Run, promote it with artifact promote. Otherwise run the same command again first, because a Studio can list a Job late. If the Job is still not listed, start a new Run: run artifact make without --run, and promote the new Preview.",
+      ),
       runKeyStation(identity),
       packStation(identity),
       notPreviewStation(identity),
@@ -229,7 +244,11 @@ export function artifactMake(
         sourceSha256: source.sha256,
         settings,
       });
-      if (!start.ok) return refuse(start.causeCode, start.message);
+      if (!start.ok)
+        return refuse(
+          start.causeCode,
+          jobRefusalMessage(catalogue, run.value, start),
+        );
       let made: Awaited<ReturnType<typeof makePreview>> = {};
       const outcome = await state.transaction(
         context.state,
@@ -267,7 +286,10 @@ export function artifactMake(
       const facts = { idempotencyKey: run.value.text };
       if (proof.transactionState === "unchanged")
         return made.refusal
-          ? refuse(made.refusal.causeCode, made.refusal.message)
+          ? refuse(
+              made.refusal.causeCode,
+              jobRefusalMessage(catalogue, run.value, made.refusal),
+            )
           : refuse(
               "DOMAIN_STATE_UNAVAILABLE",
               `Nothing was made for Run ${run.value.text}.`,
