@@ -1,5 +1,6 @@
 import { join } from "node:path";
-import { programOutputs } from "./program-text.ts";
+import type { ProgramExit } from "../../../src/doctor/rules.ts";
+import { programExitOf, programOutputs } from "./program-text.ts";
 import type { HandMade } from "./program-text.ts";
 
 export type SignInOutput =
@@ -66,15 +67,15 @@ export class HandMadeStudioCheck {
   readonly nlm = (
     args: readonly string[],
     timeoutMilliseconds: number,
-  ): Promise<Omit<HandMade, "args">> => {
+  ): Promise<ProgramExit> => {
     this.calls.push({ args: [...args], timeoutMilliseconds });
-    const { args: recorded, ...output } = studioSignInOutput(this.output);
-    if (JSON.stringify(args) !== JSON.stringify(recorded))
+    const output = studioSignInOutput(this.output);
+    if (JSON.stringify(args) !== JSON.stringify(output.args))
       return Promise.reject(
         new Error(
-          `The hand-made nlm has no ${this.output} output for ${args.join(" ")}; its fixture answers only ${recorded.join(" ")}.`,
+          `The hand-made nlm has no ${this.output} output for ${args.join(" ")}; its fixture answers only ${output.args.join(" ")}.`,
         ),
       );
-    return Promise.resolve(output);
+    return Promise.resolve(programExitOf(output));
   };
 }

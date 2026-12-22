@@ -1,35 +1,64 @@
 import { isAbsolute } from "node:path";
 import { boundary } from "agent-cli-kernel";
-import { programDetails } from "agent-cli-kernel/addons/programs";
-import type { ProgramRun } from "../doctor/rules.ts";
+import { unknownCause } from "../doctor/rules.ts";
+import type { ProgramFound, ProgramRun } from "../doctor/rules.ts";
+import { removeAccounts } from "../shared/account-text.ts";
+import { programExit } from "./program-exit.ts";
 
-export type ProgramFind = (run: ProgramRun) => Promise<string | null>;
+export type ProgramFind = (run: ProgramRun) => Promise<ProgramFound>;
+
+const limit = { milliseconds: 10_000, said: "10-second time limit" };
+
+function hasNone(line: string, tool: string): boolean {
+  const said = line.replace(/^mise ERROR /, "");
+  return said.startsWith(`${tool} is not a mise bin`);
+}
 
 export async function findFromMise(
   root: string,
   run: ProgramRun,
   misePath: string | null,
   tool: string,
-): Promise<string | null> {
-  if (misePath === null) return null;
-  const ran = await run({
-    executable: boundary.path(misePath),
-    args: ["which", tool],
-    workingFolder: boundary.path(root),
-    timeoutMilliseconds: 10_000,
-    outputLimitBytes: 1_048_576,
-    shutdownMilliseconds: 2_000,
+): Promise<ProgramFound> {
+  if (misePath === null) return { kind: "not-found" };
+  const command = `mise which ${tool}`;
+  const untold = (cause: string): ProgramFound => ({
+    kind: "could-not-tell",
+    cause: `${tool} is not on PATH, and Content Studio cannot tell whether mise has it: ${cause}`,
   });
-  if (
-    ran.kind !== "ran" ||
-    !ran.terminationConfirmed ||
-    programDetails(ran)?.timedOut !== false ||
-    ran.outputTruncated ||
-    ran.exitCode !== 0
-  )
-    return null;
-  const path = ran.stdout.trim();
-  return isAbsolute(path) ? path : null;
+  const exit = programExit(
+    await run({
+      executable: boundary.path(misePath),
+      args: ["which", tool],
+      workingFolder: boundary.path(root),
+      timeoutMilliseconds: limit.milliseconds,
+      outputLimitBytes: 1_048_576,
+      shutdownMilliseconds: 2_000,
+    }),
+  );
+  if (exit.kind !== "exited")
+    return untold(
+      unknownCause(exit, {
+        program: "mise",
+        command,
+        reader: "Content Studio",
+        timeLimit: limit.said,
+      }),
+    );
+  if (exit.exitCode !== 0) {
+    const lines = Bun.stripANSI(exit.stderr).trim().split("\n");
+    if (lines.some((line) => hasNone(line, tool))) return { kind: "not-found" };
+    const said = removeAccounts(lines[0] ?? "")
+      .trim()
+      .replace(/\.$/, "");
+    return untold(
+      `${command} exited ${String(exit.exitCode)}${said === "" ? " and printed no reason" : `: ${said}`}`,
+    );
+  }
+  const path = exit.stdout.trim();
+  return isAbsolute(path)
+    ? { kind: "found", path }
+    : untold(`${command} printed no absolute path`);
 }
 
 export function programFind(
@@ -37,11 +66,15 @@ export function programFind(
   misePath: string | null,
   tool: string,
 ): ProgramFind {
-  return async (run) =>
-    Bun.which(tool) ?? (await findFromMise(root, run, misePath, tool));
+  return async (run) => {
+    const path = Bun.which(tool);
+    return path === null
+      ? await findFromMise(root, run, misePath, tool)
+      : { kind: "found", path };
+  };
 }
 
 export function keepFind(find: ProgramFind): ProgramFind {
-  let found: Promise<string | null> | undefined;
+  let found: Promise<ProgramFound> | undefined;
   return (run) => (found ??= find(run));
 }

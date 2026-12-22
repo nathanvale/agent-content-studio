@@ -162,7 +162,7 @@ test("nlm that writes more than the Studio Port reads gives unknown naming the c
   }).run(["doctor"]);
   expect(result.exitCode, result.message).toBe(75);
   expect(result.message).toContain(
-    "studio.signed-in unknown: nlm login --check wrote more output than the Studio Port reads, so its answer is cut short.",
+    "studio.signed-in unknown: nlm login --check gave only part of its output: it wrote more than the Studio Port reads, or another process kept that output open.",
   );
   expect(result.message).not.toContain("time limit");
   expect(result.message).not.toContain("online");

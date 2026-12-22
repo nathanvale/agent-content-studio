@@ -357,7 +357,9 @@ async function record(): Promise<number> {
       "settings.json",
       JSON.stringify({ "keep-folder": folder, "keep-account": chosen }),
     );
-    const adapter = driveKeepFor(work, () => Promise.resolve(gog));
+    const adapter = driveKeepFor(work, () =>
+      Promise.resolve({ kind: "found", path: gog }),
+    );
     if (adapter.kind !== "per-run")
       throw refused(
         "The drive Keep Adapter is not per-run",

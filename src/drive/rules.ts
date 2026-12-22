@@ -1,16 +1,9 @@
 import type { Parsed, Refused } from "../settings/rules.ts";
 import { fieldOf } from "../settings/rules.ts";
+import { unknownCause } from "../doctor/rules.ts";
+import type { FoundProgramExit } from "../doctor/rules.ts";
 
-type GogRan = {
-  readonly exitCode: number | null;
-  readonly stdout: string;
-  readonly stderr: string;
-};
-
-type GogExit =
-  | GogRan
-  | { readonly notStarted: string }
-  | { readonly notInstalled: true };
+type GogRan = Extract<FoundProgramExit, { readonly kind: "exited" }>;
 
 type GogAnswer =
   | { readonly kind: "answered"; readonly json: unknown }
@@ -96,10 +89,38 @@ function readJson(stdout: string): Parsed<unknown> {
   }
 }
 
-export function decodeDrive(exit: GogExit): GogAnswer {
-  if ("notInstalled" in exit) return { kind: "not-installed" };
-  if ("notStarted" in exit)
-    return { kind: "not-started", cause: exit.notStarted };
+export function decodeDrive(exit: FoundProgramExit): GogAnswer {
+  switch (exit.kind) {
+    case "exited":
+      return decodeRan(exit);
+    case "not-found":
+      return { kind: "not-installed" };
+    case "not-started":
+      return { kind: "not-started", cause: exit.reason };
+    case "could-not-tell":
+      return { kind: "not-started", cause: exit.cause };
+    case "cut-short":
+    case "timed-out":
+    case "signalled":
+    case "left-running":
+    case "unstopped":
+      return {
+        kind: "refused",
+        cause: unknownCause(exit, {
+          program: "gog",
+          command: "gog",
+          reader: "the Keep Port",
+          timeLimit: "time limit",
+        }),
+      };
+    default: {
+      const unhandled: never = exit;
+      return unhandled;
+    }
+  }
+}
+
+function decodeRan(exit: GogRan): GogAnswer {
   const message = errorMessage(exit);
   const detail = firstLine(message);
   switch (exit.exitCode) {
@@ -126,11 +147,6 @@ export function decodeDrive(exit: GogExit): GogAnswer {
       return { kind: "missing", cause: detail };
     case deniedExit:
       return { kind: "refused", cause: `Drive denied the request: ${detail}` };
-    case null:
-      return {
-        kind: "refused",
-        cause: `gog did not finish, or wrote more than the Keep Port reads: ${detail}`,
-      };
     default:
       return {
         kind: "refused",

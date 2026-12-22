@@ -1,4 +1,5 @@
 import { join } from "node:path";
+import type { ProgramFound } from "../../src/doctor/rules.ts";
 import { boundedWait } from "./bounded-wait.ts";
 
 const pipeName = "started.pipe";
@@ -50,10 +51,16 @@ export async function startedProgram(
   }
 }
 
-export function foundAt(path: string | null): () => Promise<string | null> {
-  return () => Promise.resolve(path);
+export function foundAt(path: string | null): () => Promise<ProgramFound> {
+  return () =>
+    Promise.resolve(
+      path === null ? { kind: "not-found" } : { kind: "found", path },
+    );
 }
 
+export const miseWhichFindsNone =
+  'if [ "$1" = which ]; then echo "mise ERROR $2 is not a mise bin. Perhaps you need to install it first." >&2; exit 1; fi';
+
 export function notInstalled() {
-  return Promise.resolve({ notInstalled: true as const });
+  return Promise.resolve({ kind: "not-found" as const });
 }

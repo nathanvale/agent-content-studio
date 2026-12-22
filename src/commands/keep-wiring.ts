@@ -8,7 +8,7 @@ import type { ProgramRequest, ProgramResult } from "agent-cli-kernel";
 import { DriveKeep } from "../drive/keep.ts";
 import { driveKeepChecks } from "../drive/keep-checks.ts";
 import { parseStrictJson } from "../catalogue/strict-text.ts";
-import type { BytesQuestion } from "../doctor/rules.ts";
+import type { BytesQuestion, FoundProgramExit } from "../doctor/rules.ts";
 import { googleClientCause } from "../drive/google-client.ts";
 import { keepFixes } from "../drive/keep-fixes.ts";
 import { localSignIn } from "../shared/local-sign-in.ts";
@@ -17,6 +17,7 @@ import { programEnvironment } from "./program-environment.ts";
 import type { Environment } from "./program-environment.ts";
 import { keepFind } from "./program-find.ts";
 import type { ProgramFind } from "./program-find.ts";
+import { programExit } from "./program-exit.ts";
 import { programStart } from "./program-start.ts";
 import { keepCheckSettings, keepSettingsFromState } from "./keep-settings.ts";
 import { keepStateFor } from "./keep-state.ts";
@@ -72,29 +73,22 @@ function gogThrough(
   find: ProgramFind,
   environment: Record<string, string>,
 ) {
-  return async (args: readonly string[], timeoutMilliseconds: number) => {
-    const path = await find(start);
-    if (path === null) return { notInstalled: true as const };
-    const ran = await start({
-      executable: boundary.path(path),
-      args,
-      environment,
-      timeoutMilliseconds,
-      outputLimitBytes: 4_194_304,
-      shutdownMilliseconds: 2_000,
-    });
-    if (ran.kind === "not-started")
-      return { notStarted: `${ran.code}: ${ran.message}` };
-    const unfinished = ran.outputTruncated
-      ? "gog wrote more output than the Keep Port reads"
-      : ran.terminationConfirmed
-        ? undefined
-        : "gog left a process running after it exited, so the Keep Port cannot trust its answer";
-    return {
-      exitCode: unfinished === undefined ? ran.exitCode : null,
-      stdout: ran.stdout,
-      stderr: unfinished ?? ran.stderr,
-    };
+  return async (
+    args: readonly string[],
+    timeoutMilliseconds: number,
+  ): Promise<FoundProgramExit> => {
+    const found = await find(start);
+    if (found.kind !== "found") return found;
+    return programExit(
+      await start({
+        executable: boundary.path(found.path),
+        args,
+        environment,
+        timeoutMilliseconds,
+        outputLimitBytes: 4_194_304,
+        shutdownMilliseconds: 2_000,
+      }),
+    );
   };
 }
 

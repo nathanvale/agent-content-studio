@@ -8,6 +8,7 @@ import { programEnvironment } from "./program-environment.ts";
 import type { Environment } from "./program-environment.ts";
 import { keepFind } from "./program-find.ts";
 import type { ProgramFind } from "./program-find.ts";
+import { programExit } from "./program-exit.ts";
 import { programStart } from "./program-start.ts";
 import type { Wiring } from "./wiring.ts";
 
@@ -48,25 +49,18 @@ export function studioSignInChecksFor(
             cause: screen.cause,
           },
       nlm: async (args, timeoutMilliseconds) => {
-        const path = await nlm(inspect);
-        if (path === null) return { notInstalled: true };
-        const ran = await inspect({
-          executable: boundary.path(path),
-          args,
-          environment: nlmEnvironment,
-          timeoutMilliseconds,
-          outputLimitBytes: 65_536,
-          shutdownMilliseconds: 2_000,
-        });
-        if (ran.kind === "not-started")
-          return { notStarted: `${ran.code}: ${ran.message}` };
-        if (ran.outputTruncated) return { unfinished: "truncated" };
-        if (!ran.terminationConfirmed) return { unfinished: "unconfirmed" };
-        return {
-          exitCode: ran.exitCode,
-          stdout: ran.stdout,
-          stderr: ran.stderr,
-        };
+        const found = await nlm(inspect);
+        if (found.kind !== "found") return found;
+        return programExit(
+          await inspect({
+            executable: boundary.path(found.path),
+            args,
+            environment: nlmEnvironment,
+            timeoutMilliseconds,
+            outputLimitBytes: 65_536,
+            shutdownMilliseconds: 2_000,
+          }),
+        );
       },
       timeoutMilliseconds: limits.timeoutMilliseconds,
     });

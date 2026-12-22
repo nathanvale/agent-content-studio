@@ -7,6 +7,7 @@ import {
   studioAccount,
   studioSignInOutput,
 } from "./support/fakes/studio-checks.ts";
+import { miseWhichFindsNone } from "./support/program-ready.ts";
 import { testFolder } from "./support/test-folder.ts";
 
 setDefaultTimeout(60_000);
@@ -36,7 +37,11 @@ async function throughCli(
     ].join("\n"),
     { mode: 0o755 },
   );
-  writeFileSync(join(root, "mise"), "#!/bin/sh\necho '{}'\n", { mode: 0o755 });
+  writeFileSync(
+    join(root, "mise"),
+    `#!/bin/sh\n${miseWhichFindsNone}\necho '{}'\n`,
+    { mode: 0o755 },
+  );
   const child = Bun.spawn([process.execPath, cli, ...args], {
     cwd: root,
     env: {

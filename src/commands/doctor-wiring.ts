@@ -7,11 +7,12 @@ import { decodeStrict } from "../catalogue/strict-text.ts";
 import { localChecks } from "../doctor/local.ts";
 import type { Checkout, ToolList } from "../doctor/local.ts";
 import { setupChecks } from "../doctor/rules.ts";
-import type { FixEnding, FixProgram } from "../doctor/rules.ts";
+import type { FixEnding, FixProgram, ProgramFound } from "../doctor/rules.ts";
 import { publishChecks } from "../publish/rules.ts";
 import { removeAccounts } from "../shared/account-text.ts";
 import type { Ports } from "../shared/ports.ts";
 import { findFromMise } from "./program-find.ts";
+import { programExit } from "./program-exit.ts";
 import { programEnding } from "./program-start.ts";
 import type { Wiring } from "./wiring.ts";
 
@@ -66,19 +67,23 @@ function fixProgramOf(
 ): FixProgram {
   return async (change, tool, args) => {
     const misePath = paths.get("mise") ?? null;
-    const path =
-      paths.get(tool) ??
-      (tool === "mise"
-        ? null
-        : await findFromMise(root, change, misePath, tool));
-    if (path === null)
+    const path = paths.get(tool) ?? null;
+    const found: ProgramFound =
+      path !== null
+        ? { kind: "found", path }
+        : tool === "mise"
+          ? { kind: "not-found" }
+          : await findFromMise(root, change, misePath, tool);
+    if (found.kind === "could-not-tell")
+      return { kind: "unconfirmed", cause: `${found.cause}.` };
+    if (found.kind === "not-found")
       return {
         kind: "unconfirmed",
         cause: `${tool} is not on PATH${tool === "mise" ? "" : ", and mise which found none for this repository"}.`,
       };
     return endingOf(
       [tool, ...args].join(" "),
-      await change(requestOf(root, path, args, installMilliseconds)),
+      await change(requestOf(root, found.path, args, installMilliseconds)),
     );
   };
 }
@@ -96,28 +101,17 @@ export function checkoutChecks(
     const checkout: Checkout = {
       async listTools(): Promise<ToolList> {
         if (misePath === null) return { kind: "missing" };
-        const ran = await inspect({
-          executable: boundary.path(misePath),
-          args: ["ls", "--local", "--current", "--json"],
-          workingFolder: boundary.path(root),
-          timeoutMilliseconds: limits.timeoutMilliseconds,
-          outputLimitBytes: 1_048_576,
-          shutdownMilliseconds: 2_000,
-        });
-        if (ran.kind === "not-started")
-          return { kind: "not-started", reason: ran.message };
-        if (
-          ran.outputTruncated ||
-          !ran.terminationConfirmed ||
-          ran.exitCode === null
-        )
-          return { kind: "unfinished" };
-        return {
-          kind: "listed",
-          exitCode: ran.exitCode,
-          stdout: ran.stdout,
-          stderr: ran.stderr,
-        };
+        const exit = programExit(
+          await inspect({
+            executable: boundary.path(misePath),
+            args: ["ls", "--local", "--current", "--json"],
+            workingFolder: boundary.path(root),
+            timeoutMilliseconds: limits.timeoutMilliseconds,
+            outputLimitBytes: 1_048_576,
+            shutdownMilliseconds: 2_000,
+          }),
+        );
+        return exit.kind === "exited" ? { ...exit, kind: "listed" } : exit;
       },
       readLockfile() {
         const read = readRootedFile(root, "bun.lock", lockfileLimitBytes);

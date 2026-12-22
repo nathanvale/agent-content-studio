@@ -21,7 +21,8 @@ function keepAnswering(extra: string): DriveKeep {
   return new DriveKeep({
     folder: keepFolder,
     account: { ok: true, value: madeUpAccount },
-    gog: () => Promise.resolve({ exitCode: 0, stdout, stderr: "" }),
+    gog: () =>
+      Promise.resolve({ kind: "exited", exitCode: 0, stdout, stderr: "" }),
     write: noWrite,
     stage: new RecordedDrive().stage,
   });

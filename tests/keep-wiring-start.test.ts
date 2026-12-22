@@ -23,13 +23,34 @@ describe("the drive Keep Adapter when gog cannot start", () => {
           kind: "not-started" as const,
           program: "/made-up/bin/gog",
           code: "ENOENT",
-          message: "no such file",
+          message: "ENOENT: no such file",
         });
       const made = adapter.make({ inspect: unstarted, write: unstarted });
       if (!made.ok) throw new Error(made.cause);
       expect(await made.value.ready()).toEqual({
         kind: "refused",
         cause: "gog did not start (ENOENT: no such file)",
+        repair:
+          "Check that gog is installed and runs from a terminal, then run this command again.",
+      });
+    } finally {
+      rmSync(home, { recursive: true, force: true });
+    }
+  });
+  test("a gog that mise could not look for is refused with a repair that says to check it is installed", async () => {
+    const home = testFolder("keep-wiring-");
+    try {
+      writeFileSync(join(home, "settings.json"), settings);
+      const adapter = driveKeepFor(home, () =>
+        Promise.resolve({ kind: "could-not-tell", cause: "made-up cause" }),
+      );
+      if (adapter.kind !== "per-run") throw new Error("not per-run");
+      const noRun = () => Promise.reject(new Error("no program runs here"));
+      const made = adapter.make({ inspect: noRun, write: noRun });
+      if (!made.ok) throw new Error(made.cause);
+      expect(await made.value.ready()).toEqual({
+        kind: "refused",
+        cause: "gog did not start (made-up cause)",
         repair:
           "Check that gog is installed and runs from a terminal, then run this command again.",
       });
