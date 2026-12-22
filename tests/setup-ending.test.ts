@@ -10,9 +10,12 @@ function lockJournal(stateRoot: string): void {
   chmodSync(join(operations, operation ?? "", "events"), 0o400);
 }
 
+const ended: FixEnding = { kind: "ended", exitCode: 0, said: "" };
+
 function mac(act: {
   readonly underLock?: (stateRoot: string) => void;
   readonly fix?: (stateRoot: string) => void;
+  readonly ending?: FixEnding;
 }) {
   const ran: string[] = [];
   let looks = 0;
@@ -30,11 +33,7 @@ function mac(act: {
             run: async (): Promise<FixEnding> => {
               ran.push("made-up fix");
               act.fix?.(studio.stateRoot);
-              return await Promise.resolve({
-                kind: "ended",
-                exitCode: 0,
-                said: "",
-              });
+              return await Promise.resolve(act.ending ?? ended);
             },
           },
           look: () =>
@@ -87,8 +86,9 @@ test("work that stops before its first Fix changed nothing, lists no Fix and nam
   const { studio, ran } = mac({ underLock: throwing("made-up look crash") });
   const result = await studio.run(["setup"]);
   expect(result).toMatchObject({
-    causeCode: "DOMAIN_STATE_UNAVAILABLE",
+    causeCode: "DOMAIN_STEP_FAILED",
     transactionState: "unchanged",
+    exitCode: 3,
   });
   expect(ran).toEqual([]);
   expect(result.message).toContain(
@@ -104,5 +104,54 @@ test("a Fix that ran before Setup lost its own record stays listed as run, with 
     effects: { completed: ["packages.locked"] },
   });
   expect(result.message).toContain("Setup ran packages.locked.");
+  expect(result.message).toContain("Setup could not write its record");
+});
+
+test("a Fix that throws while Setup also loses its own record shows both reasons, each once", async () => {
+  const { studio } = mac({
+    fix: (stateRoot) => {
+      lockJournal(stateRoot);
+      throw new Error("made-up crash");
+    },
+  });
+  const { message } = await studio.run(["setup"]);
+  expect(message).toContain("Setup stopped early: made-up crash.");
+  expect(message.match(/EACCES/g)).toHaveLength(1);
+  expect(message).toContain("Setup could not write its record of this run");
+});
+
+test("a lost record alone is one reason, not two", async () => {
+  const { studio } = mac({ underLock: lockJournal });
+  const { message } = await studio.run(["setup"]);
+  expect(message).not.toContain("Setup stopped early");
+  expect(message.match(/EACCES/g)).toHaveLength(1);
+});
+
+test("a saved Setting is reported as saved when its note cannot be removed, with the note's file named", async () => {
+  const { studio } = mac({
+    ending: {
+      kind: "setting",
+      setting: "keep-folder",
+      value: "made-up-keep-folder-01",
+      saved: () => ({ kind: "stuck", said: "Delete made-up-note." }),
+    },
+  });
+  const result = await studio.run(["setup"]);
+  expect(result).toMatchObject({ causeCode: "DOMAIN_SETUP_UNFINISHED" });
+  expect(result.message).toContain(
+    "Setup ran packages.locked and wrote keep-folder. Delete made-up-note.",
+  );
+});
+
+test("work that stops before its first Fix while Setup also loses its own record shows both reasons", async () => {
+  const { studio } = mac({
+    underLock: (stateRoot) => {
+      lockJournal(stateRoot);
+      throw new Error("made-up look crash");
+    },
+  });
+  const result = await studio.run(["setup"]);
+  expect(result).toMatchObject({ causeCode: "DOMAIN_CHANGE_UNCONFIRMED" });
+  expect(result.message).toContain("Setup stopped early: made-up look crash.");
   expect(result.message).toContain("Setup could not write its record");
 });

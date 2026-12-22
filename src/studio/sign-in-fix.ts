@@ -18,6 +18,10 @@ function forPerson(said: string): FixEnding {
   return { kind: "person", said, signIns: "go-on" };
 }
 
+function unconfirmed(cause: string): FixEnding {
+  return { kind: "unconfirmed", cause };
+}
+
 const unreadableProfile = forPerson(
   `nlm did not say which account its default NotebookLM profile holds, so Setup started no sign-in that could replace it. Look with nlm login profile list and nlm doctor, then run ${setupCommand} again.`,
 );
@@ -35,11 +39,11 @@ export function studioSignInFix(tools: FixTools): Fix {
       ["config", "get", "auth.default_profile"],
       limits,
     );
-    if (named.kind === "unconfirmed") return named;
+    if ("cause" in named) return unconfirmed(named.cause);
     if (named.kind !== "exited" || named.truncated || named.exitCode !== 0)
       return unreadableProfile;
     const listed = await start(change, ["login", "profile", "list"], limits);
-    if (listed.kind === "unconfirmed") return listed;
+    if ("cause" in listed) return unconfirmed(listed.cause);
     if (listed.kind !== "exited" || listed.truncated || listed.exitCode !== 0)
       return unreadableProfile;
     const saved = profileAccountIn(listed.stdout, named.stdout.trim());
@@ -75,7 +79,7 @@ export function studioSignInFix(tools: FixTools): Fix {
       const ends = now() + limitMilliseconds;
       for (let left = limitMilliseconds; left > 0; left = ends - now()) {
         const ran = await start(change, signIn, { timeoutMilliseconds: left });
-        if (ran.kind === "unconfirmed") return ran;
+        if ("cause" in ran) return unconfirmed(ran.cause);
         if (ran.kind === "timed-out") break;
         if (ran.exitCode === 0) return { kind: "ended", exitCode: 0, said: "" };
         if (!ran.stdout.includes("Login timeout"))

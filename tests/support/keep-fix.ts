@@ -1,5 +1,6 @@
 import type { ProgramEnding } from "../../src/doctor/rules.ts";
 import { keepFixes } from "../../src/drive/keep-fixes.ts";
+import type { FolderState } from "../../src/drive/keep-fixes.ts";
 import { keepAccount, keepCheckOutput } from "./fakes/keep-checks-gog.ts";
 
 type Tools = Parameters<typeof keepFixes>[0];
@@ -15,6 +16,18 @@ export function endingFrom(fixture: string): ProgramEnding {
   };
 }
 
+export const madeUpNote = "keep-folder-asked-0123456789abcdef";
+
+export function folderStateWith(state: Partial<FolderState> = {}) {
+  return (): FolderState => ({
+    file: madeUpNote,
+    asked: () => ({ kind: "not-asked" }),
+    ask: () => "claimed",
+    release: () => ({ kind: "released" }),
+    ...state,
+  });
+}
+
 export async function ranKeepFix(
   id: keyof ReturnType<typeof keepFixes>,
   endings: readonly ProgramEnding[],
@@ -25,12 +38,7 @@ export async function ranKeepFix(
   const fix = keepFixes({
     account: { ok: true, value: keepAccount },
     folderUnset: true,
-    folderState: () => ({
-      asked: () => ({ kind: "not-asked" }),
-      ask: () => "claimed",
-      release: () => ({ kind: "released" }),
-      saved: () => undefined,
-    }),
+    folderState: folderStateWith(),
     client: new TextEncoder().encode("{}"),
     start: (_change, args) => {
       asked.push(args.join(" "));

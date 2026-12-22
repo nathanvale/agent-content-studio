@@ -79,7 +79,9 @@ export type FixEnding =
       readonly kind: "setting";
       readonly setting: FixSetting;
       readonly value: string;
-      readonly saved?: () => void;
+      readonly saved?: () =>
+        | { readonly kind: "released" }
+        | { readonly kind: "stuck"; readonly said: string };
     }
   | { readonly kind: "unconfirmed"; readonly cause: string };
 
@@ -150,6 +152,11 @@ export type ProgramEnding =
       readonly truncated: boolean;
     }
   | { readonly kind: "timed-out" }
+  | {
+      readonly kind: "not-started";
+      readonly cause: string;
+      readonly repair: string;
+    }
   | { readonly kind: "unconfirmed"; readonly cause: string };
 
 export type StartProgram = (

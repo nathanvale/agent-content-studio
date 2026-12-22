@@ -89,16 +89,19 @@ function readJson(stdout: string): Parsed<unknown> {
   }
 }
 
-export function decodeDrive(exit: FoundProgramExit): GogAnswer {
+export function decodeDrive(
+  exit: FoundProgramExit,
+  hide: (text: string) => string,
+): GogAnswer {
   switch (exit.kind) {
     case "exited":
-      return decodeRan(exit);
+      return decodeRan(exit, hide);
     case "not-found":
       return { kind: "not-installed" };
     case "not-started":
-      return { kind: "not-started", cause: exit.reason };
+      return { kind: "not-started", cause: hide(exit.reason) };
     case "could-not-tell":
-      return { kind: "not-started", cause: exit.cause };
+      return { kind: "not-started", cause: hide(exit.cause) };
     case "cut-short":
     case "timed-out":
     case "signalled":
@@ -120,9 +123,9 @@ export function decodeDrive(exit: FoundProgramExit): GogAnswer {
   }
 }
 
-function decodeRan(exit: GogRan): GogAnswer {
+function decodeRan(exit: GogRan, hide: (text: string) => string): GogAnswer {
   const message = errorMessage(exit);
-  const detail = firstLine(message);
+  const detail = firstLine(hide(message));
   switch (exit.exitCode) {
     case 0: {
       const json = readJson(exit.stdout);

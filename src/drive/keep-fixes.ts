@@ -7,13 +7,14 @@ import type {
 } from "../doctor/rules.ts";
 import { setupCommand, timeoutText } from "../doctor/rules.ts";
 import type { SettingRead } from "../settings/rules.ts";
-import { removeAccounts } from "../shared/account-text.ts";
+import { removeKeepAccount } from "../shared/account-text.ts";
 import type { LocalSignIn } from "../shared/local-sign-in.ts";
 import { fieldOf } from "../settings/rules.ts";
 import { decodeDrive, parseDrive } from "./rules.ts";
 import { accountStatusOf, signInFlags, signInText } from "./sign-ins.ts";
 
 export type FolderState = {
+  readonly file: string;
   readonly asked: () =>
     | { readonly kind: "asked" | "not-asked" }
     | { readonly kind: "unreadable"; readonly cause: string };
@@ -21,7 +22,6 @@ export type FolderState = {
   readonly release: () =>
     | { readonly kind: "released" }
     | { readonly kind: "stuck"; readonly cause: string };
-  readonly saved: () => void;
 };
 
 type FixTools = {
@@ -46,15 +46,20 @@ const approvedWords = [
   "fetch authorized email",
 ];
 const googleSignIn = "https://accounts.google.com/";
-const askedFile = "its keep-folder-asked file";
+const makeByHand = `look in Drive for a folder named ${folderName}. If it is there, put its ID in the keep-folder Setting. If it is not, run gog --account <keep-account> drive mkdir "${folderName}". Then ${again}.`;
 const gogExits = { usage: 2, signedOut: 4, denied: 6, noClient: 10 } as const;
-const exitsThatMakeNothing: readonly number[] = Object.values(gogExits);
+const gogCrash = /^(?:panic|fatal error): /m;
+const noStoredSignIn = /^(?:No auth for drive |Secret not found in keyring )/;
 
 function forPerson(
   said: string,
   signIns: "go-on" | "stop" = "go-on",
 ): FixEnding {
   return { kind: "person", said, signIns };
+}
+
+function unconfirmed(cause: string): FixEnding {
+  return { kind: "unconfirmed", cause };
 }
 
 function jsonFrom(ran: ProgramEnding): unknown {
@@ -78,7 +83,7 @@ type DriveAnswer =
       readonly ids: readonly string[];
     }
   | {
-      readonly kind: "refused" | "unclear";
+      readonly kind: "not-sent" | "refused" | "unclear";
       readonly cause: string;
       readonly repair: string;
     }
@@ -110,11 +115,41 @@ function driveRepair(answer: Unanswered, denied: boolean): string {
   }
 }
 
+function refusalKind(
+  exitCode: number | null,
+  stderr: string,
+  cause: string,
+): "not-sent" | "refused" | "unclear" {
+  switch (exitCode) {
+    case gogExits.usage:
+      return gogCrash.test(stderr) ? "unclear" : "not-sent";
+    case gogExits.noClient:
+      return "not-sent";
+    case gogExits.signedOut:
+      return noStoredSignIn.test(cause) ? "not-sent" : "refused";
+    case gogExits.denied:
+      return "refused";
+    case null:
+    default:
+      return "unclear";
+  }
+}
+
 function driveAnswer(ran: ProgramEnding, account: string): DriveAnswer {
   if (ran.kind === "unconfirmed") return ran;
+  const hide = (text: string) => removeKeepAccount(text, account);
+  if (ran.kind === "not-started")
+    return {
+      kind: "not-sent",
+      cause: `${hide(ran.cause).replace(/\.$/, "")}.`,
+      repair: ran.repair,
+    };
   const cutShort = ran.kind === "exited" && ran.truncated;
   const exitCode = ran.kind === "exited" && !cutShort ? ran.exitCode : null;
-  const answer = decodeDrive(cutShort ? { ...ran, kind: "cut-short" } : ran);
+  const answer = decodeDrive(
+    cutShort ? { ...ran, kind: "cut-short" } : ran,
+    hide,
+  );
   if (answer.kind === "answered") {
     const parsed = parseDrive(answer.json);
     return parsed.ok
@@ -123,11 +158,8 @@ function driveAnswer(ran: ProgramEnding, account: string): DriveAnswer {
   }
   const cause = "cause" in answer ? answer.cause : "gog is not installed";
   return {
-    kind:
-      exitCode !== null && exitsThatMakeNothing.includes(exitCode)
-        ? "refused"
-        : "unclear",
-    cause: `${removeAccounts(cause.replaceAll(new RegExp(RegExp.escape(account), "gi"), "<keep-account>"))}.`,
+    kind: refusalKind(exitCode, ran.kind === "exited" ? ran.stderr : "", cause),
+    cause: `${cause}.`,
     repair: driveRepair(answer, exitCode === gogExits.denied),
   };
 }
@@ -158,7 +190,7 @@ function clientFix(
       ["--account", account, "auth", "status", ...quiet],
       limits,
     );
-    if (asked.kind === "unconfirmed") return asked;
+    if ("cause" in asked) return unconfirmed(asked.cause);
     const status = accountStatusOf(jsonFrom(asked));
     if (status === undefined)
       return forPerson(
@@ -170,7 +202,7 @@ function clientFix(
       ["auth", "credentials", "set", "-", "--client", status.client, ...quiet],
       { ...limits, input: bytes },
     );
-    if (ran.kind === "unconfirmed") return ran;
+    if ("cause" in ran) return unconfirmed(ran.cause);
     return ran.kind === "exited"
       ? {
           kind: "ended",
@@ -185,7 +217,7 @@ function clientFix(
 }
 
 function localEnding(ran: ProgramEnding, limitMilliseconds: number): FixEnding {
-  if (ran.kind === "unconfirmed") return ran;
+  if ("cause" in ran) return unconfirmed(ran.cause);
   if (ran.kind === "exited" && ran.exitCode === 0)
     return { kind: "ended", exitCode: 0, said: "" };
   const printed = ran.kind === "exited" ? `${ran.stdout}\n${ran.stderr}` : "";
@@ -208,7 +240,7 @@ function localEnding(ran: ProgramEnding, limitMilliseconds: number): FixEnding {
 }
 
 function remoteEnding(ran: ProgramEnding, cause: string): FixEnding {
-  if (ran.kind === "unconfirmed") return ran;
+  if ("cause" in ran) return unconfirmed(ran.cause);
   const answer = jsonFrom(ran);
   const address = fieldOf(answer, "auth_url");
   if (typeof address !== "string" || !address.startsWith(googleSignIn))
@@ -255,15 +287,19 @@ function signInFix(owner: SettingRead, tools: FixTools): Fix {
   );
 }
 
+function stuckText(state: FolderState, cause: string): string {
+  return `Setup could not remove ${state.file} from its state folder (${cause}). Delete that file, or`;
+}
+
 function claimRefusal(state: FolderState): FixEnding | undefined {
   const asked = state.asked();
   if (asked.kind === "unreadable")
     return forPerson(
-      `Setup could not read ${askedFile} in its state folder (${asked.cause}), so it cannot tell whether it asked Drive for this folder before, and it made none. Give your user read permission on that file and folder, then ${again}.`,
+      `Setup could not read ${state.file} in its state folder (${asked.cause}), so it cannot tell whether it asked Drive for this folder before, and it made none. Give your user read permission on that file and folder, then ${again}.`,
     );
   if (asked.kind === "asked")
     return forPerson(
-      `Setup asked Drive for this folder before and got no clear answer, and Drive lists none now, so Setup made no second one. Drive may list it later, it may have been deleted, or another Google client may have made it. Look in Drive for a folder named ${folderName}. If it is there, put its ID in the keep-folder Setting. If it is not, run gog --account <keep-account> drive mkdir "${folderName}". Then ${again}.`,
+      `Setup asked Drive for this folder before, Drive did not confirm it, and Drive lists none now, so Setup made no second one. Drive may list it later, it may have been deleted, or another Google client may have made it. To go on, ${makeByHand}`,
     );
   const claim = state.ask();
   switch (claim) {
@@ -279,7 +315,7 @@ function claimRefusal(state: FolderState): FixEnding | undefined {
       );
     case "left-behind":
       return forPerson(
-        `Setup could not confirm ${askedFile} in its state folder, or remove it. It asked Drive for nothing. Check that folder, delete that file, then ${again}.`,
+        `Setup could not confirm ${state.file} in its state folder, or remove it. It asked Drive for nothing. Check that folder, delete that file, then ${again}.`,
       );
     default: {
       const unhandled: never = claim;
@@ -295,29 +331,29 @@ function madeEnding(made: DriveAnswer, state: FolderState): FixEnding {
     case "folders": {
       const [id] = made.ids;
       return id === undefined
-        ? { kind: "unconfirmed", cause: `${unsure} To look, ${lookAgain}` }
+        ? unconfirmed(`${unsure} To look, ${lookAgain}`)
         : folderSetting(id, state);
     }
-    case "refused": {
+    case "not-sent": {
       const released = state.release();
       const blocked =
         released.kind === "stuck"
-          ? ` Setup could not remove ${askedFile} from its state folder (${released.cause}): delete that file, or the next run makes no folder.`
+          ? ` ${stuckText(state, released.cause)} the next run makes no folder.`
           : "";
       return forPerson(
-        `Drive made no Keep folder. ${made.cause} ${made.repair}${blocked} Then ${again}.`,
+        `Setup asked Drive for no Keep folder. ${made.cause} ${made.repair}${blocked} Then ${again}.`,
       );
     }
+    case "refused":
+      return unconfirmed(
+        `Drive refused the new Keep folder. ${made.cause} ${made.repair} gog can send a request twice, so the folder may exist all the same, and Setup does not ask again. After that repair, ${makeByHand}`,
+      );
     case "unclear":
-      return {
-        kind: "unconfirmed",
-        cause: `${unsure} ${made.cause} ${made.repair} Then ${lookAgain}`,
-      };
+      return unconfirmed(
+        `${unsure} ${made.cause} ${made.repair} Then ${lookAgain}`,
+      );
     case "unconfirmed":
-      return {
-        kind: "unconfirmed",
-        cause: `${unsure} ${made.cause} To look, ${lookAgain}`,
-      };
+      return unconfirmed(`${unsure} ${made.cause} To look, ${lookAgain}`);
     default: {
       const unhandled: never = made;
       return unhandled;
@@ -325,8 +361,21 @@ function madeEnding(made: DriveAnswer, state: FolderState): FixEnding {
   }
 }
 
-function folderSetting(value: string, { saved }: FolderState): FixEnding {
-  return { kind: "setting", setting: "keep-folder", value, saved };
+function folderSetting(value: string, state: FolderState): FixEnding {
+  return {
+    kind: "setting",
+    setting: "keep-folder",
+    value,
+    saved: () => {
+      const released = state.release();
+      return released.kind === "released"
+        ? released
+        : {
+            kind: "stuck",
+            said: `Setup saved the keep-folder Setting. ${stuckText(state, released.cause)} a later run that needs a new folder makes none.`,
+          };
+    },
+  };
 }
 
 function folderFix(owner: SettingRead, tools: FixTools): Fix {

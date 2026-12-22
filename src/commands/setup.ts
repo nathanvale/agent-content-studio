@@ -71,6 +71,7 @@ type Reconciled = {
   wrote: readonly string[];
   signIns: SignInRule;
   unreadable?: string;
+  stepFailed: boolean;
 };
 
 type SetupWiring = Pick<
@@ -149,7 +150,8 @@ async function applyFix(
       );
       if (ran.kind !== "setting") return ran;
       const save = writeMissingSetting(run.stateRoot, ran);
-      if (save.kind === "saved") ran.saved?.();
+      const note = save.kind === "saved" ? ran.saved?.() : undefined;
+      if (note?.kind === "stuck") done.said.push(note.said);
       return save;
     },
     (result) => Promise.resolve(result.kind !== "unconfirmed"),
@@ -223,14 +225,19 @@ function stopText(
   thrown: unknown,
 ): readonly string[] {
   const { workFailed, storageFailure } = outcome;
-  if (storageFailure !== undefined)
-    return [
-      `Setup could not write its record of this run (${removeAccounts(storageFailure)})${workFailed ? ", so it stopped early" : ""}. Check that your user can write in its state folder and that the disk has room, then run ${setupCommand} again.`,
-    ];
-  if (!workFailed) return [];
   const reason = thrown instanceof Error ? thrown.message : String(thrown);
+  const ownReason = workFailed && reason !== storageFailure;
   return [
-    `Setup stopped early: ${removeAccounts(reason)}. Repair what that names, then run ${setupCommand} again.`,
+    ...(ownReason
+      ? [
+          `Setup stopped early: ${removeAccounts(reason)}. Repair what that names, then run ${setupCommand} again.`,
+        ]
+      : []),
+    ...(storageFailure === undefined
+      ? []
+      : [
+          `Setup could not write its record of this run (${removeAccounts(storageFailure)})${workFailed && !ownReason ? ", so it stopped early" : ""}. Check that your user can write in its state folder and that the disk has room, then run ${setupCommand} again.`,
+        ]),
   ];
 }
 
@@ -258,6 +265,7 @@ export function setup(
         causeCode:
           | "DOMAIN_STATE_UNREADABLE"
           | "DOMAIN_STATE_UNAVAILABLE"
+          | "DOMAIN_STEP_FAILED"
           | "DOMAIN_CHANGE_HELD"
           | "DOMAIN_RUN_UNRESOLVED",
         message: string,
@@ -344,6 +352,7 @@ export function setup(
           case "unchanged":
             if (done.unreadable !== undefined)
               return refuse("DOMAIN_STATE_UNREADABLE", ran);
+            if (done.stepFailed) return refuse("DOMAIN_STEP_FAILED", ran);
             if (finishedReady)
               return finished(
                 "SUCCESS_UNCHANGED" satisfies keyof typeof commonCauses,
@@ -401,6 +410,7 @@ export function setup(
         last: first,
         wrote: [],
         signIns,
+        stepFailed: false,
       };
       let thrown: unknown;
       const outcome = await state.transaction(
@@ -432,6 +442,8 @@ export function setup(
           `Setup changed nothing: ${outcome.kind}.`,
         );
       done.said.push(...stopText(outcome, thrown));
+      done.stepFailed =
+        outcome.workFailed && outcome.storageFailure === undefined;
       return settled(outcome.proof, done, done.wrote);
     },
   });

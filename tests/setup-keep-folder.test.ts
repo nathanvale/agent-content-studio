@@ -7,7 +7,7 @@ import {
   keepAccount,
   keepCheckOutput,
 } from "./support/fakes/keep-checks-gog.ts";
-import { endingFrom, ranKeepFix } from "./support/keep-fix.ts";
+import { endingFrom, folderStateWith, ranKeepFix } from "./support/keep-fix.ts";
 import { containing } from "./support/keep-checks-reports.ts";
 import { fakeKeepGog } from "./support/fakes/keep-gog.ts";
 import { foundAt } from "./support/program-ready.ts";
@@ -82,22 +82,25 @@ describe("Setup makes at most one Keep folder", () => {
     expect(notes().join("")).not.toContain("example");
   });
 
-  test("a folder Drive clearly refused leaves nothing to remember, so the next run asks again", async () => {
+  test("a folder Drive refused may exist all the same, so the next run makes no second one; both runs say what the person does", async () => {
     const { fake, studio, run, notes } = mac({
       made: "folder-refused-api-off",
       unlisted: true,
     });
     const first = await run();
     expect(first).toMatchObject({
-      causeCode: "DOMAIN_SETUP_UNFINISHED",
-      effects: { completed: ["keep.folder.ready"], uncertain: [] },
+      causeCode: "DOMAIN_CHANGE_UNCONFIRMED",
+      effects: { uncertain: ["keep.folder.ready"] },
     });
     expect(first.message).toContain(
       "Drive API is not enabled for this OAuth project",
     );
-    expect(notes()).toEqual([]);
-    expect((await run()).message).toContain("Drive made no Keep folder");
-    expect(fake.callsWith("drive mkdir")).toHaveLength(2);
+    for (const { message } of [first, await run()])
+      expect(message).toContain(
+        'gog --account <keep-account> drive mkdir "Content Studio"',
+      );
+    expect(notes()).toHaveLength(1);
+    expect(fake.callsWith("drive mkdir")).toHaveLength(1);
     expect(studio.outputs.join("")).not.toContain("example.com");
   });
 
@@ -130,12 +133,7 @@ test("when Setup cannot write down that it asks Drive, it does not ask", async (
     "keep.folder.ready",
     [endingFrom("folder-search-none")],
     {
-      folderState: () => ({
-        asked: () => ({ kind: "not-asked" }),
-        ask: () => "failed",
-        release: () => ({ kind: "released" }),
-        saved: () => undefined,
-      }),
+      folderState: folderStateWith({ ask: () => "failed" }),
     },
   );
   expect(ending).toMatchObject({

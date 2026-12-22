@@ -20,18 +20,16 @@ export function keepStateFor(
 ): FolderState {
   const key = createHash("sha256").update(account.toLowerCase()).digest("hex");
   const name = `keep-folder-asked-${key.slice(0, 16)}`;
-  const saved = () => {
-    rmSync(join(stateRoot, name), { force: true });
-  };
   const release: FolderState["release"] = () => {
     try {
-      saved();
+      rmSync(join(stateRoot, name), { force: true });
       return { kind: "released" };
     } catch (error) {
       return { kind: "stuck", cause: reasonOf(error) };
     }
   };
   return {
+    file: name,
     asked: () => {
       try {
         const { kind } = readRootedFile(stateRoot, name, 1024);
@@ -60,6 +58,5 @@ export function keepStateFor(
       }
     },
     release,
-    saved,
   };
 }

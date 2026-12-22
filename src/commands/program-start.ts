@@ -29,8 +29,9 @@ export function programEnding(
       };
     case "not-started":
       return {
-        kind: "unconfirmed",
+        kind: "not-started",
         cause: `${program} did not start: ${exit.reason}`,
+        repair: "Repair what that names.",
       };
     default: {
       const unhandled: never = exit;
@@ -48,9 +49,17 @@ export function programStart(program: {
   return async (change, args, { timeoutMilliseconds, input }) => {
     const found = await find(change);
     if (found.kind === "not-found")
-      return { kind: "unconfirmed", cause: `${name} is not installed.` };
+      return {
+        kind: "not-started",
+        cause: `${name} is not installed.`,
+        repair: `Install ${name}.`,
+      };
     if (found.kind === "could-not-tell")
-      return { kind: "unconfirmed", cause: `${found.cause}.` };
+      return {
+        kind: "not-started",
+        cause: `${found.cause}.`,
+        repair: `Repair what that names, or install ${name}.`,
+      };
     return programEnding(
       name,
       await change({

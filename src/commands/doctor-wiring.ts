@@ -23,8 +23,9 @@ const installMilliseconds = 600_000;
 function endingOf(program: string, ran: ProgramResult): FixEnding {
   const ending = programEnding(program, ran);
   switch (ending.kind) {
+    case "not-started":
     case "unconfirmed":
-      return ending;
+      return { kind: "unconfirmed", cause: ending.cause };
     case "timed-out":
       return {
         kind: "unconfirmed",

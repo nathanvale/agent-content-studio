@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { writeRootedFile } from "agent-cli-kernel/rooted-file";
 import { keepStateFor } from "../src/commands/keep-state.ts";
 import { keepAccount } from "./support/fakes/keep-checks-gog.ts";
-import { endingFrom, ranKeepFix } from "./support/keep-fix.ts";
+import { endingFrom, folderStateWith, ranKeepFix } from "./support/keep-fix.ts";
 import { testFolder } from "./support/test-folder.ts";
 
 test("only one claim to ask Drive for the Keep folder wins; the other is told it was taken", () => {
@@ -13,7 +13,7 @@ test("only one claim to ask Drive for the Keep folder wins; the other is told it
   const second = keepStateFor(stateRoot, keepAccount);
   expect(first.ask()).toBe("claimed");
   expect(second.ask()).toBe("taken");
-  first.saved();
+  first.release();
   expect(second.ask()).toBe("claimed");
 });
 
@@ -38,6 +38,19 @@ function unconfirmedWrite(leaves: (root: string) => void) {
     } as const;
   };
 }
+
+test("each account has its own file, named without the account", () => {
+  const stateRoot = join(testFolder("keep-state-"), "state");
+  const states = [keepAccount, "other@example.com"].map((account) =>
+    keepStateFor(stateRoot, account),
+  );
+  for (const state of states) state.ask();
+  expect(readdirSync(stateRoot).toSorted()).toEqual(
+    states.map(({ file }) => file).toSorted(),
+  );
+  for (const { file } of states)
+    expect(file).toMatch(/^keep-folder-asked-[0-9a-f]{16}$/);
+});
 
 test("a claim that was written but not confirmed is removed, so the next Setup is not told it asked Drive", () => {
   const stateRoot = join(testFolder("keep-state-"), "state");
@@ -94,14 +107,7 @@ test("a Fix that loses the claim makes no folder and stops for the person", asyn
   const { ending, asked } = await ranKeepFix(
     "keep.folder.ready",
     [endingFrom("folder-search-none")],
-    {
-      folderState: () => ({
-        asked: () => ({ kind: "not-asked" }),
-        ask: () => "taken",
-        release: () => ({ kind: "released" }),
-        saved: () => undefined,
-      }),
-    },
+    { folderState: folderStateWith({ ask: () => "taken" }) },
   );
   expect(ending).toMatchObject({ kind: "person" });
   expect(JSON.stringify(ending)).toContain("Another Setup is asking Drive");

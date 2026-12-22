@@ -116,3 +116,54 @@ describe("no account address in a program's words reaches Doctor, Setup or promo
     expect(JSON.stringify(ending)).toContain(address);
   });
 });
+
+describe("an address that crosses the 200th character of gog's words is masked before they are cut", () => {
+  const odd = "keep'made-up@example.com";
+  const longWords = (account: string) =>
+    ({
+      kind: "exited",
+      exitCode: 1,
+      stdout: "",
+      stderr: `${"x".repeat(180)} was refused: ${account}`,
+    }) as const;
+  const expectNoPart = (text: string) => {
+    expectNoAccount(text);
+    expect(text).not.toContain("keep'");
+    expect(text).not.toContain("made-up@");
+    expect(text).not.toContain("keep@");
+  };
+
+  test("in Setup", async () => {
+    const { ending } = await ranKeepFix(
+      "keep.folder.ready",
+      [{ ...longWords(odd), truncated: false }],
+      { account: { ok: true, value: odd } },
+    );
+    expectNoPart(JSON.stringify(ending));
+  });
+
+  test("in promote", async () => {
+    const keep = new DriveKeep({
+      folder: "made-up-keep-folder-01",
+      account: { ok: true, value: odd },
+      gog: () => Promise.resolve(longWords(odd)),
+      write: () => Promise.reject(new Error("no write")),
+      stage: () => Promise.reject(new Error("no stage")),
+    });
+    expectNoPart(JSON.stringify(await keep.ready()));
+  });
+
+  test("in Doctor", async () => {
+    const gog = new HandMadeGog();
+    const report = await runChecks(
+      checksOver(gog, {
+        gog: (args, limit) =>
+          args.includes("drive")
+            ? Promise.resolve(longWords(keepAccount))
+            : gog.gog(args, limit),
+      }),
+      new AbortController().signal,
+    );
+    expectNoPart(JSON.stringify(report));
+  });
+});
