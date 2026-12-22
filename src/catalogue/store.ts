@@ -1,9 +1,9 @@
 import { fieldOf } from "../settings/rules.ts";
+import { readBytes } from "../shared/read-bytes.ts";
 import { lstat, mkdir } from "node:fs/promises";
 import { basename, dirname, join, relative, sep } from "node:path";
 import { partialWrite } from "./partial-write.ts";
 import {
-  readRootedFile,
   type RootedWriteResult,
   writeRootedFile,
 } from "agent-cli-kernel/rooted-file";
@@ -21,13 +21,20 @@ type JsonRead =
 
 const bytesLimit = 64 * 1024 * 1024;
 
+const rerunCommand = "then run the command again";
+
 export function readCatalogueBytes(root: string, path: string): BytesRead {
-  const read = readRootedFile(root, relative(root, path), bytesLimit);
+  const read = readBytes(root, relative(root, path), bytesLimit);
   switch (read.kind) {
     case "read":
       return { kind: "read", bytes: read.bytes };
     case "missing":
       return { kind: "missing" };
+    case "unopened":
+      return {
+        kind: "unreadable",
+        reason: `${path} cannot be read (${read.code}). Give your user read permission on it and its folders, ${rerunCommand}`,
+      };
     case "refused":
       return { kind: "unreadable", reason: read.message };
     default: {
@@ -51,7 +58,7 @@ export function readCatalogueJson(root: string, path: string): JsonRead {
 
 type WriteOutcome = "written" | "exists";
 
-const rerun = "then run the command again.";
+const rerun = `${rerunCommand}.`;
 
 function withRerun(kernelMessage: string): string {
   return `${kernelMessage.replace(/\.\s*$/, "")}, ${rerun}`;

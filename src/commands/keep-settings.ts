@@ -1,9 +1,5 @@
 import { join } from "node:path";
-import {
-  type RootedFileResult,
-  type RootedRefusal,
-  readRootedFile,
-} from "agent-cli-kernel/rooted-file";
+import type { RootedRefusal } from "agent-cli-kernel/rooted-file";
 import { parseStrictJson } from "../catalogue/strict-text.ts";
 import { setupCommand } from "../doctor/rules.ts";
 import {
@@ -15,26 +11,19 @@ import {
 } from "../settings/rules.ts";
 import type { Parsed, SettingRead } from "../settings/rules.ts";
 import { settingsOf } from "../setup/rules.ts";
+import { readBytes } from "../shared/read-bytes.ts";
 
 type UserLayer =
   | { readonly kind: "read"; readonly value: unknown }
   | { readonly kind: "unreadable" }
-  | { readonly kind: "unopened"; readonly cause: string }
+  | { readonly kind: "unopened"; readonly code: string }
   | { readonly kind: "refused"; readonly reason: RootedRefusal["reason"] };
 
 const userLayerLimitBytes = 64 * 1024;
 
 export function readSettingsLayer(stateRoot: string): UserLayer {
-  let read: RootedFileResult;
-  try {
-    read = readRootedFile(stateRoot, "settings.json", userLayerLimitBytes);
-  } catch (error) {
-    const code: unknown = Reflect.get(Object(error), "code");
-    return {
-      kind: "unopened",
-      cause: typeof code === "string" ? code : String(error),
-    };
-  }
+  const read = readBytes(stateRoot, "settings.json", userLayerLimitBytes);
+  if (read.kind === "unopened") return read;
   if (read.kind === "missing") return { kind: "read", value: undefined };
   if (read.kind === "refused") return { kind: "refused", reason: read.reason };
   const bytes = read.bytes;
@@ -83,7 +72,7 @@ function userLayerFrom(
     case "unopened":
       return {
         ok: false,
-        cause: `The user Layer at ${where} cannot be read (${userLayer.cause})`,
+        cause: `The user Layer at ${where} cannot be read (${userLayer.code})`,
         repair: `Give your user read permission on ${where} (or move it aside), then run ${words.rerun}.`,
       };
     case "refused":

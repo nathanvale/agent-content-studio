@@ -41,6 +41,17 @@ describe("the Keep Settings reader refuses a user Layer it must not follow", () 
     });
   });
 
+  test("a settings.json this user may not read is refused with a permission repair", () => {
+    const { where, folder } = refusalFor((_home, path) => {
+      writeFileSync(path, "{}", { mode: 0o000 });
+    });
+    expect(folder).toEqual({
+      ok: false,
+      cause: `The user Layer at ${where} cannot be read (EACCES)`,
+      repair: `Give your user read permission on ${where} (or move it aside), then run this command again.`,
+    });
+  });
+
   test("a settings.json over 64 KiB is refused with a shrink-it repair", () => {
     const { where, folder } = refusalFor((_home, path) => {
       writeFileSync(path, `{"pad":"${"x".repeat(70 * 1024)}"}`);
