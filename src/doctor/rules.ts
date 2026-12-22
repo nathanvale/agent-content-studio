@@ -85,6 +85,59 @@ export type FixEnding =
 
 export type ProgramRun = (request: ProgramRequest) => Promise<ProgramResult>;
 
+type Printed = {
+  readonly exitCode: number;
+  readonly stdout: string;
+  readonly stderr: string;
+};
+
+export type ProgramExit =
+  | ({ readonly kind: "exited" } & Printed)
+  | ({ readonly kind: "cut-short" } & Printed)
+  | { readonly kind: "timed-out" }
+  | { readonly kind: "signalled" }
+  | { readonly kind: "left-running" }
+  | { readonly kind: "not-started"; readonly reason: string };
+
+export type ProgramFound =
+  | { readonly kind: "found"; readonly path: string }
+  | { readonly kind: "not-found" }
+  | { readonly kind: "could-not-tell"; readonly cause: string };
+
+export type FoundProgramExit =
+  | ProgramExit
+  | Exclude<ProgramFound, { readonly kind: "found" }>;
+
+export function unknownCause(
+  exit: Exclude<FoundProgramExit, { readonly kind: "exited" | "not-found" }>,
+  asked: {
+    readonly program: string;
+    readonly command: string;
+    readonly reader: string;
+    readonly timeLimit: string;
+  },
+): string {
+  const { program, command, reader, timeLimit } = asked;
+  switch (exit.kind) {
+    case "not-started":
+      return `${program} did not start: ${exit.reason}`;
+    case "timed-out":
+      return `${command} did not finish within its ${timeLimit}`;
+    case "signalled":
+      return `${command} was stopped by a signal before it finished: it crashed, or something on this Mac stopped it`;
+    case "cut-short":
+      return `${command} wrote more output than ${reader} reads, so its answer is cut short`;
+    case "left-running":
+      return `${command} left a process running after it exited, so ${reader} cannot trust its answer`;
+    case "could-not-tell":
+      return exit.cause;
+    default: {
+      const unhandled: never = exit;
+      return unhandled;
+    }
+  }
+}
+
 export type ProgramEnding =
   | {
       readonly kind: "exited";

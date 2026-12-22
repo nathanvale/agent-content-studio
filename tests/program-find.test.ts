@@ -10,7 +10,7 @@ test("a program on PATH is found there, without asking mise", async () => {
     null,
     "sh",
   )(nothingRuns);
-  expect(found).toBe(Bun.which("sh"));
+  expect(found).toEqual({ kind: "found", path: Bun.which("sh") ?? "" });
 });
 
 test("a program that is neither on PATH nor known to a missing mise is not found", async () => {
@@ -20,5 +20,5 @@ test("a program that is neither on PATH nor known to a missing mise is not found
       null,
       "made-up-tool-not-installed",
     )(nothingRuns),
-  ).toBeNull();
+  ).toEqual({ kind: "not-found" });
 });

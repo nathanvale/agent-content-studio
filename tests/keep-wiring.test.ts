@@ -79,8 +79,8 @@ function programsOver(
   const over = (channel: string) => (request: ProgramRequest) => {
     seen.push({ channel, request });
     return drive.gog(request.args).then((answer) => ({
-      kind: "ran" as const,
       ...answer,
+      kind: "ran" as const,
       terminationConfirmed: true,
       outputTruncated: false,
     }));
@@ -114,7 +114,7 @@ describe("the drive Keep Adapter in the composition root", () => {
       expect(await made.value.ready()).toMatchObject({
         kind: "refused",
         cause:
-          "The Keep Port cannot reach Drive (gog did not finish, or wrote more than the Keep Port reads: gog wrote more output than the Keep Port reads)",
+          "The Keep Port cannot reach Drive (gog wrote more output than the Keep Port reads, so its answer is cut short)",
       });
     } finally {
       rmSync(home, { recursive: true });
@@ -339,7 +339,7 @@ test("a gog answer whose process group did not end is refused, not read as finis
     expect(await made.value.ready()).toMatchObject({
       kind: "refused",
       cause:
-        "The Keep Port cannot reach Drive (gog did not finish, or wrote more than the Keep Port reads: gog left a process running after it exited, so the Keep Port cannot trust its answer)",
+        "The Keep Port cannot reach Drive (gog left a process running after it exited, so the Keep Port cannot trust its answer)",
     });
   } finally {
     rmSync(home, { recursive: true });

@@ -1,4 +1,5 @@
 import { join } from "node:path";
+import type { ProgramFound } from "../../src/doctor/rules.ts";
 import { boundedWait } from "./bounded-wait.ts";
 
 const pipeName = "started.pipe";
@@ -50,10 +51,13 @@ export async function startedProgram(
   }
 }
 
-export function foundAt(path: string | null): () => Promise<string | null> {
-  return () => Promise.resolve(path);
+export function foundAt(path: string | null): () => Promise<ProgramFound> {
+  return () =>
+    Promise.resolve(
+      path === null ? { kind: "not-found" } : { kind: "found", path },
+    );
 }
 
 export function notInstalled() {
-  return Promise.resolve({ notInstalled: true as const });
+  return Promise.resolve({ kind: "not-found" as const });
 }

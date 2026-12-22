@@ -11,6 +11,7 @@ import {
   studioSignInOutput,
 } from "./support/fakes/studio-checks.ts";
 import type { SignInOutput } from "./support/fakes/studio-checks.ts";
+import { programExitOf } from "./support/fakes/program-text.ts";
 
 type Tools = Parameters<typeof studioSignInChecks>[0];
 
@@ -129,7 +130,10 @@ describe("studio.signed-in compares the account nlm prints with the studio-accou
   ])("%s is unknown, never pass", async (_label, line) => {
     const output = studioSignInOutput("no-account-line");
     const entry = await entryFrom(
-      () => Promise.resolve({ ...output, stdout: `${output.stdout}${line}` }),
+      () =>
+        Promise.resolve(
+          programExitOf({ ...output, stdout: `${output.stdout}${line}` }),
+        ),
       studioAccount,
     );
     expect(entry).toEqual(noAccount);

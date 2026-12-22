@@ -1,12 +1,11 @@
 import { removeAccounts } from "../shared/account-text.ts";
 import { fieldOf } from "../settings/rules.ts";
-import { unknownReport, setupCommand } from "./rules.ts";
-import type { Check, CheckReport, FixProgram } from "./rules.ts";
+import { unknownCause, unknownReport, setupCommand } from "./rules.ts";
+import type { Check, CheckReport, FixProgram, ProgramExit } from "./rules.ts";
 
 export type ToolList =
   | { readonly kind: "missing" }
-  | { readonly kind: "unfinished" }
-  | { readonly kind: "not-started"; readonly reason: string }
+  | Exclude<ProgramExit, { readonly kind: "exited" }>
   | {
       readonly kind: "listed";
       readonly exitCode: number;
@@ -85,12 +84,15 @@ async function toolsPinned(checkout: Checkout): Promise<CheckReport> {
         action: `Install mise with its one-line installer from mise.jdx.dev, then run ${setupCommand}`,
       },
     };
-  if (listing.kind === "unfinished")
+  if (listing.kind !== "listed")
     return unknownReport(
-      "mise ls did not finish within its time limit or wrote more output than this tool reads.",
+      `${unknownCause(listing, {
+        program: "mise",
+        command: "mise ls",
+        reader: "Content Studio",
+        timeLimit: "time limit",
+      })}.`,
     );
-  if (listing.kind === "not-started")
-    return unknownReport(`mise did not start: ${listing.reason}`);
   const tools =
     listing.exitCode === 0 ? pinnedToolsOf(parsedJson(listing.stdout)) : null;
   if (tools === null)

@@ -23,7 +23,7 @@ describe("the drive Keep Adapter when gog cannot start", () => {
           kind: "not-started" as const,
           program: "/made-up/bin/gog",
           code: "ENOENT",
-          message: "no such file",
+          message: "ENOENT: no such file",
         });
       const made = adapter.make({ inspect: unstarted, write: unstarted });
       if (!made.ok) throw new Error(made.cause);

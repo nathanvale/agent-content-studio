@@ -10,6 +10,7 @@ const noWrite = () => Promise.reject(new Error("no write in this test"));
 test.each([
   {
     exit: {
+      kind: "exited",
       exitCode: 10,
       stdout:
         '{"error":{"class":"config","code":10,"message":"OAuth client credentials missing (OAuth client ID JSON).\\nThen run: gog auth credentials <credentials.json>"}}\n',
@@ -21,6 +22,7 @@ test.each([
   },
   {
     exit: {
+      kind: "exited",
       exitCode: 2,
       stdout:
         '{"error":{"class":"usage","code":2,"message":"missing --account (or set GOG_ACCOUNT, set default via `gog auth manage`, or store exactly one token)"}}\n',
@@ -33,6 +35,7 @@ test.each([
   },
   {
     exit: {
+      kind: "exited",
       exitCode: 2,
       stdout: "",
       stderr:
@@ -45,6 +48,7 @@ test.each([
   },
   {
     exit: {
+      kind: "exited",
       exitCode: 4,
       stdout: "",
       stderr: "Error: made-up expired token\n",
@@ -54,6 +58,7 @@ test.each([
   },
   {
     exit: {
+      kind: "exited",
       exitCode: 2,
       stdout: "",
       stderr: "Error: made-up unknown flag --colour\n",

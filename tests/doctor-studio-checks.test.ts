@@ -9,6 +9,7 @@ import {
   studioSignInOutput,
 } from "./support/fakes/studio-checks.ts";
 import type { SignInOutput } from "./support/fakes/studio-checks.ts";
+import { programExitOf } from "./support/fakes/program-text.ts";
 import { skeleton } from "./support/skeleton.ts";
 import { notInstalled } from "./support/program-ready.ts";
 
@@ -234,7 +235,7 @@ describe("studio.signed-in reads nlm's exit code before its text", () => {
       const report = await runChecks(
         studioSignInChecks({
           account: { ok: true, value: studioAccount },
-          nlm: () => Promise.resolve({ ...said, exitCode }),
+          nlm: () => Promise.resolve(programExitOf({ ...said, exitCode })),
           timeoutMilliseconds: 10_000,
           signIn: { kind: "here", fix: madeUpFix },
         }),

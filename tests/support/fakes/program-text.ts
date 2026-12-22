@@ -1,4 +1,5 @@
 import { readFileSync } from "node:fs";
+import type { ProgramExit } from "../../../src/doctor/rules.ts";
 import { fieldOf } from "../../../src/settings/rules.ts";
 
 export type HandMade = {
@@ -36,4 +37,14 @@ export function programOutputs(
       );
     return { args, exitCode, stdout, stderr };
   };
+}
+
+export function programExitOf({
+  exitCode,
+  stdout,
+  stderr,
+}: HandMade): ProgramExit {
+  return exitCode === null
+    ? { kind: "timed-out" }
+    : { kind: "exited", exitCode, stdout, stderr };
 }

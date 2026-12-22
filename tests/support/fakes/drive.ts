@@ -4,6 +4,7 @@ import { join } from "node:path";
 import type { KeepCopy } from "../../../src/keep/rules.ts";
 
 type Recorded = {
+  readonly kind: "exited";
   readonly exitCode: number;
   readonly stdout: string;
   readonly stderr: string;
@@ -57,7 +58,7 @@ function recordedOf(raw: unknown, name: string): Recorded {
     throw new Error(
       `The recorded ${name} output has no exitCode, stdout and stderr.`,
     );
-  return { exitCode, stdout, stderr };
+  return { kind: "exited", exitCode, stdout, stderr };
 }
 
 function onlyFixture(): {

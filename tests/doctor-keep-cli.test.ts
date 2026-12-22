@@ -59,7 +59,7 @@ test("through src/cli.ts, each network check's default time limit is 10 seconds"
         id: "keep.account.signed-in",
         status: "unknown",
         cause:
-          "gog auth list --check did not finish within its 10-second time limit, or wrote more output than the Keep Port reads.",
+          "gog auth list --check did not finish within its 10-second time limit.",
       },
       { id: "keep.folder.ready", status: "unknown" },
     ],

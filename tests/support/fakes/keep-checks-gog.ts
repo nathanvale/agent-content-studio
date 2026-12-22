@@ -1,9 +1,7 @@
 import { readdirSync } from "node:fs";
 import { join } from "node:path";
-import { programOutputs } from "./program-text.ts";
-import type { HandMade } from "./program-text.ts";
-
-type GogExit = Omit<HandMade, "args"> | { readonly notStarted: string };
+import type { ProgramExit } from "../../../src/doctor/rules.ts";
+import { programExitOf, programOutputs } from "./program-text.ts";
 
 type Client =
   | "auth-status"
@@ -88,7 +86,7 @@ export class HandMadeGog {
   readonly calls: GogCall[] = [];
   private readonly answers: readonly {
     readonly args: readonly string[];
-    readonly exit: GogExit;
+    readonly exit: ProgramExit;
   }[];
 
   constructor(
@@ -110,13 +108,18 @@ export class HandMadeGog {
           const like = notStartedArgs[role === "signIns" ? "client" : role];
           return {
             args: keepCheckOutput(like).args,
-            exit: { notStarted: "ENOENT: made-up gog did not start" },
+            exit: {
+              kind: "not-started",
+              reason: "ENOENT: made-up gog did not start",
+            },
           };
         }
-        const { args, ...exit } = keepCheckOutput(name);
+        const output = keepCheckOutput(name);
         return {
-          args: args.map((arg) => (arg === recordedTimeout ? timeout : arg)),
-          exit,
+          args: output.args.map((arg) =>
+            arg === recordedTimeout ? timeout : arg,
+          ),
+          exit: programExitOf(output),
         };
       },
     );
@@ -125,7 +128,7 @@ export class HandMadeGog {
   readonly gog = (
     args: readonly string[],
     timeoutMilliseconds: number,
-  ): Promise<GogExit> => {
+  ): Promise<ProgramExit> => {
     this.calls.push({ args: [...args], timeoutMilliseconds });
     const answer = this.answers.find(
       (each) =>

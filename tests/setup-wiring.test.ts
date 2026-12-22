@@ -223,7 +223,8 @@ test("mise which output from a run whose end is not confirmed is not used as bun
   const fix = checks.find((check) => check.id === "packages.locked")?.fix;
   expect(await fix?.run(change)).toEqual({
     kind: "unconfirmed",
-    cause: "bun is not on PATH, and mise which found none for this repository.",
+    cause:
+      "bun is not on PATH, and Content Studio cannot tell whether mise has it: mise which bun left a process running after it exited, so Content Studio cannot trust its answer.",
   });
   expect(requests).toEqual([join(root, "made-up-mise")]);
 });

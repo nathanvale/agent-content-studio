@@ -1,5 +1,10 @@
-import { doctorCommand, setupCommand, unknownReport } from "../doctor/rules.ts";
-import type { CheckReport } from "../doctor/rules.ts";
+import {
+  doctorCommand,
+  unknownCause,
+  setupCommand,
+  unknownReport,
+} from "../doctor/rules.ts";
+import type { CheckReport, FoundProgramExit } from "../doctor/rules.ts";
 import { keepChecks } from "../keep/rules.ts";
 import { fieldOf } from "../settings/rules.ts";
 import type { SettingRead } from "../settings/rules.ts";
@@ -15,15 +20,13 @@ import {
   signInsOf,
 } from "./sign-ins.ts";
 
-type GogExit = Parameters<typeof decodeDrive>[0];
-
 type CheckTools = {
   readonly account: SettingRead;
   readonly folder: SettingRead;
   readonly gog: (
     args: readonly string[],
     timeoutMilliseconds: number,
-  ) => Promise<GogExit>;
+  ) => Promise<FoundProgramExit>;
   readonly now: () => number;
   readonly timeoutMilliseconds: number;
   readonly clientGiven?: boolean;
@@ -31,7 +34,7 @@ type CheckTools = {
   readonly fixes?: Parameters<typeof keepChecks>[1];
 };
 
-type GogRan = Extract<GogExit, { readonly stdout: string }>;
+type GogRan = Extract<FoundProgramExit, { readonly kind: "exited" }>;
 
 type GogAnswered =
   | { readonly kind: "ran"; readonly exit: GogRan }
@@ -144,20 +147,20 @@ export function driveKeepChecks(tools: CheckTools) {
         report: waitFor(`The run stopped before ${what} started.`),
       };
     const exit = await gog(args, limit);
-    if ("notInstalled" in exit) return { kind: "unknown", report: noGog() };
-    if ("notStarted" in exit)
-      return {
-        kind: "unknown",
-        report: waitFor(`gog did not start: ${hidden(exit.notStarted)}`),
-      };
-    if (exit.exitCode === null)
-      return {
-        kind: "unknown",
-        report: waitFor(
-          `${what} did not finish within its ${secondsOf(limit)} time limit, or wrote more output than the Keep Port reads.`,
-        ),
-      };
-    return { kind: "ran", exit };
+    if (exit.kind === "exited") return { kind: "ran", exit };
+    if (exit.kind === "not-found") return { kind: "unknown", report: noGog() };
+    const cause = hidden(
+      `${unknownCause(exit, {
+        program: "gog",
+        command: what,
+        reader: "the Keep Port",
+        timeLimit: `${secondsOf(limit)} time limit`,
+      })}.`,
+    );
+    return {
+      kind: "unknown",
+      report: exit.kind === "timed-out" ? waitFor(cause) : unknownReport(cause),
+    };
   }
 
   async function jsonFrom(

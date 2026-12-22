@@ -48,7 +48,12 @@ describe("no account address in a program's words reaches Doctor, Setup or promo
         gog: (args, limit) =>
           args.includes("status")
             ? gog.gog(args, limit)
-            : Promise.resolve({ exitCode: 1, stdout: "", stderr: said }),
+            : Promise.resolve({
+                kind: "exited",
+                exitCode: 1,
+                stdout: "",
+                stderr: said,
+              }),
       }),
       new AbortController().signal,
     );
@@ -60,7 +65,13 @@ describe("no account address in a program's words reaches Doctor, Setup or promo
     const keep = new DriveKeep({
       folder: "made-up-keep-folder-01",
       account: read,
-      gog: () => Promise.resolve({ exitCode: 4, stdout: "", stderr: said }),
+      gog: () =>
+        Promise.resolve({
+          kind: "exited",
+          exitCode: 4,
+          stdout: "",
+          stderr: said,
+        }),
       write: () => Promise.reject(new Error("no write")),
       stage: () => Promise.reject(new Error("no stage")),
     });
