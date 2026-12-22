@@ -74,7 +74,7 @@ describe("Setup makes at most one Keep folder", () => {
       expect(result).toMatchObject({ causeCode: "DOMAIN_SETUP_UNFINISHED" });
       expect(result.message).toContain("asked Drive for this folder before");
       expect(result.message).toContain(
-        'gog --account <keep-account> drive mkdir "Agent Content Studio Keep"',
+        'gog --account <keep-account> drive mkdir "Content Studio"',
       );
     }
     expect(fake.callsWith("drive mkdir")).toHaveLength(1);

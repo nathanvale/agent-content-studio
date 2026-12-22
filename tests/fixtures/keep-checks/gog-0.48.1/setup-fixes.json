@@ -195,7 +195,7 @@
         "keep@example.com",
         "drive",
         "search",
-        "name = 'Agent Content Studio Keep' and mimeType = 'application/vnd.google-apps.folder' and 'me' in owners and trashed = false",
+        "name = 'Content Studio' and mimeType = 'application/vnd.google-apps.folder' and 'me' in owners and trashed = false",
         "--raw-query",
         "--no-all-drives",
         "--max",
@@ -216,7 +216,7 @@
         "keep@example.com",
         "drive",
         "search",
-        "name = 'Agent Content Studio Keep' and mimeType = 'application/vnd.google-apps.folder' and 'me' in owners and trashed = false",
+        "name = 'Content Studio' and mimeType = 'application/vnd.google-apps.folder' and 'me' in owners and trashed = false",
         "--raw-query",
         "--no-all-drives",
         "--max",
@@ -225,7 +225,7 @@
         "--no-input"
       ],
       "exitCode": 0,
-      "stdout": "{\n  \"count\": 1,\n  \"files\": [\n    {\n      \"id\": \"made-up-keep-folder-02\",\n      \"name\": \"Agent Content Studio Keep\",\n      \"mimeType\": \"application/vnd.google-apps.folder\",\n      \"size\": \"0\",\n      \"parents\": [\n        \"made-up-drive-root\"\n      ]\n    }\n  ],\n  \"has_more\": false,\n  \"nextPageToken\": \"\"\n}\n",
+      "stdout": "{\n  \"count\": 1,\n  \"files\": [\n    {\n      \"id\": \"made-up-keep-folder-02\",\n      \"name\": \"Content Studio\",\n      \"mimeType\": \"application/vnd.google-apps.folder\",\n      \"size\": \"0\",\n      \"parents\": [\n        \"made-up-drive-root\"\n      ]\n    }\n  ],\n  \"has_more\": false,\n  \"nextPageToken\": \"\"\n}\n",
       "stderr": "",
       "source": "openclaw/gogcli v0.48.1 (44364d3) internal/cmd/drive_listing.go:67-139: exit 0; {count, files, has_more, nextPageToken}",
       "handMade": true
@@ -237,7 +237,7 @@
         "keep@example.com",
         "drive",
         "search",
-        "name = 'Agent Content Studio Keep' and mimeType = 'application/vnd.google-apps.folder' and 'me' in owners and trashed = false",
+        "name = 'Content Studio' and mimeType = 'application/vnd.google-apps.folder' and 'me' in owners and trashed = false",
         "--raw-query",
         "--no-all-drives",
         "--max",
@@ -246,7 +246,7 @@
         "--no-input"
       ],
       "exitCode": 0,
-      "stdout": "{\n  \"count\": 2,\n  \"files\": [\n    {\n      \"id\": \"made-up-keep-folder-02\",\n      \"name\": \"Agent Content Studio Keep\",\n      \"mimeType\": \"application/vnd.google-apps.folder\",\n      \"size\": \"0\",\n      \"parents\": [\n        \"made-up-drive-root\"\n      ]\n    },\n    {\n      \"id\": \"made-up-keep-folder-03\",\n      \"name\": \"Agent Content Studio Keep\",\n      \"mimeType\": \"application/vnd.google-apps.folder\",\n      \"size\": \"0\",\n      \"parents\": [\n        \"made-up-drive-root\"\n      ]\n    }\n  ],\n  \"has_more\": false,\n  \"nextPageToken\": \"\"\n}\n",
+      "stdout": "{\n  \"count\": 2,\n  \"files\": [\n    {\n      \"id\": \"made-up-keep-folder-02\",\n      \"name\": \"Content Studio\",\n      \"mimeType\": \"application/vnd.google-apps.folder\",\n      \"size\": \"0\",\n      \"parents\": [\n        \"made-up-drive-root\"\n      ]\n    },\n    {\n      \"id\": \"made-up-keep-folder-03\",\n      \"name\": \"Content Studio\",\n      \"mimeType\": \"application/vnd.google-apps.folder\",\n      \"size\": \"0\",\n      \"parents\": [\n        \"made-up-drive-root\"\n      ]\n    }\n  ],\n  \"has_more\": false,\n  \"nextPageToken\": \"\"\n}\n",
       "stderr": "",
       "source": "openclaw/gogcli v0.48.1 (44364d3) internal/cmd/drive_listing.go:67-139: exit 0; {count, files, has_more, nextPageToken}; Drive lets two folders share a name",
       "handMade": true
@@ -258,7 +258,7 @@
         "keep@example.com",
         "drive",
         "search",
-        "name = 'Agent Content Studio Keep' and mimeType = 'application/vnd.google-apps.folder' and 'me' in owners and trashed = false",
+        "name = 'Content Studio' and mimeType = 'application/vnd.google-apps.folder' and 'me' in owners and trashed = false",
         "--raw-query",
         "--no-all-drives",
         "--max",
@@ -279,12 +279,12 @@
         "keep@example.com",
         "drive",
         "mkdir",
-        "Agent Content Studio Keep",
+        "Content Studio",
         "--json",
         "--no-input"
       ],
       "exitCode": 0,
-      "stdout": "{\n  \"folder\": {\n    \"id\": \"made-up-keep-folder-02\",\n    \"name\": \"Agent Content Studio Keep\",\n    \"webViewLink\": \"https://drive.google.com/drive/folders/made-up-keep-folder-02\"\n  }\n}\n",
+      "stdout": "{\n  \"folder\": {\n    \"id\": \"made-up-keep-folder-02\",\n    \"name\": \"Content Studio\",\n    \"webViewLink\": \"https://drive.google.com/drive/folders/made-up-keep-folder-02\"\n  }\n}\n",
       "stderr": "",
       "source": "openclaw/gogcli v0.48.1 (44364d3) internal/cmd/drive.go:186-238: exit 0; {folder:{id,name,webViewLink}}",
       "handMade": true
@@ -296,7 +296,7 @@
         "keep@example.com",
         "drive",
         "mkdir",
-        "Agent Content Studio Keep",
+        "Content Studio",
         "--json",
         "--no-input"
       ],

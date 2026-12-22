@@ -31,7 +31,7 @@ type Change = Parameters<Fix["run"]>[0];
 
 const quiet = ["--json", "--no-input"];
 const limits = { timeoutMilliseconds: 60_000 };
-const folderName = "Agent Content Studio Keep";
+const folderName = "Content Studio";
 const again = `run ${setupCommand} again`;
 const approvedWords = [
   "saving the refresh token failed",
