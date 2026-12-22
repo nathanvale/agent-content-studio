@@ -18,15 +18,16 @@ import {
   keepFor,
   startStudio,
 } from "./preflight.ts";
+import type { CauseRefused } from "./preflight.ts";
 
 import { findPreview } from "./promote-checks.ts";
+import { jobRecordStations } from "./job-record-stations.ts";
 import {
   adapterStation,
   artifactUnknownStation,
   notPreviewStation,
   packStation,
   signInStation,
-  jobNotRecordedStation,
   keepRefusedStation,
   settingsChangedStation,
   sourceChangedStation,
@@ -130,6 +131,7 @@ type PromoteRefusal = {
     | "DOMAIN_JOB_LIMIT_REACHED"
     | "DOMAIN_SOURCE_CHANGED"
     | "DOMAIN_SETTINGS_CHANGED"
+    | "DOMAIN_JOB_NOT_LISTED"
     | "DOMAIN_JOB_NOT_RECORDED";
   readonly message: string;
 };
@@ -154,7 +156,7 @@ async function promote(
       },
     };
   const ending = await recordAndWait(transaction, plan);
-  if (ending.kind === "refused") return { refusal: ending };
+  if (ending.kind === "refused") return { ending, refusal: ending };
   if (ending.kind === "completed")
     await keepAndRecord(transaction, plan, ending.job);
   return { ending };
@@ -163,13 +165,25 @@ async function promote(
 function sourceOf(
   catalogue: Catalogue,
   preview: ArtifactRecord,
-): Source | undefined {
-  const snapshot = catalogue.readBytes(catalogue.sourcePath(preview.key));
-  if (snapshot.kind !== "read") return undefined;
-  const source = sourceFromBytes(preview.provenance.sourceName, snapshot.bytes);
-  return source.ok && source.value.sha256 === preview.provenance.sourceSha256
-    ? source.value
-    : undefined;
+):
+  | { readonly ok: true; readonly source: Source }
+  | CauseRefused<"DOMAIN_STATE_UNREADABLE"> {
+  const refused = (message: string) =>
+    ({ ok: false, causeCode: "DOMAIN_STATE_UNREADABLE", message }) as const;
+  const { key, provenance } = preview;
+  const snapshot = catalogue.readBytes(catalogue.sourcePath(key));
+  if (snapshot.kind === "unreadable")
+    return refused(
+      `The Source snapshot of ${key.text} is unreadable: ${snapshot.reason}`,
+    );
+  if (snapshot.kind === "read") {
+    const source = sourceFromBytes(provenance.sourceName, snapshot.bytes);
+    if (source.ok && source.value.sha256 === provenance.sourceSha256)
+      return { ok: true, source: source.value };
+  }
+  return refused(
+    `The Source snapshot of ${key.text} cannot be read from user state, or its SHA-256 differs from the one recorded with the Preview. Restore the snapshot, or make a new Preview in a new Run with artifact make (leave out --run).`,
+  );
 }
 
 export function artifactPromote(
@@ -207,7 +221,10 @@ export function artifactPromote(
       signInStation(identity),
       sourceChangedStation(identity),
       settingsChangedStation(identity),
-      jobNotRecordedStation(identity),
+      ...jobRecordStations(
+        identity,
+        "Run the same command again first, because a Studio can list a Job late. If the Job is still not listed, start a new Run: run artifact make without --run, and promote the new Preview.",
+      ),
       ...studioJobStations(identity, {
         rerun: "artifact promote <artifact>",
         failedRepair:
@@ -226,6 +243,7 @@ export function artifactPromote(
           | "DOMAIN_SIGN_IN_NEEDED"
           | "DOMAIN_SOURCE_CHANGED"
           | "DOMAIN_SETTINGS_CHANGED"
+          | "DOMAIN_JOB_NOT_LISTED"
           | "DOMAIN_JOB_NOT_RECORDED"
           | "DOMAIN_JOB_LIMIT_REACHED"
           | "DOMAIN_CHANGE_HELD"
@@ -240,12 +258,9 @@ export function artifactPromote(
       const checked = findPreview(catalogue, wiring.packs, input.artifact);
       if (!checked.ok) return refuse(checked.causeCode, checked.message);
       const { key, preview, settings } = checked;
-      const source = sourceOf(catalogue, preview);
-      if (source === undefined)
-        return refuse(
-          "DOMAIN_STATE_UNREADABLE",
-          `The Source snapshot of ${key.text} cannot be read from user state, or its SHA-256 differs from the one recorded with the Preview. Restore the snapshot, or make a new Preview in a new Run with artifact make (leave out --run).`,
-        );
+      const snapshot = sourceOf(catalogue, preview);
+      if (!snapshot.ok) return refuse(snapshot.causeCode, snapshot.message);
+      const { source } = snapshot;
       const keepEffect: Parameters<typeof keepFor>[2] = {
         current: undefined,
       };
