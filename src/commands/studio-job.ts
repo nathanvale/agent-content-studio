@@ -1,3 +1,5 @@
+import type { ScopeDeclaration } from "agent-cli-kernel/addons/state";
+import type { ArtifactKey } from "../artifact/rules.ts";
 import type { Catalogue } from "../catalogue/catalogue.ts";
 import type { Source } from "../catalogue/source.ts";
 import type { ResolvedSettings } from "../settings/rules.ts";
@@ -14,6 +16,7 @@ import {
 } from "../studio/rules.ts";
 import type { Job, JobEnding } from "../studio/rules.ts";
 import type { Wiring } from "./wiring.ts";
+import { completedFrom } from "./change-ending.ts";
 
 const defaultTimeoutSeconds = 900;
 
@@ -47,6 +50,18 @@ type Binding = {
   readonly sourceSha256: string;
   readonly settings: ResolvedSettings;
 };
+
+export function jobCoordination(
+  key: ArtifactKey,
+  studio: StudioPort,
+): ScopeDeclaration {
+  return {
+    resources: [
+      { resource: "artifact", key: key.text },
+      { resource: "studio", key: studio.capabilities.studio },
+    ],
+  };
+}
 
 export async function admitJob(
   studio: StudioPort,
@@ -111,7 +126,7 @@ async function recordJob(
   transaction: JobRecorder,
   plan: JobPlan,
   existing: Job | undefined,
-): Promise<Job | undefined> {
+): ReturnType<typeof completedFrom<Job>> {
   const { studio, catalogue, requestKey, source } = plan;
   const request: JobRequest = {
     requestKey,
@@ -125,27 +140,29 @@ async function recordJob(
     sourceSha256: source.sha256,
     studioSettings: studioSettingsOf(plan.settings),
   };
-  let confirmed = false;
-  const job = await transaction.record(
-    "job.start",
-    async () => {
-      if (existing === undefined)
-        await catalogue.writeJob({ ...binding, jobKey: null });
-      const made = existing ?? (await studio.createJob(request));
-      await catalogue.writeJob({ ...binding, jobKey: made.key });
-      return made;
-    },
+  return completedFrom(
+    (readBack) =>
+      transaction.record(
+        "job.start",
+        async () => {
+          if (existing === undefined)
+            await catalogue.writeJob({ ...binding, jobKey: null });
+          const made = existing ?? (await studio.createJob(request));
+          await catalogue.writeJob({ ...binding, jobKey: made.key });
+          return made;
+        },
+        readBack,
+      ),
     async (made) => {
       const written = catalogue.job(requestKey);
       const listed = await studio.findJob(requestKey);
-      confirmed =
+      return (
         written.kind === "found" &&
         written.value.jobKey?.text === made.key.text &&
-        listed?.key.text === made.key.text;
-      return confirmed;
+        listed?.key.text === made.key.text
+      );
     },
   );
-  return confirmed ? job : undefined;
 }
 
 export async function recordAndWait(
@@ -158,17 +175,18 @@ export async function recordAndWait(
     settings: plan.settings,
   });
   if (admitted.kind === "refused") return admitted;
-  const recorded = await recordJob(transaction, plan, admitted.existing);
-  if (recorded === undefined) return { kind: "unconfirmed" };
+  const started = await recordJob(transaction, plan, admitted.existing);
+  if (started.kind === "unconfirmed") return started;
+  const recorded = started.value;
   const { clock, pollMilliseconds } = plan.wiring;
   const timeoutMilliseconds = timeoutOf(plan.timeoutSeconds);
-  const started = clock.now();
+  const startedAt = clock.now();
   let job = recorded;
   for (;;) {
     const ending = decideJobEnding(job);
     if (ending !== undefined) return ending;
     const decision = decideWait({
-      started,
+      started: startedAt,
       now: clock.now(),
       timeoutMilliseconds,
       pollMilliseconds,

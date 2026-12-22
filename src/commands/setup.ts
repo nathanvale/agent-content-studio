@@ -405,11 +405,13 @@ export function setup(
             done,
           ),
       );
-      if (outcome.kind !== "ran")
+      if (outcome.kind !== "ran") {
+        const refused = coordinationCause(outcome);
         return refuse(
-          coordinationCause(outcome.kind),
-          `Setup changed nothing: ${outcome.kind}.`,
+          refused.causeCode,
+          `Setup changed nothing. ${refused.message}`,
         );
+      }
       return settled(outcome.proof, done, done.wrote);
     },
   });

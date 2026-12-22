@@ -32,6 +32,7 @@ export const causes = {
   DOMAIN_KEEP_REFUSED: nextRow,
   DOMAIN_EPISODE_WITHDRAWN: nextRow,
   DOMAIN_STATE_UNREADABLE: nextRow,
+  DOMAIN_STEP_FAILED: nextRow,
   DOMAIN_SETUP_CHECK_FAILED: {
     ...commonCauses.DOMAIN_PRECONDITION_UNMET,
     carriesData: true,

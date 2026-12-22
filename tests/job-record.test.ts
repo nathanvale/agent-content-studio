@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { readFileSync } from "node:fs";
+import { readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { FakeStudio } from "./support/fakes/studio.ts";
 import { makePreview, skeleton } from "./support/skeleton.ts";
@@ -18,11 +18,11 @@ const makeArgv = (studio: Harness, run: string) => [
   run,
 ];
 
+const jobRecordPath = (studio: Harness, name: string) =>
+  join(studio.stateRoot, "catalogue", "jobs", `${name}.json`);
+
 const jobRecord = (studio: Harness, name: string) =>
-  readFileSync(
-    join(studio.stateRoot, "catalogue", "jobs", `${name}.json`),
-    "utf8",
-  );
+  readFileSync(jobRecordPath(studio, name), "utf8");
 
 const runAgainThenNewRun =
   "Run the same command again first, because a Studio can list a Job late. If the Job is still not listed, start a new Run: run artifact make without --run, and promote the new Preview.";
@@ -120,6 +120,39 @@ describe("a recorded Job the Studio does not list is never created again", () =>
       expect(studio.fakes.studio.created.length).toBe(1);
       studio.fakes.studio.findsBeforeUnlisting = undefined;
       studio.fakes.studio.listing = "listed";
+      expect(await studio.run(["artifact", "promote", key])).toMatchObject({
+        causeCode: "SUCCESS_COMPLETED",
+      });
+    },
+  );
+
+  test.each([
+    [
+      "user state has no record of",
+      (studio: Harness) => {
+        rmSync(jobRecordPath(studio, "run-done.preview"));
+      },
+    ],
+    [
+      "has another key than the recorded one",
+      (studio: Harness) => {
+        studio.fakes.studio.giveEveryJobAnotherKey();
+      },
+    ],
+  ])(
+    "make of a finished Run whose listed Job %s points to promote, and promote succeeds",
+    async (_which, change) => {
+      const studio = skeleton();
+      const key = await makePreview(studio, "run-done");
+      change(studio);
+      expect(await studio.run(makeArgv(studio, "run-done"))).toMatchObject({
+        causeCode: "DOMAIN_JOB_NOT_RECORDED",
+        transactionState: "unchanged",
+        message: `The Studio lists a Job for Run run-done that user state does not record, and Preview ${key} is already recorded for that Run. Run artifact promote ${key} to use it; start a new Run with artifact make without --run only to make another Preview.`,
+        repairAction:
+          "If state report shows a Preview for this Run, promote it with artifact promote. Otherwise start a new Run: run artifact make without --run, and promote the new Preview.",
+      });
+      expect(studio.fakes.studio.created.length).toBe(1);
       expect(await studio.run(["artifact", "promote", key])).toMatchObject({
         causeCode: "SUCCESS_COMPLETED",
       });

@@ -72,6 +72,10 @@ function resumeRepair(rerun: string): string {
   return `Run state report to see the change, then run ${rerun} with the same key; it finds what was done before doing anything again.`;
 }
 
+function messageFirstRepair(rerun: string): string {
+  return `Do what the message names first. Only when it names nothing else, run state report to see the change, then run ${rerun} with the same key; it finds what was done before doing anything again.`;
+}
+
 function heldStation<const I extends string>(identity: I) {
   const repair = "Wait for that change to end, then run this command again.";
   const cause =
@@ -123,7 +127,7 @@ function unconfirmedStation<const I extends string>(
   identity: I,
   rerun: string,
 ) {
-  const repair = resumeRepair(rerun);
+  const repair = messageFirstRepair(rerun);
   return station(causes, {
     ...words(
       identity,
@@ -176,7 +180,7 @@ export function partialStation<const I extends string>(
   identity: I,
   rerun: string,
 ) {
-  const repair = `Do what the message names first. Only when it names nothing else, run state report to see the change, then run ${rerun} with the same key; it finds what was done before doing anything again.`;
+  const repair = messageFirstRepair(rerun);
   return station(causes, {
     ...words(
       identity,
@@ -449,12 +453,28 @@ export function runKeyStation<const I extends string>(identity: I) {
   });
 }
 
+function stepFailedStation<const I extends string>(identity: I) {
+  const repair = "Do what the message names, then run this command again.";
+  return station(causes, {
+    ...words(
+      identity,
+      "DOMAIN_STEP_FAILED",
+      "A step failed before this command changed anything.",
+      repair,
+    ),
+    commandIdentity: identity,
+    causeCode: "DOMAIN_STEP_FAILED",
+    guidance: next(repair),
+  });
+}
+
 export function studioJobStations<const I extends string>(
   identity: I,
   wording: { readonly rerun: string; readonly failedRepair: string },
 ) {
   return [
     jobLimitStation(identity),
+    stepFailedStation(identity),
     pendingStation(identity, wording.rerun),
     jobFailedStation(identity, wording.failedRepair),
     partialStation(identity, wording.rerun),
