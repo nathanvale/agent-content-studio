@@ -115,6 +115,14 @@ describe("a file Setup is given by flag", () => {
       cause: "no file is at that path",
     },
     {
+      label: "on a path that runs through a file",
+      place: (home: string) => {
+        writeFileSync(join(home, "real.json"), secret);
+        return join(home, "real.json", "folder", "key.json");
+      },
+      cause: "no file is at that path",
+    },
+    {
       label: "in a folder that does not exist",
       place: (home: string) => join(home, "no-folder", "key.json"),
       cause: "no file is at that path",

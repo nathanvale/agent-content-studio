@@ -6,6 +6,7 @@ import {
   decideJobEnding,
   decideJobRecorded,
   decideJobStart,
+  decideListedJob,
   decideSettingsMatch,
   decideSourceMatch,
   decideWait,
@@ -63,14 +64,11 @@ export async function admitJob(
     };
   const found = recorded.kind === "found" ? recorded.value : null;
   const existing = await studio.findJob(request.requestKey);
-  const bound = decideJobRecorded({
-    recorded: found && { jobKey: found.jobKey?.text ?? null },
-    listed: existing?.key.text,
-  });
+  const bound = decideJobRecorded({ recorded: found, listed: existing });
   if (!bound.ok)
     return {
       kind: "refused",
-      causeCode: "DOMAIN_JOB_NOT_RECORDED",
+      causeCode: bound.causeCode,
       message: `${bound.cause}. ${bound.repair}`,
     };
   const binding = bound.value === "stale" ? null : found;
@@ -179,13 +177,16 @@ export async function recordAndWait(
       return { kind: "pending", job };
     await clock.wait(decision.afterMilliseconds, plan.signal);
     if (plan.signal.aborted) return { kind: "pending", job };
-    const polled = await plan.studio.findJob(plan.requestKey);
-    if (polled === undefined)
+    const polled = decideListedJob(
+      recorded.key,
+      await plan.studio.findJob(plan.requestKey),
+    );
+    if (!polled.ok)
       return {
-        kind: "failed",
-        job,
-        reason: "The Studio no longer lists the Job.",
+        kind: "refused",
+        causeCode: polled.causeCode,
+        message: `${polled.cause}. ${polled.repair}`,
       };
-    job = polled;
+    job = polled.value;
   }
 }

@@ -189,6 +189,12 @@ async function readyToPublish(
       message: `The Publish Port knows no Feed named ${feed.text}.`,
     };
   const audio = catalogue.readBytes(catalogue.audioPath(artifact.key, "final"));
+  if (audio.kind === "unreadable")
+    return {
+      ok: false,
+      causeCode: "DOMAIN_STATE_UNREADABLE",
+      message: `The final audio of ${artifact.key.text} is unreadable: ${audio.reason}`,
+    };
   if (audio.kind !== "read" || sha256Of(audio.bytes) !== artifact.audioSha256)
     return {
       ok: false,
