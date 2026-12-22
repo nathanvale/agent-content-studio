@@ -26,8 +26,9 @@ export async function ranKeepFix(
     account: { ok: true, value: keepAccount },
     folderUnset: true,
     folderState: () => ({
-      asked: () => false,
-      ask: () => "claimed" as const,
+      asked: () => ({ kind: "not-asked" }),
+      ask: () => "claimed",
+      release: () => ({ kind: "released" }),
       saved: () => undefined,
     }),
     client: new TextEncoder().encode("{}"),

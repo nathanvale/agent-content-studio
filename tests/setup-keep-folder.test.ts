@@ -82,6 +82,25 @@ describe("Setup makes at most one Keep folder", () => {
     expect(notes().join("")).not.toContain("example");
   });
 
+  test("a folder Drive clearly refused leaves nothing to remember, so the next run asks again", async () => {
+    const { fake, studio, run, notes } = mac({
+      made: "folder-refused-api-off",
+      unlisted: true,
+    });
+    const first = await run();
+    expect(first).toMatchObject({
+      causeCode: "DOMAIN_SETUP_UNFINISHED",
+      effects: { completed: ["keep.folder.ready"], uncertain: [] },
+    });
+    expect(first.message).toContain(
+      "Drive API is not enabled for this OAuth project",
+    );
+    expect(notes()).toEqual([]);
+    expect((await run()).message).toContain("Drive made no Keep folder");
+    expect(fake.callsWith("drive mkdir")).toHaveLength(2);
+    expect(studio.outputs.join("")).not.toContain("example.com");
+  });
+
   test("a keep-folder that is no Drive folder ID is the person's to correct: Setup looks for no folder, makes none and leaves the Setting", async () => {
     const { fake, studio, run } = mac({}, undefined, {
       "keep-folder": "not an ID!",
@@ -112,8 +131,9 @@ test("when Setup cannot write down that it asks Drive, it does not ask", async (
     [endingFrom("folder-search-none")],
     {
       folderState: () => ({
-        asked: () => false,
-        ask: () => "failed" as const,
+        asked: () => ({ kind: "not-asked" }),
+        ask: () => "failed",
+        release: () => ({ kind: "released" }),
         saved: () => undefined,
       }),
     },

@@ -8,6 +8,7 @@ import type {
 import type { stateAddon } from "agent-cli-kernel/addons/state";
 import { checkPorts, runChecks, setupCommand } from "../doctor/rules.ts";
 import type { DoctorReport, FixEnding, FlagBytes } from "../doctor/rules.ts";
+import { removeAccounts } from "../shared/account-text.ts";
 import {
   flagsNotReadText,
   fixesMissing,
@@ -139,10 +140,10 @@ async function applyFix(
   due: NonNullable<ReturnType<typeof findFix>>,
   done: Reconciled,
 ): Promise<boolean> {
-  done.fixed.push(due.id);
   const ending = await transaction.record(
     due.id,
     async (effect) => {
+      done.fixed.push(due.id);
       const ran: FixEnding = await due.fix.run((request) =>
         run.programs.domain(effect).start(request),
       );
@@ -215,6 +216,22 @@ async function reconcile(
         effect,
         reason: "No Setup check needed it in this run.",
       });
+}
+
+function stopText(
+  outcome: { readonly workFailed: boolean; readonly storageFailure?: string },
+  thrown: unknown,
+): readonly string[] {
+  const { workFailed, storageFailure } = outcome;
+  if (storageFailure !== undefined)
+    return [
+      `Setup could not write its record of this run (${removeAccounts(storageFailure)})${workFailed ? ", so it stopped early" : ""}. Check that your user can write in its state folder and that the disk has room, then run ${setupCommand} again.`,
+    ];
+  if (!workFailed) return [];
+  const reason = thrown instanceof Error ? thrown.message : String(thrown);
+  return [
+    `Setup stopped early: ${removeAccounts(reason)}. Repair what that names, then run ${setupCommand} again.`,
+  ];
 }
 
 export function setup(
@@ -385,6 +402,7 @@ export function setup(
         wrote: [],
         signIns,
       };
+      let thrown: unknown;
       const outcome = await state.transaction(
         context.state,
         {
@@ -403,13 +421,17 @@ export function setup(
               values: inputs,
             },
             done,
-          ),
+          ).catch((error: unknown) => {
+            thrown = error;
+            throw error;
+          }),
       );
       if (outcome.kind !== "ran")
         return refuse(
           coordinationCause(outcome.kind),
           `Setup changed nothing: ${outcome.kind}.`,
         );
+      done.said.push(...stopText(outcome, thrown));
       return settled(outcome.proof, done, done.wrote);
     },
   });
