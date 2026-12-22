@@ -6,11 +6,12 @@ import { driveKeepChecksFor } from "../src/commands/keep-wiring.ts";
 import { programFind } from "../src/commands/program-find.ts";
 import { studioSignInChecksFor } from "../src/commands/studio-wiring.ts";
 import type { Wiring } from "../src/commands/wiring.ts";
-import type { ProgramRun } from "../src/doctor/rules.ts";
+import { programEnding } from "../src/commands/program-start.ts";
+import type { ProgramEnding, ProgramRun } from "../src/doctor/rules.ts";
 import { fakeGog } from "./support/fakes/keep-checks-fake-gog.ts";
 import { keepAccount, keepFolder } from "./support/fakes/keep-checks-gog.ts";
 import { studioAccount } from "./support/fakes/studio-checks.ts";
-import { foundAt } from "./support/program-ready.ts";
+import { foundAt, miseWhichFindsNone } from "./support/program-ready.ts";
 import { skeleton } from "./support/skeleton.ts";
 import { testFolder } from "./support/test-folder.ts";
 
@@ -45,7 +46,7 @@ function stateIn(root: string): string {
 }
 
 const limitFor = (stub: Stub) => ({
-  timeoutMilliseconds: stub.body.includes("sleep") ? 1000 : 10_000,
+  timeoutMilliseconds: /exec sleep|trap/.test(stub.body) ? 1000 : 10_000,
 });
 
 const leavingOneRunning =
@@ -56,6 +57,12 @@ const leavingOneRunning =
       ? { ...ran, terminationConfirmed: false }
       : ran;
   };
+
+async function letSurvivorGo(folder: string) {
+  await Bun.spawn(["sh", "-c", "echo go > release.pipe; cat reaped.pipe"], {
+    cwd: folder,
+  }).exited;
+}
 
 async function doctorSays(checks: Wiring["checks"]) {
   const { exitCode, message } = await skeleton({ checks }).run(["doctor"]);
@@ -97,6 +104,21 @@ function toolsChecks(stub: Stub): Wiring["checks"] {
   return checkoutChecks(root, programIn(root, "mise", stub), limitFor(stub));
 }
 
+const partOfOutput =
+  "gave only part of its output: it wrote more than Content Studio reads, or another process kept that output open.";
+
+const outputKeptOpen = `"${process.execPath}" -e 'Bun.spawn(["sleep", "4"], { detached: true, stdio: ["ignore", "inherit", "ignore"] }).unref()'; echo '{}'`;
+
+const outlivesStop = `mkfifo release.pipe reaped.pipe
+perl -e '
+  my $group = getpgrp(0); setpgrp(0, 0); alarm 60;
+  my $child = fork;
+  unless ($child) { setpgrp(0, $group); sleep 20; exit }
+  open(my $in, "<", "release.pipe"); waitpid($child, 0);
+  open(my $out, ">", "reaped.pipe");
+' >&- 2>&- &
+exec sleep 20`;
+
 const signalled =
   "was stopped by a signal before it finished: it crashed, or something on this Mac stopped it.";
 
@@ -118,7 +140,7 @@ describe("a gog that gives no answer makes the Keep check unknown, naming how it
     [
       "cut short",
       flood,
-      "wrote more output than the Keep Port reads, so its answer is cut short.",
+      "gave only part of its output: it wrote more than the Keep Port reads, or another process kept that output open.",
       namedCause,
     ],
   ])("%s", async (_label, body, cause, repair) => {
@@ -169,7 +191,7 @@ describe("an nlm that gives no answer makes the Studio check unknown, naming how
     [
       "cut short",
       flood,
-      "wrote more output than the Studio Port reads, so its answer is cut short.",
+      "gave only part of its output: it wrote more than the Studio Port reads, or another process kept that output open.",
       namedCause,
     ],
   ])("%s", async (_label, body, cause, repair) => {
@@ -211,16 +233,41 @@ describe("a mise that gives no answer makes the tools check unknown, naming how 
       "did not finish within its time limit.",
     ],
     ["stopped by a signal", "kill -KILL $$", signalled],
+    ["cut short", flood, partOfOutput],
     [
-      "cut short",
-      flood,
-      "wrote more output than Content Studio reads, so its answer is cut short.",
+      "cut short by a process outside its group that keeps the output open",
+      outputKeptOpen,
+      partOfOutput,
     ],
   ])("%s", async (_label, body, cause) => {
     await expectUnknown(
       toolsChecks({ body }),
       `tools.pinned unknown: mise ls ${cause} Next (wait): ${namedCause}`,
     );
+  });
+
+  test("past its time limit, with a process that outlives being stopped; Setup still calls that ending unconfirmed", async () => {
+    const endings: ProgramEnding[] = [];
+    const checks = toolsChecks({ body: outlivesStop });
+    await expectUnknown(
+      (inspect) =>
+        checks(async (request) => {
+          const ran = await inspect({
+            ...request,
+            timeoutMilliseconds: 3000,
+          });
+          endings.push(programEnding("mise install", ran));
+          await letSurvivorGo(String(request.workingFolder));
+          return ran;
+        }),
+      `tools.pinned unknown: mise ls did not finish within its time limit, and a process it started could not be stopped. Next (wait): ${namedCause}`,
+    );
+    expect(endings).toEqual([
+      {
+        kind: "unconfirmed",
+        cause: "mise install left a process running after it ended.",
+      },
+    ]);
   });
 
   test("with a process left running", async () => {
@@ -269,11 +316,7 @@ describe("a mise that cannot say whether it has gog or nlm makes their checks un
       { body: "kill -KILL $$" },
       `mise which ${tool} ${signalled}`,
     ],
-    [
-      "cut short",
-      { body: flood },
-      `mise which ${tool} wrote more output than Content Studio reads, so its answer is cut short.`,
-    ],
+    ["cut short", { body: flood }, `mise which ${tool} ${partOfOutput}`],
     [
       "not started",
       { body: "exit 0", mode: 0o644 },
@@ -284,10 +327,46 @@ describe("a mise that cannot say whether it has gog or nlm makes their checks un
       { body: "echo made-up/bin/tool" },
       `mise which ${tool} printed no absolute path.`,
     ],
+    [
+      "refusing a config file it does not trust",
+      {
+        body: `echo "mise ERROR error parsing config file: made-up/mise.toml for ${studioAccount}" >&2; echo "mise ERROR Config files in made-up/mise.toml are not trusted." >&2; exit 1`,
+      },
+      `mise which ${tool} exited 1: mise ERROR error parsing config file: made-up/mise.toml for <an account>.`,
+    ],
+    [
+      "refusing one of its own settings",
+      {
+        body: `echo "error: invalid value 'abc' for 'jobs': invalid digit found in string" >&2; exit 2`,
+      },
+      `mise which ${tool} exited 2: error: invalid value 'abc' for 'jobs': invalid digit found in string.`,
+    ],
+    [
+      "failing about another tool",
+      {
+        body: `echo "mise ERROR other-${tool} is not a mise bin." >&2; exit 1`,
+      },
+      `mise which ${tool} exited 1: mise ERROR other-${tool} is not a mise bin.`,
+    ],
+    [
+      "failing without a word",
+      { body: "exit 1" },
+      `mise which ${tool} exited 1 and printed no reason.`,
+    ],
   ] as const)("%s", async (_label, stub, cause) => {
     const { keep, studio } = findingChecks(stub);
-    await expectUnknown(keep, `keep.client.present unknown: ${untold}${cause}`);
-    await expectUnknown(studio, `studio.signed-in unknown: ${untold}${cause}`);
+    const repair = (install: string) =>
+      cause.endsWith(".")
+        ? ` Next (wait): Fix what the cause names, or install ${install} if this Mac does not have it, then run agent-content-studio doctor.`
+        : "";
+    await expectUnknown(
+      keep,
+      `keep.client.present unknown: ${untold}${cause}${repair("gog")}`,
+    );
+    await expectUnknown(
+      studio,
+      `studio.signed-in unknown: ${untold}${cause}${repair("nlm (the notebooklm-mcp-cli package)")}`,
+    );
   });
 
   test("with a process left running", async () => {
@@ -303,13 +382,38 @@ describe("a mise that cannot say whether it has gog or nlm makes their checks un
     );
   });
 
-  test("while a mise that answers that it has neither fails both checks with the install repair", async () => {
-    const { keep, studio } = findingChecks({ body: "exit 1" });
-    const [noGog, noNlm] = [await doctorSays(keep), await doctorSays(studio)];
-    expect([noGog.exitCode, noNlm.exitCode]).toEqual([3, 3]);
-    expect(noGog.message).toContain("keep.client.present fail: gog is not on");
-    expect(noGog.message).toContain("Next (person): Install gog");
-    expect(noNlm.message).toContain("studio.signed-in fail: nlm is not on");
-    expect(noNlm.message).toContain("Next (person): Install nlm");
+  test.each([
+    ["does not know the tool", miseWhichFindsNone],
+    [
+      "does not know the tool, after a warning",
+      `echo "mise WARN made-up warning" >&2; ${miseWhichFindsNone}`,
+    ],
+    [
+      "has the tool, but not for this repository",
+      'echo "mise ERROR $2 is a mise bin however it is not currently active. Use \\`mise use\\` to activate it in this directory." >&2; exit 1',
+    ],
+  ])(
+    "while a mise that %s fails both checks with the install repair",
+    async (_label, body) => {
+      const { keep, studio } = findingChecks({ body });
+      const [noGog, noNlm] = [await doctorSays(keep), await doctorSays(studio)];
+      expect([noGog.exitCode, noNlm.exitCode]).toEqual([3, 3]);
+      expect(noGog.message).toContain(
+        "keep.client.present fail: gog is not on",
+      );
+      expect(noGog.message).toContain("Next (person): Install gog");
+      expect(noNlm.message).toContain("studio.signed-in fail: nlm is not on");
+      expect(noNlm.message).toContain("Next (person): Install nlm");
+    },
+  );
+  test("while the real mise, asked for a made-up tool, fails with the install repair", async () => {
+    const mise = Bun.which("mise");
+    if (mise === null)
+      throw new Error("mise.toml pins the tools, so mise is on PATH.");
+    const find = programFind(join(import.meta.dir, ".."), mise, tool);
+    const state = stateIn(testFolder("program-endings-"));
+    const ran = await doctorSays(studioSignInChecksFor(state, find));
+    expect(ran.exitCode, ran.message).toBe(3);
+    expect(ran.message).toContain("studio.signed-in fail: nlm is not on PATH");
   });
 });

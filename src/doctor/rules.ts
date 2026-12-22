@@ -97,6 +97,7 @@ export type ProgramExit =
   | { readonly kind: "timed-out" }
   | { readonly kind: "signalled" }
   | { readonly kind: "left-running" }
+  | { readonly kind: "unstopped" }
   | { readonly kind: "not-started"; readonly reason: string };
 
 export type ProgramFound =
@@ -126,9 +127,11 @@ export function unknownCause(
     case "signalled":
       return `${command} was stopped by a signal before it finished: it crashed, or something on this Mac stopped it`;
     case "cut-short":
-      return `${command} wrote more output than ${reader} reads, so its answer is cut short`;
+      return `${command} gave only part of its output: it wrote more than ${reader} reads, or another process kept that output open`;
     case "left-running":
       return `${command} left a process running after it exited, so ${reader} cannot trust its answer`;
+    case "unstopped":
+      return `${command} did not finish within its ${timeLimit}, and a process it started could not be stopped`;
     case "could-not-tell":
       return exit.cause;
     default: {
@@ -228,15 +231,25 @@ export function setupChecks(checks: readonly Check[]): readonly Check[] {
   });
 }
 
-export function unknownReport(cause: string): CheckReport {
+export function unknownReport(
+  cause: string,
+  toDo = "Fix what the cause names",
+): CheckReport {
   return {
     status: "unknown",
     cause,
     repair: {
       applicability: "wait",
-      action: `Fix what the cause names, then run ${doctorCommand}`,
+      action: `${toDo}, then run ${doctorCommand}`,
     },
   };
+}
+
+export function unknownFind(cause: string, program: string): CheckReport {
+  return unknownReport(
+    cause,
+    `Fix what the cause names, or install ${program} if this Mac does not have it`,
+  );
 }
 
 function waitingOn(requirement: CheckId): CheckReport {
