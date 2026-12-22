@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { readFileSync, rmSync } from "node:fs";
+import { readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { FakeStudio } from "./support/fakes/studio.ts";
 import { makePreview, skeleton } from "./support/skeleton.ts";
@@ -158,6 +158,29 @@ describe("a recorded Job the Studio does not list is never created again", () =>
       });
     },
   );
+
+  test("make of a Run promoted by another command meanwhile does not call its final Artifact a Preview", async () => {
+    const studio = skeleton();
+    const key = await makePreview(studio, "run-raced");
+    const path = join(
+      studio.stateRoot,
+      "catalogue",
+      "artifacts",
+      `${key}.json`,
+    );
+    const { fakes } = studio;
+    const findJob = fakes.studio.findJob.bind(fakes.studio);
+    fakes.studio.findJob = (requestKey) => {
+      const record = readFileSync(path, "utf8");
+      writeFileSync(path, record.replace('"preview"', '"final"'));
+      fakes.studio.listing = "unlisted";
+      return findJob(requestKey);
+    };
+    const refused = await studio.run(makeArgv(studio, "run-raced"));
+    expect(readFileSync(path, "utf8")).toContain('"final"');
+    expect(refused.causeCode).toBe("DOMAIN_JOB_NOT_LISTED");
+    expect(refused.message).not.toContain("artifact promote");
+  });
 
   test("a Job listed late is refused until the Studio lists it, then the same command resumes it", async () => {
     const studio = skeleton();

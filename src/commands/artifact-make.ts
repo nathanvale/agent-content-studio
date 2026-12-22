@@ -92,7 +92,10 @@ function jobRefusalMessage(
 ): string {
   const key = ArtifactKey.forRun(run);
   const mismatch = jobMismatch(refusal.causeCode, run);
-  return mismatch !== undefined && catalogue.artifact(key).kind === "found"
+  const recorded = catalogue.artifact(key);
+  return mismatch !== undefined &&
+    recorded.kind === "found" &&
+    recorded.value.stage === "preview"
     ? `${mismatch}, and Preview ${key.text} is already recorded for that Run. Run artifact promote ${key.text} to use it; start a new Run with artifact make without --run only to make another Preview.`
     : refusal.message;
 }
