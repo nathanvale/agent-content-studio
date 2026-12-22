@@ -15,13 +15,13 @@ import type { StudioPort } from "../shared/ports.ts";
 import type { JobEnding } from "../studio/rules.ts";
 import { previewSource, sourceFlag, timeoutFlag } from "./make-flags.ts";
 import { coordinationCause, endingMessage, startStudio } from "./preflight.ts";
+import { jobRecordStations } from "./job-record-stations.ts";
 import {
   adapterStation,
   notPreviewStation,
   packStation,
   runKeyStation,
   signInStation,
-  jobNotRecordedStation,
   settingsChangedStation,
   sourceChangedStation,
   sourceStation,
@@ -55,6 +55,7 @@ type MakeRefusal = {
     | "DOMAIN_JOB_LIMIT_REACHED"
     | "DOMAIN_SOURCE_CHANGED"
     | "DOMAIN_SETTINGS_CHANGED"
+    | "DOMAIN_JOB_NOT_LISTED"
     | "DOMAIN_JOB_NOT_RECORDED";
   readonly message: string;
 };
@@ -70,6 +71,20 @@ function makeBlock(catalogue: Catalogue, key: ArtifactKey): MakeRefusal | null {
         causeCode: "DOMAIN_ARTIFACT_NOT_PREVIEW",
         message: `${key.text}: ${decided.cause}. ${decided.repair}`,
       };
+}
+
+function jobRefusalMessage(
+  catalogue: Catalogue,
+  run: RunKey,
+  refusal: { readonly causeCode: string; readonly message: string },
+): string {
+  const key = ArtifactKey.forRun(run);
+  const recorded = catalogue.artifact(key);
+  return refusal.causeCode === "DOMAIN_JOB_NOT_LISTED" &&
+    recorded.kind === "found" &&
+    recorded.value.stage === "preview"
+    ? `The Studio does not list the Job of Run ${run.text}, and Preview ${key.text} is already recorded for that Run. Run artifact promote ${key.text} to use it; start a new Run with artifact make without --run only to make another Preview.`
+    : refusal.message;
 }
 
 async function makePreview(
@@ -90,7 +105,7 @@ async function makePreview(
   const blocked = makeBlock(catalogue, key);
   if (blocked !== null) return { refusal: blocked };
   const ending = await recordAndWait(transaction, found);
-  if (ending.kind === "refused") return { refusal: ending };
+  if (ending.kind === "refused") return { ending, refusal: ending };
   if (ending.kind !== "completed") return { ending };
   const audio = ending.job.audio;
   const audioSha256 = sha256Of(audio);
@@ -178,7 +193,10 @@ export function artifactMake(
       sourceStation(identity),
       sourceChangedStation(identity),
       settingsChangedStation(identity),
-      jobNotRecordedStation(identity),
+      ...jobRecordStations(
+        identity,
+        "If state report shows a Preview for this Run, promote it with artifact promote. Otherwise run the same command again first, because a Studio can list a Job late. If the Job is still not listed, start a new Run: run artifact make without --run, and promote the new Preview.",
+      ),
       runKeyStation(identity),
       packStation(identity),
       notPreviewStation(identity),
@@ -197,6 +215,7 @@ export function artifactMake(
           | "DOMAIN_SOURCE_UNREADABLE"
           | "DOMAIN_SOURCE_CHANGED"
           | "DOMAIN_SETTINGS_CHANGED"
+          | "DOMAIN_JOB_NOT_LISTED"
           | "DOMAIN_JOB_NOT_RECORDED"
           | "DOMAIN_RUN_KEY_INVALID"
           | "DOMAIN_PACK_UNREADABLE"
@@ -227,7 +246,11 @@ export function artifactMake(
         sourceSha256: source.sha256,
         settings,
       });
-      if (!start.ok) return refuse(start.causeCode, start.message);
+      if (!start.ok)
+        return refuse(
+          start.causeCode,
+          jobRefusalMessage(catalogue, run.value, start),
+        );
       let made: Awaited<ReturnType<typeof makePreview>> = {};
       const outcome = await state.transaction(
         context.state,
@@ -265,7 +288,10 @@ export function artifactMake(
       const facts = { idempotencyKey: run.value.text };
       if (proof.transactionState === "unchanged")
         return made.refusal
-          ? refuse(made.refusal.causeCode, made.refusal.message)
+          ? refuse(
+              made.refusal.causeCode,
+              jobRefusalMessage(catalogue, run.value, made.refusal),
+            )
           : refuse(
               "DOMAIN_STATE_UNAVAILABLE",
               `Nothing was made for Run ${run.value.text}.`,
