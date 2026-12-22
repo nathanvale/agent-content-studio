@@ -155,7 +155,7 @@ One final Artifact as the Keep Port holds it: the Artifact, its Provenance and a
 copy of its inputs, sealed with a fingerprint so any change shows. A Keep copy
 is found by its fingerprint, never by the folder it sits in, so moving or
 renaming folders loses nothing. A Keep copy is part of a Keep folder. See also
-Keep, Keep folder, Archetype, Artifact kind and Reaction.
+Keep, Keep folder, Archetype and Artifact kind.
 _Avoid_: backup, snapshot (for a keep copy)
 
 **Keep folder**:
@@ -184,15 +184,15 @@ _Avoid_: scope, level, tier (for a layer)
 A kind of Pack that teaches one way of being funny: a book, its author, one
 grounding line and written rules, such as dry wit or puns. A Lens is either a
 delivery (how the joke is said) or a trick (the wordplay), and a meme has one
-delivery and at most one trick. See also Pack and Concept.
+delivery and at most one trick. See also Concept.
 _Avoid_: tone, persona, studio archetype (for a lens)
 
 **Merge key**:
 The name that marks two items of a Keyed list as the same item across Packs and
 Layers. Its Setting declaration says whether the names come from a fixed list,
-such as `teaser`, or are open, so a Pack may choose its own, such as the prop
+such as `teaser`, or are open for a Pack to choose, such as the prop
 `beach-umbrella`. It counts only within its own Keyed list, and two Packs that
-use one for different things conflict. See also Setting declaration.
+use one for different things conflict, except an Overlay over its base.
 _Avoid_: id, slug (for a merge key)
 
 **Notebook**:
@@ -218,7 +218,8 @@ pack; package means an npm package)
 
 **Pack reference**:
 A Pack named with its version, written `name@version`. An Artifact's Provenance
-records the Pack references it was made with. See also Pack and Provenance.
+records the Pack references it was made with, each with a fingerprint that shows
+any edit. See also Pack and Provenance.
 _Avoid_: pack ID, pack name (for a pack reference)
 
 **Plain Archetype**:
@@ -243,7 +244,7 @@ _Avoid_: integration, interface (for a port)
 **Preview**:
 An Artifact at the preview stage: one made under a Profile marked draft to check
 it cheaply, or any picture an image Studio makes, until the person approves it.
-A Preview never reaches a Feed; Promote moves it to final. See also Promote.
+A Preview never reaches a Feed; Promote moves it to final.
 _Avoid_: draft artifact (for a preview); test episode (write "Episode in a test
 Feed")
 
@@ -256,7 +257,7 @@ _Avoid_: preset (a run override, for a profile), mode, template (for a profile)
 
 **Promote**:
 Move a Preview to the final stage. An image Preview becomes final exactly as it
-is, because the person approved that picture and a new one would differ. Any
+is, even one made under a draft Profile, because a new one would differ. Any
 other Preview is generated again from its Provenance, with the Layers resolved
 again without the draft Profile, so every value that Profile overrode returns.
 See also Preview and Remake.
@@ -288,9 +289,9 @@ flag and fills no Setting. See also Setup and Setting.
 _Avoid_: prompt field (for a question)
 
 **Reaction**:
-How a meme went down with one person, typed in by its owner: loved it, liked it
-or fell flat. The sender's and the recipient's are kept apart, and no Reaction
-means not known. It is never part of a Keep copy. See also Keep copy.
+How a meme went down with one person, typed in, never guessed: loved it, liked
+it or fell flat. The sender's and the recipient's are kept apart, and no
+Reaction means not known. It never joins a Keep copy.
 _Avoid_: rating, score (for a reaction)
 
 **Reference role**:
@@ -300,9 +301,9 @@ reference" for the role and "style Pack" for a Pack. See also Studio.
 _Avoid_: image type, tag, outfit (for a reference role)
 
 **Remake**:
-Generate a final Artifact again from everything its Provenance records, as a
-new final Artifact. Replace can put a remade audio Artifact into an existing
-Episode. See also Promote, Provenance and Replace.
+Generate a final Artifact again from everything its Provenance records, as a new
+final Artifact, or for an image a new Preview. Replace can put a remade audio
+Artifact into an existing Episode. See also Promote, Provenance and Replace.
 _Avoid_: regenerate, rerun (for remake)
 
 **Remove marker**:
