@@ -40,7 +40,7 @@ export function unchangedStation<const I extends string>(
   });
 }
 
-function words(
+export function words(
   identity: string,
   code: string,
   trigger: string,
@@ -285,22 +285,6 @@ export function settingsChangedStation<const I extends string>(identity: I) {
     ),
     commandIdentity: identity,
     causeCode: "DOMAIN_SETTINGS_CHANGED",
-    guidance: next(repair),
-  });
-}
-
-export function jobNotRecordedStation<const I extends string>(identity: I) {
-  const repair =
-    "Start a new Run: run artifact make without --run, and promote the new Preview.";
-  return station(causes, {
-    ...words(
-      identity,
-      "DOMAIN_JOB_NOT_RECORDED",
-      "The Studio lists a Job for this request that user state does not record.",
-      repair,
-    ),
-    commandIdentity: identity,
-    causeCode: "DOMAIN_JOB_NOT_RECORDED",
     guidance: next(repair),
   });
 }

@@ -15,13 +15,13 @@ import type { StudioPort } from "../shared/ports.ts";
 import type { JobEnding } from "../studio/rules.ts";
 import { previewSource, sourceFlag, timeoutFlag } from "./make-flags.ts";
 import { coordinationCause, endingMessage, startStudio } from "./preflight.ts";
+import { jobRecordStations } from "./job-record-stations.ts";
 import {
   adapterStation,
   notPreviewStation,
   packStation,
   runKeyStation,
   signInStation,
-  jobNotRecordedStation,
   settingsChangedStation,
   sourceChangedStation,
   sourceStation,
@@ -55,6 +55,7 @@ type MakeRefusal = {
     | "DOMAIN_JOB_LIMIT_REACHED"
     | "DOMAIN_SOURCE_CHANGED"
     | "DOMAIN_SETTINGS_CHANGED"
+    | "DOMAIN_JOB_NOT_LISTED"
     | "DOMAIN_JOB_NOT_RECORDED";
   readonly message: string;
 };
@@ -90,7 +91,7 @@ async function makePreview(
   const blocked = makeBlock(catalogue, key);
   if (blocked !== null) return { refusal: blocked };
   const ending = await recordAndWait(transaction, found);
-  if (ending.kind === "refused") return { refusal: ending };
+  if (ending.kind === "refused") return { ending, refusal: ending };
   if (ending.kind !== "completed") return { ending };
   const audio = ending.job.audio;
   const audioSha256 = sha256Of(audio);
@@ -178,7 +179,7 @@ export function artifactMake(
       sourceStation(identity),
       sourceChangedStation(identity),
       settingsChangedStation(identity),
-      jobNotRecordedStation(identity),
+      ...jobRecordStations(identity),
       runKeyStation(identity),
       packStation(identity),
       notPreviewStation(identity),
@@ -197,6 +198,7 @@ export function artifactMake(
           | "DOMAIN_SOURCE_UNREADABLE"
           | "DOMAIN_SOURCE_CHANGED"
           | "DOMAIN_SETTINGS_CHANGED"
+          | "DOMAIN_JOB_NOT_LISTED"
           | "DOMAIN_JOB_NOT_RECORDED"
           | "DOMAIN_RUN_KEY_INVALID"
           | "DOMAIN_PACK_UNREADABLE"

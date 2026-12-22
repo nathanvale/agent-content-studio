@@ -1,0 +1,145 @@
+import { describe, expect, test } from "bun:test";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { FakeStudio } from "./support/fakes/studio.ts";
+import { makePreview, skeleton } from "./support/skeleton.ts";
+
+type Harness = ReturnType<typeof skeleton>;
+
+const slowStudio = () =>
+  skeleton({ studio: new FakeStudio({ ticksToComplete: 5 }) });
+
+const makeArgv = (studio: Harness, run: string) => [
+  "artifact",
+  "make",
+  "--source",
+  studio.note,
+  "--run",
+  run,
+];
+
+const jobRecord = (studio: Harness, name: string) =>
+  readFileSync(
+    join(studio.stateRoot, "catalogue", "jobs", `${name}.json`),
+    "utf8",
+  );
+
+const runAgainThenNewRun =
+  "Run the same command again first, because a Studio can list a Job late. If the Job is still not listed, start a new Run: run artifact make without --run, and promote the new Preview.";
+
+describe("a recorded Job the Studio does not list is never created again", () => {
+  test("make refuses the resume, creates no Job and keeps the recorded Job key", async () => {
+    const studio = slowStudio();
+    const argv = makeArgv(studio, "run-lost");
+    expect(await studio.run([...argv, "--timeout", "2"])).toMatchObject({
+      causeCode: "DOMAIN_JOB_PENDING",
+    });
+    const recorded = jobRecord(studio, "run-lost.preview");
+    expect(recorded).toContain("fake-job-1");
+    studio.fakes.studio.listing = "unlisted";
+    expect(await studio.run(argv)).toMatchObject({
+      causeCode: "DOMAIN_JOB_NOT_LISTED",
+      exitCode: 3,
+      transactionState: "unchanged",
+      message: `The Studio does not list Job fake-job-1, which user state records for this request. ${runAgainThenNewRun}`,
+      repairAction: runAgainThenNewRun,
+    });
+    expect(studio.fakes.studio.created.length).toBe(1);
+    expect(jobRecord(studio, "run-lost.preview")).toBe(recorded);
+  });
+
+  test("promote refuses the resume, creates no Job and keeps the recorded Job key", async () => {
+    const studio = slowStudio();
+    const key = await makePreview(studio, "run-lost");
+    const argv = ["artifact", "promote", key];
+    expect(await studio.run([...argv, "--timeout", "2"])).toMatchObject({
+      causeCode: "DOMAIN_JOB_PENDING",
+    });
+    const recorded = jobRecord(studio, `${key}.final`);
+    expect(recorded).toContain("fake-job-2");
+    studio.fakes.studio.listing = "unlisted";
+    expect(await studio.run(argv)).toMatchObject({
+      causeCode: "DOMAIN_JOB_NOT_LISTED",
+      exitCode: 3,
+      transactionState: "unchanged",
+      message: `The Studio does not list Job fake-job-2, which user state records for this request. ${runAgainThenNewRun}`,
+      repairAction: runAgainThenNewRun,
+    });
+    expect(studio.fakes.studio.created.length).toBe(2);
+    expect(jobRecord(studio, `${key}.final`)).toBe(recorded);
+  });
+
+  test("a Job listed late is refused until the Studio lists it, then the same command resumes it", async () => {
+    const studio = skeleton();
+    const argv = makeArgv(studio, "run-late");
+    studio.fakes.studio.listing = "unlisted";
+    expect(await studio.run(argv)).toMatchObject({
+      causeCode: "DOMAIN_CHANGE_UNCONFIRMED",
+    });
+    expect(await studio.run(argv)).toMatchObject({
+      causeCode: "DOMAIN_JOB_NOT_LISTED",
+    });
+    studio.fakes.studio.listing = "listed";
+    expect(await studio.run(argv)).toMatchObject({
+      causeCode: "SUCCESS_COMPLETED",
+    });
+    expect(studio.fakes.studio.created.length).toBe(1);
+  });
+});
+
+describe("waiting accepts only the recorded Job", () => {
+  test("make stops when the Studio stops listing the Job, and says to run the same command again first", async () => {
+    const studio = slowStudio();
+    studio.fakes.studio.onTick = () => {
+      studio.fakes.studio.listing = "unlisted";
+    };
+    const stopped = await studio.run(makeArgv(studio, "run-gone"));
+    expect(stopped).toMatchObject({
+      causeCode: "DOMAIN_CHANGE_PARTIAL",
+      message: `Run run-gone: The Studio does not list Job fake-job-1, which user state records for this request. ${runAgainThenNewRun}`,
+      effects: { completed: ["job.start"], remaining: ["record.preview"] },
+    });
+    expect(studio.fakes.studio.created.length).toBe(1);
+    expect(jobRecord(studio, "run-gone.preview")).toContain("fake-job-1");
+  });
+
+  test("make refuses a completed Job with another key and records no Preview", async () => {
+    const studio = skeleton();
+    studio.fakes.studio.onTick = () => {
+      studio.fakes.studio.giveEveryJobAnotherKey();
+    };
+    const stopped = await studio.run(makeArgv(studio, "run-swap"));
+    expect(stopped).toMatchObject({
+      causeCode: "DOMAIN_CHANGE_PARTIAL",
+      message:
+        "Run run-swap: The Studio lists Job fake-job-2 for this request, and user state records Job fake-job-1, so the listed Job is not the one this Run made. Start a new Run: run artifact make without --run, and promote the new Preview.",
+      effects: { completed: ["job.start"], remaining: ["record.preview"] },
+    });
+    expect(await studio.run(["state", "report"])).toMatchObject({
+      data: { artifacts: [] },
+    });
+    expect(studio.fakes.studio.created.length).toBe(1);
+    expect(jobRecord(studio, "run-swap.preview")).toContain("fake-job-1");
+  });
+
+  test("promote refuses a completed Job with another key, keeps nothing and leaves the Preview", async () => {
+    const studio = skeleton();
+    const key = await makePreview(studio, "run-swap");
+    studio.fakes.studio.onTick = () => {
+      studio.fakes.studio.giveEveryJobAnotherKey();
+    };
+    const stopped = await studio.run(["artifact", "promote", key]);
+    expect(stopped).toMatchObject({
+      causeCode: "DOMAIN_CHANGE_PARTIAL",
+      effects: { completed: ["job.start"] },
+    });
+    expect(stopped.message).toContain(
+      "user state records Job fake-job-2, so the listed Job is not the one this Run made",
+    );
+    expect(await studio.run(["state", "report"])).toMatchObject({
+      data: { artifacts: [{ artifact: key, stage: "preview" }] },
+    });
+    expect(studio.fakes.keep.puts.length).toBe(0);
+    expect(studio.fakes.studio.created.length).toBe(2);
+  });
+});

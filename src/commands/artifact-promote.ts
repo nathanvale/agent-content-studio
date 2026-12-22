@@ -20,13 +20,13 @@ import {
 } from "./preflight.ts";
 
 import { findPreview } from "./promote-checks.ts";
+import { jobRecordStations } from "./job-record-stations.ts";
 import {
   adapterStation,
   artifactUnknownStation,
   notPreviewStation,
   packStation,
   signInStation,
-  jobNotRecordedStation,
   keepRefusedStation,
   settingsChangedStation,
   sourceChangedStation,
@@ -130,6 +130,7 @@ type PromoteRefusal = {
     | "DOMAIN_JOB_LIMIT_REACHED"
     | "DOMAIN_SOURCE_CHANGED"
     | "DOMAIN_SETTINGS_CHANGED"
+    | "DOMAIN_JOB_NOT_LISTED"
     | "DOMAIN_JOB_NOT_RECORDED";
   readonly message: string;
 };
@@ -154,7 +155,7 @@ async function promote(
       },
     };
   const ending = await recordAndWait(transaction, plan);
-  if (ending.kind === "refused") return { refusal: ending };
+  if (ending.kind === "refused") return { ending, refusal: ending };
   if (ending.kind === "completed")
     await keepAndRecord(transaction, plan, ending.job);
   return { ending };
@@ -207,7 +208,7 @@ export function artifactPromote(
       signInStation(identity),
       sourceChangedStation(identity),
       settingsChangedStation(identity),
-      jobNotRecordedStation(identity),
+      ...jobRecordStations(identity),
       ...studioJobStations(identity, {
         rerun: "artifact promote <artifact>",
         failedRepair:
@@ -226,6 +227,7 @@ export function artifactPromote(
           | "DOMAIN_SIGN_IN_NEEDED"
           | "DOMAIN_SOURCE_CHANGED"
           | "DOMAIN_SETTINGS_CHANGED"
+          | "DOMAIN_JOB_NOT_LISTED"
           | "DOMAIN_JOB_NOT_RECORDED"
           | "DOMAIN_JOB_LIMIT_REACHED"
           | "DOMAIN_CHANGE_HELD"
