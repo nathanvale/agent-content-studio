@@ -47,6 +47,13 @@ export function readSource(path: string, folder: string): Parsed<Source> {
         ok: false,
         cause: `The Source ${path} cannot be read (${read.code})`,
         repair:
+          "Check the path and its disk, or pass --source with another file.",
+      };
+    case "locked":
+      return {
+        ok: false,
+        cause: `The Source ${path} cannot be read (${read.code})`,
+        repair:
           "Give your user read permission on it and its folders, or pass --source with a file your user can read.",
       };
     case "refused":

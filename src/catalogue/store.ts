@@ -33,6 +33,11 @@ export function readCatalogueBytes(root: string, path: string): BytesRead {
     case "unopened":
       return {
         kind: "unreadable",
+        reason: `${path} cannot be read (${read.code}). Check the path and its disk, ${rerunCommand}`,
+      };
+    case "locked":
+      return {
+        kind: "unreadable",
         reason: `${path} cannot be read (${read.code}). Give your user read permission on it and its folders, ${rerunCommand}`,
       };
     case "refused":

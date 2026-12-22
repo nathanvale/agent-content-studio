@@ -1,7 +1,10 @@
 import { describe, expect, test } from "bun:test";
-import { chmodSync } from "node:fs";
+import { chmodSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { readCatalogueJson } from "../src/catalogue/store.ts";
+import {
+  readCatalogueJson,
+  writeCatalogueBytes,
+} from "../src/catalogue/store.ts";
 import { makePreview, skeleton } from "./support/skeleton.ts";
 import { testFolder } from "./support/test-folder.ts";
 
@@ -92,6 +95,56 @@ describe("a file this user may not read is refused with the permission to give",
       causeCode: "DOMAIN_STATE_UNREADABLE",
       message: `The final audio of ${key} is unreadable: ${path} cannot be read (EACCES). ${permissionRepair}`,
     });
+  });
+});
+
+describe("a path that fails for a reason other than permission gets no permission repair", () => {
+  const longName = "k".repeat(300);
+
+  test("a Source path that runs through a file is reported as no Source there", async () => {
+    const studio = skeleton();
+    const path = join(studio.note, "folder", "note.md");
+    expect(
+      await studio.run(["artifact", "make", "plan", "--source", path]),
+    ).toMatchObject({
+      causeCode: "DOMAIN_SOURCE_UNREADABLE",
+      message: `No Source file at ${path}. Pass --source with the path of an existing Markdown file.`,
+    });
+  });
+
+  test("a Source name longer than the disk takes is refused with a check-the-path repair", async () => {
+    const studio = skeleton();
+    expect(
+      await studio.run(["artifact", "make", "plan", "--source", longName]),
+    ).toMatchObject({
+      causeCode: "DOMAIN_SOURCE_UNREADABLE",
+      message: `The Source ${longName} cannot be read (ENAMETOOLONG). Check the path and its disk, or pass --source with another file.`,
+    });
+  });
+
+  test("a catalogue record name longer than the disk takes is unreadable with a check-the-path repair", () => {
+    const root = testFolder("locked-records-");
+    const path = join(root, longName);
+    expect(readCatalogueJson(root, path)).toEqual({
+      kind: "unreadable",
+      reason: `${path} cannot be read (ENAMETOOLONG). Check the path and its disk, then run the command again`,
+    });
+  });
+
+  test("a catalogue whose folder path runs through a file holds no record, and a write there changes nothing", async () => {
+    const file = join(testFolder("locked-records-"), "state");
+    writeFileSync(file, "made up");
+    const root = join(file, "studio", "catalogue");
+    const path = join(root, "jobs", "run-made-up.json");
+    expect(readCatalogueJson(root, path)).toEqual({ kind: "missing" });
+    const write = writeCatalogueBytes(root, path, new Uint8Array([1]));
+    expect(
+      await write.then(
+        () => "written",
+        () => "refused",
+      ),
+    ).toBe("refused");
+    expect(readFileSync(file, "utf8")).toBe("made up");
   });
 });
 

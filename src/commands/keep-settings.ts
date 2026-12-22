@@ -16,14 +16,17 @@ import { readBytes } from "../shared/read-bytes.ts";
 type UserLayer =
   | { readonly kind: "read"; readonly value: unknown }
   | { readonly kind: "unreadable" }
-  | { readonly kind: "unopened"; readonly code: string }
+  | Extract<
+      ReturnType<typeof readBytes>,
+      { readonly kind: "locked" | "unopened" }
+    >
   | { readonly kind: "refused"; readonly reason: RootedRefusal["reason"] };
 
 const userLayerLimitBytes = 64 * 1024;
 
 export function readSettingsLayer(stateRoot: string): UserLayer {
   const read = readBytes(stateRoot, "settings.json", userLayerLimitBytes);
-  if (read.kind === "unopened") return read;
+  if (read.kind === "locked" || read.kind === "unopened") return read;
   if (read.kind === "missing") return { kind: "read", value: undefined };
   if (read.kind === "refused") return { kind: "refused", reason: read.reason };
   const bytes = read.bytes;
@@ -70,6 +73,12 @@ function userLayerFrom(
   const userLayer = readSettingsLayer(stateRoot);
   switch (userLayer.kind) {
     case "unopened":
+      return {
+        ok: false,
+        cause: `The user Layer at ${where} cannot be read (${userLayer.code})`,
+        repair: `Check the path ${where} and its disk, then run ${words.rerun}.`,
+      };
+    case "locked":
       return {
         ok: false,
         cause: `The user Layer at ${where} cannot be read (${userLayer.code})`,
