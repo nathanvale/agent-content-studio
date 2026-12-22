@@ -1,8 +1,4 @@
 import { basename, dirname, resolve } from "node:path";
-import {
-  readRootedFile,
-  type RootedFileResult,
-} from "agent-cli-kernel/rooted-file";
 import type {
   Check,
   DoctorReport,
@@ -22,6 +18,7 @@ import type {
   SettingValues,
   SignInRule,
 } from "../setup/rules.ts";
+import { readBytes } from "../shared/read-bytes.ts";
 import { settingsLayerOf } from "./setup-settings.ts";
 import type { Wiring } from "./wiring.ts";
 
@@ -87,28 +84,18 @@ function flagText(input: unknown, name: string): string | undefined {
   return typeof value === "string" ? value : undefined;
 }
 
-type FileRead =
-  | RootedFileResult
-  | { readonly kind: "unopened"; readonly code: string };
-
-function fileAt(path: string): FileRead {
-  try {
-    return readRootedFile(dirname(path), basename(path), fileLimitBytes);
-  } catch (error) {
-    const code: unknown = Reflect.get(Object(error), "code");
-    if (code === "ENOENT" || code === "ENOTDIR") return { kind: "missing" };
-    if (typeof code === "string") return { kind: "unopened", code };
-    throw error;
-  }
+function fileAt(path: string): ReturnType<typeof readBytes> {
+  return readBytes(dirname(path), basename(path), fileLimitBytes);
 }
 
 function fileProblem(
   question: BytesQuestion,
-  read: FileRead,
+  read: ReturnType<typeof readBytes>,
 ): string | undefined {
   switch (read.kind) {
     case "missing":
       return "no file is at that path";
+    case "locked":
     case "unopened":
       return `it cannot be read (${read.code})`;
     case "refused":
