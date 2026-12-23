@@ -3,7 +3,7 @@ import type { ScopeDeclaration } from "agent-cli-kernel/addons/state";
 import { contentSha256Of } from "../catalogue/artifact-record.ts";
 import type { ArtifactContent } from "../catalogue/artifact-record.ts";
 import type { ArtifactRecord, Catalogue } from "../catalogue/catalogue.ts";
-import { keepCopyFor } from "../keep/rules.ts";
+import type { KeepCopy } from "../keep/rules.ts";
 import type { KeepPort } from "../shared/ports.ts";
 import { completedFrom } from "./change-ending.ts";
 import type { ChangeEnding } from "./change-ending.ts";
@@ -24,15 +24,22 @@ export type FinalChange = {
   }): Promise<void>;
 };
 
+export type PromoteStepEnding =
+  | ChangeEnding
+  | { readonly kind: "yes-mismatch"; readonly message: string };
+
 type FinalBytes = {
   readonly bytes: Uint8Array;
   readonly path: string;
-  readonly madeFrom: string;
+  readonly copy: KeepCopy;
   readonly parts: ArtifactContent;
 };
 
-export type FinalStep = (transaction: FinalChange) => Promise<{
-  readonly ending: ChangeEnding;
+export type FinalStep = (
+  transaction: FinalChange,
+  fresh: ArtifactRecord,
+) => Promise<{
+  readonly ending: PromoteStepEnding;
   readonly made: FinalBytes | null;
 }>;
 
@@ -46,7 +53,11 @@ type FinalStart =
 
 export type FinalPlan =
   | { readonly ok: true; readonly start: () => Promise<FinalStart> }
-  | CauseRefused<"DOMAIN_STATE_UNREADABLE">;
+  | CauseRefused<
+      | "DOMAIN_STATE_UNREADABLE"
+      | "DOMAIN_YES_MISMATCH"
+      | "DOMAIN_YES_UNEXPECTED"
+    >;
 
 export type KeepPlan = {
   readonly keep: KeepPort;
@@ -58,17 +69,10 @@ export type KeepPlan = {
 export async function keepAndRecord(
   transaction: FinalChange,
   plan: KeepPlan,
-  { bytes, path, madeFrom, parts }: FinalBytes,
+  { bytes, path, copy, parts }: FinalBytes,
 ): Promise<void> {
   const { catalogue, keep } = plan;
   const { key } = plan.preview;
-  const copy = keepCopyFor({
-    kind: parts.kind,
-    artifact: key.text,
-    bytes,
-    sourceText: madeFrom,
-    provenance: parts.provenance,
-  });
   const kept = await completedFrom<Awaited<ReturnType<KeepPort["put"]>>>(
     (readBack) =>
       transaction.record(

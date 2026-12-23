@@ -35,19 +35,34 @@ export function textIn(value: unknown, ...path: readonly string[]): string {
   return found;
 }
 
-export async function planMeme(studio: MemeStudio, concept?: unknown) {
-  const path = writeConcept(studio, concept);
-  const plan = await studio.run(["meme", "make", "plan", "--concept", path]);
-  expect(plan).toMatchObject({ causeCode: "SUCCESS_UNCHANGED" });
-  const yesCommand: unknown = Reflect.get(Object(plan.data), "yesCommand");
+function yesCommandIn(data: unknown, label: string): readonly string[] {
+  const yesCommand: unknown = Reflect.get(Object(data), "yesCommand");
   if (!Array.isArray(yesCommand))
-    throw new Error("The Plan gave no yes command.");
+    throw new Error(`The ${label} gave no yes command.`);
+  return yesCommand.map(String);
+}
+
+export async function planMeme(
+  studio: MemeStudio,
+  concept?: unknown,
+  extraFlags: readonly string[] = [],
+) {
+  const path = writeConcept(studio, concept);
+  const plan = await studio.run([
+    "meme",
+    "make",
+    "plan",
+    "--concept",
+    path,
+    ...extraFlags,
+  ]);
+  expect(plan).toMatchObject({ causeCode: "SUCCESS_UNCHANGED" });
   return {
     plan,
     path,
     run: textIn(plan.data, "run"),
     fingerprint: textIn(plan.data, "fingerprint"),
-    yes: yesCommand.map(String),
+    yes: yesCommandIn(plan.data, "Plan"),
   };
 }
 
@@ -57,4 +72,19 @@ export async function makePicture(studio: MemeStudio): Promise<string> {
     causeCode: "SUCCESS_COMPLETED",
   });
   return run;
+}
+
+export async function planPromoteMeme(studio: MemeStudio, artifact: string) {
+  const plan = await studio.run(["artifact", "promote", "plan", artifact]);
+  expect(plan).toMatchObject({ causeCode: "SUCCESS_UNCHANGED" });
+  return {
+    plan,
+    fingerprint: textIn(plan.data, "fingerprint"),
+    yes: yesCommandIn(plan.data, "promote Plan"),
+  };
+}
+
+export async function promoteMeme(studio: MemeStudio, artifact: string) {
+  const { yes } = await planPromoteMeme(studio, artifact);
+  return studio.run(yes);
 }

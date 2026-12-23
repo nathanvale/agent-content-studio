@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { RunKey } from "../src/artifact/rules.ts";
-import { requestFor, requestSha256Of } from "../src/concept/rules.ts";
+import { planSha256Of, requestFor } from "../src/concept/rules.ts";
 import { FakeImageStudio } from "./support/fakes/image-studio.ts";
 import { makePreview, skeleton } from "./support/skeleton.ts";
 import {
@@ -10,6 +10,7 @@ import {
   madeUpConcept,
   makePicture,
   planMeme,
+  promoteMeme,
   textIn,
   textWith,
   writeConcept,
@@ -70,9 +71,7 @@ describe("a written Concept becomes an approved, kept picture with no terminal",
       data: preview,
     });
 
-    expect(
-      await studio.run(["artifact", "promote", `art-${run}`]),
-    ).toMatchObject({
+    expect(await promoteMeme(studio, `art-${run}`)).toMatchObject({
       causeCode: "SUCCESS_COMPLETED",
       data: { artifact: `art-${run}`, stage: "final" },
     });
@@ -101,6 +100,7 @@ describe("a written Concept becomes an approved, kept picture with no terminal",
       readFileSync(path, "utf8"),
     );
     expect(JSON.parse(text(files.get("data/provenance.json")))).toEqual({
+      kind: "drawn",
       conceptSha256: aSha256,
       requestSha256: fingerprint,
       sent: {
@@ -154,7 +154,9 @@ describe("a yes starts only the request it was given for", () => {
       expect(result).toMatchObject({
         causeCode: "DOMAIN_YES_MISMATCH",
         transactionState: "unchanged",
-        message: textWith("Nothing was sent or spent"),
+        message: textWith(
+          "This command sent nothing to an image Studio and spent nothing",
+        ),
       });
     expect(await studio.run(make(run, "").slice(0, -2))).toMatchObject({
       causeCode: "USAGE_INVALID_INVOCATION",
@@ -171,11 +173,18 @@ describe("a yes starts only the request it was given for", () => {
     await studio.run(yes);
     studio.fakes.imageStudio.answer = undefined;
     const callsBefore = [...studio.fakes.imageStudio.calls];
-    const changed = { ...madeUpConcept, caption: "High tide" };
-    writeConcept(studio, changed);
+    const changed = { ...madeUpConcept, caption: "High tide", why: null };
+    writeConcept(studio, {
+      caption: changed.caption,
+      scene: changed.scene,
+      size: changed.size,
+    });
     const key = RunKey.parse(run);
     if (!key.ok) throw new Error(key.cause);
-    const fingerprint = requestSha256Of(requestFor(key.value, changed));
+    const fingerprint = planSha256Of(requestFor(key.value, changed), {
+      kind: "studio",
+      studio: "fake-image-studio",
+    });
     expect(
       await studio.run([
         "meme",
@@ -189,19 +198,48 @@ describe("a yes starts only the request it was given for", () => {
       ]),
     ).toMatchObject({
       causeCode: "DOMAIN_RUN_USED",
-      message: "Run run-test-1 was started with a different request.",
+      message:
+        "Run run-test-1 was started with a different request. This command sent nothing to an image Studio and spent nothing.",
     });
     expect(studio.fakes.imageStudio.calls).toEqual(callsBefore);
   });
 
-  test("saying the same yes twice sends one request", async () => {
+  test("saying the same yes twice sends one request, and the second command speaks only for itself", async () => {
     const studio = skeleton();
     const { yes } = await planMeme(studio);
     await studio.run(yes);
-    expect(await studio.run(yes)).toMatchObject({
+    const second = await studio.run(yes);
+    expect(second).toMatchObject({
       causeCode: "DOMAIN_RUN_USED",
+      message:
+        "Run run-test-1 already has its picture. This command sent nothing to an image Studio and spent nothing.",
     });
+    expect(second.message).not.toContain("Nothing was sent or spent for Run");
     expect(studio.fakes.imageStudio.sent.length).toBe(1);
+  });
+
+  test("a drawing image Studio refuses --made-with and --source-type", async () => {
+    const studio = skeleton();
+    const path = writeConcept(studio);
+    expect(
+      await studio.run([
+        "meme",
+        "make",
+        "plan",
+        "--concept",
+        path,
+        "--made-with",
+        "a drawing app",
+        "--source-type",
+        "digitalCreation",
+      ]),
+    ).toMatchObject({
+      causeCode: "DOMAIN_HAND_IN_INVALID",
+      message: textWith(
+        "This command sent nothing to an image Studio and spent nothing",
+      ),
+    });
+    expect(studio.fakes.imageStudio.calls).toEqual([]);
   });
 });
 
@@ -216,7 +254,12 @@ describe("who asked is recorded and never sent", () => {
     };
     await studio.run([...yes, "--asked-by", "sam-example"]);
     expect(recorded).toEqual([
-      { run, requestSha256: fingerprint, askedBy: "sam-example" },
+      {
+        run,
+        requestSha256: fingerprint,
+        askedBy: "sam-example",
+        imageStudio: { kind: "studio", studio: "fake-image-studio" },
+      },
     ]);
     const sent = studio.fakes.imageStudio.sent.map((request) => ({
       ...request,
@@ -247,7 +290,7 @@ describe("who asked is recorded and never sent", () => {
       causeCode: "DOMAIN_RUN_LABEL_CHANGED",
       transactionState: "unchanged",
       message:
-        "Run run-test-1 was asked for by sam-example, not alex-example. Nothing was sent.",
+        "Run run-test-1 was asked for by sam-example, not alex-example. This command sent nothing to an image Studio and spent nothing.",
       repairAction:
         "Leave out --asked-by to keep the recorded label, or run meme make plan to start a new Run.",
     });
@@ -281,7 +324,7 @@ test("why it is funny is kept with the Concept, and is in neither the request no
     causeCode: "SUCCESS_COMPLETED",
   });
   expect(JSON.stringify(studio.fakes.imageStudio.sent)).not.toContain(reworded);
-  await studio.run(["artifact", "promote", `art-${run}`]);
+  await promoteMeme(studio, `art-${run}`);
   const kept = studio.fakes.keep.puts[0]?.files.find(
     (file) => file.path === "data/concept.json",
   );

@@ -6,17 +6,23 @@ import type { AudioOverviewRecord } from "../catalogue/artifact-record.ts";
 import type { ArtifactRecord, Catalogue } from "../catalogue/catalogue.ts";
 import type { Source } from "../catalogue/source.ts";
 import { sourceFromBytes } from "../catalogue/source.ts";
-import { sha256Of } from "../keep/rules.ts";
+import { keepCopyFor, sha256Of } from "../keep/rules.ts";
 import { keepAndRecord } from "./artifact-final.ts";
 import type {
   FinalPlan,
   FinalStep,
   FinalChange,
   KeepPlan,
+  PromoteStepEnding,
 } from "./artifact-final.ts";
 import { artifactKeyArgument } from "./artifact-plan.ts";
 import { memeImageFinal } from "./meme-final.ts";
-import { memeImageFinalStation } from "./meme-stations.ts";
+import { promotePlanFlag } from "./meme-flags.ts";
+import {
+  memeImageFinalStation,
+  promoteNotImageStation,
+  promotePlanRefusedStation,
+} from "./meme-stations.ts";
 import { timeoutFlag } from "./make-flags.ts";
 import {
   coordinationCause,
@@ -45,11 +51,13 @@ import {
 import { jobCoordination, recordAndWait } from "./studio-job.ts";
 import type { Wiring } from "./wiring.ts";
 import { keepEnding, causeFrom, unknownText } from "./change-ending.ts";
-import type { ChangeEnding } from "./change-ending.ts";
 
 const identity = "agent-content-studio.artifact-promote";
 
-type PromotePlan = KeepPlan & { readonly step: FinalStep };
+type PromotePlan = KeepPlan & {
+  readonly step: FinalStep;
+  readonly rerun: string;
+};
 
 type AudioPlan = Parameters<typeof recordAndWait>[1] & {
   readonly preview: AudioOverviewRecord;
@@ -64,28 +72,35 @@ async function makeAgain(
   if (ending.kind !== "completed")
     return { ending: { kind: "ended", ending }, made: null };
   const { key: jobKey, audio } = ending.job;
+  const parts = {
+    kind: plan.preview.kind,
+    jobKey,
+    audioSha256: sha256Of(audio),
+    provenance: {
+      ...plan.preview.provenance,
+      studio: plan.studio.capabilities.studio,
+      settings: plan.settings,
+    },
+  } as const;
   return {
     ending: { kind: "ended", ending },
     made: {
       bytes: audio,
       path: plan.catalogue.audioPath(plan.preview.key, "final"),
-      madeFrom: plan.source.text,
-      parts: {
-        kind: plan.preview.kind,
-        jobKey,
-        audioSha256: sha256Of(audio),
-        provenance: {
-          ...plan.preview.provenance,
-          studio: plan.studio.capabilities.studio,
-          settings: plan.settings,
-        },
-      },
+      copy: keepCopyFor({
+        kind: parts.kind,
+        artifact: plan.preview.key.text,
+        bytes: audio,
+        sourceText: plan.source.text,
+        provenance: parts.provenance,
+      }),
+      parts,
     },
   };
 }
 
 type PromoteEnding =
-  | ChangeEnding
+  | PromoteStepEnding
   | { readonly kind: "image-final"; readonly message: string };
 
 async function promote(
@@ -97,7 +112,7 @@ async function promote(
     return {
       kind: "refused",
       causeCode: "DOMAIN_STATE_UNREADABLE",
-      message: `The record of ${plan.preview.key.text} cannot be read inside its lock. Repair the record that state report names, then run artifact promote ${plan.preview.key.text} again.`,
+      message: `The record of ${plan.preview.key.text} cannot be read inside its lock. Repair the record that state report names, then run ${plan.rerun} again.`,
     };
   const { becomesFinal } = artifactKinds[plan.preview.kind];
   const waited = `${plan.preview.key.text} became final while this command waited for its lock.`;
@@ -109,7 +124,7 @@ async function promote(
       causeCode: "DOMAIN_ARTIFACT_NOT_PREVIEW",
       message: `${waited} Publish it with episode publish ${plan.preview.key.text} --feed <name>.`,
     };
-  const { ending, made } = await plan.step(transaction);
+  const { ending, made } = await plan.step(transaction, again.value);
   if (made !== null) await keepAndRecord(transaction, plan, made);
   return ending;
 }
@@ -181,14 +196,23 @@ function finalPlan(
   plan: Pick<
     AudioPlan,
     "catalogue" | "settings" | "timeoutSeconds" | "signal"
-  > & { readonly preview: ArtifactRecord },
+  > & {
+    readonly preview: ArtifactRecord;
+    readonly yes: string | undefined;
+  },
 ): FinalPlan {
-  const { preview } = plan;
+  const { preview, yes } = plan;
   switch (preview.kind) {
     case "audio-overview":
-      return audioFinal(wiring, { ...plan, preview });
+      return yes === undefined
+        ? audioFinal(wiring, { ...plan, preview })
+        : {
+            ok: false,
+            causeCode: "DOMAIN_YES_UNEXPECTED",
+            message: `Audio promote does not take --yes. Run artifact promote ${preview.key.text} without --yes.`,
+          };
     case "meme-image":
-      return memeImageFinal(plan.catalogue, preview);
+      return memeImageFinal(plan.catalogue, preview, yes);
     default: {
       const unhandled: never = preview;
       return unhandled;
@@ -209,7 +233,7 @@ export function artifactPromote(
     input: {
       ...emptyInput,
       arguments: [artifactKeyArgument],
-      options: [timeoutFlag],
+      options: [timeoutFlag, promotePlanFlag],
     },
     capabilities: { programs: true },
     effectClass: "external",
@@ -225,6 +249,8 @@ export function artifactPromote(
       artifactUnknownStation(identity),
       notPreviewStation(identity),
       memeImageFinalStation(identity),
+      promotePlanRefusedStation(identity),
+      promoteNotImageStation(identity),
       stateUnreadableStation(identity),
       packStation(identity),
       adapterStation(identity),
@@ -239,7 +265,7 @@ export function artifactPromote(
           "Start a new Run: run artifact make without --run, and promote the new Preview.",
       }),
       ...studioJobStations(identity, {
-        rerun: "artifact promote <artifact>",
+        rerun: "the same artifact promote command",
         failedRepair:
           "The Preview stays as it is. Run state report to see the failed Job, then make a new Preview in a new Run with artifact make (leave out --run) and promote that one.",
       }),
@@ -250,6 +276,8 @@ export function artifactPromote(
           | "DOMAIN_ARTIFACT_UNKNOWN"
           | "DOMAIN_ARTIFACT_NOT_PREVIEW"
           | "DOMAIN_IMAGE_FINAL"
+          | "DOMAIN_YES_MISMATCH"
+          | "DOMAIN_YES_UNEXPECTED"
           | "DOMAIN_STATE_UNREADABLE"
           | "DOMAIN_PACK_UNREADABLE"
           | "DOMAIN_ADAPTER_MISSING"
@@ -277,6 +305,7 @@ export function artifactPromote(
         catalogue,
         preview,
         settings,
+        yes: input["--yes"],
         timeoutSeconds: input["--timeout"],
         signal: context.signal,
       });
@@ -292,6 +321,10 @@ export function artifactPromote(
       if (!keep.ok) return refuse(keep.causeCode, keep.message);
       const start = await inputs.start();
       if (!start.ok) return refuse(start.causeCode, start.message);
+      const rerun =
+        preview.kind === "meme-image" && input["--yes"] !== undefined
+          ? `artifact promote ${key.text} --yes ${input["--yes"]}`
+          : `artifact promote ${key.text}`;
       const work = keepEnding<PromoteEnding>(causeFrom);
       const outcome = await state.transaction(
         context.state,
@@ -309,6 +342,7 @@ export function artifactPromote(
               catalogue,
               preview,
               step: start.step,
+              rerun,
             }),
           ),
       );
@@ -317,11 +351,12 @@ export function artifactPromote(
         const refused = coordinationCause(outcome);
         return refuse(refused.causeCode, `${nothing}. ${refused.message}`);
       }
-      const rerun = `artifact promote ${key.text}`;
       const proof = outcome.proof;
       const ending = work.result();
       if (ending.kind === "image-final")
         return refuse("DOMAIN_IMAGE_FINAL", ending.message);
+      if (ending.kind === "yes-mismatch")
+        return refuse("DOMAIN_YES_MISMATCH", ending.message);
       const facts = { idempotencyKey: key.text };
       if (proof.transactionState === "unchanged") {
         const refused = unchangedRefusal(ending, nothing);

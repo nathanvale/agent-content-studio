@@ -37,7 +37,7 @@ const makePartialRepair = partialRepair(
   "artifact make --source <file> --run <key>",
 );
 
-const promotePartialRepair = partialRepair("artifact promote <artifact>");
+const promotePartialRepair = partialRepair("the same artifact promote command");
 
 const findsOf = (studio: Harness, requestKey: string) =>
   studio.fakes.studio.calls.filter((call) => call === `findJob ${requestKey}`)

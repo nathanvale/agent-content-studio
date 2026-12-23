@@ -42,7 +42,7 @@ type DriveTools = {
 const manifestPath = "manifest-sha256.txt";
 const pendingManifest = `${manifestPath}.pending`;
 const contentHashPattern = /^[0-9a-f]{64}$/;
-const rerun = "artifact promote <artifact>";
+const rerun = "the same artifact promote command";
 
 function withAccountHint(repair: string): string {
   return `${repair} gog auth list names the accounts gog has signed in; sign in one that is not there yet with gog auth add <account> ${signInFlags.join(" ")}.`;

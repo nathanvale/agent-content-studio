@@ -1,7 +1,18 @@
 import { RunKey } from "../artifact/rules.ts";
 import { readConcept } from "../catalogue/source.ts";
-import { runLabel, requestFor, requestSha256Of } from "../concept/rules.ts";
-import type { ImageRequest } from "../concept/rules.ts";
+import {
+  imageSourceTypeOf,
+  imageSourceTypes,
+  parseMadeFrom,
+  requestFor,
+  runLabel,
+} from "../concept/rules.ts";
+import type {
+  Concept,
+  ImageRequest,
+  ImageRunStudio,
+} from "../concept/rules.ts";
+import type { ImageStudioPort } from "../shared/ports.ts";
 import type { CauseRefused } from "./preflight.ts";
 
 const fileText = {
@@ -14,7 +25,7 @@ const fileText = {
 
 const runText = { ...fileText, maxLength: 64 } as const;
 
-export const conceptFlag = {
+const conceptFlag = {
   name: "--concept",
   aliases: [],
   summary:
@@ -43,6 +54,16 @@ const yesFlag = {
   value: { ...fileText, maxLength: 64 },
 } as const;
 
+export const promotePlanFlag = {
+  name: "--yes",
+  aliases: [],
+  summary:
+    "Your yes for approving a meme: the Keep copy fingerprint that artifact promote plan gave. Refused on audio.",
+  required: false,
+  repeatable: false,
+  value: { ...fileText, maxLength: 64 },
+} as const;
+
 const askedByFlag = {
   name: "--asked-by",
   aliases: [],
@@ -53,11 +74,45 @@ const askedByFlag = {
   value: { ...fileText, maxLength: 32, pattern: runLabel },
 } as const;
 
+const madeWithFlag = {
+  name: "--made-with",
+  aliases: [],
+  summary:
+    'What made a handed-in picture, 1 to 80 characters on one line with no control characters, such as "a drawing app". Required for handed-in pictures; refused for drawing image Studios.',
+  required: false,
+  repeatable: false,
+  value: { ...fileText, maxLength: 80 },
+} as const;
+
+const sourceTypeFlag = {
+  name: "--source-type",
+  aliases: [],
+  summary:
+    "The IPTC digital source type code for a handed-in picture. Required for handed-in pictures; refused for drawing image Studios.",
+  required: false,
+  repeatable: false,
+  value: {
+    kind: "string",
+    minLength: 1,
+    maxLength: 64,
+    choices: [...imageSourceTypes],
+    pattern: null,
+  },
+} as const;
+
+export const memePlanFlags = [
+  conceptFlag,
+  madeWithFlag,
+  sourceTypeFlag,
+] as const;
+
 export const memeMakeFlags = [
   conceptFlag,
   memeRunFlag,
   yesFlag,
   askedByFlag,
+  madeWithFlag,
+  sourceTypeFlag,
 ] as const;
 
 export const runArgument = {
@@ -70,8 +125,8 @@ export const runArgument = {
 type RequestFound =
   | {
       readonly ok: true;
+      readonly concept: Concept;
       readonly request: ImageRequest;
-      readonly requestSha256: string;
       readonly conceptBytes: Uint8Array;
     }
   | CauseRefused<"DOMAIN_RUN_KEY_INVALID" | "DOMAIN_CONCEPT_UNREADABLE">;
@@ -105,11 +160,63 @@ export function requestFrom(
       causeCode: "DOMAIN_CONCEPT_UNREADABLE",
       message: `${read.cause}. ${read.repair}`,
     };
-  const request = requestFor(run.run, read.value.concept);
   return {
     ok: true,
-    request,
-    requestSha256: requestSha256Of(request),
+    concept: read.value.concept,
+    request: requestFor(run.run, read.value.concept),
     conceptBytes: read.value.bytes,
+  };
+}
+
+export function resolveImageRunStudio(
+  studio: ImageStudioPort,
+  flags: {
+    readonly madeWith: string | undefined;
+    readonly sourceType: string | undefined;
+  },
+):
+  | { readonly ok: true; readonly imageStudio: ImageRunStudio }
+  | CauseRefused<"DOMAIN_HAND_IN_INVALID"> {
+  if (studio.capabilities.kind === "draw") {
+    if (flags.madeWith !== undefined || flags.sourceType !== undefined)
+      return {
+        ok: false,
+        causeCode: "DOMAIN_HAND_IN_INVALID",
+        message:
+          "This command sent nothing to an image Studio and spent nothing: a drawing image Studio does not take --made-with or --source-type. Leave both flags out.",
+      };
+    return {
+      ok: true,
+      imageStudio: { kind: "studio", studio: studio.capabilities.studio },
+    };
+  }
+  if (flags.madeWith === undefined || flags.sourceType === undefined)
+    return {
+      ok: false,
+      causeCode: "DOMAIN_HAND_IN_INVALID",
+      message:
+        "A handed-in picture requires both --made-with and --source-type. Pass what made the picture and its IPTC digital source type.",
+    };
+  const madeWith = parseMadeFrom(flags.madeWith);
+  if (!madeWith.ok)
+    return {
+      ok: false,
+      causeCode: "DOMAIN_HAND_IN_INVALID",
+      message: `${madeWith.cause}. ${madeWith.repair}`,
+    };
+  const digitalSourceType = imageSourceTypeOf(flags.sourceType);
+  if (digitalSourceType === undefined)
+    return {
+      ok: false,
+      causeCode: "DOMAIN_HAND_IN_INVALID",
+      message: `Unknown --source-type ${JSON.stringify(flags.sourceType)}. Pass one of ${imageSourceTypes.join(", ")}.`,
+    };
+  return {
+    ok: true,
+    imageStudio: {
+      kind: "hand-in",
+      madeWith: madeWith.value,
+      digitalSourceType,
+    },
   };
 }

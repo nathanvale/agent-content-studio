@@ -18,9 +18,25 @@ export function conceptStation<const I extends string>(identity: I) {
   });
 }
 
+export function handedInFlagsStation<const I extends string>(identity: I) {
+  const repair =
+    "For a handed-in picture, pass --made-with (1 to 80 characters on one line) and --source-type (one IPTC digital source type code). Leave both out for a drawing image Studio.";
+  return station(causes, {
+    ...words(
+      identity,
+      "DOMAIN_HAND_IN_INVALID",
+      "The --made-with or --source-type flags do not fit the wired image Studio Adapter.",
+      repair,
+    ),
+    commandIdentity: identity,
+    causeCode: "DOMAIN_HAND_IN_INVALID",
+    guidance: repairAction(repair),
+  });
+}
+
 export function imageStudioStation<const I extends string>(identity: I) {
   const repair =
-    "Use a release that ships the Adapter the message names; nothing was sent or spent.";
+    "Use a release that ships the Adapter the message names; this command sent nothing to an image Studio and spent nothing.";
   return station(causes, {
     ...words(
       identity,
@@ -36,16 +52,47 @@ export function imageStudioStation<const I extends string>(identity: I) {
 
 export function requestRefusedStation<const I extends string>(identity: I) {
   const repair =
-    "Run meme make plan with this Concept, read the request and its cost, then run the meme make command it shows.";
+    "Run meme make plan with this Concept, read the Plan, then run the meme make command it shows.";
   return station(causes, {
     ...words(
       identity,
       "DOMAIN_YES_MISMATCH",
-      "The yes is not for this exact request, so nothing was sent or spent.",
+      "The yes is not for this exact request, so this command changed nothing.",
       repair,
     ),
     commandIdentity: identity,
     causeCode: "DOMAIN_YES_MISMATCH",
+    guidance: repairAction(repair),
+  });
+}
+
+export function promotePlanRefusedStation<const I extends string>(identity: I) {
+  const repair =
+    "Run artifact promote plan with this Artifact key, review the picture and Provenance, then run the yesCommand it shows.";
+  return station(causes, {
+    ...words(
+      identity,
+      "DOMAIN_YES_MISMATCH",
+      "Promoting a meme requires --yes matching the Keep copy fingerprint from artifact promote plan.",
+      repair,
+    ),
+    commandIdentity: identity,
+    causeCode: "DOMAIN_YES_MISMATCH",
+    guidance: repairAction(repair),
+  });
+}
+
+export function promoteNotImageStation<const I extends string>(identity: I) {
+  const repair = "Run artifact promote with this Artifact key without --yes.";
+  return station(causes, {
+    ...words(
+      identity,
+      "DOMAIN_YES_UNEXPECTED",
+      "Only a meme image takes --yes on artifact promote.",
+      repair,
+    ),
+    commandIdentity: identity,
+    causeCode: "DOMAIN_YES_UNEXPECTED",
     guidance: repairAction(repair),
   });
 }
@@ -149,6 +196,8 @@ export function memeEndingStations<const I extends string>(identity: I) {
     "Do what the message names. Run meme look with this Run key to read the answer again.";
   const drawing =
     "Run meme look with this Run key until it says not-saved, then run the same meme make command again to save the picture.";
+  const waiting =
+    "Save a real PNG picture at the path the message names, then run the same meme make command again.";
   const inDoubt =
     "Look at the image Studio's own usage page before paying again; this Run is never sent twice.";
   return [
@@ -178,6 +227,20 @@ export function memeEndingStations<const I extends string>(identity: I) {
       guidance: handoff(
         "The image Studio is still drawing this Run's picture.",
         drawing,
+      ),
+    }),
+    station(causes, {
+      ...words(
+        identity,
+        "DOMAIN_IMAGE_WAITING",
+        "No usable handed-in picture is at this Run's path yet.",
+        waiting,
+      ),
+      commandIdentity: identity,
+      causeCode: "DOMAIN_IMAGE_WAITING",
+      guidance: handoff(
+        "No usable handed-in picture is at this Run's path yet.",
+        waiting,
       ),
     }),
     station(causes, {

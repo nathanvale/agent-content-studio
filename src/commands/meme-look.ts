@@ -1,17 +1,20 @@
 import { command, emptyInput, unchangedEffects } from "agent-cli-kernel";
 import type { commonCauses } from "agent-cli-kernel";
 import type { Catalogue } from "../catalogue/catalogue.ts";
+import type { ImageLook } from "../shared/ports.ts";
 import { memeImageBytes } from "./meme-final.ts";
 import { memeRunFrom, runArgument } from "./meme-flags.ts";
 import {
-  findRun,
   artifactState,
+  findRun,
+  runMatchesStudio,
   stateWords,
   studioState,
 } from "./meme-state.ts";
 import {
   imageStudioStation,
   memeRunStation,
+  runRecordStation,
   runUnknownStation,
 } from "./meme-stations.ts";
 import { adapterFor, stepResult } from "./preflight.ts";
@@ -36,6 +39,7 @@ export function memeLook(wiring: Wiring, catalogue: Catalogue) {
       unchangedStation(identity, "The Run was found and its state read."),
       memeRunStation(identity),
       runUnknownStation(identity),
+      runRecordStation(identity),
       stateUnreadableStation(identity),
       imageStudioStation(identity),
       stepStation(identity),
@@ -45,6 +49,7 @@ export function memeLook(wiring: Wiring, catalogue: Catalogue) {
         causeCode:
           | "DOMAIN_RUN_KEY_INVALID"
           | "DOMAIN_RUN_UNKNOWN"
+          | "DOMAIN_RUN_USED"
           | "DOMAIN_STATE_UNREADABLE"
           | "DOMAIN_ADAPTER_MISSING"
           | "DOMAIN_STEP_FAILED",
@@ -96,7 +101,17 @@ export function memeLook(wiring: Wiring, catalogue: Catalogue) {
       }
       const studio = adapterFor(wiring.ports.imageStudio, "image Studio");
       if (!studio.ok) return refuse(studio.causeCode, studio.message);
-      const answer = await stepResult(() => studio.port.look(run));
+      if (!runMatchesStudio(record, studio.port))
+        return refuse(
+          "DOMAIN_RUN_USED",
+          record.imageStudio.kind === "hand-in"
+            ? `Run ${run.text} is for a handed-in picture, not the wired image Studio.`
+            : `Run ${run.text} is for image Studio ${record.imageStudio.studio}, not the wired Adapter.`,
+        );
+      const answer = await stepResult(async () => {
+        const result: ImageLook = await studio.port.look(run);
+        return result;
+      });
       if (!answer.ok) return refuse(answer.causeCode, answer.message);
       const words = stateWords(run, answer.value);
       return looked(

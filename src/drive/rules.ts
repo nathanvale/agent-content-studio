@@ -251,12 +251,12 @@ export function decideContent(
   if (kept.md5 === undefined)
     return refuse(
       `Drive gave no md5Checksum for ${path}`,
-      "Run artifact promote again; the Keep Port checks each file before it marks the copy kept.",
+      "Run the same artifact promote command again; the Keep Port checks each file before it marks the copy kept.",
     );
   return kept.md5 === localMd5
     ? { ok: true, value: "match" }
     : refuse(
         `Drive's md5Checksum for ${path} is ${kept.md5}, and the local copy's MD5 is ${localMd5}`,
-        "Run artifact promote again; the Keep Port uploads that file again and checks it before it marks the copy kept.",
+        "Run the same artifact promote command again; the Keep Port uploads that file again and checks it before it marks the copy kept.",
       );
 }

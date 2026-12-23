@@ -109,7 +109,7 @@ describe("a Studio error thrown inside the work reaches the message", () => {
     expect(await studio.run(["artifact", "promote", key])).toMatchObject({
       causeCode: "DOMAIN_CHANGE_UNCONFIRMED",
       message: `Promoting ${key} is not confirmed: The Studio is rate limited. ${jobMayExist(`artifact promote ${key}`)}`,
-      repairAction: messageFirst("artifact promote <artifact>"),
+      repairAction: messageFirst("the same artifact promote command"),
     });
   });
 
@@ -196,7 +196,7 @@ describe("a Keep error thrown inside the work reaches the message", () => {
     const key = await makePreview(studio, "run-drive");
     expect(await studio.run(["artifact", "promote", key])).toMatchObject({
       causeCode: "DOMAIN_CHANGE_UNCONFIRMED",
-      message: `Promoting ${key} is not confirmed: Drive rate limited the Keep Port (Error: googleapi: Error 429: Rate Limit Exceeded, rateLimitExceeded). Wait a minute, then run artifact promote <artifact> again; it finishes the copy and uploads no file that Drive already holds. To resume it, run artifact promote ${key}.`,
+      message: `Promoting ${key} is not confirmed: Drive rate limited the Keep Port (Error: googleapi: Error 429: Rate Limit Exceeded, rateLimitExceeded). Wait a minute, then run the same artifact promote command again; it finishes the copy and uploads no file that Drive already holds. To resume it, run artifact promote ${key}.`,
     });
     expect(await studio.run(["artifact", "promote", key])).toMatchObject({
       causeCode: "SUCCESS_COMPLETED",
