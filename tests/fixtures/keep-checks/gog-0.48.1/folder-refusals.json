@@ -1,0 +1,44 @@
+{
+  "gog": "0.48.1",
+  "about": "Hand-made gog 0.48.1 refusals of the calls Setup makes to find or make the Keep folder, with made-up values only.",
+  "outputs": {
+    "folder-search-api-off": {
+      "verdict": "confirmed from source",
+      "args": [
+        "--account",
+        "keep@example.com",
+        "drive",
+        "search",
+        "name = 'Content Studio' and mimeType = 'application/vnd.google-apps.folder' and 'me' in owners and trashed = false",
+        "--raw-query",
+        "--no-all-drives",
+        "--max",
+        "10",
+        "--json",
+        "--no-input"
+      ],
+      "exitCode": 6,
+      "stdout": "{\n  \"error\": {\n    \"class\": \"permission_denied\",\n    \"code\": 6,\n    \"message\": \"Drive API is not enabled for this OAuth project.\\nEnable it at: https://console.cloud.google.com/apis/library/drive.googleapis.com\\nThen retry the command. If you enabled it on a different OAuth client, re-authenticate with: gog auth add <account> --services drive\"\n  }\n}\n",
+      "stderr": "",
+      "source": "openclaw/gogcli v0.48.1 (44364d3) internal/errfmt/googleapi.go:44-68 words a 403 whose reason is accessNotConfigured; a 403 that is not a quota reason exits 6 (internal/cmd/exit_codes.go:143-151)",
+      "handMade": true
+    },
+    "folder-refused-api-off": {
+      "verdict": "confirmed from source",
+      "args": [
+        "--account",
+        "keep@example.com",
+        "drive",
+        "mkdir",
+        "Content Studio",
+        "--json",
+        "--no-input"
+      ],
+      "exitCode": 6,
+      "stdout": "{\n  \"error\": {\n    \"class\": \"permission_denied\",\n    \"code\": 6,\n    \"message\": \"Drive API is not enabled for this OAuth project.\\nEnable it at: https://console.cloud.google.com/apis/library/drive.googleapis.com\\nThen retry the command. If you enabled it on a different OAuth client, re-authenticate with: gog auth add <account> --services drive\"\n  }\n}\n",
+      "stderr": "",
+      "source": "openclaw/gogcli v0.48.1 (44364d3) internal/cmd/drive.go:186-238 returns the Drive error; worded and numbered as folder-search-api-off",
+      "handMade": true
+    }
+  }
+}
