@@ -134,7 +134,7 @@ export function artifactState(catalogue: Catalogue, artifact: MemeImageRecord) {
 
 export function studioState(answer: ImageLook, words: StateWords) {
   return {
-    state: answer.kind,
+    state: answer.kind === "done" ? "not-saved" : answer.kind,
     artifact: null,
     stage: null,
     image: null,

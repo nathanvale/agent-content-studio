@@ -95,6 +95,10 @@ describe("each answer of the image Studio has its own message", () => {
       const { run, yes } = await planMeme(studio);
       const made = await studio.run(yes);
       expect(made.causeCode).toBe(causeCode);
+      if (answer.kind === "drawing")
+        expect(made.repairAction).toBe(
+          "Run meme look with this Run key until it says not-saved, then run the same meme make command again to save the picture.",
+        );
       const look = await studio.run(["meme", "look", run]);
       expect(look.message).toBe(made.message);
       expect(look).toMatchObject({ causeCode: "SUCCESS_UNCHANGED", ...looked });
@@ -184,7 +188,7 @@ test("a drawn picture that could not be saved says so, and the same yes saves it
     message:
       "Run run-test-1 is drawn: its picture is not saved in user state yet. The request was sent. It was paid for. Run the same meme make command again to save it; the request is not sent twice.",
     data: {
-      state: "done",
+      state: "not-saved",
       image: null,
       cost: { kind: "real", usCents: 6.4 },
       cause: { causeCode: "not-saved" },

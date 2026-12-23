@@ -148,7 +148,7 @@ export function memeEndingStations<const I extends string>(identity: I) {
   const notDrawn =
     "Do what the message names. Run meme look with this Run key to read the answer again.";
   const drawing =
-    "Run meme look with this Run key until it says done, then run the same meme make command again to save the picture.";
+    "Run meme look with this Run key until it says not-saved, then run the same meme make command again to save the picture.";
   const inDoubt =
     "Look at the image Studio's own usage page before paying again; this Run is never sent twice.";
   return [
