@@ -1,9 +1,11 @@
 import { describe, expect, test } from "bun:test";
-import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, unlinkSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import beachDayPack from "../packs/beach-day@1.json" with { type: "json" };
 import inkStylePack from "../packs/ink-style@1.json" with { type: "json" };
+import { RunKey } from "../src/artifact/rules.ts";
 import { builtInPacks } from "../src/commands/settings.ts";
+import { planSha256Of, requestFor } from "../src/concept/rules.ts";
 import { DriveKeep } from "../src/drive/keep.ts";
 import { keepCopyFor, sha256Of } from "../src/keep/rules.ts";
 import { RecordedDrive, keepFolder } from "./support/fakes/drive.ts";
@@ -235,6 +237,24 @@ describe("changing any one input after the Plan invalidates --yes before any Run
         ],
       },
       {
+        label: "item meaning only",
+        packs: [
+          baseStylePack,
+          {
+            ...baseContentPack,
+            settings: {
+              ...baseContentPack.settings,
+              characters: {
+                crab: {
+                  looksLike: "small red crab",
+                  meaning: "a different crab meaning",
+                },
+              },
+            },
+          },
+        ],
+      },
+      {
         label: "image and its SHA-256",
         writeStyle2: true,
         packs: [
@@ -270,6 +290,32 @@ describe("changing any one input after the Plan invalidates --yes before any Run
       expect(existsSync(changed.stateRoot), mutation.label).toBe(false);
       expect(changed.fakes.imageStudio.calls, mutation.label).toEqual([]);
     }
+  });
+
+  test("planSha256Of changes when only items changes", () => {
+    const run = RunKey.parse("run-2026-04-01-99");
+    if (!run.ok) throw new Error(run.cause);
+    const concept = {
+      ...beachConcept,
+      why: null,
+    };
+    const request = requestFor(run.value, concept, beachConcept.scene, []);
+    const studio = { kind: "studio" as const, studio: "fake-image-studio" };
+    const shared = {
+      archetypes: [{ name: "beach-ink", version: 1 }] as const,
+      packs: [{ reference: "beach-day@1" as const, sha256: "a".repeat(64) }],
+    };
+    const first = planSha256Of(request, studio, {
+      ...shared,
+      items: [{ list: "characters", key: "crab", looksLike: "small red crab" }],
+    });
+    const second = planSha256Of(request, studio, {
+      ...shared,
+      items: [
+        { list: "characters", key: "crab", looksLike: "large blue crab" },
+      ],
+    });
+    expect(first).not.toBe(second);
   });
 });
 
@@ -347,6 +393,43 @@ describe("drawing Studio receives the exact Plan request, and promote uses saved
     );
     expect(files.get("data/references/1.png")).toEqual(inkBytes);
     expect(files.get("data/references/2.png")).toEqual(umbrellaBytes);
+  });
+
+  test("refuses promote when a saved reference image is changed or deleted after the promote Plan, keeping nothing and leaving a Preview", async () => {
+    const studio = skeleton();
+    const { run, yes } = await planMeme(studio, beachConcept, [
+      "--archetype",
+      "beach-ink",
+    ]);
+    expect((await studio.run(yes)).causeCode).toBe("SUCCESS_COMPLETED");
+    const artifact = `art-${run}`;
+    const promotePlan = await planPromoteMeme(studio, artifact);
+    const artifactsDir = join(studio.stateRoot, "catalogue", "artifacts");
+    const ref1Path = join(artifactsDir, `${artifact}.reference.1.png`);
+    const ref2Path = join(artifactsDir, `${artifact}.reference.2.png`);
+    const recordPath = join(artifactsDir, `${artifact}.json`);
+    const originalRef1 = readFileSync(ref1Path);
+
+    writeFileSync(ref1Path, new TextEncoder().encode("tampered-bytes"));
+    const tampered = await studio.run(promotePlan.yes);
+    expect(tampered.causeCode).toBe("DOMAIN_STATE_UNREADABLE");
+    expect(tampered.message).toContain("reference image");
+    expect(studio.fakes.keep.puts.length).toBe(0);
+    expect(JSON.parse(readFileSync(recordPath, "utf8"))).toMatchObject({
+      stage: "preview",
+      kept: null,
+    });
+
+    writeFileSync(ref1Path, originalRef1);
+    unlinkSync(ref2Path);
+    const deleted = await studio.run(promotePlan.yes);
+    expect(deleted.causeCode).toBe("DOMAIN_STATE_UNREADABLE");
+    expect(deleted.message).toContain("reference image");
+    expect(studio.fakes.keep.puts.length).toBe(0);
+    expect(JSON.parse(readFileSync(recordPath, "utf8"))).toMatchObject({
+      stage: "preview",
+      kept: null,
+    });
   });
 
   test("DriveKeep uploads nested data/references/1.png and data/references/2.png through fake gog", async () => {

@@ -4,6 +4,7 @@ import { join, resolve } from "node:path";
 import beachDayPack from "../packs/beach-day@1.json" with { type: "json" };
 import inkStylePack from "../packs/ink-style@1.json" with { type: "json" };
 import paperStylePack from "../packs/paper-style@1.json" with { type: "json" };
+import { inspectArchetypes } from "../src/archetype/list.ts";
 import { builtInArchetypes, builtInPacks } from "../src/commands/settings.ts";
 import { parsePictureBytes } from "../src/handed-in/picture-bytes.ts";
 import { keepCopyFor, sha256Of } from "../src/keep/rules.ts";
@@ -38,6 +39,9 @@ describe("built-in PNG assets and Keep copy compatibility", () => {
       expect(bytes.length).toBeLessThan(100 * 1024);
       expect(sha256Of(bytes)).toBe(expectedSha256);
       expect(parsePictureBytes(bytes).ok).toBe(true);
+      const header = new DataView(bytes.buffer, bytes.byteOffset);
+      expect(header.getUint32(16)).toBe(1024);
+      expect(header.getUint32(20)).toBe(1024);
       const decoded = decodePictureBytes(bytes);
       for (const chunk of decoded.chunks)
         expect(allowedChunks.has(chunk)).toBe(true);
@@ -224,6 +228,31 @@ describe("archetype list", () => {
         ],
       },
     });
+  });
+
+  test("inspectArchetypes sorts multiple broken Archetypes by name when given in reverse order", () => {
+    const result = inspectArchetypes(
+      [
+        {
+          name: "zebra-broken",
+          version: 1,
+          about: "Missing its pack.",
+          packs: ["absent-z@1"],
+        },
+        {
+          name: "alpha-broken",
+          version: 1,
+          about: "Missing its pack.",
+          packs: ["absent-a@1"],
+        },
+      ],
+      builtInPacks,
+    );
+    expect(result.archetypes).toEqual([]);
+    expect(result.broken.map((entry) => entry.name)).toEqual([
+      "alpha-broken",
+      "zebra-broken",
+    ]);
   });
 });
 

@@ -270,4 +270,98 @@ describe("Archetype, Pack, image count and finished prompt boundaries", () => {
       ).toMatchObject({ causeCode: "DOMAIN_ARCHETYPE_INVALID" });
     }
   });
+
+  test("refuses a malformed Merge key or non-list in Concept items with the list name and short value", async () => {
+    const studio = skeleton();
+    const badKeyPath = writeConcept(studio, {
+      ...madeUpConcept,
+      items: { props: ["Bad_Key"] },
+    });
+    const badKey = await studio.run([
+      "meme",
+      "make",
+      "plan",
+      "--concept",
+      badKeyPath,
+    ]);
+    expect(badKey.causeCode).toBe("DOMAIN_CONCEPT_UNREADABLE");
+    expect(badKey.message).toContain(
+      'invalid Merge key "Bad_Key" in items.props',
+    );
+
+    const longBad = "X".repeat(80);
+    const longKeyPath = writeConcept(studio, {
+      ...madeUpConcept,
+      items: { characters: [longBad] },
+    });
+    const longKey = await studio.run([
+      "meme",
+      "make",
+      "plan",
+      "--concept",
+      longKeyPath,
+    ]);
+    expect(longKey.causeCode).toBe("DOMAIN_CONCEPT_UNREADABLE");
+    expect(longKey.message).toContain("in items.characters");
+    expect(longKey.message).toContain('"XXXXXXXX');
+    expect(longKey.message).not.toContain(longBad);
+
+    const nonListPath = writeConcept(studio, {
+      ...madeUpConcept,
+      items: { places: "not-a-list" },
+    });
+    const nonList = await studio.run([
+      "meme",
+      "make",
+      "plan",
+      "--concept",
+      nonListPath,
+    ]);
+    expect(nonList.causeCode).toBe("DOMAIN_CONCEPT_UNREADABLE");
+    expect(nonList.message).toContain("items.places field that is not a list");
+  });
+
+  test("refuses a Concept scene or caption over 2000 characters with both its length and the limit, and accepts 2000", async () => {
+    const studio = skeleton();
+    const atLimitPath = writeConcept(studio, {
+      ...madeUpConcept,
+      caption: "c".repeat(2000),
+      scene: "s".repeat(2000),
+    });
+    expect(
+      await studio.run(["meme", "make", "plan", "--concept", atLimitPath]),
+    ).toMatchObject({ causeCode: "SUCCESS_UNCHANGED" });
+
+    const longScenePath = writeConcept(studio, {
+      ...madeUpConcept,
+      scene: "s".repeat(2001),
+    });
+    const longScene = await studio.run([
+      "meme",
+      "make",
+      "plan",
+      "--concept",
+      longScenePath,
+    ]);
+    expect(longScene.causeCode).toBe("DOMAIN_CONCEPT_UNREADABLE");
+    expect(longScene.message).toContain(
+      "has a scene of 2001 characters, over the 2000 character limit",
+    );
+
+    const longCaptionPath = writeConcept(studio, {
+      ...madeUpConcept,
+      caption: "c".repeat(2005),
+    });
+    const longCaption = await studio.run([
+      "meme",
+      "make",
+      "plan",
+      "--concept",
+      longCaptionPath,
+    ]);
+    expect(longCaption.causeCode).toBe("DOMAIN_CONCEPT_UNREADABLE");
+    expect(longCaption.message).toContain(
+      "has a caption of 2005 characters, over the 2000 character limit",
+    );
+  });
 });
