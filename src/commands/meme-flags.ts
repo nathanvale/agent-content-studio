@@ -76,18 +76,28 @@ type RequestFound =
     }
   | CauseRefused<"DOMAIN_RUN_KEY_INVALID" | "DOMAIN_CONCEPT_UNREADABLE">;
 
+export function memeRunFrom(
+  raw: string,
+):
+  | { readonly ok: true; readonly run: RunKey }
+  | CauseRefused<"DOMAIN_RUN_KEY_INVALID"> {
+  const run = RunKey.parse(raw);
+  return run.ok
+    ? { ok: true, run: run.value }
+    : {
+        ok: false,
+        causeCode: "DOMAIN_RUN_KEY_INVALID",
+        message: `${run.cause}. Use the Run key that meme make plan gave.`,
+      };
+}
+
 export function requestFrom(
   rawRun: string,
   conceptPath: string,
   folder: string,
 ): RequestFound {
-  const run = RunKey.parse(rawRun);
-  if (!run.ok)
-    return {
-      ok: false,
-      causeCode: "DOMAIN_RUN_KEY_INVALID",
-      message: `${run.cause}. Use the Run key that meme make plan gave.`,
-    };
+  const run = memeRunFrom(rawRun);
+  if (!run.ok) return run;
   const read = readConcept(conceptPath, folder);
   if (!read.ok)
     return {
@@ -95,7 +105,7 @@ export function requestFrom(
       causeCode: "DOMAIN_CONCEPT_UNREADABLE",
       message: `${read.cause}. ${read.repair}`,
     };
-  const request = requestFor(run.value, read.value.concept);
+  const request = requestFor(run.run, read.value.concept);
   return {
     ok: true,
     request,

@@ -82,6 +82,21 @@ export function runLabelStation<const I extends string>(identity: I) {
   });
 }
 
+export function memeRunStation<const I extends string>(identity: I) {
+  const repair = "Pass the Run key that meme make plan gave.";
+  return station(causes, {
+    ...words(
+      identity,
+      "DOMAIN_RUN_KEY_INVALID",
+      "The Run key is not a Run key this tool accepts.",
+      repair,
+    ),
+    commandIdentity: identity,
+    causeCode: "DOMAIN_RUN_KEY_INVALID",
+    guidance: repairAction(repair),
+  });
+}
+
 export function runUnknownStation<const I extends string>(identity: I) {
   const repair =
     "Pass the Run key that meme make plan gave, once meme make has started that Run.";

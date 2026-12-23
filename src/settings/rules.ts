@@ -114,6 +114,14 @@ export function fieldOf(value: unknown, key: string): unknown {
   return Object.hasOwn(value, key) ? Reflect.get(value, key) : undefined;
 }
 
+export function unknownFieldOf(
+  value: unknown,
+  known: readonly string[],
+): string | undefined {
+  if (typeof value !== "object" || value === null) return undefined;
+  return Object.keys(value).find((field) => !known.includes(field));
+}
+
 export function settingNameOf(
   key: string,
   kind: KindSettings,

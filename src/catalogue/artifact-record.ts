@@ -7,7 +7,12 @@ import {
 import type { ArtifactKind, Stage } from "../artifact/rules.ts";
 import { parseRequestContent } from "../concept/rules.ts";
 import type { RequestContent } from "../concept/rules.ts";
-import { fieldOf, layerNameOf, settingNameOf } from "../settings/rules.ts";
+import {
+  fieldOf,
+  layerNameOf,
+  settingNameOf,
+  unknownFieldOf,
+} from "../settings/rules.ts";
 import type {
   KindSettings,
   PackReference,
@@ -146,6 +151,16 @@ function parseAudioOverview(raw: unknown): AudioOverviewParts | undefined {
     : undefined;
 }
 
+const provenanceFields = [
+  "conceptSha256",
+  "requestSha256",
+  "sent",
+  "studio",
+  "askedBy",
+  "costUsCents",
+  "settings",
+];
+
 function parseMemeImageProvenance(
   raw: unknown,
 ): MemeImageProvenance | undefined {
@@ -166,7 +181,9 @@ function parseMemeImageProvenance(
     !studio ||
     !askedBy ||
     typeof costUsCents !== "number" ||
-    !settings
+    !Number.isFinite(costUsCents) ||
+    !settings ||
+    unknownFieldOf(raw, provenanceFields) !== undefined
   )
     return undefined;
   return {
@@ -180,10 +197,21 @@ function parseMemeImageProvenance(
   };
 }
 
+const memeImageFields = [
+  "key",
+  "kind",
+  "stage",
+  "pictureSha256",
+  "provenance",
+  "kept",
+];
+
 function parseMemeImage(raw: unknown): MemeImageParts | undefined {
   const pictureSha256 = textOf(raw, "pictureSha256");
   const provenance = parseMemeImageProvenance(fieldOf(raw, "provenance"));
-  return pictureSha256 && provenance
+  return pictureSha256 &&
+    provenance &&
+    unknownFieldOf(raw, memeImageFields) === undefined
     ? { kind: "meme-image", pictureSha256, provenance }
     : undefined;
 }

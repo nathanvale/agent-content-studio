@@ -1,18 +1,21 @@
 import { command, emptyInput, unchangedEffects } from "agent-cli-kernel";
 import type { commonCauses } from "agent-cli-kernel";
-import { RunKey } from "../artifact/rules.ts";
 import type { Catalogue } from "../catalogue/catalogue.ts";
-import { runArgument } from "./meme-flags.ts";
+import { memeImageBytes } from "./meme-final.ts";
+import { memeRunFrom, runArgument } from "./meme-flags.ts";
 import {
   findRun,
   artifactState,
   stateWords,
   studioState,
 } from "./meme-state.ts";
-import { imageStudioStation, runUnknownStation } from "./meme-stations.ts";
+import {
+  imageStudioStation,
+  memeRunStation,
+  runUnknownStation,
+} from "./meme-stations.ts";
 import { adapterFor, stepResult } from "./preflight.ts";
 import {
-  runKeyStation,
   stateUnreadableStation,
   stepStation,
   unchangedStation,
@@ -31,7 +34,7 @@ export function memeLook(wiring: Wiring, catalogue: Catalogue) {
     capabilities: {},
     stations: [
       unchangedStation(identity, "The Run was found and its state read."),
-      runKeyStation(identity),
+      memeRunStation(identity),
       runUnknownStation(identity),
       stateUnreadableStation(identity),
       imageStudioStation(identity),
@@ -69,31 +72,33 @@ export function memeLook(wiring: Wiring, catalogue: Catalogue) {
             effects: unchangedEffects,
           },
         );
-      const run = RunKey.parse(input.run);
-      if (!run.ok)
-        return refuse("DOMAIN_RUN_KEY_INVALID", `${run.cause}. ${run.repair}`);
-      const found = findRun(catalogue, run.value);
+      const parsed = memeRunFrom(input.run);
+      if (!parsed.ok) return refuse(parsed.causeCode, parsed.message);
+      const { run } = parsed;
+      const found = findRun(catalogue, run);
       if (found.kind === "unreadable")
         return refuse("DOMAIN_STATE_UNREADABLE", found.reason);
       if (found.kind === "missing")
         return refuse(
           "DOMAIN_RUN_UNKNOWN",
-          `No meme Run ${run.value.text} is in user state.`,
+          `No meme Run ${run.text} is in user state.`,
         );
       const { record, artifact } = found;
       if (artifact !== null) {
+        const bytes = memeImageBytes(catalogue, artifact);
+        if (!bytes.ok) return refuse(bytes.causeCode, bytes.message);
         const saved = artifactState(catalogue, artifact);
         return looked(
-          `Run ${run.value.text} is done, and its picture is ${saved.stage}.`,
+          `Run ${run.text} is done, and its picture is ${saved.stage}.`,
           record.askedBy,
           saved,
         );
       }
       const studio = adapterFor(wiring.ports.imageStudio, "image Studio");
       if (!studio.ok) return refuse(studio.causeCode, studio.message);
-      const answer = await stepResult(() => studio.port.look(run.value));
+      const answer = await stepResult(() => studio.port.look(run));
       if (!answer.ok) return refuse(answer.causeCode, answer.message);
-      const words = stateWords(run.value, answer.value);
+      const words = stateWords(run, answer.value);
       return looked(
         words.message,
         record.askedBy,

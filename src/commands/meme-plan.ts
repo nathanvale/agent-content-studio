@@ -2,9 +2,13 @@ import { command, emptyInput, unchangedEffects } from "agent-cli-kernel";
 import type { commonCauses } from "agent-cli-kernel";
 import { requestJson } from "../concept/rules.ts";
 import { conceptFlag, requestFrom } from "./meme-flags.ts";
-import { conceptStation, imageStudioStation } from "./meme-stations.ts";
+import {
+  conceptStation,
+  imageStudioStation,
+  memeRunStation,
+} from "./meme-stations.ts";
 import { adapterFor } from "./preflight.ts";
-import { runKeyStation, unchangedStation } from "./stations.ts";
+import { unchangedStation } from "./stations.ts";
 import type { Wiring } from "./wiring.ts";
 
 const identity = "agent-content-studio.meme-make-plan";
@@ -20,7 +24,7 @@ export function memeMakePlan(wiring: Wiring) {
     stations: [
       unchangedStation(identity, "The Plan was made."),
       conceptStation(identity),
-      runKeyStation(identity),
+      memeRunStation(identity),
       imageStudioStation(identity),
     ],
     run: (input, context) => {

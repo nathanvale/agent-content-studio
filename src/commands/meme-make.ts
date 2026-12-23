@@ -13,6 +13,7 @@ import { artifactState, stateWords } from "./meme-state.ts";
 import {
   conceptStation,
   imageStudioStation,
+  memeRunStation,
   memeEndingStations,
   runLabelStation,
   runRecordStation,
@@ -23,7 +24,6 @@ import type { CauseRefused } from "./preflight.ts";
 import {
   coordinationStations,
   partialStation,
-  runKeyStation,
   stateUnreadableStation,
   stepStation,
   successStation,
@@ -123,7 +123,7 @@ export function memeMake(
     stations: [
       successStation(identity, "The picture is drawn and its Preview saved."),
       conceptStation(identity),
-      runKeyStation(identity),
+      memeRunStation(identity),
       requestRefusedStation(identity),
       imageStudioStation(identity),
       runRecordStation(identity),

@@ -1,4 +1,5 @@
 import { RunKey } from "../artifact/rules.ts";
+import { unknownFieldOf } from "../settings/rules.ts";
 import { textOf } from "./store.ts";
 
 export type RunRecord = {
@@ -7,11 +8,16 @@ export type RunRecord = {
   readonly askedBy: string;
 };
 
+const runFields = ["run", "requestSha256", "askedBy"];
+
 export function parseRun(raw: unknown): RunRecord | undefined {
   const run = RunKey.parse(textOf(raw, "run") ?? "");
   const requestSha256 = textOf(raw, "requestSha256");
   const askedBy = textOf(raw, "askedBy");
-  return run.ok && requestSha256 && askedBy
+  return run.ok &&
+    requestSha256 &&
+    askedBy &&
+    unknownFieldOf(raw, runFields) === undefined
     ? { run: run.value, requestSha256, askedBy }
     : undefined;
 }
