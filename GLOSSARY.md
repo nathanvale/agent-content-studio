@@ -60,6 +60,12 @@ how an Artifact was composed; its Artifact kind says what it is. See also
 Artifact, Archetype, Plain Archetype and Keep copy.
 _Avoid_: media type, file type (for an artifact kind)
 
+**Concept**:
+One written idea for a meme, before any picture is made: its captions, what the
+picture shows and why it is funny. The person's agent writes Concepts and the
+person picks one. See also Lens.
+_Avoid_: draft, prompt (for a concept)
+
 **Content Studio**:
 This tool as a whole, run as `agent-content-studio`. A bare Studio always means
 a service behind the Studio Port, such as NotebookLM, never this tool. See also
@@ -137,10 +143,11 @@ Provenance and a copy of the inputs it records (its Sources, or its prompt and
 reference images), so Remake still works after a Source changes. The Keep Port
 holds no Previews, and holds each final Artifact once, however many Episodes
 point at it. It never drops a copy when an Episode is withdrawn or its Artifact
-is replaced; it drops one only when one of its Sources is deleted at the
-owner's request. Each final Artifact becomes one Keep copy in the Keep folder.
-Write "Keep Port" in prose, because keep is also an ordinary verb. See also
-Artifact, Keep copy, Keep folder, Provenance, Publish, Replace and Withdraw.
+is replaced; it drops one only at the owner's request, to delete one of its
+Sources or to delete an image Artifact. Each final Artifact becomes one Keep
+copy in the Keep folder. Write "Keep Port" in prose, because keep is also an
+ordinary verb. See also Artifact, Keep copy, Keep folder, Provenance, Publish,
+Replace and Withdraw.
 _Avoid_: storage (for keep: the private copy), archive (for keep)
 
 **Keep copy**:
@@ -173,10 +180,19 @@ default. A higher Layer overrides a lower one; within one Layer, two Packs that
 disagree on a single value conflict, except an Overlay over its base.
 _Avoid_: scope, level, tier (for a layer)
 
+**Lens**:
+A kind of Pack that teaches one way of being funny: a book, its author, one
+grounding line and written rules, such as dry wit or puns. A Lens is either a
+delivery (how the joke is said) or a trick (the wordplay), and a meme has one
+delivery and at most one trick. See also Concept.
+_Avoid_: tone, persona, studio archetype (for a lens)
+
 **Merge key**:
-The key that marks two items of a Keyed list as the same item across Packs and
-Layers, such as `teaser`. Merge keys are shared vocabulary, not free text. See
-also Setting declaration.
+The name that marks two items of a Keyed list as the same item across Packs and
+Layers. Its Setting declaration says whether the names come from a fixed list,
+such as `teaser`, or are open for a Pack to choose, such as the prop
+`beach-umbrella`. It counts only within its own Keyed list, and two Packs that
+use one for different things conflict, except an Overlay over its base.
 _Avoid_: id, slug (for a merge key)
 
 **Notebook**:
@@ -192,16 +208,18 @@ Pack.
 _Avoid_: child pack, extension (for an overlay)
 
 **Pack**:
-Plain-data Setting values with a name and a version, released on its own. A
-Pack never chooses an Account. A released Pack version never changes; a change
-releases a new version. An Overlay is a kind of Pack, and Packs are part of an
-Archetype. See also Pack reference and Archetype.
+Plain-data Setting values with a name and a version, released on its own or kept
+private. A Pack never chooses an Account. A Pack version never changes once it
+is released or a final Artifact has used it; a change makes a new version. An
+Overlay and a Lens are each a kind of Pack, and Packs are part of an Archetype.
+See also Pack reference and Archetype.
 _Avoid_: plugin, theme, preset (a set of values, for a pack), package (for a
 pack; package means an npm package)
 
 **Pack reference**:
 A Pack named with its version, written `name@version`. An Artifact's Provenance
-records the Pack references it was made with. See also Pack and Provenance.
+records the Pack references it was made with, each with a fingerprint that shows
+any edit. See also Pack and Provenance.
 _Avoid_: pack ID, pack name (for a pack reference)
 
 **Plain Archetype**:
@@ -224,9 +242,9 @@ the Feed is not a Port. Each Port has one or more Adapters. See also Adapter.
 _Avoid_: integration, interface (for a port)
 
 **Preview**:
-An Artifact at the preview stage, made under a Profile marked draft to check it
-cheaply. A Preview never reaches a Feed; Promote moves it to final. See also
-Promote.
+An Artifact at the preview stage: one made under a Profile marked draft to check
+it cheaply, or any picture an image Studio makes, until the person approves it.
+A Preview never reaches a Feed; Promote moves it to final.
 _Avoid_: draft artifact (for a preview); test episode (write "Episode in a test
 Feed")
 
@@ -238,18 +256,20 @@ marked draft makes Previews. See also Profile (NotebookLM).
 _Avoid_: preset (a run override, for a profile), mode, template (for a profile)
 
 **Promote**:
-Move a Preview to the final stage by generating it again from its Provenance,
-with the Layers resolved again without the draft Profile, so every value that
-Profile overrode returns. See also Preview and Remake.
+Move a Preview to the final stage. An image Preview becomes final exactly as it
+is, even one made under a draft Profile, because a new one would differ. Any
+other Preview is generated again from its Provenance, with the Layers resolved
+again without the draft Profile, so every value that Profile overrode returns.
+See also Preview and Remake.
 _Avoid_: publish (for promoting a preview), finalise (for promote)
 
 **Provenance**:
 The record of what made an Artifact: its Sources, or for an image Studio its
 prompt and reference images with their Reference roles; its Archetypes; its Pack
-references; its Run Settings; and its Studio. Promote and Remake generate again
-from it. A remake is close, not exact: a Studio can change after the Artifact
-was made. Remake uses the Keep Port's copy of the Artifact's inputs. See also
-Artifact, Keep, Pack reference and Remake.
+references; its Run Settings; and its Studio. Remake generates again from it,
+and so does Promote, except for an image. A remake is close, not exact: a Studio
+can change after the Artifact was made. Remake uses the Keep Port's copy of the
+Artifact's inputs. See also Artifact, Keep, Pack reference and Remake.
 _Avoid_: lockfile, metadata (for provenance)
 
 **Publish**:
@@ -268,16 +288,22 @@ in one stop. A file a Fix hands on, such as the Google client, comes only by its
 flag and fills no Setting. See also Setup and Setting.
 _Avoid_: prompt field (for a question)
 
+**Reaction**:
+How a meme went down with one person, typed in, never guessed: loved it, liked
+it or fell flat. The sender's and the recipient's are kept apart, and no
+Reaction means not known. It never joins a Keep copy.
+_Avoid_: rating, score (for a reaction)
+
 **Reference role**:
 The part an image passed to an image Studio plays: style, layout, frame,
-typography, outfit or expression. Write "style reference" for the role and
-"style Pack" for a Pack. See also Studio.
-_Avoid_: image type, tag (for a reference role)
+typography, character, wardrobe, prop, place or expression. Write "style
+reference" for the role and "style Pack" for a Pack. See also Studio.
+_Avoid_: image type, tag, outfit (for a reference role)
 
 **Remake**:
-Generate a final Artifact again from everything its Provenance records, as a
-new final Artifact. Replace can put a remade audio Artifact into an existing
-Episode. See also Promote, Provenance and Replace.
+Generate a final Artifact again from everything its Provenance records, as a new
+final Artifact, or for an image a new Preview. Replace can put a remade audio
+Artifact into an existing Episode. See also Promote, Provenance and Replace.
 _Avoid_: regenerate, rerun (for remake)
 
 **Remove marker**:
