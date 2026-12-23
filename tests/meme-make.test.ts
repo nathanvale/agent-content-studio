@@ -371,7 +371,7 @@ test.each([
   ["no scene", "no usable scene", { caption: "Low tide", size: "1024x1536" }],
   [
     "a scene over the limit",
-    "no usable scene",
+    "has a scene of 2001 characters, over the 2000 character limit",
     { ...madeUpConcept, scene: "a".repeat(2001) },
   ],
   [
