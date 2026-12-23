@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { writeFileSync } from "node:fs";
+import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { RunKey } from "../src/artifact/rules.ts";
 import { planSha256Of, requestFor } from "../src/concept/rules.ts";
@@ -9,9 +9,12 @@ import { FakeImageStudio } from "./support/fakes/image-studio.ts";
 import {
   madeUpConcept,
   planMeme,
+  planPromoteMeme,
+  textIn,
   textWith,
   writeConcept,
 } from "./support/meme.ts";
+import { createPictureBytes } from "./support/picture-bytes.ts";
 import { skeleton } from "./support/skeleton.ts";
 
 describe("a handed-in Run is never sent to a drawing image Studio", () => {
@@ -164,6 +167,51 @@ describe("hand-in flags are strictly checked", () => {
     );
     expect(await studio.run(["meme", "look", run])).toMatchObject({
       causeCode: "DOMAIN_STATE_UNREADABLE",
+    });
+  });
+
+  test("an existing handed-in PNG is cleaned, saved, looked up and promoted in-process, and unrelated files in hand-in are ignored", async () => {
+    const studio = skeleton({
+      imageStudioPort: (stateRoot) =>
+        new HandedInImageStudio(join(stateRoot, "hand-in"), readBytes),
+    });
+    const { plan, run, yes } = await planMeme(studio, madeUpConcept, [
+      "--made-with",
+      "a drawing app",
+      "--source-type",
+      "digitalCreation",
+    ]);
+    const expectedPath = textIn(plan.data, "path");
+    const folder = join(studio.stateRoot, "hand-in");
+    mkdirSync(folder, { recursive: true });
+    writeFileSync(join(folder, "unrelated.png"), "ignored");
+    const port = new HandedInImageStudio(folder, readBytes);
+    const parsedRun = RunKey.parse(run);
+    if (!parsedRun.ok) throw new Error(parsedRun.cause);
+    expect(await port.look(parsedRun.value)).toMatchObject({
+      kind: "waiting",
+      message: textWith("match no Run"),
+    });
+    writeFileSync(
+      expectedPath,
+      createPictureBytes({
+        width: 3,
+        height: 3,
+        colorType: 6,
+        bitDepth: 8,
+        interlace: 0,
+      }),
+    );
+    expect(await studio.run(yes)).toMatchObject({
+      causeCode: "SUCCESS_COMPLETED",
+    });
+    expect(await studio.run(["meme", "look", run])).toMatchObject({
+      causeCode: "SUCCESS_UNCHANGED",
+      data: { state: "done", stage: "preview", cost: null },
+    });
+    const promote = await planPromoteMeme(studio, `art-${run}`);
+    expect(await studio.run(promote.yes)).toMatchObject({
+      causeCode: "SUCCESS_COMPLETED",
     });
   });
 });
