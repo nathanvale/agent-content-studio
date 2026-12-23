@@ -30,6 +30,7 @@ conceptStudioContract({
     const port = new FakeConceptStudio(answers[reply]);
     return {
       port,
+      reopen: () => port.reopen(),
       sentCount: () => port.sent.length,
       holdNextDraw: () => port.holdNextDraw(),
     };

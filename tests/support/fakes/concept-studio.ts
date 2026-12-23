@@ -16,6 +16,11 @@ const madeUpPng = new Uint8Array(
 
 type Script = Exclude<ConceptResult, { readonly kind: "done" }>;
 
+type Storage = {
+  readonly runs: Map<string, Held>;
+  readonly sent: ConceptRequest[];
+};
+
 type Held = { readonly requestSha256: string; look: ConceptLook };
 
 export class FakeConceptStudio implements ConceptStudioPort {
@@ -23,17 +28,30 @@ export class FakeConceptStudio implements ConceptStudioPort {
     studio: "fake-image-studio",
     estimateUsCents: { "1024x1024": 5, "1024x1536": 7, "1536x1024": 6 },
   } as const;
-  readonly sent: ConceptRequest[] = [];
+  readonly sent: ConceptRequest[];
   readonly calls: string[] = [];
   answer: Script | undefined;
   onSend: ((request: ConceptRequest) => void) | undefined;
-  private readonly runs = new Map<string, Held>();
+  onReady: (() => void) | undefined;
+  private readonly runs: Map<string, Held>;
   private gate:
     | { readonly reached: () => void; readonly released: Promise<void> }
     | undefined;
 
-  constructor(answer?: Script) {
+  constructor(
+    answer?: Script,
+    storage: Storage = { runs: new Map(), sent: [] },
+  ) {
     this.answer = answer;
+    this.runs = storage.runs;
+    this.sent = storage.sent;
+  }
+
+  reopen(): FakeConceptStudio {
+    return new FakeConceptStudio(this.answer, {
+      runs: this.runs,
+      sent: this.sent,
+    });
   }
 
   holdNextDraw(): {

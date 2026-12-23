@@ -62,7 +62,13 @@ export function skeleton(options: Options = {}) {
     ports: {
       signIn: { kind: "ready", port: signIn },
       studio: { kind: "ready", port: studio },
-      conceptStudio: { kind: "ready", port: conceptStudio },
+      conceptStudio: {
+        kind: "ready",
+        get port() {
+          conceptStudio.onReady?.();
+          return conceptStudio;
+        },
+      },
       credentials: { kind: "ready", port: credentials },
       publish: { kind: "ready", port: publish },
       keep: options.keepAdapter?.(stateRoot) ?? {

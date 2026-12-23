@@ -1,6 +1,8 @@
 import { describe, expect, test } from "bun:test";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
+import { RunKey } from "../src/artifact/rules.ts";
+import { requestFor, requestSha256Of } from "../src/concept/rules.ts";
 import { FakeConceptStudio } from "./support/fakes/concept-studio.ts";
 import { makePreview, skeleton } from "./support/skeleton.ts";
 import {
@@ -139,8 +141,15 @@ describe("a yes starts only the request it was given for", () => {
       await studio.run(make(run, "0".repeat(64))),
       await studio.run(make("run-another", fingerprint)),
     ];
-    writeConcept(studio, { ...madeUpConcept, caption: "High tide" });
-    refused.push(await studio.run(yes));
+    for (const change of [
+      { caption: "High tide" },
+      { picture: "A made-up crab holds a tiny kite" },
+      { size: "1024x1024" },
+    ]) {
+      writeConcept(studio, { ...madeUpConcept, ...change });
+      refused.push(await studio.run(yes));
+    }
+    expect(refused.length).toBe(5);
     for (const result of refused)
       expect(result).toMatchObject({
         causeCode: "DOMAIN_YES_MISMATCH",
@@ -152,6 +161,37 @@ describe("a yes starts only the request it was given for", () => {
     });
     expect(studio.fakes.conceptStudio.calls).toEqual([]);
     expect(existsSync(studio.stateRoot)).toBe(false);
+  });
+
+  test("a Run started with one request refuses another, even with that request's own fingerprint", async () => {
+    const studio = skeleton({
+      conceptStudio: new FakeConceptStudio({ kind: "not-sent" }),
+    });
+    const { path, run, yes } = await planConcept(studio);
+    await studio.run(yes);
+    studio.fakes.conceptStudio.answer = undefined;
+    const callsBefore = [...studio.fakes.conceptStudio.calls];
+    const changed = { ...madeUpConcept, caption: "High tide" };
+    writeConcept(studio, changed);
+    const key = RunKey.parse(run);
+    if (!key.ok) throw new Error(key.cause);
+    const fingerprint = requestSha256Of(requestFor(key.value, changed));
+    expect(
+      await studio.run([
+        "meme",
+        "make",
+        "--concept",
+        path,
+        "--run",
+        run,
+        "--yes",
+        fingerprint,
+      ]),
+    ).toMatchObject({
+      causeCode: "DOMAIN_RUN_USED",
+      message: "Run run-test-1 was started with a different request.",
+    });
+    expect(studio.fakes.conceptStudio.calls).toEqual(callsBefore);
   });
 
   test("saying the same yes twice sends one request", async () => {

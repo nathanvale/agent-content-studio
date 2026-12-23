@@ -14,6 +14,7 @@ type ConceptStudioRunner = {
   readonly adapter: string;
   readonly make: (reply: ProviderReply) => {
     readonly port: ConceptStudioPort;
+    readonly reopen: () => ConceptStudioPort;
     readonly sentCount: () => number;
     readonly holdNextDraw: () => {
       readonly reached: Promise<void>;
@@ -80,6 +81,20 @@ export function conceptStudioContract(runner: ConceptStudioRunner): void {
         expect(answer).toMatchObject(expected);
         expect<unknown>(await port.look(request.run)).toEqual(answer);
         expect(await port.draw(request, never)).toEqual(answer);
+        expect(sentCount()).toBe(1);
+      },
+    );
+
+    test.each(["picture", ...unhappy.map(([reply]) => reply)] as const)(
+      "a Run answered with %s is remembered by an Adapter opened anew over the same storage, and is never sent again",
+      async (reply) => {
+        const { port, reopen, sentCount } = make(reply);
+        const request = requestFor();
+        const answer = await port.draw(request, never);
+        const later = reopen();
+        expect(later).not.toBe(port);
+        expect<unknown>(await later.look(request.run)).toEqual(answer);
+        expect(await later.draw(request, never)).toEqual(answer);
         expect(sentCount()).toBe(1);
       },
     );

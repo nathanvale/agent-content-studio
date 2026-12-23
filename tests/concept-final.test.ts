@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { readFileSync, writeFileSync } from "node:fs";
+import { readFileSync, renameSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { makePicture, planConcept, textWith } from "./support/concept.ts";
 import { FakeKeep } from "./support/fakes/keep.ts";
@@ -92,6 +92,59 @@ test("a picture that changed after it was saved is refused, and nothing is kept"
     },
   );
   expect(studio.fakes.keep.puts).toEqual([]);
+});
+
+test("a Concept that changed after it was saved is refused, and nothing is kept", async () => {
+  const studio = skeleton();
+  const run = await makePicture(studio);
+  writeFileSync(
+    join(studio.stateRoot, "catalogue", "concepts", `art-${run}.json`),
+    "{}",
+  );
+  expect(await studio.run(["artifact", "promote", `art-${run}`])).toMatchObject(
+    {
+      causeCode: "DOMAIN_STATE_UNREADABLE",
+      message: textWith(`The Concept of art-${run}`),
+    },
+  );
+  expect(studio.fakes.keep.puts).toEqual([]);
+});
+
+test("a rerun that waits while its picture becomes final cannot turn it back into a Preview", async () => {
+  const studio = skeleton();
+  const { run, yes } = await planConcept(studio);
+  await studio.run(yes);
+  await studio.run(["artifact", "promote", `art-${run}`]);
+  const callsBefore = [...studio.fakes.conceptStudio.calls];
+  const record = join(
+    studio.stateRoot,
+    "catalogue",
+    "artifacts",
+    `art-${run}.json`,
+  );
+  const aside = join(studio.home, "aside.json");
+  renameSync(record, aside);
+  const order: string[] = [];
+  studio.fakes.conceptStudio.onReady = () => {
+    studio.fakes.conceptStudio.onReady = undefined;
+    order.push("the rerun saw no picture");
+    queueMicrotask(() => {
+      renameSync(aside, record);
+      order.push("the picture became final");
+    });
+  };
+  const rerun = await studio.run(yes);
+  const look = await studio.run(["meme", "look", run]);
+  expect(look).toMatchObject({ data: { state: "done", stage: "final" } });
+  expect(rerun).toMatchObject({
+    causeCode: "DOMAIN_RUN_USED",
+    message: `Run ${run} already has its picture.`,
+  });
+  expect(order).toEqual([
+    "the rerun saw no picture",
+    "the picture became final",
+  ]);
+  expect(studio.fakes.conceptStudio.calls).toEqual(callsBefore);
 });
 
 test("a Keep Port that fails leaves the picture a Preview, and approving again keeps one copy", async () => {
