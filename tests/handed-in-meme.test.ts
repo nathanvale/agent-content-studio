@@ -1,5 +1,11 @@
 import { describe, expect, test } from "bun:test";
-import { existsSync, mkdirSync, writeFileSync } from "node:fs";
+import {
+  chmodSync,
+  existsSync,
+  mkdirSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { join } from "node:path";
 import { RunKey } from "../src/artifact/rules.ts";
 import { planSha256Of, requestFor } from "../src/concept/rules.ts";
@@ -16,6 +22,7 @@ import {
 } from "./support/meme.ts";
 import { createPictureBytes } from "./support/picture-bytes.ts";
 import { skeleton } from "./support/skeleton.ts";
+import { testFolder } from "./support/test-folder.ts";
 
 describe("a handed-in Run is never sent to a drawing image Studio", () => {
   test("a handed-in Run recorded in user state is refused by a wired drawing Adapter before the fake is ever called", async () => {
@@ -264,5 +271,28 @@ describe("hand-in flags are strictly checked", () => {
     expect(await studio.run(promote.yes)).toMatchObject({
       causeCode: "SUCCESS_COMPLETED",
     });
+  });
+});
+
+describe("HandedInImageStudio handles unreadable or blocked hand-in folders", () => {
+  test("returns waiting when the hand-in folder can be traversed but not listed (EACCES)", async () => {
+    const root = testFolder("hand-in-list-");
+    const folder = join(root, "hand-in");
+    mkdirSync(folder, { recursive: true });
+    chmodSync(folder, 0o100);
+    try {
+      const parsedRun = RunKey.parse("run-2026-04-01-01");
+      if (!parsedRun.ok) throw new Error(parsedRun.cause);
+      const port = new HandedInImageStudio(folder, readBytes);
+      const expectedPath = join(folder, `${parsedRun.value.text}.png`);
+      expect(await port.look(parsedRun.value)).toEqual({
+        kind: "waiting",
+        message: `Waiting for the handed-in picture for Run ${parsedRun.value.text} at ${expectedPath}`,
+        repair: `Save a PNG picture at ${expectedPath}, then run the same meme make command again.`,
+      });
+    } finally {
+      chmodSync(folder, 0o700);
+      rmSync(root, { recursive: true, force: true });
+    }
   });
 });
