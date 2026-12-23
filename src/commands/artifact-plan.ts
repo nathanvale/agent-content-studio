@@ -1,5 +1,6 @@
 import { command, emptyInput, unchangedEffects } from "agent-cli-kernel";
 import type { commonCauses } from "agent-cli-kernel";
+import { artifactKinds } from "../artifact/rules.ts";
 import { draftProfile } from "../settings/rules.ts";
 import type { Catalogue } from "../catalogue/catalogue.ts";
 import { previewSource, sourceFlag } from "./make-flags.ts";
@@ -55,18 +56,19 @@ export function artifactMakePlan(wiring: Wiring) {
       const inputs = previewSource(input["--source"], wiring);
       if (!inputs.ok) return refuse(inputs.causeCode, inputs.message);
       const { source, settings } = inputs;
+      const { plan } = artifactKinds["audio-overview"];
       return context.result(
         {
           commandIdentity: makeIdentity,
           causeCode: "SUCCESS_UNCHANGED" satisfies keyof typeof commonCauses,
         },
         {
-          message: `Plan: one Studio Job makes a Preview of ${source.name} under the ${draftProfile.name} Profile.`,
+          message: plan.previewText(source.name, draftProfile.name),
           data: {
             source: { name: source.name, sha256: source.sha256 },
             settings,
-            studioCalls: ["create one audio Job", "wait for the Job"],
-            quota: { studioJobs: 1 },
+            studioCalls: plan.studioCalls,
+            quota: plan.quota,
           },
           effects: unchangedEffects,
         },
@@ -122,7 +124,8 @@ export function artifactPromotePlan(wiring: Wiring, catalogue: Catalogue) {
           { commandIdentity: promoteIdentity, causeCode: checked.causeCode },
           { message: checked.message, data: null, effects: unchangedEffects },
         );
-      const { key, settings } = checked;
+      const { key, preview, settings } = checked;
+      const { plan } = artifactKinds[preview.kind];
       const keepSettings = keepSettingsFor(wiring.ports.keep);
       return context.result(
         {
@@ -130,14 +133,14 @@ export function artifactPromotePlan(wiring: Wiring, catalogue: Catalogue) {
           causeCode: "SUCCESS_UNCHANGED" satisfies keyof typeof commonCauses,
         },
         {
-          message: `Plan: one Studio Job makes ${key.text} final, then the Keep Port keeps its copy.`,
+          message: plan.finalText(key),
           data: {
             artifact: key.text,
             settings,
-            studioCalls: ["create one audio Job", "wait for the Job"],
-            keepCalls: ["put one copy of the audio, Source and Provenance"],
+            studioCalls: plan.studioCalls,
+            keepCalls: plan.keepCalls,
             keepSettings,
-            quota: { studioJobs: 1 },
+            quota: plan.quota,
           },
           effects: unchangedEffects,
         },

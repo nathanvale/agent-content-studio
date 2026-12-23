@@ -1,15 +1,14 @@
 import { changing, emptyInput, unchangedEffects } from "agent-cli-kernel";
 import type { commonCauses, RecordedEffect } from "agent-cli-kernel";
 import type { stateAddon } from "agent-cli-kernel/addons/state";
-import { requestKeyFor } from "../artifact/rules.ts";
-import type { ArtifactKey } from "../artifact/rules.ts";
+import { artifactKinds, requestKeyFor } from "../artifact/rules.ts";
+import type { KindEntry } from "../artifact/rules.ts";
 import type { ArtifactRecord, Catalogue } from "../catalogue/catalogue.ts";
 import type { Source } from "../catalogue/source.ts";
 import { sourceFromBytes } from "../catalogue/source.ts";
 import { keepCopyFor, sha256Of } from "../keep/rules.ts";
 import type { ResolvedSettings } from "../settings/rules.ts";
 import type { KeepPort, StudioPort } from "../shared/ports.ts";
-import type { CompletedJob } from "../studio/rules.ts";
 import { artifactKeyArgument } from "./artifact-plan.ts";
 import { timeoutFlag } from "./make-flags.ts";
 import {
@@ -72,23 +71,62 @@ type PromotePlan = {
   readonly signal: AbortSignal;
 };
 
+type FinalBytes = {
+  readonly bytes: Uint8Array;
+  readonly path: string;
+  readonly parts: Omit<ArtifactRecord, "key" | "stage" | "kept">;
+};
+
+type FinalStep = (
+  transaction: PromoteRecorder,
+  plan: PromotePlan,
+) => Promise<{
+  readonly ending: ChangeEnding;
+  readonly made: FinalBytes | null;
+}>;
+
+const makeAgain: FinalStep = async (transaction, plan) => {
+  const ending = await recordAndWait(transaction, plan);
+  if (ending.kind === "refused") return { ending, made: null };
+  if (ending.kind !== "completed")
+    return { ending: { kind: "ended", ending }, made: null };
+  const { key: jobKey, audio } = ending.job;
+  return {
+    ending: { kind: "ended", ending },
+    made: {
+      bytes: audio,
+      path: plan.catalogue.audioPath(plan.preview.key, "final"),
+      parts: {
+        kind: plan.preview.kind,
+        jobKey,
+        audioSha256: sha256Of(audio),
+        provenance: {
+          ...plan.preview.provenance,
+          studio: plan.studio.capabilities.studio,
+          settings: plan.settings,
+        },
+      },
+    },
+  };
+};
+
+const finalSteps = {
+  "made-again": makeAgain,
+} satisfies Record<KindEntry["becomesFinal"], FinalStep>;
+
 async function keepAndRecord(
   transaction: PromoteRecorder,
   plan: PromotePlan,
-  job: CompletedJob,
+  { bytes, path, parts }: FinalBytes,
 ): Promise<void> {
-  const { catalogue, keep, preview } = plan;
-  const key: ArtifactKey = preview.key;
-  const provenance = {
-    ...preview.provenance,
-    studio: plan.studio.capabilities.studio,
-    settings: plan.settings,
-  };
+  const { catalogue, keep } = plan;
+  const { key } = plan.preview;
   const copy = keepCopyFor({
+    kind: parts.kind,
     artifact: key.text,
-    audio: job.audio,
+    bytes,
     sourceText: plan.source.text,
-    provenance,
+    provenance: parts.provenance,
   });
   const kept = await completedFrom<Awaited<ReturnType<KeepPort["put"]>>>(
     (readBack) =>
@@ -113,15 +151,13 @@ async function keepAndRecord(
   const record: ArtifactRecord = {
     key,
     stage: "final",
-    jobKey: job.key,
-    audioSha256: sha256Of(job.audio),
-    provenance,
+    ...parts,
     kept: { name: stored.name, contentHash: stored.contentHash },
   };
   await transaction.record(
     "record.final",
     async () => {
-      await catalogue.writeBytes(catalogue.audioPath(key, "final"), job.audio);
+      await catalogue.writeBytes(path, bytes);
       await catalogue.writeArtifact(record);
     },
     () => {
@@ -152,11 +188,10 @@ async function promote(
       causeCode: "DOMAIN_ARTIFACT_NOT_PREVIEW",
       message: `${plan.preview.key.text} became final while this command waited for its lock. Publish it with episode publish ${plan.preview.key.text} --feed <name>.`,
     };
-  const ending = await recordAndWait(transaction, plan);
-  if (ending.kind === "refused") return ending;
-  if (ending.kind === "completed")
-    await keepAndRecord(transaction, plan, ending.job);
-  return { kind: "ended", ending };
+  const { becomesFinal } = artifactKinds[plan.preview.kind];
+  const { ending, made } = await finalSteps[becomesFinal](transaction, plan);
+  if (made !== null) await keepAndRecord(transaction, plan, made);
+  return ending;
 }
 
 function sourceOf(

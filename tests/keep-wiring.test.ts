@@ -23,12 +23,20 @@ setDefaultTimeout(30_000);
 
 const cli = join(import.meta.dir, "../src/cli.ts");
 
-test("the Keep manifest of a made-up final Artifact", () => {
-  const copy = keepCopyFor({
-    artifact: "art-run-snapshot",
-    audio: new TextEncoder().encode("made-up audio bytes"),
+function madeUpCopy(artifact: string, provenance: unknown) {
+  return keepCopyFor({
+    kind: "audio-overview",
+    artifact,
+    bytes: new TextEncoder().encode("made-up audio bytes"),
     sourceText: "# Made up\n",
-    provenance: { sourceName: "made-up.md", studio: "fake" },
+    provenance,
+  });
+}
+
+test("the Keep manifest of a made-up final Artifact", () => {
+  const copy = madeUpCopy("art-run-snapshot", {
+    sourceName: "made-up.md",
+    studio: "fake",
   });
   const text = (path: string) =>
     new TextDecoder().decode(
@@ -198,12 +206,7 @@ describe("the drive Keep Adapter in the composition root", () => {
       if (adapter.kind !== "per-run") throw new Error("not per-run");
       const made = adapter.make(programsOver(drive, seen));
       if (!made.ok) throw new Error(made.cause);
-      const copy = keepCopyFor({
-        artifact: "art-run-wiring",
-        audio: new TextEncoder().encode("made-up audio bytes"),
-        sourceText: "# Made up\n",
-        provenance: {},
-      });
+      const copy = madeUpCopy("art-run-wiring", {});
       expect(await made.value.ready()).toEqual({ kind: "ready" });
       await made.value.put(copy);
       const staged = drive.calls
@@ -354,12 +357,7 @@ test("staging that fails part-way removes its temporary folder", async () => {
     if (adapter.kind !== "per-run") throw new Error("not per-run");
     const made = adapter.make(programsOver(new RecordedDrive(), []));
     if (!made.ok) throw new Error(made.cause);
-    const copy = keepCopyFor({
-      artifact: "art-run-clash",
-      audio: new TextEncoder().encode("made-up audio bytes"),
-      sourceText: "# Made up\n",
-      provenance: {},
-    });
+    const copy = madeUpCopy("art-run-clash", {});
     const staging = testFolder("keep-staging-");
     const outer = process.env.TMPDIR;
     delete process.env.TMPDIR;

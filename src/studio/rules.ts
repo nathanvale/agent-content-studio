@@ -1,3 +1,4 @@
+import { artifactKinds } from "../artifact/rules.ts";
 import type { JobKey } from "../artifact/rules.ts";
 import type { Check, Fix } from "../doctor/rules.ts";
 import type { Parsed, Refused, ResolvedSettings } from "../settings/rules.ts";
@@ -26,7 +27,7 @@ export type Job =
       readonly reason: string;
     };
 
-export type CompletedJob = Extract<Job, { readonly state: "completed" }>;
+type CompletedJob = Extract<Job, { readonly state: "completed" }>;
 
 export type JobEnding =
   | { readonly kind: "unconfirmed" }
@@ -130,10 +131,7 @@ export function decideListedJob(
   if (listed === undefined)
     return {
       causeCode: "DOMAIN_JOB_NOT_LISTED",
-      ...refuse(
-        `The Studio does not list Job ${recorded.text}, which user state records for this request`,
-        "Run the same command again first, because a Studio can list a Job late. If the Job is still not listed, start a new Run: run artifact make without --run, and promote the new Preview.",
-      ),
+      ...artifactKinds["audio-overview"].missingJob(recorded),
     };
   return listed.key.text === recorded.text
     ? { ok: true, value: listed }

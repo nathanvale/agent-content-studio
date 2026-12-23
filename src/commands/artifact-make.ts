@@ -133,6 +133,7 @@ async function makePreview(
       await catalogue.writeArtifact({
         key,
         stage: "preview",
+        kind: "audio-overview",
         jobKey: ending.job.key,
         audioSha256,
         provenance: {

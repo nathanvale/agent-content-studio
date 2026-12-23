@@ -94,8 +94,9 @@ export function keepContract(adapter: string, make: () => KeepPort): void {
     test("a kept copy is found by the SHA-256 of its manifest, and keeping it again keeps one copy", async () => {
       const keep = make();
       const copy = keepCopyFor({
+        kind: "audio-overview",
         artifact: `art-contract-${crypto.randomUUID()}`,
-        audio: new TextEncoder().encode("made-up audio bytes"),
+        bytes: new TextEncoder().encode("made-up audio bytes"),
         sourceText: "# Made up\n",
         provenance: { sourceName: "made-up.md" },
       });
