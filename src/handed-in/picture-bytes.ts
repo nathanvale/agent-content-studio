@@ -190,6 +190,11 @@ function applyColorChunk(
     state.srgb = data;
 }
 
+function isCriticalChunk(type: string): boolean {
+  const first = type.charCodeAt(0);
+  return first >= 65 && first <= 90;
+}
+
 function applyAncillary(
   state: ChunkState,
   ihdr: Ihdr,
@@ -202,6 +207,8 @@ function applyAncillary(
     state.plte = data;
     return null;
   }
+  if (isCriticalChunk(type))
+    return refuse(`The PNG has an unknown critical chunk (${type})`);
   if (type === "tRNS") {
     if (
       state.trns !== null ||
