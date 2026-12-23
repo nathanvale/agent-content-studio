@@ -295,6 +295,21 @@ describe("the NotebookLM sign-in stays open for Setup's whole time limit", () =>
       cause: "made-up cause",
     });
   });
+
+  const notStarted: ProgramEnding = {
+    kind: "not-started",
+    cause: "nlm is not installed.",
+    repair: "Install nlm.",
+  };
+  test.each([
+    ["the profile list", driven(notStarted)],
+    ["the sign-in", driven("profiles-none", [{ takes: 0, ends: notStarted }])],
+  ])("an nlm that never started %s stays unconfirmed", async (_label, mac) => {
+    expect(await mac.run()).toEqual({
+      kind: "unconfirmed",
+      cause: "nlm is not installed.",
+    });
+  });
 });
 
 describe("the NotebookLM sign-in never replaces another account's saved sign-in", () => {

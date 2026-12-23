@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import type { KeepCopy } from "../keep/rules.ts";
 import type { Parsed } from "../settings/rules.ts";
-import { removeAccounts } from "../shared/account-text.ts";
+import { removeKeepAccount } from "../shared/account-text.ts";
 import type { KeepPort } from "../shared/ports.ts";
 import {
   decideContent,
@@ -65,11 +65,11 @@ function signInRepair(
   }
 }
 
-function answerOf(exit: GogExit): ReturnType<typeof decodeDrive> {
-  const answer = decodeDrive(exit);
-  return "cause" in answer
-    ? { ...answer, cause: removeAccounts(answer.cause) }
-    : answer;
+function answerOf(
+  exit: GogExit,
+  account: string,
+): ReturnType<typeof decodeDrive> {
+  return decodeDrive(exit, (text) => removeKeepAccount(text, account));
 }
 
 function md5Of(bytes: Uint8Array): string {
@@ -114,6 +114,7 @@ export class DriveKeep implements KeepPort {
       await (channel === "write"
         ? this.tools.write(full)
         : this.tools.gog(full)),
+      account.value,
     );
     switch (answer.kind) {
       case "answered": {
@@ -223,6 +224,7 @@ export class DriveKeep implements KeepPort {
         "--json",
         "--no-input",
       ]),
+      account,
     );
     const setRepair =
       "Set the keep-folder Setting to the ID of a Drive folder this gog account can write, then run this command again.";

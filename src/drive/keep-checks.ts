@@ -9,7 +9,7 @@ import type { CheckReport, FoundProgramExit } from "../doctor/rules.ts";
 import { keepChecks } from "../keep/rules.ts";
 import { fieldOf } from "../settings/rules.ts";
 import type { SettingRead } from "../settings/rules.ts";
-import { removeAccounts } from "../shared/account-text.ts";
+import { removeAccounts, removeKeepAccount } from "../shared/account-text.ts";
 import { decodeDrive, parseDrive } from "./rules.ts";
 import {
   accountSignInFrom,
@@ -121,20 +121,17 @@ const unreadableSignIns = (what: string) =>
 
 export function driveKeepChecks(tools: CheckTools) {
   const { account, folder, gog, timeoutMilliseconds } = tools;
-  const masks = [
-    [account, "<keep-account>"],
-    [folder, "<keep-folder>"],
-  ] as const;
-  const hidden = (text: string) =>
-    removeAccounts(
-      masks.reduce(
-        (masked, [setting, stand]) =>
-          setting.ok
-            ? masked.replaceAll(new RegExp(escaped(setting.value), "gi"), stand)
-            : masked,
-        text,
-      ),
-    );
+  const hidden = (text: string) => {
+    const masked = account.ok
+      ? removeKeepAccount(text, account.value)
+      : removeAccounts(text);
+    return folder.ok
+      ? masked.replaceAll(
+          new RegExp(escaped(folder.value), "gi"),
+          "<keep-folder>",
+        )
+      : masked;
+  };
 
   async function ran(
     args: readonly string[],
@@ -363,7 +360,7 @@ export function driveKeepChecks(tools: CheckTools) {
       signal,
     );
     if (answered.kind === "unknown") return answered.report;
-    const answer = decodeDrive(answered.exit);
+    const answer = decodeDrive(answered.exit, hidden);
     switch (answer.kind) {
       case "answered": {
         const parsed = parseDrive(answer.json);
@@ -397,24 +394,24 @@ export function driveKeepChecks(tools: CheckTools) {
       }
       case "missing":
         return personFix(
-          `Drive has no folder with the keep-folder Setting's ID that this Google client can see (${hidden(answer.cause)}).`,
+          `Drive has no folder with the keep-folder Setting's ID that this Google client can see (${answer.cause}).`,
           otherFolderRepair,
         );
       case "signed-out":
         return personFix(
-          `gog is not signed in to Drive for the keep-account Setting's account (${hidden(answer.cause)}).`,
+          `gog is not signed in to Drive for the keep-account Setting's account (${answer.cause}).`,
           driveAccessRepair,
         );
       case "rate-limited":
         return waitFor(
-          `Drive rate limited the keep-folder check (${hidden(answer.cause)}).`,
+          `Drive rate limited the keep-folder check (${answer.cause}).`,
         );
       case "not-installed":
         return noGog();
       case "not-started":
       case "refused":
         return waitFor(
-          `The keep-folder check could not reach Drive (${hidden(answer.cause)}).`,
+          `The keep-folder check could not reach Drive (${answer.cause}).`,
         );
       default: {
         const unhandled: never = answer;

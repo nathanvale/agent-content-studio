@@ -1,15 +1,25 @@
-import { describe, expect, test } from "bun:test";
+import { afterEach, describe, expect, test } from "bun:test";
 import { chmodSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { makePreview, skeleton } from "./support/skeleton.ts";
 
 type Harness = ReturnType<typeof skeleton>;
 
+const locked = new Set<string>();
+
 function lockJournal(studio: Harness): void {
   const operations = join(studio.stateRoot, "journal", "operations");
-  for (const operation of readdirSync(operations))
-    chmodSync(join(operations, operation, "events"), 0o400);
+  for (const operation of readdirSync(operations)) {
+    const events = join(operations, operation, "events");
+    chmodSync(events, 0o400);
+    locked.add(events);
+  }
 }
+
+afterEach(() => {
+  for (const events of locked) chmodSync(events, 0o700);
+  locked.clear();
+});
 
 const roomRepair =
   "Check that your user can write in its state folder and that the disk has room.";
