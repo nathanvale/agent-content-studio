@@ -27,7 +27,8 @@
     },
     {
       "word": "beach",
-      "reason": "Part of the made-up example names beach-ink, beach-paper, beach-day and beach-umbrella that ticket #87 sets."
+      "reason": "Part of the made-up example names beach-ink, beach-paper, beach-day and beach-umbrella that ticket #87 sets.",
+      "approved": "#87: owner approved in session, 2026-12-23"
     },
     {
       "word": "built",
@@ -76,7 +77,8 @@
     },
     {
       "word": "day",
-      "reason": "Part of the made-up example Pack name beach-day that ticket #87 sets."
+      "reason": "Part of the made-up example Pack name beach-day that ticket #87 sets.",
+      "approved": "#87: owner approved in session, 2026-12-23"
     },
     {
       "word": "decide",
@@ -170,7 +172,8 @@
     },
     {
       "word": "ink",
-      "reason": "Part of the made-up example names beach-ink and ink-style that ticket #87 sets."
+      "reason": "Part of the made-up example names beach-ink and ink-style that ticket #87 sets.",
+      "approved": "#87: owner approved in session, 2026-12-23"
     },
     {
       "word": "loaded",
@@ -214,7 +217,8 @@
     },
     {
       "word": "paper",
-      "reason": "Part of the made-up example names beach-paper and paper-style that ticket #87 sets."
+      "reason": "Part of the made-up example names beach-paper and paper-style that ticket #87 sets.",
+      "approved": "#87: owner approved in session, 2026-12-23"
     },
     {
       "word": "parse",
@@ -288,7 +292,8 @@
     },
     {
       "word": "style",
-      "reason": "Plain noun for the drawing style a Pack gives a meme, as in MemePackStyle and ink-style."
+      "reason": "Plain noun for the drawing style a Pack gives a meme, as in MemePackStyle and ink-style.",
+      "approved": "#87: owner approved in session, 2026-12-23"
     },
     {
       "word": "success",
@@ -302,7 +307,8 @@
     },
     {
       "word": "umbrella",
-      "reason": "Part of the made-up example picture name beach-umbrella that ticket #87 sets."
+      "reason": "Part of the made-up example picture name beach-umbrella that ticket #87 sets.",
+      "approved": "#87: owner approved in session, 2026-12-23"
     },
     {
       "word": "unchanged",
