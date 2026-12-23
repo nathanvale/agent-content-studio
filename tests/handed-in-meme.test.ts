@@ -1,0 +1,169 @@
+import { describe, expect, test } from "bun:test";
+import { writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { RunKey } from "../src/artifact/rules.ts";
+import { planSha256Of, requestFor } from "../src/concept/rules.ts";
+import { HandedInImageStudio } from "../src/handed-in/image-studio.ts";
+import { readBytes } from "../src/shared/read-bytes.ts";
+import { FakeImageStudio } from "./support/fakes/image-studio.ts";
+import {
+  madeUpConcept,
+  planMeme,
+  textWith,
+  writeConcept,
+} from "./support/meme.ts";
+import { skeleton } from "./support/skeleton.ts";
+
+describe("a handed-in Run is never sent to a drawing image Studio", () => {
+  test("a handed-in Run recorded in user state is refused by a wired drawing Adapter before the fake is ever called", async () => {
+    const handIn = skeleton({
+      imageStudioPort: (stateRoot) =>
+        new HandedInImageStudio(join(stateRoot, "hand-in"), readBytes),
+    });
+    const { run, yes } = await planMeme(handIn, madeUpConcept, [
+      "--made-with",
+      "a drawing app",
+      "--source-type",
+      "digitalCreation",
+    ]);
+    expect(await handIn.run(yes)).toMatchObject({
+      causeCode: "DOMAIN_IMAGE_WAITING",
+    });
+
+    const fake = new FakeImageStudio();
+    const drawing = skeleton({
+      imageStudio: fake,
+      stateFolder: handIn.stateRoot,
+    });
+    const conceptPath = writeConcept(drawing);
+    const parsedRun = RunKey.parse(run);
+    if (!parsedRun.ok) throw new Error(parsedRun.cause);
+    const drawFingerprint = planSha256Of(
+      requestFor(parsedRun.value, { ...madeUpConcept, why: null }),
+      { kind: "studio", studio: fake.capabilities.studio },
+    );
+    expect(
+      await drawing.run([
+        "meme",
+        "make",
+        "--concept",
+        conceptPath,
+        "--run",
+        run,
+        "--yes",
+        drawFingerprint,
+      ]),
+    ).toMatchObject({
+      causeCode: "DOMAIN_RUN_USED",
+      message: textWith(
+        "This command sent nothing to an image Studio and spent nothing",
+      ),
+    });
+    expect(await drawing.run(["meme", "look", run])).toMatchObject({
+      causeCode: "DOMAIN_RUN_USED",
+    });
+    expect(fake.calls).toEqual([]);
+    expect(fake.sent).toEqual([]);
+  });
+});
+
+describe("hand-in flags are strictly checked", () => {
+  test.each([
+    ["missing both flags", []],
+    ["missing --source-type", ["--made-with", "a drawing app"]],
+    ["missing --made-with", ["--source-type", "digitalCreation"]],
+    [
+      "blank --made-with",
+      ["--made-with", "   ", "--source-type", "digitalCreation"],
+    ],
+    [
+      "newline in --made-with",
+      ["--made-with", "line one\nline two", "--source-type", "digitalCreation"],
+    ],
+    [
+      "control char in --made-with",
+      ["--made-with", "app\tname", "--source-type", "digitalCreation"],
+    ],
+  ])("refuses %s before writing anything", async (_, flags) => {
+    const studio = skeleton({
+      imageStudioPort: (stateRoot) =>
+        new HandedInImageStudio(join(stateRoot, "hand-in"), readBytes),
+    });
+    const path = writeConcept(studio);
+    const result = await studio.run([
+      "meme",
+      "make",
+      "plan",
+      "--concept",
+      path,
+      ...flags,
+    ]);
+    expect(result.causeCode).toBe("DOMAIN_HAND_IN_INVALID");
+  });
+
+  test("refuses --made-with over 80 characters and unknown --source-type at usage validation", async () => {
+    const studio = skeleton({
+      imageStudioPort: (stateRoot) =>
+        new HandedInImageStudio(join(stateRoot, "hand-in"), readBytes),
+    });
+    const path = writeConcept(studio);
+    expect(
+      await studio.run([
+        "meme",
+        "make",
+        "plan",
+        "--concept",
+        path,
+        "--made-with",
+        "a".repeat(81),
+        "--source-type",
+        "digitalCreation",
+      ]),
+    ).toMatchObject({ causeCode: "USAGE_INVALID_INVOCATION" });
+    expect(
+      await studio.run([
+        "meme",
+        "make",
+        "plan",
+        "--concept",
+        path,
+        "--made-with",
+        "a drawing app",
+        "--source-type",
+        "notAnIptcCode",
+      ]),
+    ).toMatchObject({ causeCode: "USAGE_INVALID_INVOCATION" });
+  });
+
+  test("refuses handed-in Run record with unknown field or invalid madeWith", async () => {
+    const studio = skeleton({
+      imageStudioPort: (stateRoot) =>
+        new HandedInImageStudio(join(stateRoot, "hand-in"), readBytes),
+    });
+    const { run, yes } = await planMeme(studio, madeUpConcept, [
+      "--made-with",
+      "a drawing app",
+      "--source-type",
+      "digitalCreation",
+    ]);
+    await studio.run(yes);
+    const runPath = join(studio.stateRoot, "catalogue", "runs", `${run}.json`);
+    writeFileSync(
+      runPath,
+      JSON.stringify({
+        run,
+        requestSha256: "0".repeat(64),
+        askedBy: "me",
+        imageStudio: {
+          kind: "hand-in",
+          madeWith: "a drawing app",
+          digitalSourceType: "digitalCreation",
+          studio: "forbidden",
+        },
+      }),
+    );
+    expect(await studio.run(["meme", "look", run])).toMatchObject({
+      causeCode: "DOMAIN_STATE_UNREADABLE",
+    });
+  });
+});

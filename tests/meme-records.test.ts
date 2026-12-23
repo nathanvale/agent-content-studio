@@ -1,7 +1,12 @@
 import { describe, expect, test } from "bun:test";
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { makePicture, planMeme, textWith } from "./support/meme.ts";
+import {
+  makePicture,
+  planMeme,
+  promoteMeme,
+  textWith,
+} from "./support/meme.ts";
 import { makePreview, skeleton } from "./support/skeleton.ts";
 
 const catalogueOf = (studio: ReturnType<typeof skeleton>) =>
@@ -83,8 +88,7 @@ describe("look never calls a Run done when its saved picture is not there", () =
   )("a %s picture that is %s", async (stage, _, harm) => {
     const studio = skeleton();
     const run = await makePicture(studio);
-    if (stage === "final")
-      await studio.run(["artifact", "promote", `art-${run}`]);
+    if (stage === "final") await promoteMeme(studio, `art-${run}`);
     harm(join(catalogueOf(studio), "artifacts", `art-${run}.${stage}.png`));
     expect(await studio.run(["meme", "look", run])).toMatchObject({
       causeCode: "DOMAIN_STATE_UNREADABLE",

@@ -1,11 +1,22 @@
 import type { RunKey } from "../../../src/artifact/rules.ts";
-import { requestSha256Of } from "../../../src/concept/rules.ts";
+import { planSha256Of } from "../../../src/concept/rules.ts";
 import type { ImageRequest } from "../../../src/concept/rules.ts";
 import type {
-  ImageResult,
   ImageLook,
+  ImageResult,
   ImageStudioPort,
 } from "../../../src/shared/ports.ts";
+
+type DrawingImageLook = Exclude<
+  ImageLook,
+  | { readonly kind: "waiting" }
+  | { readonly kind: "done"; readonly form: "handed-in" }
+>;
+type DrawingImageResult = Exclude<
+  ImageResult,
+  | { readonly kind: "waiting" }
+  | { readonly kind: "done"; readonly form: "handed-in" }
+>;
 
 const madeUpPng = new Uint8Array(
   Buffer.from(
@@ -14,17 +25,18 @@ const madeUpPng = new Uint8Array(
   ),
 );
 
-type Script = Exclude<ImageResult, { readonly kind: "done" }>;
+type Script = Exclude<DrawingImageResult, { readonly kind: "done" }>;
 
 type Storage = {
   readonly runs: Map<string, Held>;
   readonly sent: ImageRequest[];
 };
 
-type Held = { readonly requestSha256: string; look: ImageLook };
+type Held = { readonly requestSha256: string; look: DrawingImageLook };
 
 export class FakeImageStudio implements ImageStudioPort {
   readonly capabilities = {
+    kind: "draw",
     studio: "fake-image-studio",
     estimateUsCents: { "1024x1024": 5, "1024x1536": 7, "1536x1024": 6 },
   } as const;
@@ -64,16 +76,22 @@ export class FakeImageStudio implements ImageStudioPort {
     return { reached: reached.promise, release: released.resolve };
   }
 
-  look(run: RunKey): Promise<ImageLook> {
+  look(run: RunKey): Promise<DrawingImageLook> {
     this.calls.push(`look ${run.text}`);
     return Promise.resolve(
       this.runs.get(run.text)?.look ?? { kind: "not-sent" },
     );
   }
 
-  async draw(request: ImageRequest, signal: AbortSignal): Promise<ImageResult> {
+  async draw(
+    request: ImageRequest,
+    signal: AbortSignal,
+  ): Promise<DrawingImageResult> {
     this.calls.push(`draw ${request.run.text}`);
-    const requestSha256 = requestSha256Of(request);
+    const requestSha256 = planSha256Of(request, {
+      kind: "studio",
+      studio: this.capabilities.studio,
+    });
     const before = this.runs.get(request.run.text);
     if (before !== undefined)
       return before.requestSha256 === requestSha256
@@ -97,6 +115,7 @@ export class FakeImageStudio implements ImageStudioPort {
     const { run, ...sent } = request;
     held.look = this.answer ?? {
       kind: "done",
+      form: "drawn",
       image: this.imageFor(run),
       sent,
       usage: { usCents: 6.4 },

@@ -1,9 +1,13 @@
 import { expect } from "bun:test";
 import { writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 import { runInProcess } from "agent-cli-kernel";
 import { runProcessRecorded } from "agent-cli-kernel/testing";
-import type { KeepPort, Ports } from "../../src/shared/ports.ts";
+import type {
+  ImageStudioPort,
+  KeepPort,
+  Ports,
+} from "../../src/shared/ports.ts";
 import type { SignInState } from "../../src/studio/rules.ts";
 import { studioCli } from "../../src/commands/studio-cli.ts";
 import type { Wiring } from "../../src/commands/wiring.ts";
@@ -23,6 +27,7 @@ export const publishSecret = "made-up-origin-secret-4f9c2a";
 type Options = {
   readonly studio?: FakeStudio;
   readonly imageStudio?: FakeImageStudio;
+  readonly imageStudioPort?: (stateRoot: string) => ImageStudioPort;
   readonly signIn?: SignInState;
   readonly packs?: readonly unknown[];
   readonly credentials?: ReadonlyMap<string, string>;
@@ -53,7 +58,7 @@ export function skeleton(options: Options = {}) {
     options.publishScript,
   );
   const keep = options.keep ?? new FakeKeep();
-  const stateRoot = join(home, options.stateFolder ?? "state");
+  const stateRoot = resolve(home, options.stateFolder ?? "state");
   let now = 0;
   let minted = 0;
   const cli = studioCli({
@@ -64,7 +69,9 @@ export function skeleton(options: Options = {}) {
       studio: { kind: "ready", port: studio },
       imageStudio: {
         kind: "ready",
-        get port() {
+        get port(): ImageStudioPort {
+          if (options.imageStudioPort !== undefined)
+            return options.imageStudioPort(stateRoot);
           imageStudio.onReady?.();
           return imageStudio;
         },
