@@ -76,7 +76,7 @@ export class HandedInImageStudio implements ImageStudioPort {
         const others = otherFilesIn(folder);
         const message =
           others.length > 0
-            ? `No handed-in picture for Run ${run.text} at ${expectedPath}. Other files in ${folder} match no Run here and were not used`
+            ? `No handed-in picture for Run ${run.text} at ${expectedPath}. Other files in ${folder} were not used, because this Run reads only ${fileName}`
             : `Waiting for the handed-in picture for Run ${run.text} at ${expectedPath}`;
         return { kind: "waiting", message, repair: saveRepair };
       }
