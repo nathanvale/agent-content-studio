@@ -3,7 +3,7 @@ import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { skeleton } from "./skeleton.ts";
 
-type ConceptStudio = ReturnType<typeof skeleton>;
+type MemeStudio = ReturnType<typeof skeleton>;
 
 export const aSha256: unknown = expect.stringMatching(/^[0-9a-f]{64}$/);
 export const someText: unknown = expect.stringMatching(/\w/);
@@ -19,7 +19,7 @@ export const madeUpConcept = {
 } as const;
 
 export function writeConcept(
-  studio: ConceptStudio,
+  studio: MemeStudio,
   concept: unknown = madeUpConcept,
 ): string {
   const path = join(studio.home, "concept.json");
@@ -35,7 +35,7 @@ export function textIn(value: unknown, ...path: readonly string[]): string {
   return found;
 }
 
-export async function planConcept(studio: ConceptStudio, concept?: unknown) {
+export async function planMeme(studio: MemeStudio, concept?: unknown) {
   const path = writeConcept(studio, concept);
   const plan = await studio.run(["meme", "make", "plan", "--concept", path]);
   expect(plan).toMatchObject({ causeCode: "SUCCESS_UNCHANGED" });
@@ -50,8 +50,8 @@ export async function planConcept(studio: ConceptStudio, concept?: unknown) {
   };
 }
 
-export async function makePicture(studio: ConceptStudio): Promise<string> {
-  const { run, yes } = await planConcept(studio);
+export async function makePicture(studio: MemeStudio): Promise<string> {
+  const { run, yes } = await planMeme(studio);
   expect(await studio.run(yes)).toMatchObject({
     causeCode: "SUCCESS_COMPLETED",
   });

@@ -1,20 +1,17 @@
 import { describe, expect, test } from "bun:test";
 import { RunKey } from "../../../src/artifact/rules.ts";
-import type { ConceptRequest } from "../../../src/concept/rules.ts";
-import type {
-  ConceptLook,
-  ConceptStudioPort,
-} from "../../../src/shared/ports.ts";
+import type { ImageRequest } from "../../../src/concept/rules.ts";
+import type { ImageLook, ImageStudioPort } from "../../../src/shared/ports.ts";
 import { boundedWait } from "../bounded-wait.ts";
-import { someText } from "../concept.ts";
+import { someText } from "../meme.ts";
 
 export type ProviderReply = "picture" | "blocked" | "error" | "silence";
 
-type ConceptStudioRunner = {
+type ImageStudioRunner = {
   readonly adapter: string;
   readonly make: (reply: ProviderReply) => {
-    readonly port: ConceptStudioPort;
-    readonly reopen: () => ConceptStudioPort;
+    readonly port: ImageStudioPort;
+    readonly reopen: () => ImageStudioPort;
     readonly sentCount: () => number;
     readonly holdNextDraw: () => {
       readonly reached: Promise<void>;
@@ -26,7 +23,7 @@ type ConceptStudioRunner = {
 const pngSignature = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
 const never = new AbortController().signal;
 
-function requestFor(caption = "Low tide, high hopes"): ConceptRequest {
+function requestFor(caption = "Low tide, high hopes"): ImageRequest {
   const run = RunKey.parse(`run-${crypto.randomUUID()}`);
   if (!run.ok) throw new Error(run.cause);
   return {
@@ -38,7 +35,7 @@ function requestFor(caption = "Low tide, high hopes"): ConceptRequest {
   };
 }
 
-export function conceptStudioContract(runner: ConceptStudioRunner): void {
+export function imageStudioContract(runner: ImageStudioRunner): void {
   const { adapter, make } = runner;
   describe(`Studio Port contract, picture shape: ${adapter}`, () => {
     test("a run nobody asked for is not sent", async () => {
@@ -108,7 +105,7 @@ export function conceptStudioContract(runner: ConceptStudioRunner): void {
         limitMilliseconds: 5000,
         what: "the picture to be sent",
       });
-      const during: ConceptLook = await port.look(request.run);
+      const during: ImageLook = await port.look(request.run);
       held.release();
       expect(during).toEqual({ kind: "drawing" });
       expect((await drawing).kind).toBe("done");

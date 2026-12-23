@@ -92,7 +92,7 @@ export const audioOverviewSettings: KindSettings = {
   names: ["language", "format", "length", "focus"],
 };
 
-export const conceptSettings: KindSettings = {
+export const memeImageSettings: KindSettings = {
   archetype: "meme-image",
   packReferences: [],
   names: [],

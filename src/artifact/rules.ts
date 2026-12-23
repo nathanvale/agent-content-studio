@@ -1,4 +1,4 @@
-import { audioOverviewSettings, conceptSettings } from "../settings/rules.ts";
+import { audioOverviewSettings, memeImageSettings } from "../settings/rules.ts";
 import type { KindSettings, Parsed, Refused } from "../settings/rules.ts";
 
 const keyPattern = /^[a-z0-9][a-z0-9-]{2,63}$/;
@@ -181,7 +181,7 @@ export const artifactKinds = {
     },
   },
   "meme-image": {
-    settings: conceptSettings,
+    settings: memeImageSettings,
     studioShape: "picture",
     becomesFinal: "as-it-is",
     keepPaths: { artifact: "data/picture.png", source: "data/concept.json" },

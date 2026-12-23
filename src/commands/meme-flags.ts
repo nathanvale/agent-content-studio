@@ -1,7 +1,7 @@
 import { RunKey } from "../artifact/rules.ts";
 import { readConcept } from "../catalogue/source.ts";
 import { runLabel, requestFor, requestSha256Of } from "../concept/rules.ts";
-import type { ConceptRequest } from "../concept/rules.ts";
+import type { ImageRequest } from "../concept/rules.ts";
 import type { CauseRefused } from "./preflight.ts";
 
 const fileText = {
@@ -53,7 +53,7 @@ const askedByFlag = {
   value: { ...fileText, maxLength: 32, pattern: runLabel },
 } as const;
 
-export const conceptMakeFlags = [
+export const memeMakeFlags = [
   conceptFlag,
   pictureRunFlag,
   yesFlag,
@@ -70,7 +70,7 @@ export const runArgument = {
 type RequestFound =
   | {
       readonly ok: true;
-      readonly request: ConceptRequest;
+      readonly request: ImageRequest;
       readonly requestSha256: string;
       readonly conceptBytes: Uint8Array;
     }

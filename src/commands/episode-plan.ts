@@ -2,7 +2,7 @@ import { command, emptyInput, unchangedEffects } from "agent-cli-kernel";
 import type { commonCauses } from "agent-cli-kernel";
 import type { Catalogue } from "../catalogue/catalogue.ts";
 import { artifactKeyArgument } from "./artifact-plan.ts";
-import { notAudioStation } from "./concept-stations.ts";
+import { notAudioStation } from "./meme-stations.ts";
 import { feedFlag, findPublishable } from "./episode-checks.ts";
 import {
   artifactUnknownStation,

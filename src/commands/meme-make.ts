@@ -3,21 +3,21 @@ import type { commonCauses } from "agent-cli-kernel";
 import type { stateAddon } from "agent-cli-kernel/addons/state";
 import { ArtifactKey } from "../artifact/rules.ts";
 import type { RunKey } from "../artifact/rules.ts";
-import type { ConceptRecord } from "../catalogue/artifact-record.ts";
+import type { MemeImageRecord } from "../catalogue/artifact-record.ts";
 import type { Catalogue } from "../catalogue/catalogue.ts";
 import { keepEnding, causeFrom, stateText } from "./change-ending.ts";
-import { conceptMakeFlags, requestFrom } from "./concept-flags.ts";
-import { runConcept, runBlock } from "./concept-run.ts";
-import type { ConceptEnding } from "./concept-run.ts";
-import { artifactState, stateWords } from "./concept-state.ts";
+import { memeMakeFlags, requestFrom } from "./meme-flags.ts";
+import { runMeme, runBlock } from "./meme-run.ts";
+import type { MemeEnding } from "./meme-run.ts";
+import { artifactState, stateWords } from "./meme-state.ts";
 import {
   conceptStation,
-  conceptStudioStation,
-  conceptEndingStations,
+  imageStudioStation,
+  memeEndingStations,
   runLabelStation,
   runRecordStation,
   requestRefusedStation,
-} from "./concept-stations.ts";
+} from "./meme-stations.ts";
 import { adapterFor, coordinationCause } from "./preflight.ts";
 import type { CauseRefused } from "./preflight.ts";
 import {
@@ -33,7 +33,7 @@ import type { Wiring } from "./wiring.ts";
 const identity = "agent-content-studio.meme-make";
 const rerun = "the same meme make command";
 
-function stoppedText(ending: ConceptEnding): string {
+function stoppedText(ending: MemeEnding): string {
   return ending.kind === "threw"
     ? `The change stopped: ${ending.reason}.`
     : "A step was not confirmed.";
@@ -45,7 +45,7 @@ function nothingFor(run: string): string {
 
 function answerText(
   run: RunKey,
-  ending: ConceptEnding,
+  ending: MemeEnding,
   only?: "drawing" | "in-doubt",
 ): string | null {
   if (ending.kind !== "answered") return null;
@@ -57,7 +57,7 @@ function answerText(
 
 type ReadyToAsk =
   | (Pick<
-      Parameters<typeof runConcept>[1],
+      Parameters<typeof runMeme>[1],
       "studio" | "request" | "requestSha256" | "conceptBytes"
     > & { readonly ok: true })
   | CauseRefused<
@@ -89,7 +89,7 @@ function readyToAsk(
       causeCode: "DOMAIN_YES_MISMATCH",
       message: `${nothingFor(request.run.text)}: the yes is for a different request. The Concept or the Run key is not the one that was shown.`,
     };
-  const studio = adapterFor(wiring.ports.conceptStudio, "image Studio");
+  const studio = adapterFor(wiring.ports.imageStudio, "image Studio");
   if (!studio.ok) return studio;
   const blocked = runBlock(catalogue, {
     ...found,
@@ -100,7 +100,7 @@ function readyToAsk(
     : { ok: false, causeCode: blocked.causeCode, message: blocked.message };
 }
 
-export function conceptMake(
+export function memeMake(
   state: ReturnType<typeof stateAddon>,
   wiring: Wiring,
   catalogue: Catalogue,
@@ -112,7 +112,7 @@ export function conceptMake(
       "Draw one picture from a Concept, only with the yes that meme make plan gave for this exact request. The picture is a Preview until artifact promote.",
     input: {
       ...emptyInput,
-      options: conceptMakeFlags,
+      options: memeMakeFlags,
     },
     capabilities: {},
     effectClass: "external",
@@ -125,12 +125,12 @@ export function conceptMake(
       conceptStation(identity),
       runKeyStation(identity),
       requestRefusedStation(identity),
-      conceptStudioStation(identity),
+      imageStudioStation(identity),
       runRecordStation(identity),
       runLabelStation(identity),
       stateUnreadableStation(identity),
       stepStation(identity),
-      ...conceptEndingStations(identity),
+      ...memeEndingStations(identity),
       partialStation(identity, rerun),
       ...coordinationStations(identity, rerun),
     ],
@@ -164,7 +164,7 @@ export function conceptMake(
       const { request } = ready;
       const { run } = request;
       const key = ArtifactKey.forRun(run);
-      const work = keepEnding<ConceptEnding>(causeFrom);
+      const work = keepEnding<MemeEnding>(causeFrom);
       const outcome = await state.transaction(
         context.state,
         {
@@ -175,7 +175,7 @@ export function conceptMake(
         },
         (transaction) =>
           work.run(() =>
-            runConcept(transaction, {
+            runMeme(transaction, {
               ...ready,
               catalogue,
               askedBy: input["--asked-by"],
@@ -247,7 +247,7 @@ export function conceptMake(
             ...facts,
           },
         );
-      const saved: ConceptRecord = ending.artifact;
+      const saved: MemeImageRecord = ending.artifact;
       return context.result(
         {
           commandIdentity: identity,

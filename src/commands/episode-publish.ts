@@ -16,7 +16,7 @@ import type {
   PublishPort,
 } from "../shared/ports.ts";
 import { artifactKeyArgument } from "./artifact-plan.ts";
-import { notAudioStation } from "./concept-stations.ts";
+import { notAudioStation } from "./meme-stations.ts";
 import { feedFlag, findPublishable } from "./episode-checks.ts";
 import { adapterFor, coordinationCause } from "./preflight.ts";
 import type { CauseRefused } from "./preflight.ts";

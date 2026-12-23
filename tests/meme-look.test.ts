@@ -2,16 +2,11 @@ import { describe, expect, test } from "bun:test";
 import { mkdirSync, rmdirSync } from "node:fs";
 import { join } from "node:path";
 import { boundedWait } from "./support/bounded-wait.ts";
-import {
-  makePicture,
-  planConcept,
-  someText,
-  textWith,
-} from "./support/concept.ts";
-import { FakeConceptStudio } from "./support/fakes/concept-studio.ts";
+import { makePicture, planMeme, someText, textWith } from "./support/meme.ts";
+import { FakeImageStudio } from "./support/fakes/image-studio.ts";
 import { skeleton } from "./support/skeleton.ts";
 
-type Answer = NonNullable<ConstructorParameters<typeof FakeConceptStudio>[0]>;
+type Answer = NonNullable<ConstructorParameters<typeof FakeImageStudio>[0]>;
 
 const trouble = {
   causeCode: "made-up-cause",
@@ -96,8 +91,8 @@ describe("each answer of the image Studio has its own message", () => {
   test.each(answers)(
     "%j ends meme make, and meme look says the same later",
     async (answer, causeCode, looked) => {
-      const studio = skeleton({ conceptStudio: new FakeConceptStudio(answer) });
-      const { run, yes } = await planConcept(studio);
+      const studio = skeleton({ imageStudio: new FakeImageStudio(answer) });
+      const { run, yes } = await planMeme(studio);
       const made = await studio.run(yes);
       expect(made.causeCode).toBe(causeCode);
       const look = await studio.run(["meme", "look", run]);
@@ -111,13 +106,13 @@ describe("each answer of the image Studio has its own message", () => {
 
   test("a refused draw says how to fix it, and the same yes works once it is fixed", async () => {
     const studio = skeleton({
-      conceptStudio: new FakeConceptStudio({
+      imageStudio: new FakeImageStudio({
         kind: "refused",
         cause: "The made-up program is not installed",
         repair: "Install it",
       }),
     });
-    const { run, yes } = await planConcept(studio);
+    const { run, yes } = await planMeme(studio);
     expect(await studio.run(yes)).toMatchObject({
       causeCode: "DOMAIN_PICTURE_NOT_DRAWN",
       message:
@@ -126,33 +121,33 @@ describe("each answer of the image Studio has its own message", () => {
     expect(await studio.run(["meme", "look", run])).toMatchObject({
       data: { state: "not-sent" },
     });
-    studio.fakes.conceptStudio.answer = undefined;
+    studio.fakes.imageStudio.answer = undefined;
     expect(await studio.run(yes)).toMatchObject({
       causeCode: "SUCCESS_COMPLETED",
     });
-    expect(studio.fakes.conceptStudio.sent.length).toBe(1);
+    expect(studio.fakes.imageStudio.sent.length).toBe(1);
   });
 
   test("a run in doubt is not sent again by the same yes", async () => {
     const studio = skeleton({
-      conceptStudio: new FakeConceptStudio({
+      imageStudio: new FakeImageStudio({
         kind: "in-doubt",
         ...trouble,
         paid: "unknown",
       }),
     });
-    const { yes } = await planConcept(studio);
+    const { yes } = await planMeme(studio);
     await studio.run(yes);
     expect(await studio.run(yes)).toMatchObject({
       causeCode: "DOMAIN_PICTURE_IN_DOUBT",
     });
-    expect(studio.fakes.conceptStudio.sent.length).toBe(1);
+    expect(studio.fakes.imageStudio.sent.length).toBe(1);
   });
 
   test("a run looked up while its picture is drawn says drawing", async () => {
     const studio = skeleton();
-    const { run, yes } = await planConcept(studio);
-    const held = studio.fakes.conceptStudio.holdNextDraw();
+    const { run, yes } = await planMeme(studio);
+    const held = studio.fakes.imageStudio.holdNextDraw();
     const making = studio.run(yes);
     await boundedWait([held.reached], {
       limitMilliseconds: 5000,
@@ -172,14 +167,14 @@ describe("each answer of the image Studio has its own message", () => {
 
 test("a drawn picture that could not be saved says so, and the same yes saves it without sending again", async () => {
   const studio = skeleton();
-  const { run, yes } = await planConcept(studio);
+  const { run, yes } = await planMeme(studio);
   const path = join(
     studio.stateRoot,
     "catalogue",
     "artifacts",
     `art-${run}.preview.png`,
   );
-  studio.fakes.conceptStudio.onSend = () => {
+  studio.fakes.imageStudio.onSend = () => {
     mkdirSync(path, { recursive: true });
   };
   expect(await studio.run(yes)).toMatchObject({
@@ -199,7 +194,7 @@ test("a drawn picture that could not be saved says so, and the same yes saves it
   expect(await studio.run(yes)).toMatchObject({
     causeCode: "SUCCESS_COMPLETED",
   });
-  expect(studio.fakes.conceptStudio.sent.length).toBe(1);
+  expect(studio.fakes.imageStudio.sent.length).toBe(1);
 });
 
 test("look refuses a Run nobody started and a Run key of the wrong shape", async () => {

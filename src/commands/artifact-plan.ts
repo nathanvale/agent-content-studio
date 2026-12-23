@@ -3,7 +3,7 @@ import type { commonCauses } from "agent-cli-kernel";
 import { artifactKinds } from "../artifact/rules.ts";
 import { draftProfile } from "../settings/rules.ts";
 import type { Catalogue } from "../catalogue/catalogue.ts";
-import { conceptFinalStation } from "./concept-stations.ts";
+import { memeImageFinalStation } from "./meme-stations.ts";
 import { previewSource, sourceFlag } from "./make-flags.ts";
 import { findPreview } from "./promote-checks.ts";
 import {
@@ -115,7 +115,7 @@ export function artifactPromotePlan(wiring: Wiring, catalogue: Catalogue) {
       unchangedStation(promoteIdentity, "The Plan was resolved."),
       artifactUnknownStation(promoteIdentity),
       notPreviewStation(promoteIdentity),
-      conceptFinalStation(promoteIdentity),
+      memeImageFinalStation(promoteIdentity),
       stateUnreadableStation(promoteIdentity),
       packStation(promoteIdentity),
     ],

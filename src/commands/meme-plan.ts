@@ -1,15 +1,15 @@
 import { command, emptyInput, unchangedEffects } from "agent-cli-kernel";
 import type { commonCauses } from "agent-cli-kernel";
 import { requestJson } from "../concept/rules.ts";
-import { conceptFlag, requestFrom } from "./concept-flags.ts";
-import { conceptStation, conceptStudioStation } from "./concept-stations.ts";
+import { conceptFlag, requestFrom } from "./meme-flags.ts";
+import { conceptStation, imageStudioStation } from "./meme-stations.ts";
 import { adapterFor } from "./preflight.ts";
 import { runKeyStation, unchangedStation } from "./stations.ts";
 import type { Wiring } from "./wiring.ts";
 
 const identity = "agent-content-studio.meme-make-plan";
 
-export function conceptMakePlan(wiring: Wiring) {
+export function memeMakePlan(wiring: Wiring) {
   return command({
     identity,
     route: ["meme", "make", "plan"],
@@ -21,7 +21,7 @@ export function conceptMakePlan(wiring: Wiring) {
       unchangedStation(identity, "The Plan was made."),
       conceptStation(identity),
       runKeyStation(identity),
-      conceptStudioStation(identity),
+      imageStudioStation(identity),
     ],
     run: (input, context) => {
       const refuse = (
@@ -42,7 +42,7 @@ export function conceptMakePlan(wiring: Wiring) {
         wiring.workingFolder,
       );
       if (!found.ok) return refuse(found.causeCode, found.message);
-      const studio = adapterFor(wiring.ports.conceptStudio, "image Studio");
+      const studio = adapterFor(wiring.ports.imageStudio, "image Studio");
       if (!studio.ok) return refuse(studio.causeCode, studio.message);
       const { request, requestSha256 } = found;
       const { capabilities } = studio.port;

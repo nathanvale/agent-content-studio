@@ -3,24 +3,24 @@ import { sha256Of } from "../keep/rules.ts";
 import { fieldOf } from "../settings/rules.ts";
 import type { Parsed, Refused } from "../settings/rules.ts";
 
-const pictureSizes = ["1024x1024", "1024x1536", "1536x1024"] as const;
+const imageSizes = ["1024x1024", "1024x1536", "1536x1024"] as const;
 
-export type ConceptSize = (typeof pictureSizes)[number];
+export type ImageSize = (typeof imageSizes)[number];
 
 export type Concept = {
   readonly caption: string;
   readonly picture: string;
-  readonly size: ConceptSize;
+  readonly size: ImageSize;
 };
 
 export type RequestContent = {
   readonly caption: string;
   readonly prompt: string;
-  readonly size: ConceptSize;
+  readonly size: ImageSize;
   readonly quality: "medium";
 };
 
-export type ConceptRequest = { readonly run: RunKey } & RequestContent;
+export type ImageRequest = { readonly run: RunKey } & RequestContent;
 
 export const runLabel = "^[a-z0-9][a-z0-9-]{0,31}$";
 
@@ -31,7 +31,7 @@ function refuse(cause: string): Refused {
   return {
     ok: false,
     cause: `The Concept ${cause}`,
-    repair: `Write the Concept as one JSON object with only these fields: "caption" and "picture", each text of 1 to ${String(textLimit)} characters, and "size", one of ${pictureSizes.join(", ")}. It may also hold "why", text of the same length that says why it is funny and is never sent.`,
+    repair: `Write the Concept as one JSON object with only these fields: "caption" and "picture", each text of 1 to ${String(textLimit)} characters, and "size", one of ${imageSizes.join(", ")}. It may also hold "why", text of the same length that says why it is funny and is never sent.`,
   };
 }
 
@@ -43,8 +43,8 @@ function wordsIn(value: unknown): string | undefined {
     : undefined;
 }
 
-function sizeOf(value: unknown): ConceptSize | undefined {
-  return pictureSizes.find((size) => size === value);
+function sizeOf(value: unknown): ImageSize | undefined {
+  return imageSizes.find((size) => size === value);
 }
 
 export function parseConcept(raw: unknown): Parsed<Concept> {
@@ -65,7 +65,7 @@ export function parseConcept(raw: unknown): Parsed<Concept> {
   return { ok: true, value: { caption, picture, size } };
 }
 
-export function requestFor(run: RunKey, concept: Concept): ConceptRequest {
+export function requestFor(run: RunKey, concept: Concept): ImageRequest {
   return {
     run,
     caption: concept.caption,
@@ -75,12 +75,12 @@ export function requestFor(run: RunKey, concept: Concept): ConceptRequest {
   };
 }
 
-export function requestJson(request: ConceptRequest) {
+export function requestJson(request: ImageRequest) {
   const { run, caption, prompt, size, quality } = request;
   return { run: run.text, caption, prompt, size, quality };
 }
 
-export function requestSha256Of(request: ConceptRequest): string {
+export function requestSha256Of(request: ImageRequest): string {
   return sha256Of(
     new TextEncoder().encode(JSON.stringify(requestJson(request))),
   );

@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 import { readFileSync, renameSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { makePicture, planConcept, textWith } from "./support/concept.ts";
+import { makePicture, planMeme, textWith } from "./support/meme.ts";
 import { FakeKeep } from "./support/fakes/keep.ts";
 import { makePreview, skeleton } from "./support/skeleton.ts";
 
@@ -21,7 +21,7 @@ test("approving run 2 after run 3 exists makes run 2 final, byte for byte, and s
   ];
   const second = runs[1] ?? "";
   const before = readFileSync(pictureAt(studio, second, "preview"));
-  const callsBefore = [...studio.fakes.conceptStudio.calls];
+  const callsBefore = [...studio.fakes.imageStudio.calls];
   expect(
     await studio.run(["artifact", "promote", "plan", `art-${second}`]),
   ).toMatchObject({
@@ -33,7 +33,7 @@ test("approving run 2 after run 3 exists makes run 2 final, byte for byte, and s
   ).toMatchObject({ causeCode: "SUCCESS_COMPLETED" });
   expect(readFileSync(pictureAt(studio, second, "final"))).toEqual(before);
   expect({
-    pictures: studio.fakes.conceptStudio.calls,
+    pictures: studio.fakes.imageStudio.calls,
     jobs: studio.fakes.studio.calls,
     keepPuts: studio.fakes.keep.puts.length,
   }).toEqual({ pictures: callsBefore, jobs: [], keepPuts: 1 });
@@ -112,10 +112,10 @@ test("a Concept that changed after it was saved is refused, and nothing is kept"
 
 test("a rerun that waits while its picture becomes final cannot turn it back into a Preview", async () => {
   const studio = skeleton();
-  const { run, yes } = await planConcept(studio);
+  const { run, yes } = await planMeme(studio);
   await studio.run(yes);
   await studio.run(["artifact", "promote", `art-${run}`]);
-  const callsBefore = [...studio.fakes.conceptStudio.calls];
+  const callsBefore = [...studio.fakes.imageStudio.calls];
   const record = join(
     studio.stateRoot,
     "catalogue",
@@ -125,8 +125,8 @@ test("a rerun that waits while its picture becomes final cannot turn it back int
   const aside = join(studio.home, "aside.json");
   renameSync(record, aside);
   const order: string[] = [];
-  studio.fakes.conceptStudio.onReady = () => {
-    studio.fakes.conceptStudio.onReady = undefined;
+  studio.fakes.imageStudio.onReady = () => {
+    studio.fakes.imageStudio.onReady = undefined;
     order.push("the rerun saw no picture");
     queueMicrotask(() => {
       renameSync(aside, record);
@@ -144,7 +144,7 @@ test("a rerun that waits while its picture becomes final cannot turn it back int
     "the rerun saw no picture",
     "the picture became final",
   ]);
-  expect(studio.fakes.conceptStudio.calls).toEqual(callsBefore);
+  expect(studio.fakes.imageStudio.calls).toEqual(callsBefore);
 });
 
 test("a Keep Port that fails leaves the picture a Preview, and approving again keeps one copy", async () => {
@@ -194,7 +194,7 @@ test("a picture reads no audio Pack, and audio still does", async () => {
 test("audio made beside a picture has the Settings, Job and Keep copy it always had", async () => {
   const alone = skeleton();
   const beside = skeleton();
-  await planConcept(beside);
+  await planMeme(beside);
   await makePicture(beside);
   const outcomes = [];
   for (const studio of [alone, beside]) {

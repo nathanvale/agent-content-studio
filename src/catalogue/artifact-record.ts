@@ -23,7 +23,7 @@ type SourceProvenance = {
   readonly settings: ResolvedSettings;
 };
 
-type ConceptProvenance = {
+type MemeImageProvenance = {
   readonly conceptSha256: string;
   readonly requestSha256: string;
   readonly sent: RequestContent;
@@ -48,7 +48,7 @@ type AudioOverviewParts = {
 type MemeImageParts = {
   readonly kind: "meme-image";
   readonly pictureSha256: string;
-  readonly provenance: ConceptProvenance;
+  readonly provenance: MemeImageProvenance;
 };
 
 export type ArtifactContent = AudioOverviewParts | MemeImageParts;
@@ -60,8 +60,8 @@ type OfKind<Parts> = {
 } & Parts;
 
 export type AudioOverviewRecord = OfKind<AudioOverviewParts>;
-export type ConceptRecord = OfKind<MemeImageParts>;
-export type ArtifactRecord = AudioOverviewRecord | ConceptRecord;
+export type MemeImageRecord = OfKind<MemeImageParts>;
+export type ArtifactRecord = AudioOverviewRecord | MemeImageRecord;
 
 function parseSetting(
   raw: unknown,
@@ -146,7 +146,9 @@ function parseAudioOverview(raw: unknown): AudioOverviewParts | undefined {
     : undefined;
 }
 
-function parseConceptProvenance(raw: unknown): ConceptProvenance | undefined {
+function parseMemeImageProvenance(
+  raw: unknown,
+): MemeImageProvenance | undefined {
   const conceptSha256 = textOf(raw, "conceptSha256");
   const requestSha256 = textOf(raw, "requestSha256");
   const sent = parseRequestContent(fieldOf(raw, "sent"));
@@ -180,7 +182,7 @@ function parseConceptProvenance(raw: unknown): ConceptProvenance | undefined {
 
 function parseMemeImage(raw: unknown): MemeImageParts | undefined {
   const pictureSha256 = textOf(raw, "pictureSha256");
-  const provenance = parseConceptProvenance(fieldOf(raw, "provenance"));
+  const provenance = parseMemeImageProvenance(fieldOf(raw, "provenance"));
   return pictureSha256 && provenance
     ? { kind: "meme-image", pictureSha256, provenance }
     : undefined;

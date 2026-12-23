@@ -3,20 +3,20 @@ import {
   artifactKinds,
   requestKeyFor,
 } from "../artifact/rules.ts";
-import type { ConceptRecord } from "../catalogue/artifact-record.ts";
+import type { MemeImageRecord } from "../catalogue/artifact-record.ts";
 import type { RunRecord } from "../catalogue/run-record.ts";
 import type { Catalogue } from "../catalogue/catalogue.ts";
-import type { ConceptRequest } from "../concept/rules.ts";
+import type { ImageRequest } from "../concept/rules.ts";
 import { sha256Of } from "../keep/rules.ts";
-import type { ConceptResult, ConceptStudioPort } from "../shared/ports.ts";
+import type { ImageResult, ImageStudioPort } from "../shared/ports.ts";
 import { completedFrom } from "./change-ending.ts";
 import type { EndingCause, NotRun } from "./change-ending.ts";
-import { findRun } from "./concept-state.ts";
+import { findRun } from "./meme-state.ts";
 import { settingsFor } from "./settings.ts";
 
 const defaultAskedBy = "me";
 
-type ConceptRecorder = {
+type MemeRecorder = {
   record<T>(
     effect: "meme.begin" | "picture.ask" | "record.preview",
     operation: () => Promise<T>,
@@ -37,18 +37,18 @@ type RunRefused = {
   readonly message: string;
 };
 
-export type ConceptEnding =
+export type MemeEnding =
   | NotRun
   | EndingCause
   | RunRefused
   | { readonly kind: "unrecorded" }
-  | { readonly kind: "answered"; readonly answer: ConceptResult }
-  | { readonly kind: "saved"; readonly artifact: ConceptRecord };
+  | { readonly kind: "answered"; readonly answer: ImageResult }
+  | { readonly kind: "saved"; readonly artifact: MemeImageRecord };
 
-type ConceptPlan = {
-  readonly studio: ConceptStudioPort;
+type MemePlan = {
+  readonly studio: ImageStudioPort;
   readonly catalogue: Catalogue;
-  readonly request: ConceptRequest;
+  readonly request: ImageRequest;
   readonly requestSha256: string;
   readonly conceptBytes: Uint8Array;
   readonly askedBy: string | undefined;
@@ -57,7 +57,7 @@ type ConceptPlan = {
 
 export function runBlock(
   catalogue: Catalogue,
-  given: Pick<ConceptPlan, "request" | "requestSha256" | "askedBy">,
+  given: Pick<MemePlan, "request" | "requestSha256" | "askedBy">,
 ): RunRefused | null {
   const { requestSha256, askedBy } = given;
   const { run } = given.request;
@@ -97,8 +97,8 @@ export function runBlock(
 }
 
 async function recordRun(
-  transaction: ConceptRecorder,
-  plan: ConceptPlan,
+  transaction: MemeRecorder,
+  plan: MemePlan,
 ): Promise<RunRecord | null> {
   const { catalogue, request, requestSha256 } = plan;
   const askedBy = plan.askedBy ?? defaultAskedBy;
@@ -122,8 +122,8 @@ async function recordRun(
 }
 
 async function answerStands(
-  plan: ConceptPlan,
-  answer: ConceptResult,
+  plan: MemePlan,
+  answer: ImageResult,
 ): Promise<boolean> {
   if (answer.kind === "in-doubt") return false;
   const look = await plan.studio.look(plan.request.run);
@@ -138,16 +138,16 @@ async function answerStands(
 }
 
 async function savePreview(
-  transaction: ConceptRecorder,
-  plan: ConceptPlan,
+  transaction: MemeRecorder,
+  plan: MemePlan,
   askedBy: string,
-  answer: Extract<ConceptResult, { readonly kind: "done" }>,
-): Promise<ConceptRecord> {
+  answer: Extract<ImageResult, { readonly kind: "done" }>,
+): Promise<MemeImageRecord> {
   const { catalogue, request, conceptBytes } = plan;
   const key = ArtifactKey.forRun(request.run);
   const settings = settingsFor(artifactKinds["meme-image"].settings, [], null);
   if (!settings.ok) throw new Error(`${settings.cause}. ${settings.repair}`);
-  const artifact: ConceptRecord = {
+  const artifact: MemeImageRecord = {
     key,
     kind: "meme-image",
     stage: "preview",
@@ -186,10 +186,10 @@ async function savePreview(
   return artifact;
 }
 
-export async function runConcept(
-  transaction: ConceptRecorder,
-  plan: ConceptPlan,
-): Promise<ConceptEnding> {
+export async function runMeme(
+  transaction: MemeRecorder,
+  plan: MemePlan,
+): Promise<MemeEnding> {
   const { studio, catalogue, request, signal } = plan;
   const blocked = runBlock(catalogue, plan);
   if (blocked !== null) return blocked;

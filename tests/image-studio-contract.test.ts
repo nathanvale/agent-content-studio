@@ -1,8 +1,8 @@
-import { FakeConceptStudio } from "./support/fakes/concept-studio.ts";
-import { conceptStudioContract } from "./support/contracts/concept-studio.ts";
-import type { ProviderReply } from "./support/contracts/concept-studio.ts";
+import { FakeImageStudio } from "./support/fakes/image-studio.ts";
+import { imageStudioContract } from "./support/contracts/image-studio.ts";
+import type { ProviderReply } from "./support/contracts/image-studio.ts";
 
-type Answer = ConstructorParameters<typeof FakeConceptStudio>[0];
+type Answer = ConstructorParameters<typeof FakeImageStudio>[0];
 
 const answers: Readonly<Record<ProviderReply, Answer>> = {
   picture: undefined,
@@ -24,10 +24,10 @@ const answers: Readonly<Record<ProviderReply, Answer>> = {
   },
 };
 
-conceptStudioContract({
+imageStudioContract({
   adapter: "fake",
   make: (reply) => {
-    const port = new FakeConceptStudio(answers[reply]);
+    const port = new FakeImageStudio(answers[reply]);
     return {
       port,
       reopen: () => port.reopen(),

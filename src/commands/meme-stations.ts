@@ -18,7 +18,7 @@ export function conceptStation<const I extends string>(identity: I) {
   });
 }
 
-export function conceptStudioStation<const I extends string>(identity: I) {
+export function imageStudioStation<const I extends string>(identity: I) {
   const repair =
     "Use a release that ships the Adapter the message names; nothing was sent or spent.";
   return station(causes, {
@@ -113,7 +113,7 @@ export function notAudioStation<const I extends string>(identity: I) {
   });
 }
 
-export function conceptFinalStation<const I extends string>(identity: I) {
+export function memeImageFinalStation<const I extends string>(identity: I) {
   const repair =
     "Use the picture as it is, or run meme make plan to start another.";
   return station(causes, {
@@ -129,7 +129,7 @@ export function conceptFinalStation<const I extends string>(identity: I) {
   });
 }
 
-export function conceptEndingStations<const I extends string>(identity: I) {
+export function memeEndingStations<const I extends string>(identity: I) {
   const notDrawn =
     "Do what the message names. Run meme look with this Run key to read the answer again.";
   const drawing =

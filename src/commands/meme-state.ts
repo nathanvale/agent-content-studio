@@ -1,16 +1,12 @@
 import { ArtifactKey } from "../artifact/rules.ts";
 import type { RunKey } from "../artifact/rules.ts";
-import type { ConceptRecord } from "../catalogue/artifact-record.ts";
+import type { MemeImageRecord } from "../catalogue/artifact-record.ts";
 import type { Catalogue } from "../catalogue/catalogue.ts";
 import type { RunRecord } from "../catalogue/run-record.ts";
-import type {
-  ConceptResult,
-  ConceptLook,
-  ConceptCause,
-} from "../shared/ports.ts";
+import type { ImageResult, ImageLook, ImageCause } from "../shared/ports.ts";
 import { messageText } from "./change-ending.ts";
 
-type StateCause = ConceptCause & { readonly repair: string };
+type StateCause = ImageCause & { readonly repair: string };
 
 type StateWords = {
   readonly message: string;
@@ -18,7 +14,7 @@ type StateWords = {
   readonly costUsCents: number | null;
 };
 
-const paidWords: Readonly<Record<ConceptCause["paid"], string>> = {
+const paidWords: Readonly<Record<ImageCause["paid"], string>> = {
   yes: "It was paid for",
   no: "It was not paid for",
   unknown: "Nobody knows yet whether it was paid for",
@@ -26,7 +22,7 @@ const paidWords: Readonly<Record<ConceptCause["paid"], string>> = {
 
 function troubled(
   opening: string,
-  trouble: ConceptCause,
+  trouble: ImageCause,
   repair: string,
   costUsCents: number | null = null,
 ): StateWords {
@@ -40,7 +36,7 @@ function troubled(
 }
 
 function blockedReason(
-  answer: Extract<ConceptLook, { readonly kind: "blocked" }>,
+  answer: Extract<ImageLook, { readonly kind: "blocked" }>,
 ): string {
   const { stage, categories } = answer;
   const where =
@@ -52,7 +48,7 @@ function blockedReason(
     : `${where} for ${categories.join(", ")}`;
 }
 
-export function stateWords(run: RunKey, answer: ConceptResult): StateWords {
+export function stateWords(run: RunKey, answer: ImageResult): StateWords {
   const unsent = { sent: false, paid: "no" } as const;
   switch (answer.kind) {
     case "not-sent":
@@ -124,7 +120,7 @@ function costOf(usCents: number | null) {
   return usCents === null ? null : { kind: "real", usCents };
 }
 
-export function artifactState(catalogue: Catalogue, artifact: ConceptRecord) {
+export function artifactState(catalogue: Catalogue, artifact: MemeImageRecord) {
   const { key, stage, provenance } = artifact;
   return {
     state: "done",
@@ -136,7 +132,7 @@ export function artifactState(catalogue: Catalogue, artifact: ConceptRecord) {
   } as const;
 }
 
-export function studioState(answer: ConceptLook, words: StateWords) {
+export function studioState(answer: ImageLook, words: StateWords) {
   return {
     state: answer.kind,
     artifact: null,
@@ -151,7 +147,7 @@ type RunFound =
   | {
       readonly kind: "found";
       readonly record: RunRecord;
-      readonly artifact: ConceptRecord | null;
+      readonly artifact: MemeImageRecord | null;
     }
   | { readonly kind: "missing" }
   | { readonly kind: "unreadable"; readonly reason: string };

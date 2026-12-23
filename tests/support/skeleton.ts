@@ -10,7 +10,7 @@ import type { Wiring } from "../../src/commands/wiring.ts";
 import { localChecks } from "../../src/doctor/local.ts";
 import { builtInPacks } from "../../src/commands/settings.ts";
 import { FakeCheckout } from "./fakes/checkout.ts";
-import { FakeConceptStudio } from "./fakes/concept-studio.ts";
+import { FakeImageStudio } from "./fakes/image-studio.ts";
 import { FakeCredentials } from "./fakes/credentials.ts";
 import { FakeKeep } from "./fakes/keep.ts";
 import { FakePublish } from "./fakes/publish.ts";
@@ -22,7 +22,7 @@ export const publishSecret = "made-up-origin-secret-4f9c2a";
 
 type Options = {
   readonly studio?: FakeStudio;
-  readonly conceptStudio?: FakeConceptStudio;
+  readonly imageStudio?: FakeImageStudio;
   readonly signIn?: SignInState;
   readonly packs?: readonly unknown[];
   readonly credentials?: ReadonlyMap<string, string>;
@@ -41,7 +41,7 @@ type Options = {
 export function skeleton(options: Options = {}) {
   const home = testFolder("skeleton-");
   const studio = options.studio ?? new FakeStudio();
-  const conceptStudio = options.conceptStudio ?? new FakeConceptStudio();
+  const imageStudio = options.imageStudio ?? new FakeImageStudio();
   const signIn = new FakeSignIn(options.signIn);
   const credentials = new FakeCredentials(
     options.credentials ?? new Map([["publish-origin", publishSecret]]),
@@ -62,11 +62,11 @@ export function skeleton(options: Options = {}) {
     ports: {
       signIn: { kind: "ready", port: signIn },
       studio: { kind: "ready", port: studio },
-      conceptStudio: {
+      imageStudio: {
         kind: "ready",
         get port() {
-          conceptStudio.onReady?.();
-          return conceptStudio;
+          imageStudio.onReady?.();
+          return imageStudio;
         },
       },
       credentials: { kind: "ready", port: credentials },
@@ -124,7 +124,7 @@ export function skeleton(options: Options = {}) {
     run,
     runPlain,
     outputs,
-    fakes: { studio, conceptStudio, signIn, credentials, publish, keep },
+    fakes: { studio, imageStudio, signIn, credentials, publish, keep },
   };
 }
 

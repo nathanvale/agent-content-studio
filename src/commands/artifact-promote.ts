@@ -15,8 +15,8 @@ import type {
   KeepPlan,
 } from "./artifact-final.ts";
 import { artifactKeyArgument } from "./artifact-plan.ts";
-import { conceptFinal } from "./concept-final.ts";
-import { conceptFinalStation } from "./concept-stations.ts";
+import { memeImageFinal } from "./meme-final.ts";
+import { memeImageFinalStation } from "./meme-stations.ts";
 import { timeoutFlag } from "./make-flags.ts";
 import {
   coordinationCause,
@@ -188,7 +188,7 @@ function finalPlan(
     case "audio-overview":
       return audioFinal(wiring, { ...plan, preview });
     case "meme-image":
-      return conceptFinal(plan.catalogue, preview);
+      return memeImageFinal(plan.catalogue, preview);
     default: {
       const unhandled: never = preview;
       return unhandled;
@@ -224,7 +224,7 @@ export function artifactPromote(
       ),
       artifactUnknownStation(identity),
       notPreviewStation(identity),
-      conceptFinalStation(identity),
+      memeImageFinalStation(identity),
       stateUnreadableStation(identity),
       packStation(identity),
       adapterStation(identity),

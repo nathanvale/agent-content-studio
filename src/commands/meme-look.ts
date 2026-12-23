@@ -2,14 +2,14 @@ import { command, emptyInput, unchangedEffects } from "agent-cli-kernel";
 import type { commonCauses } from "agent-cli-kernel";
 import { RunKey } from "../artifact/rules.ts";
 import type { Catalogue } from "../catalogue/catalogue.ts";
-import { runArgument } from "./concept-flags.ts";
+import { runArgument } from "./meme-flags.ts";
 import {
   findRun,
   artifactState,
   stateWords,
   studioState,
-} from "./concept-state.ts";
-import { conceptStudioStation, runUnknownStation } from "./concept-stations.ts";
+} from "./meme-state.ts";
+import { imageStudioStation, runUnknownStation } from "./meme-stations.ts";
 import { adapterFor, stepResult } from "./preflight.ts";
 import {
   runKeyStation,
@@ -21,7 +21,7 @@ import type { Wiring } from "./wiring.ts";
 
 const identity = "agent-content-studio.meme-look";
 
-export function conceptLook(wiring: Wiring, catalogue: Catalogue) {
+export function memeLook(wiring: Wiring, catalogue: Catalogue) {
   return command({
     identity,
     route: ["meme", "look"],
@@ -34,7 +34,7 @@ export function conceptLook(wiring: Wiring, catalogue: Catalogue) {
       runKeyStation(identity),
       runUnknownStation(identity),
       stateUnreadableStation(identity),
-      conceptStudioStation(identity),
+      imageStudioStation(identity),
       stepStation(identity),
     ],
     run: async (input, context) => {
@@ -89,7 +89,7 @@ export function conceptLook(wiring: Wiring, catalogue: Catalogue) {
           saved,
         );
       }
-      const studio = adapterFor(wiring.ports.conceptStudio, "image Studio");
+      const studio = adapterFor(wiring.ports.imageStudio, "image Studio");
       if (!studio.ok) return refuse(studio.causeCode, studio.message);
       const answer = await stepResult(() => studio.port.look(run.value));
       if (!answer.ok) return refuse(answer.causeCode, answer.message);

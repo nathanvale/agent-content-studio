@@ -3,13 +3,13 @@ import { readdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { RunKey } from "../src/artifact/rules.ts";
 import { requestFor, requestSha256Of } from "../src/concept/rules.ts";
-import { madeUpConcept } from "./support/concept.ts";
+import { madeUpConcept } from "./support/meme.ts";
 import { testFolder } from "./support/test-folder.ts";
 
 const cli = join(import.meta.dir, "../src/cli.ts");
 
 test("the released command has no image Studio, so a Plan and even a right yes answer not in this release and write nothing", () => {
-  const home = testFolder("concept-cli-");
+  const home = testFolder("meme-cli-");
   try {
     writeFileSync(join(home, "concept.json"), JSON.stringify(madeUpConcept));
     const run = RunKey.parse("run-released");

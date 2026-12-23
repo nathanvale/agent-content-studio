@@ -1,4 +1,4 @@
-import type { ConceptRecord } from "../catalogue/artifact-record.ts";
+import type { MemeImageRecord } from "../catalogue/artifact-record.ts";
 import type { Catalogue } from "../catalogue/catalogue.ts";
 import { decodeStrict } from "../catalogue/strict-text.ts";
 import { sha256Of } from "../keep/rules.ts";
@@ -15,9 +15,9 @@ function bytesWith(
     : undefined;
 }
 
-export function conceptFinal(
+export function memeImageFinal(
   catalogue: Catalogue,
-  preview: ConceptRecord,
+  preview: MemeImageRecord,
 ): FinalPlan {
   const { key, kind, pictureSha256, provenance } = preview;
   const refused = (what: string) =>

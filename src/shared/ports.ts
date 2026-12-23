@@ -1,8 +1,8 @@
 import type { ProgramRequest, ProgramResult } from "agent-cli-kernel";
 import type { RunKey } from "../artifact/rules.ts";
 import type {
-  ConceptRequest,
-  ConceptSize,
+  ImageRequest,
+  ImageSize,
   RequestContent,
 } from "../concept/rules.ts";
 import type { EpisodeGuid, FeedName } from "../episode/rules.ts";
@@ -33,24 +33,24 @@ export interface StudioPort {
   createJob(request: JobRequest): Promise<Job>;
 }
 
-type ConceptStudioCapabilities = {
+type ImageStudioCapabilities = {
   readonly studio: string;
-  readonly estimateUsCents: Readonly<Record<ConceptSize, number>>;
+  readonly estimateUsCents: Readonly<Record<ImageSize, number>>;
 };
 
-type PictureUsage = { readonly usCents: number };
+type ImageUsage = { readonly usCents: number };
 
-export type ConceptCause = {
+export type ImageCause = {
   readonly causeCode: string;
   readonly message: string;
   readonly sent: boolean;
   readonly paid: "yes" | "no" | "unknown";
 };
 
-export type ConceptLook =
+export type ImageLook =
   | { readonly kind: "not-sent" }
   | { readonly kind: "drawing" }
-  | ({ readonly kind: "in-doubt" } & ConceptCause)
+  | ({ readonly kind: "in-doubt" } & ImageCause)
   | {
       readonly kind: "blocked";
       readonly stage: "input" | "output" | null;
@@ -58,27 +58,27 @@ export type ConceptLook =
     }
   | ({
       readonly kind: "failed";
-      readonly usage: PictureUsage | null;
-    } & ConceptCause)
+      readonly usage: ImageUsage | null;
+    } & ImageCause)
   | {
       readonly kind: "done";
       readonly picture: Uint8Array;
       readonly sent: RequestContent;
-      readonly usage: PictureUsage;
+      readonly usage: ImageUsage;
     };
 
-export type ConceptResult =
-  | ConceptLook
+export type ImageResult =
+  | ImageLook
   | {
       readonly kind: "refused";
       readonly cause: string;
       readonly repair: string;
     };
 
-export interface ConceptStudioPort {
-  readonly capabilities: ConceptStudioCapabilities;
-  look(run: RunKey): Promise<ConceptLook>;
-  draw(request: ConceptRequest, signal: AbortSignal): Promise<ConceptResult>;
+export interface ImageStudioPort {
+  readonly capabilities: ImageStudioCapabilities;
+  look(run: RunKey): Promise<ImageLook>;
+  draw(request: ImageRequest, signal: AbortSignal): Promise<ImageResult>;
 }
 
 export interface CredentialGrant {
@@ -166,7 +166,7 @@ type KeepPrograms = {
 export type Ports = {
   readonly signIn: Adapter<SignInPort>;
   readonly studio: Adapter<StudioPort>;
-  readonly conceptStudio: Adapter<ConceptStudioPort>;
+  readonly imageStudio: Adapter<ImageStudioPort>;
   readonly credentials: Adapter<CredentialsPort>;
   readonly publish: Adapter<PublishPort>;
   readonly keep:
