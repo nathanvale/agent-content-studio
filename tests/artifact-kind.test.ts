@@ -1,7 +1,11 @@
 import { describe, expect, test } from "bun:test";
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import type { ArtifactKind, KindEntry } from "../src/artifact/rules.ts";
+import type {
+  ArtifactKind,
+  KindEntry,
+  artifactKinds,
+} from "../src/artifact/rules.ts";
 import type { ArtifactRecord } from "../src/catalogue/catalogue.ts";
 import { makePreview, skeleton } from "./support/skeleton.ts";
 
@@ -160,6 +164,8 @@ type AllNeeded<Parts> = [LeftOut<Parts>] extends [never]
   : LeftOut<Parts>;
 
 test("a trial second kind compiles only when every part of the kind table and its own record are given", () => {
+  "compiles" satisfies Compiles<typeof artifactKinds, AudioOnly>;
+  "refused" satisfies Compiles<typeof artifactKinds, NeededTable>;
   "refused" satisfies Compiles<AudioOnly, NeededTable>;
   "compiles" satisfies Compiles<WithTrial<KindEntry>, NeededTable>;
   "all needed" satisfies AllNeeded<KindEntry>;

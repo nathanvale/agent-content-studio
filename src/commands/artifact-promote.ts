@@ -97,7 +97,7 @@ const makeAgain: FinalStep = async (transaction, plan) => {
       bytes: audio,
       path: plan.catalogue.audioPath(plan.preview.key, "final"),
       parts: {
-        kind: "audio-overview",
+        kind: plan.preview.kind,
         jobKey,
         audioSha256: sha256Of(audio),
         provenance: {
