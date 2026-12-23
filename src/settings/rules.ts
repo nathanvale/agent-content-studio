@@ -8,9 +8,6 @@ import {
 } from "../pack/rules.ts";
 import type { PackReference, Parsed, Refused } from "../pack/rules.ts";
 
-export { fieldOf, unknownFieldOf };
-export type { Parsed, Refused };
-
 export type SettingRead =
   | { readonly ok: true; readonly value: string }
   | (Refused & { readonly applicability: "setup" | "person" });
@@ -61,7 +58,7 @@ export type ResolvedSetting = {
 };
 
 export type ResolvedSettings = {
-  readonly archetypes: readonly ArchetypeRecord[];
+  readonly archetypes: readonly [ArchetypeRecord, ...ArchetypeRecord[]];
   readonly packs: readonly PackRecord[];
   readonly profile: string | null;
   readonly values: readonly ResolvedSetting[];

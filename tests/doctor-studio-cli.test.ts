@@ -1,7 +1,7 @@
 import { describe, expect, setDefaultTimeout, test } from "bun:test";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { fieldOf } from "../src/settings/rules.ts";
+import { fieldOf } from "../src/pack/rules.ts";
 import {
   otherAccount,
   studioAccount,

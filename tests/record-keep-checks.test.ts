@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { recordKeepChecks } from "../scripts/record-keep-checks.ts";
-import { fieldOf } from "../src/settings/rules.ts";
+import { fieldOf } from "../src/pack/rules.ts";
 
 const { cases, scrubbed, leaksIn } = recordKeepChecks;
 

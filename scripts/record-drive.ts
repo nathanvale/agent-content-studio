@@ -6,7 +6,7 @@ import { parseArgs } from "node:util";
 import type { ProgramRequest, ProgramResult } from "agent-cli-kernel";
 import { driveKeepFor } from "../src/commands/keep-wiring.ts";
 import { keepCopyFor } from "../src/keep/rules.ts";
-import { fieldOf } from "../src/settings/rules.ts";
+import { fieldOf } from "../src/pack/rules.ts";
 import { runChildAndWait } from "./process-runner.ts";
 import { refusalDocsUrl, refusalLine, runEntry } from "./refusal-entry.ts";
 

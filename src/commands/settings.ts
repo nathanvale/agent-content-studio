@@ -13,11 +13,11 @@ import paperStylePack from "../../packs/paper-style@1.json" with {
   type: "json",
 };
 import { findRawPack } from "../pack/rules.ts";
+import type { Parsed } from "../pack/rules.ts";
 import { parsePack, resolveSettings } from "../settings/rules.ts";
 import type {
   KindSettings,
   Pack,
-  Parsed,
   Profile,
   ResolvedSettings,
 } from "../settings/rules.ts";

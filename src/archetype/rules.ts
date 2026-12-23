@@ -1,3 +1,4 @@
+import { textLimit } from "../concept/rules.ts";
 import type {
   Concept,
   MemeItem,
@@ -80,7 +81,6 @@ const archetypeFields = ["name", "version", "about", "packs"];
 const plainArchetypes = ["audio-overview", "meme-image"] as const;
 const maxAboutLength = 200;
 const maxReferenceImages = 4;
-const maxPromptLength = 2000;
 
 const listRole: Readonly<Record<MemeItemList, ReferenceRole>> = {
   characters: "character",
@@ -366,11 +366,11 @@ export function resolveMeme(
       `Use fewer items with images in the Concept so at most ${String(maxReferenceImages)} reference images are needed, counting the style image.`,
     );
   const finishedPrompt = lines.join("\n");
-  if (finishedPrompt.length > maxPromptLength)
+  if (finishedPrompt.length > textLimit)
     return refuseAs(
       "item",
-      `The finished prompt is ${String(finishedPrompt.length)} characters, over the ${String(maxPromptLength)} character limit`,
-      `Shorten the Concept's scene or use fewer items so the finished prompt is at most ${String(maxPromptLength)} characters.`,
+      `The finished prompt is ${String(finishedPrompt.length)} characters, over the ${String(textLimit)} character limit`,
+      `Shorten the Concept's scene or use fewer items so the finished prompt is at most ${String(textLimit)} characters.`,
     );
   const packEntries = composed.packs.map((pack) => ({
     reference: pack.reference,

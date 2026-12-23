@@ -1,4 +1,4 @@
-import type { Parsed, Refused } from "../settings/rules.ts";
+import type { Parsed, Refused } from "../pack/rules.ts";
 
 function refuse(cause: string, repair: string): Refused {
   return { ok: false, cause, repair };

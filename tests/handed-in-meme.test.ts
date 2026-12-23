@@ -49,11 +49,16 @@ describe("a handed-in Run is never sent to a drawing image Studio", () => {
     const parsedRun = RunKey.parse(run);
     if (!parsedRun.ok) throw new Error(parsedRun.cause);
     const drawFingerprint = planSha256Of(
-      requestFor(parsedRun.value, {
-        ...madeUpConcept,
-        why: null,
-        items: { characters: [], props: [], places: [] },
-      }),
+      requestFor(
+        parsedRun.value,
+        {
+          ...madeUpConcept,
+          why: null,
+          items: { characters: [], props: [], places: [] },
+        },
+        madeUpConcept.scene,
+        [],
+      ),
       { kind: "studio", studio: fake.capabilities.studio },
       {
         archetypes: [{ name: "meme-image", version: 1 }],
@@ -315,11 +320,16 @@ describe("HandedInImageStudio handles unreadable or blocked hand-in folders", ()
       const parsedRun = RunKey.parse("run-2026-04-01-02");
       if (!parsedRun.ok) throw new Error(parsedRun.cause);
       const port = new HandedInImageStudio(folder, readBytes);
-      const request = requestFor(parsedRun.value, {
-        ...madeUpConcept,
-        why: null,
-        items: { characters: [], props: [], places: [] },
-      });
+      const request = requestFor(
+        parsedRun.value,
+        {
+          ...madeUpConcept,
+          why: null,
+          items: { characters: [], props: [], places: [] },
+        },
+        madeUpConcept.scene,
+        [],
+      );
       expect(await port.draw(request, new AbortController().signal)).toEqual({
         kind: "waiting",
         message: `The hand-in folder ${folder} could not be created (EEXIST)`,
@@ -340,11 +350,16 @@ describe("HandedInImageStudio handles unreadable or blocked hand-in folders", ()
       const parsedRun = RunKey.parse("run-2026-04-01-03");
       if (!parsedRun.ok) throw new Error(parsedRun.cause);
       const port = new HandedInImageStudio(folder, readBytes);
-      const request = requestFor(parsedRun.value, {
-        ...madeUpConcept,
-        why: null,
-        items: { characters: [], props: [], places: [] },
-      });
+      const request = requestFor(
+        parsedRun.value,
+        {
+          ...madeUpConcept,
+          why: null,
+          items: { characters: [], props: [], places: [] },
+        },
+        madeUpConcept.scene,
+        [],
+      );
       expect(await port.draw(request, new AbortController().signal)).toEqual({
         kind: "waiting",
         message: `The hand-in folder ${folder} could not be created (EACCES)`,
@@ -362,11 +377,16 @@ describe("HandedInImageStudio handles unreadable or blocked hand-in folders", ()
     try {
       const parsedRun = RunKey.parse("run-2026-04-01-04");
       if (!parsedRun.ok) throw new Error(parsedRun.cause);
-      const request = requestFor(parsedRun.value, {
-        ...madeUpConcept,
-        why: null,
-        items: { characters: [], props: [], places: [] },
-      });
+      const request = requestFor(
+        parsedRun.value,
+        {
+          ...madeUpConcept,
+          why: null,
+          items: { characters: [], props: [], places: [] },
+        },
+        madeUpConcept.scene,
+        [],
+      );
       const plainErrorPort = new HandedInImageStudio(folder, readBytes, () => {
         throw new Error("unexpected bug");
       });

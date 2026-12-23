@@ -1,7 +1,7 @@
 import { RunKey } from "../artifact/rules.ts";
 import { parseImageRunStudio } from "../concept/rules.ts";
 import type { ImageRunStudio } from "../concept/rules.ts";
-import { fieldOf, unknownFieldOf } from "../settings/rules.ts";
+import { fieldOf, unknownFieldOf } from "../pack/rules.ts";
 import { textOf } from "./store.ts";
 
 export type RunRecord = {

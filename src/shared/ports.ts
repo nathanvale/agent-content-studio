@@ -7,7 +7,7 @@ import type {
 } from "../concept/rules.ts";
 import type { EpisodeGuid, FeedName } from "../episode/rules.ts";
 import type { KeepCopy } from "../keep/rules.ts";
-import type { Parsed } from "../settings/rules.ts";
+import type { Parsed } from "../pack/rules.ts";
 import type { Job, SignInState, StudioSettings } from "../studio/rules.ts";
 
 export interface SignInPort {

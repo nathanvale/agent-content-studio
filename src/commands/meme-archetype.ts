@@ -62,7 +62,6 @@ function causeOf(kind: ArchetypeRefused["kind"]): MemeComposeCause {
 function readOneReferenceImage(
   image: PlanImage,
   packsFolder: string,
-  reader: typeof readBytes,
 ):
   | {
       readonly ok: true;
@@ -78,7 +77,7 @@ function readOneReferenceImage(
     causeCode: "DOMAIN_PACK_UNREADABLE",
     message: `${cause}. ${repair}`,
   });
-  const read = reader(packsFolder, image.file, pictureByteLimit);
+  const read = readBytes(packsFolder, image.file, pictureByteLimit);
   switch (read.kind) {
     case "missing":
       return refusePack(
@@ -135,7 +134,6 @@ export function resolveMemePlan(
   run: RunKey,
   concept: Concept,
   archetypeName: string | undefined,
-  reader: typeof readBytes = readBytes,
 ): ResolvedMemePlan | CauseRefused<MemeComposeCause> {
   let composedArchetype = null;
   if (archetypeName !== undefined) {
@@ -165,7 +163,7 @@ export function resolveMemePlan(
   const references: ImageReference[] = [];
   const referenceViews: PlannedReferenceView[] = [];
   for (const image of composed.value.plannedImages) {
-    const loaded = readOneReferenceImage(image, wiring.packsFolder, reader);
+    const loaded = readOneReferenceImage(image, wiring.packsFolder);
     if (!loaded.ok) return loaded;
     references.push(loaded.reference);
     referenceViews.push(loaded.view);

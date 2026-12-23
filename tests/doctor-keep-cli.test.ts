@@ -1,7 +1,7 @@
 import { expect, setDefaultTimeout, test } from "bun:test";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { fieldOf } from "../src/settings/rules.ts";
+import { fieldOf } from "../src/pack/rules.ts";
 import { keepAccount, keepFolder } from "./support/fakes/keep-checks-gog.ts";
 import { fakeGog } from "./support/fakes/keep-checks-fake-gog.ts";
 

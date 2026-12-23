@@ -1,5 +1,6 @@
+import type { Parsed, Refused } from "../pack/rules.ts";
 import { audioOverviewSettings, memeImageSettings } from "../settings/rules.ts";
-import type { KindSettings, Parsed, Refused } from "../settings/rules.ts";
+import type { KindSettings } from "../settings/rules.ts";
 
 const keyPattern = /^[a-z0-9][a-z0-9-]{2,63}$/;
 

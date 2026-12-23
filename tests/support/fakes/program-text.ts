@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import type { ProgramExit } from "../../../src/doctor/rules.ts";
-import { fieldOf } from "../../../src/settings/rules.ts";
+import { fieldOf } from "../../../src/pack/rules.ts";
 
 export type HandMade = {
   readonly args: readonly string[];

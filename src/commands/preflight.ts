@@ -1,7 +1,7 @@
 import type { Catalogue } from "../catalogue/catalogue.ts";
 import type { ProgramsCapability, RecordedEffect } from "agent-cli-kernel";
 import type { Refusal } from "agent-cli-kernel/addons/state";
-import type { Parsed } from "../settings/rules.ts";
+import type { Parsed } from "../pack/rules.ts";
 import type {
   Adapter,
   KeepPort,

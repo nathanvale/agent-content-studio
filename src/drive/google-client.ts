@@ -1,4 +1,4 @@
-import { fieldOf } from "../settings/rules.ts";
+import { fieldOf } from "../pack/rules.ts";
 
 export function googleClientCause(file: unknown): string | undefined {
   const client = fieldOf(file, "installed");

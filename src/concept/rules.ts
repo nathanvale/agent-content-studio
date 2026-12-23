@@ -2,9 +2,12 @@ import type { RunKey } from "../artifact/rules.ts";
 import { sha256Of } from "../keep/rules.ts";
 import {
   fieldOf,
+  maxItemTextLength,
+  maxStyleRulesLength,
   memeItemLists,
   packNameOf,
   plainTextOf,
+  sha256TextOf,
   unknownFieldOf,
 } from "../pack/rules.ts";
 import type { MemeItemList, Parsed, Refused } from "../pack/rules.ts";
@@ -98,9 +101,9 @@ export type ImageRequest = {
 
 export const runLabel = "^[a-z0-9][a-z0-9-]{0,31}$";
 
-const textLimit = 2000;
+export const textLimit = 2000;
 const madeWithLimit = 80;
-const sha256Pattern = /^[0-9a-f]{64}$/;
+const shortValueLimit = 40;
 const sentFields = ["caption", "prompt", "size", "quality", "references"];
 const conceptFields = ["caption", "scene", "size", "why", "items"];
 const itemListFields: readonly string[] = [...memeItemLists];
@@ -185,16 +188,47 @@ export function imageRunStudioChanged(
   return true;
 }
 
-function parseItemKeys(raw: unknown): readonly string[] | undefined {
-  if (raw === undefined) return [];
-  if (!Array.isArray(raw)) return undefined;
+function shortValueOf(value: unknown): string {
+  const serialized = JSON.stringify(value) ?? "undefined";
+  return serialized.length <= shortValueLimit
+    ? serialized
+    : `${serialized.slice(0, shortValueLimit)}...`;
+}
+
+function parseConceptText(
+  value: unknown,
+  field: "caption" | "scene" | "why",
+): Parsed<string> {
+  if (typeof value !== "string" || value.trim() === "")
+    return refuse(
+      field === "why"
+        ? "has no usable words for why it is funny"
+        : `has no usable ${field}`,
+    );
+  if (value.length > textLimit)
+    return refuse(
+      `has a ${field} of ${String(value.length)} characters, over the ${String(textLimit)} character limit`,
+    );
+  return { ok: true, value };
+}
+
+function parseItemKeys(
+  raw: unknown,
+  list: MemeItemList,
+): Parsed<readonly string[]> {
+  if (raw === undefined) return { ok: true, value: [] };
+  if (!Array.isArray(raw))
+    return refuse(`has an items.${list} field that is not a list`);
   const keys: string[] = [];
   for (const entry of raw) {
     const key = packNameOf(entry);
-    if (key === undefined) return undefined;
+    if (key === undefined)
+      return refuse(
+        `has an invalid Merge key ${shortValueOf(entry)} in items.${list}`,
+      );
     keys.push(key);
   }
-  return [...new Set(keys)].toSorted();
+  return { ok: true, value: [...new Set(keys)].toSorted() };
 }
 
 function parseConceptItems(raw: unknown): Parsed<ConceptItems> {
@@ -203,12 +237,20 @@ function parseConceptItems(raw: unknown): Parsed<ConceptItems> {
     return refuse("has an items field that is not an object");
   if (unknownFieldOf(raw, itemListFields) !== undefined)
     return refuse("has an unknown list in items");
-  const characters = parseItemKeys(fieldOf(raw, "characters"));
-  const props = parseItemKeys(fieldOf(raw, "props"));
-  const places = parseItemKeys(fieldOf(raw, "places"));
-  if (characters === undefined || props === undefined || places === undefined)
-    return refuse("has an invalid Merge key in items");
-  return { ok: true, value: { characters, props, places } };
+  const characters = parseItemKeys(fieldOf(raw, "characters"), "characters");
+  if (!characters.ok) return characters;
+  const props = parseItemKeys(fieldOf(raw, "props"), "props");
+  if (!props.ok) return props;
+  const places = parseItemKeys(fieldOf(raw, "places"), "places");
+  if (!places.ok) return places;
+  return {
+    ok: true,
+    value: {
+      characters: characters.value,
+      props: props.value,
+      places: places.value,
+    },
+  };
 }
 
 export function parseConcept(raw: unknown): Parsed<Concept> {
@@ -216,26 +258,38 @@ export function parseConcept(raw: unknown): Parsed<Concept> {
     return refuse("is not one JSON object");
   if (unknownFieldOf(raw, conceptFields) !== undefined)
     return refuse("has a field this release does not know");
-  const caption = wordsIn(fieldOf(raw, "caption"));
-  if (caption === undefined) return refuse("has no usable caption");
-  const scene = wordsIn(fieldOf(raw, "scene"));
-  if (scene === undefined) return refuse("has no usable scene");
+  const caption = parseConceptText(fieldOf(raw, "caption"), "caption");
+  if (!caption.ok) return caption;
+  const scene = parseConceptText(fieldOf(raw, "scene"), "scene");
+  if (!scene.ok) return scene;
   const size = sizeOf(fieldOf(raw, "size"));
   if (size === undefined) return refuse("has no size this release can ask for");
   const rawWhy = fieldOf(raw, "why");
-  const why = rawWhy === undefined ? null : wordsIn(rawWhy);
-  if (why === undefined)
-    return refuse("has no usable words for why it is funny");
+  let why: string | null = null;
+  if (rawWhy !== undefined) {
+    const parsedWhy = parseConceptText(rawWhy, "why");
+    if (!parsedWhy.ok) return parsedWhy;
+    why = parsedWhy.value;
+  }
   const items = parseConceptItems(fieldOf(raw, "items"));
   if (!items.ok) return items;
-  return { ok: true, value: { caption, scene, size, why, items: items.value } };
+  return {
+    ok: true,
+    value: {
+      caption: caption.value,
+      scene: scene.value,
+      size,
+      why,
+      items: items.value,
+    },
+  };
 }
 
 export function requestFor(
   run: RunKey,
   concept: Concept,
-  finishedPrompt: string = concept.scene,
-  references: readonly ImageReference[] = [],
+  finishedPrompt: string,
+  references: readonly ImageReference[],
 ): ImageRequest {
   return {
     run,
@@ -291,11 +345,10 @@ export function planSha256Of(
 
 function parseStoredReference(raw: unknown): StoredReference | undefined {
   const role = referenceRoles.find((entry) => entry === fieldOf(raw, "role"));
-  const sha256 = fieldOf(raw, "sha256");
+  const sha256 = sha256TextOf(fieldOf(raw, "sha256"));
   if (
     role === undefined ||
-    typeof sha256 !== "string" ||
-    !sha256Pattern.test(sha256) ||
+    sha256 === undefined ||
     unknownFieldOf(raw, storedReferenceFields) !== undefined
   )
     return undefined;
@@ -316,12 +369,11 @@ export function parseResolvedStyle(
   raw: unknown,
 ): ResolvedStyle | null | undefined {
   if (raw === null) return null;
-  const rules = plainTextOf(fieldOf(raw, "rules"), 500);
-  const imageSha256 = fieldOf(raw, "imageSha256");
+  const rules = plainTextOf(fieldOf(raw, "rules"), maxStyleRulesLength);
+  const imageSha256 = sha256TextOf(fieldOf(raw, "imageSha256"));
   if (
     rules === undefined ||
-    typeof imageSha256 !== "string" ||
-    !sha256Pattern.test(imageSha256) ||
+    imageSha256 === undefined ||
     unknownFieldOf(raw, resolvedStyleFields) !== undefined
   )
     return undefined;
@@ -331,7 +383,7 @@ export function parseResolvedStyle(
 function parseMemeItem(raw: unknown): MemeItem | undefined {
   const list = memeItemLists.find((entry) => entry === fieldOf(raw, "list"));
   const key = packNameOf(fieldOf(raw, "key"));
-  const looksLike = plainTextOf(fieldOf(raw, "looksLike"), 200);
+  const looksLike = plainTextOf(fieldOf(raw, "looksLike"), maxItemTextLength);
   if (
     list === undefined ||
     key === undefined ||

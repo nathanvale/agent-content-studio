@@ -20,13 +20,13 @@ import type {
   ResolvedStyle,
   StoredReference,
 } from "../concept/rules.ts";
-import { parsePackReference } from "../pack/rules.ts";
 import {
   fieldOf,
-  layerNameOf,
-  settingNameOf,
+  parsePackReference,
+  sha256TextOf,
   unknownFieldOf,
-} from "../settings/rules.ts";
+} from "../pack/rules.ts";
+import { layerNameOf, settingNameOf } from "../settings/rules.ts";
 import type {
   ArchetypeRecord,
   KindSettings,
@@ -115,7 +115,6 @@ function parseSetting(
   return { name, value, layer, from };
 }
 
-const sha256Pattern = /^[0-9a-f]{64}$/;
 const archetypeStampFields = ["name", "version"];
 const packStampFields = ["reference", "sha256"];
 const newSettingsFields = ["archetypes", "packs", "profile", "values"];
@@ -138,11 +137,11 @@ function parseArchetypeStamp(raw: unknown): ArchetypeRecord | undefined {
 
 function parsePackStamp(raw: unknown): PackRecord | undefined {
   const reference = parsePackReference(fieldOf(raw, "reference"));
-  const sha256 = fieldOf(raw, "sha256");
+  const rawSha256 = fieldOf(raw, "sha256");
+  const sha256 = rawSha256 === null ? null : sha256TextOf(rawSha256);
   if (
     reference === undefined ||
-    (sha256 !== null &&
-      (typeof sha256 !== "string" || !sha256Pattern.test(sha256))) ||
+    sha256 === undefined ||
     unknownFieldOf(raw, packStampFields) !== undefined
   )
     return undefined;
@@ -159,7 +158,6 @@ function parseNewSettings(
   const rawPacks = fieldOf(raw, "packs");
   if (
     !Array.isArray(rawArchetypes) ||
-    rawArchetypes.length === 0 ||
     !Array.isArray(rawPacks) ||
     (strictFields && unknownFieldOf(raw, newSettingsFields) !== undefined)
   )
@@ -168,8 +166,12 @@ function parseNewSettings(
   const packs = rawPacks.map(parsePackStamp);
   if (archetypes.includes(undefined) || packs.includes(undefined))
     return undefined;
+  const [firstArchetype, ...restArchetypes] = archetypes.filter(
+    (item) => item !== undefined,
+  );
+  if (firstArchetype === undefined) return undefined;
   return {
-    archetypes: archetypes.filter((item) => item !== undefined),
+    archetypes: [firstArchetype, ...restArchetypes],
     packs: packs.filter((item) => item !== undefined),
     profile,
     values,

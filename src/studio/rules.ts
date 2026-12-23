@@ -1,7 +1,8 @@
 import { artifactKinds } from "../artifact/rules.ts";
 import type { JobKey } from "../artifact/rules.ts";
 import type { Check, Fix } from "../doctor/rules.ts";
-import type { Parsed, Refused, ResolvedSettings } from "../settings/rules.ts";
+import type { Parsed, Refused } from "../pack/rules.ts";
+import type { ResolvedSettings } from "../settings/rules.ts";
 
 export type SignInState =
   | { readonly kind: "signed-in"; readonly account: string }
@@ -169,7 +170,7 @@ export type StudioSettings = Readonly<Record<string, string>>;
 
 export function studioSettingsOf(settings: ResolvedSettings): StudioSettings {
   const pairs: [string, string][] = [
-    ["archetype", settings.archetypes[0]?.name ?? ""],
+    ["archetype", settings.archetypes[0].name],
     ...settings.values.map((setting): [string, string] => [
       setting.name,
       setting.value,

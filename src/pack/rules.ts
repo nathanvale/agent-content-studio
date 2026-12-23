@@ -54,8 +54,14 @@ const itemFields = ["looksLike", "meaning", "image"];
 const imageFields = ["file", "sha256"];
 const pngFilePattern = /^[a-z0-9][a-z0-9-]*\.png$/;
 const sha256Pattern = /^[0-9a-f]{64}$/;
-const maxStyleRulesLength = 500;
-const maxItemTextLength = 200;
+export const maxStyleRulesLength = 500;
+export const maxItemTextLength = 200;
+
+export function sha256TextOf(value: unknown): string | undefined {
+  return typeof value === "string" && sha256Pattern.test(value)
+    ? value
+    : undefined;
+}
 
 export const packFields: readonly string[] = [
   "$schema",
@@ -225,13 +231,13 @@ function parseImageRef(
       `Keep only "file" and "sha256" in ${where} image in Pack ${pack}.`,
     );
   const file = fieldOf(raw, "file");
-  const sha256 = fieldOf(raw, "sha256");
+  const sha256 = sha256TextOf(fieldOf(raw, "sha256"));
   if (typeof file !== "string" || !pngFilePattern.test(file))
     return refuse(
       `Pack ${pack} ${where} image file ${JSON.stringify(file ?? null)} is not a plain lower-case .png name`,
       `Use a plain lower-case .png file name with no folder part for ${where} in Pack ${pack}.`,
     );
-  if (typeof sha256 !== "string" || !sha256Pattern.test(sha256))
+  if (sha256 === undefined)
     return refuse(
       `Pack ${pack} ${where} image has no valid SHA-256`,
       `Set "sha256" to the 64-character lower-case SHA-256 of ${file} in Pack ${pack}.`,
