@@ -43,7 +43,8 @@ _Avoid_: recipe, bundle, preset (a named composition, for an archetype); base
 archetype, child archetype (Archetypes never build on one another)
 
 **Artifact**:
-One file of one Artifact kind: one a Studio generates for a request, or a handed-in picture. Every Artifact
+One file of one Artifact kind: one a Studio generates for a request, or a
+handed-in picture. Every Artifact
 is at one stage: preview or final. A Preview is an Artifact at the preview
 stage, and Promote moves a Preview to final. A final Artifact never changes.
 Publishing a final audio Artifact makes an Episode, which points at the
@@ -109,7 +110,7 @@ _Avoid_: upload, import (for a handed-in picture)
 
 **Job**:
 One generation that a Studio queues, from queued to running to completed or
-failed. A Job can outlive the Run that started it: after a crash, the Job
+failed. A Job can outlive the command that started it: after a crash, the Job
 resumes from its recorded ID instead of being created again. Only Studios that
 queue work have Jobs.
 _Avoid_: task, operation (for a job)
@@ -289,7 +290,10 @@ Remake and Withdraw.
 _Avoid_: republish, update, re-upload (for replace)
 
 **Run**:
-One invocation of the command-line tool. Its flags and its Profile form the Run
+One piece of work the person asks for, named by a Run key, that makes at most one
+Artifact. Giving the same Run key again resumes the Run. A Plan may give the key,
+but the Run starts only when a make command records it. For a meme, one try is
+one Run, and another try is a new Run. Its flags and its Profile form the Run
 Layer.
 _Avoid_: session, execution (for a run)
 
