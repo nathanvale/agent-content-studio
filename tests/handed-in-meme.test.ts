@@ -275,7 +275,7 @@ describe("hand-in flags are strictly checked", () => {
 });
 
 describe("HandedInImageStudio handles unreadable or blocked hand-in folders", () => {
-  test("returns waiting when the hand-in folder can be traversed but not listed (EACCES)", async () => {
+  test("returns waiting when the picture is missing and the hand-in folder cannot be listed (EACCES)", async () => {
     const root = testFolder("hand-in-list-");
     const folder = join(root, "hand-in");
     mkdirSync(folder, { recursive: true });
@@ -283,7 +283,9 @@ describe("HandedInImageStudio handles unreadable or blocked hand-in folders", ()
     try {
       const parsedRun = RunKey.parse("run-2026-04-01-01");
       if (!parsedRun.ok) throw new Error(parsedRun.cause);
-      const port = new HandedInImageStudio(folder, readBytes);
+      const port = new HandedInImageStudio(folder, () => ({
+        kind: "missing",
+      }));
       const expectedPath = join(folder, `${parsedRun.value.text}.png`);
       expect(await port.look(parsedRun.value)).toEqual({
         kind: "waiting",
