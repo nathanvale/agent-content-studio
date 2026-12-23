@@ -18,13 +18,13 @@ export const conceptFlag = {
   name: "--concept",
   aliases: [],
   summary:
-    "The Concept file: JSON with a caption, what the picture shows, a size, and optionally why it is funny, which is kept and never sent.",
+    "The Concept file: JSON with a caption, a scene (what the picture shows), a size, and optionally why it is funny, which is kept and never sent.",
   required: true,
   repeatable: false,
   value: fileText,
 } as const;
 
-const pictureRunFlag = {
+const memeRunFlag = {
   name: "--run",
   aliases: [],
   summary: "The Run key that meme make plan gave.",
@@ -55,7 +55,7 @@ const askedByFlag = {
 
 export const memeMakeFlags = [
   conceptFlag,
-  pictureRunFlag,
+  memeRunFlag,
   yesFlag,
   askedByFlag,
 ] as const;

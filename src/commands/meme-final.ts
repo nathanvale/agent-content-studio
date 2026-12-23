@@ -30,12 +30,12 @@ function changed(
 
 export function memeImageBytes(
   catalogue: Catalogue,
-  { key, stage, pictureSha256 }: MemeImageRecord,
+  { key, stage, imageSha256 }: MemeImageRecord,
 ):
   | { readonly ok: true; readonly bytes: Uint8Array }
   | CauseRefused<"DOMAIN_STATE_UNREADABLE"> {
-  const path = catalogue.picturePath(key, stage);
-  const bytes = bytesWith(catalogue, path, pictureSha256);
+  const path = catalogue.imagePath(key, stage);
+  const bytes = bytesWith(catalogue, path, imageSha256);
   return bytes === undefined ? changed(key, "picture") : { ok: true, bytes };
 }
 
@@ -43,7 +43,7 @@ export function memeImageFinal(
   catalogue: Catalogue,
   preview: MemeImageRecord,
 ): FinalPlan {
-  const { key, kind, pictureSha256, provenance } = preview;
+  const { key, kind, imageSha256, provenance } = preview;
   const saved = memeImageBytes(catalogue, preview);
   if (!saved.ok) return saved;
   const { bytes } = saved;
@@ -69,9 +69,9 @@ export function memeImageFinal(
             ending: { kind: "ended", ending: { kind: "unconfirmed" } },
             made: {
               bytes,
-              path: catalogue.picturePath(key, "final"),
+              path: catalogue.imagePath(key, "final"),
               madeFrom: decoded.text,
-              parts: { kind, pictureSha256, provenance },
+              parts: { kind, imageSha256, provenance },
             },
           };
         },

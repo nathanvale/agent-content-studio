@@ -26,13 +26,13 @@ describe("a written Concept becomes an approved, kept picture with no terminal",
       request: {
         run: "run-test-1",
         caption: madeUpConcept.caption,
-        prompt: madeUpConcept.picture,
+        prompt: madeUpConcept.scene,
         size: "1024x1536",
         quality: "medium",
       },
       fingerprint: aSha256,
       cost: { kind: "estimate", usCents: 7 },
-      yes: [
+      yesCommand: [
         "meme",
         "make",
         "--concept",
@@ -54,7 +54,7 @@ describe("a written Concept becomes an approved, kept picture with no terminal",
       state: "done",
       artifact: `art-${run}`,
       stage: "preview",
-      picture: join(
+      image: join(
         studio.stateRoot,
         "catalogue",
         "artifacts",
@@ -78,8 +78,8 @@ describe("a written Concept becomes an approved, kept picture with no terminal",
     });
     const looked = await studio.run(["meme", "look", run]);
     expect(looked.data).toMatchObject({ state: "done", stage: "final" });
-    expect(readFileSync(textIn(looked.data, "picture"))).toEqual(
-      readFileSync(preview.picture),
+    expect(readFileSync(textIn(looked.data, "image"))).toEqual(
+      readFileSync(preview.image),
     );
 
     const [copy, ...more] = studio.fakes.keep.puts;
@@ -89,13 +89,13 @@ describe("a written Concept becomes an approved, kept picture with no terminal",
     );
     expect([...files.keys()]).toEqual([
       "bagit.txt",
-      "data/picture.png",
+      "data/image.png",
       "data/provenance.json",
       "data/concept.json",
       "manifest-sha256.txt",
     ]);
-    expect(Buffer.from(files.get("data/picture.png") ?? [])).toEqual(
-      readFileSync(preview.picture),
+    expect(Buffer.from(files.get("data/image.png") ?? [])).toEqual(
+      readFileSync(preview.image),
     );
     expect(text(files.get("data/concept.json"))).toBe(
       readFileSync(path, "utf8"),
@@ -105,7 +105,7 @@ describe("a written Concept becomes an approved, kept picture with no terminal",
       requestSha256: fingerprint,
       sent: {
         caption: madeUpConcept.caption,
-        prompt: madeUpConcept.picture,
+        prompt: madeUpConcept.scene,
         size: "1024x1536",
         quality: "medium",
       },
@@ -143,7 +143,7 @@ describe("a yes starts only the request it was given for", () => {
     ];
     for (const change of [
       { caption: "High tide" },
-      { picture: "A made-up crab holds a tiny kite" },
+      { scene: "A made-up crab holds a tiny kite" },
       { size: "1024x1024" },
     ]) {
       writeConcept(studio, { ...madeUpConcept, ...change });
@@ -297,15 +297,11 @@ test.each([
     { ...madeUpConcept, reason: "private words" },
   ],
   ["an empty caption", "no usable caption", { ...madeUpConcept, caption: " " }],
+  ["no scene", "no usable scene", { caption: "Low tide", size: "1024x1536" }],
   [
-    "no picture",
-    "what the picture shows",
-    { caption: "Low tide", size: "1024x1536" },
-  ],
-  [
-    "a picture text over the limit",
-    "what the picture shows",
-    { ...madeUpConcept, picture: "a".repeat(2001) },
+    "a scene over the limit",
+    "no usable scene",
+    { ...madeUpConcept, scene: "a".repeat(2001) },
   ],
   [
     "blank words for why it is funny",
@@ -336,6 +332,21 @@ test.each([
     });
   },
 );
+
+test("a Concept that still says picture is refused with a repair that names scene", async () => {
+  const studio = skeleton();
+  const { scene, ...rest } = madeUpConcept;
+  const path = writeConcept(studio, { ...rest, picture: scene });
+  const refused = await studio.run(["meme", "make", "plan", "--concept", path]);
+  expect(refused.message).toBe(
+    'The Concept has a field this release does not know. Write the Concept as one JSON object with only these fields: "caption" and "scene" (what the picture shows), each text of 1 to 2000 characters, and "size", one of 1024x1024, 1024x1536, 1536x1024. It may also hold "why", text of the same length that says why it is funny and is never sent.',
+  );
+  expect(refused).toMatchObject({
+    causeCode: "DOMAIN_CONCEPT_UNREADABLE",
+    repairAction:
+      "Pass --concept with the path of a readable JSON file that holds only a caption, a scene, a size and, if you like, why it is funny.",
+  });
+});
 
 test("a Run key belongs to one kind of Artifact", async () => {
   const studio = skeleton();

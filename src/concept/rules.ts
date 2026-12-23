@@ -9,7 +9,7 @@ export type ImageSize = (typeof imageSizes)[number];
 
 export type Concept = {
   readonly caption: string;
-  readonly picture: string;
+  readonly scene: string;
   readonly size: ImageSize;
 };
 
@@ -26,13 +26,13 @@ export const runLabel = "^[a-z0-9][a-z0-9-]{0,31}$";
 
 const textLimit = 2000;
 const sentFields = ["caption", "prompt", "size", "quality"];
-const conceptFields = ["caption", "picture", "size", "why"];
+const conceptFields = ["caption", "scene", "size", "why"];
 
 function refuse(cause: string): Refused {
   return {
     ok: false,
     cause: `The Concept ${cause}`,
-    repair: `Write the Concept as one JSON object with only these fields: "caption" and "picture", each text of 1 to ${String(textLimit)} characters, and "size", one of ${imageSizes.join(", ")}. It may also hold "why", text of the same length that says why it is funny and is never sent.`,
+    repair: `Write the Concept as one JSON object with only these fields: "caption" and "scene" (what the picture shows), each text of 1 to ${String(textLimit)} characters, and "size", one of ${imageSizes.join(", ")}. It may also hold "why", text of the same length that says why it is funny and is never sent.`,
   };
 }
 
@@ -55,22 +55,21 @@ export function parseConcept(raw: unknown): Parsed<Concept> {
     return refuse("has a field this release does not know");
   const caption = wordsIn(fieldOf(raw, "caption"));
   if (caption === undefined) return refuse("has no usable caption");
-  const picture = wordsIn(fieldOf(raw, "picture"));
-  if (picture === undefined)
-    return refuse("does not say what the picture shows");
+  const scene = wordsIn(fieldOf(raw, "scene"));
+  if (scene === undefined) return refuse("has no usable scene");
   const size = sizeOf(fieldOf(raw, "size"));
   if (size === undefined) return refuse("has no size this release can ask for");
   const why = fieldOf(raw, "why");
   if (why !== undefined && wordsIn(why) === undefined)
     return refuse("has no usable words for why it is funny");
-  return { ok: true, value: { caption, picture, size } };
+  return { ok: true, value: { caption, scene, size } };
 }
 
 export function requestFor(run: RunKey, concept: Concept): ImageRequest {
   return {
     run,
     caption: concept.caption,
-    prompt: concept.picture,
+    prompt: concept.scene,
     size: concept.size,
     quality: "medium",
   };

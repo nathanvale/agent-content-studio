@@ -19,8 +19,8 @@ describe("a stored meme record that this release did not write is refused", () =
     [
       "an unknown field in the meme image",
       "artifacts/art-run-test-1",
-      '"pictureSha256":',
-      '"extra":1,"pictureSha256":',
+      '"imageSha256":',
+      '"extra":1,"imageSha256":',
     ],
     [
       "an unknown field in the Provenance",

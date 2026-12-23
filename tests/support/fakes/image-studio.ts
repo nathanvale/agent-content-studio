@@ -97,14 +97,14 @@ export class FakeImageStudio implements ImageStudioPort {
     const { run, ...sent } = request;
     held.look = this.answer ?? {
       kind: "done",
-      picture: this.pictureFor(run),
+      image: this.imageFor(run),
       sent,
       usage: { usCents: 6.4 },
     };
     return held.look;
   }
 
-  private pictureFor(run: RunKey): Uint8Array {
+  private imageFor(run: RunKey): Uint8Array {
     return new Uint8Array([
       ...madeUpPng,
       ...new TextEncoder().encode(run.text),

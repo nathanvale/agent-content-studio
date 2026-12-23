@@ -82,7 +82,7 @@ export function stateWords(run: RunKey, answer: ImageResult): StateWords {
           sent: true,
           paid: "unknown",
         },
-        "Change what the picture shows in the Concept, then run meme make plan for a new Run.",
+        "Change the scene in the Concept, then run meme make plan for a new Run.",
       );
     case "failed":
       return troubled(
@@ -126,7 +126,7 @@ export function artifactState(catalogue: Catalogue, artifact: MemeImageRecord) {
     state: "done",
     artifact: key.text,
     stage,
-    picture: catalogue.picturePath(key, stage),
+    image: catalogue.imagePath(key, stage),
     cost: costOf(provenance.costUsCents),
     cause: null,
   } as const;
@@ -137,7 +137,7 @@ export function studioState(answer: ImageLook, words: StateWords) {
     state: answer.kind,
     artifact: null,
     stage: null,
-    picture: null,
+    image: null,
     cost: costOf(words.costUsCents),
     cause: words.cause,
   };

@@ -64,7 +64,7 @@ export function memeMakePlan(wiring: Wiring) {
             request: requestJson(request),
             fingerprint: requestSha256,
             cost: { kind: "estimate", usCents },
-            yes: [
+            yesCommand: [
               "meme",
               "make",
               "--concept",

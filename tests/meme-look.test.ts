@@ -17,13 +17,13 @@ const trouble = {
 const answers: readonly (readonly [Answer, string, object])[] = [
   [
     { kind: "in-doubt", ...trouble, paid: "unknown" },
-    "DOMAIN_PICTURE_IN_DOUBT",
+    "DOMAIN_IMAGE_IN_DOUBT",
     {
       message:
         "Run run-test-1 is in doubt: The made-up provider stopped. The request was sent. Nobody knows yet whether it was paid for. It is never sent again. Look at the image Studio's own usage page before you start a new Run with meme make plan.",
       data: {
         state: "in-doubt",
-        picture: null,
+        image: null,
         cost: null,
         cause: { ...trouble, paid: "unknown", repair: someText },
       },
@@ -31,13 +31,13 @@ const answers: readonly (readonly [Answer, string, object])[] = [
   ],
   [
     { kind: "failed", ...trouble, paid: "yes", usage: { usCents: 2.5 } },
-    "DOMAIN_PICTURE_NOT_DRAWN",
+    "DOMAIN_IMAGE_NOT_DRAWN",
     {
       message:
         "Run run-test-1 failed: The made-up provider stopped. The request was sent. It was paid for. Put that right, then run meme make plan for a new Run.",
       data: {
         state: "failed",
-        picture: null,
+        image: null,
         cost: { kind: "real", usCents: 2.5 },
         cause: { ...trouble, paid: "yes", repair: someText },
       },
@@ -45,20 +45,20 @@ const answers: readonly (readonly [Answer, string, object])[] = [
   ],
   [
     { kind: "blocked", stage: "input", categories: ["violence"] },
-    "DOMAIN_PICTURE_NOT_DRAWN",
+    "DOMAIN_IMAGE_NOT_DRAWN",
     {
       message:
-        "The image Studio blocked Run run-test-1: it stopped at the words for violence. The request was sent. Nobody knows yet whether it was paid for. Change what the picture shows in the Concept, then run meme make plan for a new Run.",
+        "The image Studio blocked Run run-test-1: it stopped at the words for violence. The request was sent. Nobody knows yet whether it was paid for. Change the scene in the Concept, then run meme make plan for a new Run.",
       data: {
         state: "blocked",
-        picture: null,
+        image: null,
         cause: { causeCode: "blocked", sent: true, paid: "unknown" },
       },
     },
   ],
   [
     { kind: "blocked", stage: null, categories: [] },
-    "DOMAIN_PICTURE_NOT_DRAWN",
+    "DOMAIN_IMAGE_NOT_DRAWN",
     {
       message: textWith("it gave no stage and gave no category"),
       data: { state: "blocked" },
@@ -66,16 +66,16 @@ const answers: readonly (readonly [Answer, string, object])[] = [
   ],
   [
     { kind: "drawing" },
-    "DOMAIN_PICTURE_DRAWING",
+    "DOMAIN_IMAGE_DRAWING",
     {
       message:
         "Run run-test-1 is being drawn. Run meme look run-test-1 again in a moment.",
-      data: { state: "drawing", picture: null, cost: null, cause: null },
+      data: { state: "drawing", image: null, cost: null, cause: null },
     },
   ],
   [
     { kind: "not-sent" },
-    "DOMAIN_PICTURE_NOT_DRAWN",
+    "DOMAIN_IMAGE_NOT_DRAWN",
     {
       message:
         "Run run-test-1 is waiting: the image Studio has not been asked for this picture. The request was not sent. It was not paid for. Run the same meme make command again to draw it.",
@@ -114,7 +114,7 @@ describe("each answer of the image Studio has its own message", () => {
     });
     const { run, yes } = await planMeme(studio);
     expect(await studio.run(yes)).toMatchObject({
-      causeCode: "DOMAIN_PICTURE_NOT_DRAWN",
+      causeCode: "DOMAIN_IMAGE_NOT_DRAWN",
       message:
         "The image Studio refused Run run-test-1: The made-up program is not installed. The request was not sent. It was not paid for. Install it.",
     });
@@ -139,7 +139,7 @@ describe("each answer of the image Studio has its own message", () => {
     const { yes } = await planMeme(studio);
     await studio.run(yes);
     expect(await studio.run(yes)).toMatchObject({
-      causeCode: "DOMAIN_PICTURE_IN_DOUBT",
+      causeCode: "DOMAIN_IMAGE_IN_DOUBT",
     });
     expect(studio.fakes.imageStudio.sent.length).toBe(1);
   });
@@ -159,7 +159,7 @@ describe("each answer of the image Studio has its own message", () => {
       causeCode: "SUCCESS_UNCHANGED",
       message:
         "Run run-test-1 is being drawn. Run meme look run-test-1 again in a moment.",
-      data: { state: "drawing", picture: null, cost: null, cause: null },
+      data: { state: "drawing", image: null, cost: null, cause: null },
     });
     expect(await making).toMatchObject({ causeCode: "SUCCESS_COMPLETED" });
   });
@@ -185,7 +185,7 @@ test("a drawn picture that could not be saved says so, and the same yes saves it
       "Run run-test-1 is drawn: its picture is not saved in user state yet. The request was sent. It was paid for. Run the same meme make command again to save it; the request is not sent twice.",
     data: {
       state: "done",
-      picture: null,
+      image: null,
       cost: { kind: "real", usCents: 6.4 },
       cause: { causeCode: "not-saved" },
     },

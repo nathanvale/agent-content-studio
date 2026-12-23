@@ -4,7 +4,7 @@ import { handoff, repairAction, words } from "./stations.ts";
 
 export function conceptStation<const I extends string>(identity: I) {
   const repair =
-    "Pass --concept with the path of a readable JSON file that holds only a caption, a picture, a size and, if you like, why it is funny.";
+    "Pass --concept with the path of a readable JSON file that holds only a caption, a scene, a size and, if you like, why it is funny.";
   return station(causes, {
     ...words(
       identity,
@@ -134,12 +134,12 @@ export function memeImageFinalStation<const I extends string>(identity: I) {
   return station(causes, {
     ...words(
       identity,
-      "DOMAIN_PICTURE_FINAL",
+      "DOMAIN_IMAGE_FINAL",
       "The picture is already final, and a final Artifact never changes.",
       repair,
     ),
     commandIdentity: identity,
-    causeCode: "DOMAIN_PICTURE_FINAL",
+    causeCode: "DOMAIN_IMAGE_FINAL",
     guidance: repairAction(repair),
   });
 }
@@ -155,12 +155,12 @@ export function memeEndingStations<const I extends string>(identity: I) {
     station(causes, {
       ...words(
         identity,
-        "DOMAIN_PICTURE_NOT_DRAWN",
+        "DOMAIN_IMAGE_NOT_DRAWN",
         "The image Studio gave a clear answer without a picture.",
         notDrawn,
       ),
       commandIdentity: identity,
-      causeCode: "DOMAIN_PICTURE_NOT_DRAWN",
+      causeCode: "DOMAIN_IMAGE_NOT_DRAWN",
       guidance: handoff(
         "The image Studio gave a clear answer without a picture.",
         notDrawn,
@@ -169,12 +169,12 @@ export function memeEndingStations<const I extends string>(identity: I) {
     station(causes, {
       ...words(
         identity,
-        "DOMAIN_PICTURE_DRAWING",
+        "DOMAIN_IMAGE_DRAWING",
         "The image Studio is still drawing this Run's picture.",
         drawing,
       ),
       commandIdentity: identity,
-      causeCode: "DOMAIN_PICTURE_DRAWING",
+      causeCode: "DOMAIN_IMAGE_DRAWING",
       guidance: handoff(
         "The image Studio is still drawing this Run's picture.",
         drawing,
@@ -183,12 +183,12 @@ export function memeEndingStations<const I extends string>(identity: I) {
     station(causes, {
       ...words(
         identity,
-        "DOMAIN_PICTURE_IN_DOUBT",
+        "DOMAIN_IMAGE_IN_DOUBT",
         "No clear answer came back, so a picture may exist and may be paid for.",
         inDoubt,
       ),
       commandIdentity: identity,
-      causeCode: "DOMAIN_PICTURE_IN_DOUBT",
+      causeCode: "DOMAIN_IMAGE_IN_DOUBT",
       guidance: handoff(
         "No clear answer came back, so a picture may exist and may be paid for.",
         inDoubt,

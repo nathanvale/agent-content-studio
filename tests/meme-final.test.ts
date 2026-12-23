@@ -5,7 +5,7 @@ import { makePicture, planMeme, textWith } from "./support/meme.ts";
 import { FakeKeep } from "./support/fakes/keep.ts";
 import { makePreview, skeleton } from "./support/skeleton.ts";
 
-const pictureAt = (
+const imageAt = (
   studio: ReturnType<typeof skeleton>,
   run: string,
   stage: "preview" | "final",
@@ -20,7 +20,7 @@ test("approving run 2 after run 3 exists makes run 2 final, byte for byte, and s
     await makePicture(studio),
   ];
   const second = runs[1] ?? "";
-  const before = readFileSync(pictureAt(studio, second, "preview"));
+  const before = readFileSync(imageAt(studio, second, "preview"));
   const callsBefore = [...studio.fakes.imageStudio.calls];
   expect(
     await studio.run(["artifact", "promote", "plan", `art-${second}`]),
@@ -31,12 +31,12 @@ test("approving run 2 after run 3 exists makes run 2 final, byte for byte, and s
   expect(
     await studio.run(["artifact", "promote", `art-${second}`]),
   ).toMatchObject({ causeCode: "SUCCESS_COMPLETED" });
-  expect(readFileSync(pictureAt(studio, second, "final"))).toEqual(before);
+  expect(readFileSync(imageAt(studio, second, "final"))).toEqual(before);
   expect({
-    pictures: studio.fakes.imageStudio.calls,
+    draws: studio.fakes.imageStudio.calls,
     jobs: studio.fakes.studio.calls,
     keepPuts: studio.fakes.keep.puts.length,
-  }).toEqual({ pictures: callsBefore, jobs: [], keepPuts: 1 });
+  }).toEqual({ draws: callsBefore, jobs: [], keepPuts: 1 });
   expect(await studio.run(["state", "report"])).toMatchObject({
     data: {
       unfinished: [],
@@ -54,7 +54,7 @@ test("a final picture is not promoted twice", async () => {
   const argv = ["artifact", "promote", `art-${run}`];
   await studio.run(argv);
   expect(await studio.run(argv)).toMatchObject({
-    causeCode: "DOMAIN_PICTURE_FINAL",
+    causeCode: "DOMAIN_IMAGE_FINAL",
     repairAction:
       "Use the picture as it is, or run meme make plan to start another.",
   });
@@ -74,7 +74,7 @@ test("a picture that another command makes final first is refused, and one copy 
     return ready();
   };
   expect(await studio.run(argv)).toMatchObject({
-    causeCode: "DOMAIN_PICTURE_FINAL",
+    causeCode: "DOMAIN_IMAGE_FINAL",
     message: `art-${run} became final while this command waited for its lock.`,
   });
   expect(other).toEqual(["SUCCESS_COMPLETED"]);
@@ -84,7 +84,7 @@ test("a picture that another command makes final first is refused, and one copy 
 test("a picture that changed after it was saved is refused, and nothing is kept", async () => {
   const studio = skeleton();
   const run = await makePicture(studio);
-  writeFileSync(pictureAt(studio, run, "preview"), "changed");
+  writeFileSync(imageAt(studio, run, "preview"), "changed");
   expect(await studio.run(["artifact", "promote", `art-${run}`])).toMatchObject(
     {
       causeCode: "DOMAIN_STATE_UNREADABLE",

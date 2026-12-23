@@ -86,7 +86,7 @@ async function makeAgain(
 
 type PromoteEnding =
   | ChangeEnding
-  | { readonly kind: "picture-final"; readonly message: string };
+  | { readonly kind: "image-final"; readonly message: string };
 
 async function promote(
   transaction: FinalChange,
@@ -102,7 +102,7 @@ async function promote(
   const { becomesFinal } = artifactKinds[plan.preview.kind];
   const waited = `${plan.preview.key.text} became final while this command waited for its lock.`;
   if (again.value.stage === "final" && becomesFinal === "as-it-is")
-    return { kind: "picture-final", message: waited };
+    return { kind: "image-final", message: waited };
   if (again.value.stage === "final")
     return {
       kind: "refused",
@@ -249,7 +249,7 @@ export function artifactPromote(
         causeCode:
           | "DOMAIN_ARTIFACT_UNKNOWN"
           | "DOMAIN_ARTIFACT_NOT_PREVIEW"
-          | "DOMAIN_PICTURE_FINAL"
+          | "DOMAIN_IMAGE_FINAL"
           | "DOMAIN_STATE_UNREADABLE"
           | "DOMAIN_PACK_UNREADABLE"
           | "DOMAIN_ADAPTER_MISSING"
@@ -320,8 +320,8 @@ export function artifactPromote(
       const rerun = `artifact promote ${key.text}`;
       const proof = outcome.proof;
       const ending = work.result();
-      if (ending.kind === "picture-final")
-        return refuse("DOMAIN_PICTURE_FINAL", ending.message);
+      if (ending.kind === "image-final")
+        return refuse("DOMAIN_IMAGE_FINAL", ending.message);
       const facts = { idempotencyKey: key.text };
       if (proof.transactionState === "unchanged") {
         const refused = unchangedRefusal(ending, nothing);

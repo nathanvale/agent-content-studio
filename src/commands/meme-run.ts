@@ -18,7 +18,7 @@ const defaultAskedBy = "me";
 
 type MemeRecorder = {
   record<T>(
-    effect: "meme.begin" | "picture.ask" | "record.preview",
+    effect: "meme.begin" | "image.ask" | "record.preview",
     operation: () => Promise<T>,
     readBack: (result: T) => Promise<boolean>,
   ): Promise<T>;
@@ -131,8 +131,7 @@ async function answerStands(
     return look.kind !== "drawing" && look.kind !== "in-doubt";
   if (answer.kind === "done")
     return (
-      look.kind === "done" &&
-      sha256Of(look.picture) === sha256Of(answer.picture)
+      look.kind === "done" && sha256Of(look.image) === sha256Of(answer.image)
     );
   return look.kind === answer.kind;
 }
@@ -151,7 +150,7 @@ async function savePreview(
     key,
     kind: "meme-image",
     stage: "preview",
-    pictureSha256: sha256Of(answer.picture),
+    imageSha256: sha256Of(answer.image),
     provenance: {
       conceptSha256: sha256Of(conceptBytes),
       requestSha256: plan.requestSha256,
@@ -168,18 +167,18 @@ async function savePreview(
     async () => {
       await catalogue.writeBytes(catalogue.conceptPath(key), conceptBytes);
       await catalogue.writeBytes(
-        catalogue.picturePath(key, "preview"),
-        answer.picture,
+        catalogue.imagePath(key, "preview"),
+        answer.image,
       );
       await catalogue.writeArtifact(artifact);
     },
     () => {
       const back = catalogue.artifact(key);
-      const bytes = catalogue.readBytes(catalogue.picturePath(key, "preview"));
+      const bytes = catalogue.readBytes(catalogue.imagePath(key, "preview"));
       return Promise.resolve(
         back.kind === "found" &&
           bytes.kind === "read" &&
-          sha256Of(bytes.bytes) === artifact.pictureSha256,
+          sha256Of(bytes.bytes) === artifact.imageSha256,
       );
     },
   );
@@ -197,7 +196,7 @@ export async function runMeme(
   if (record === null) return { kind: "unrecorded" };
   const seen = { stands: false };
   const answer = await transaction.record(
-    "picture.ask",
+    "image.ask",
     () => studio.draw(request, signal),
     async (given) => {
       seen.stands = await answerStands(plan, given);

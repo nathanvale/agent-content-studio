@@ -17,7 +17,7 @@ type FoundPreview =
   | CauseRefused<
       | "DOMAIN_ARTIFACT_UNKNOWN"
       | "DOMAIN_ARTIFACT_NOT_PREVIEW"
-      | "DOMAIN_PICTURE_FINAL"
+      | "DOMAIN_IMAGE_FINAL"
       | "DOMAIN_STATE_UNREADABLE"
       | "DOMAIN_PACK_UNREADABLE"
     >;
@@ -34,7 +34,7 @@ export function findPreview(
   if (found.artifact.stage === "final" && becomesFinal === "as-it-is")
     return {
       ok: false,
-      causeCode: "DOMAIN_PICTURE_FINAL",
+      causeCode: "DOMAIN_IMAGE_FINAL",
       message: `${found.artifact.key.text} is already final, and a final Artifact never changes.`,
     };
   const decided = decidePromote(found.artifact.stage);

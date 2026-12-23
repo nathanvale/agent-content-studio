@@ -14,7 +14,7 @@ export function textWith(part: string): unknown {
 
 export const madeUpConcept = {
   caption: "Low tide, high hopes",
-  picture: "A made-up crab holds a tiny umbrella on a wide beach",
+  scene: "A made-up crab holds a tiny umbrella on a wide beach",
   size: "1024x1536",
 } as const;
 
@@ -39,14 +39,15 @@ export async function planMeme(studio: MemeStudio, concept?: unknown) {
   const path = writeConcept(studio, concept);
   const plan = await studio.run(["meme", "make", "plan", "--concept", path]);
   expect(plan).toMatchObject({ causeCode: "SUCCESS_UNCHANGED" });
-  const yes: unknown = Reflect.get(Object(plan.data), "yes");
-  if (!Array.isArray(yes)) throw new Error("The Plan gave no yes command.");
+  const yesCommand: unknown = Reflect.get(Object(plan.data), "yesCommand");
+  if (!Array.isArray(yesCommand))
+    throw new Error("The Plan gave no yes command.");
   return {
     plan,
     path,
     run: textIn(plan.data, "run"),
     fingerprint: textIn(plan.data, "fingerprint"),
-    yes: yes.map(String),
+    yes: yesCommand.map(String),
   };
 }
 

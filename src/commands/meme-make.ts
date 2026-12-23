@@ -116,7 +116,7 @@ export function memeMake(
     },
     capabilities: {},
     effectClass: "external",
-    effects: ["meme.begin", "picture.ask", "record.preview"],
+    effects: ["image.ask", "meme.begin", "record.preview"],
     ifNoResult: state.descriptor.ifNoResult,
     heldLockCause: "DOMAIN_CHANGE_HELD",
     unresolvedCaseCause: "DOMAIN_RUN_UNRESOLVED",
@@ -211,7 +211,7 @@ export function memeMake(
             causeCode:
               drawing === null
                 ? "DOMAIN_CHANGE_PARTIAL"
-                : "DOMAIN_PICTURE_DRAWING",
+                : "DOMAIN_IMAGE_DRAWING",
           },
           {
             message: drawing ?? unfinished,
@@ -228,7 +228,7 @@ export function memeMake(
             causeCode:
               inDoubt === null
                 ? "DOMAIN_CHANGE_UNCONFIRMED"
-                : "DOMAIN_PICTURE_IN_DOUBT",
+                : "DOMAIN_IMAGE_IN_DOUBT",
           },
           {
             message: inDoubt ?? unfinished,
@@ -239,7 +239,7 @@ export function memeMake(
         );
       if (ending.kind !== "saved")
         return context.result(
-          { commandIdentity: identity, causeCode: "DOMAIN_PICTURE_NOT_DRAWN" },
+          { commandIdentity: identity, causeCode: "DOMAIN_IMAGE_NOT_DRAWN" },
           {
             message: answerText(run, ending) ?? unfinished,
             data: null,

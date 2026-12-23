@@ -52,7 +52,7 @@ type AudioOverviewParts = {
 
 type MemeImageParts = {
   readonly kind: "meme-image";
-  readonly pictureSha256: string;
+  readonly imageSha256: string;
   readonly provenance: MemeImageProvenance;
 };
 
@@ -201,18 +201,18 @@ const memeImageFields = [
   "key",
   "kind",
   "stage",
-  "pictureSha256",
+  "imageSha256",
   "provenance",
   "kept",
 ];
 
 function parseMemeImage(raw: unknown): MemeImageParts | undefined {
-  const pictureSha256 = textOf(raw, "pictureSha256");
+  const imageSha256 = textOf(raw, "imageSha256");
   const provenance = parseMemeImageProvenance(fieldOf(raw, "provenance"));
-  return pictureSha256 &&
+  return imageSha256 &&
     provenance &&
     unknownFieldOf(raw, memeImageFields) === undefined
-    ? { kind: "meme-image", pictureSha256, provenance }
+    ? { kind: "meme-image", imageSha256, provenance }
     : undefined;
 }
 
@@ -255,7 +255,7 @@ export function artifactJson(record: ArtifactRecord): unknown {
     case "meme-image":
       return {
         ...shared,
-        pictureSha256: record.pictureSha256,
+        imageSha256: record.imageSha256,
         provenance,
         kept,
       };
@@ -271,7 +271,7 @@ export function contentSha256Of(record: ArtifactRecord): string {
     case "audio-overview":
       return record.audioSha256;
     case "meme-image":
-      return record.pictureSha256;
+      return record.imageSha256;
     default: {
       const unhandled: never = record;
       return unhandled;

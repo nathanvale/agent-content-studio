@@ -5,7 +5,7 @@ import type { ProviderReply } from "./support/contracts/image-studio.ts";
 type Answer = ConstructorParameters<typeof FakeImageStudio>[0];
 
 const answers: Readonly<Record<ProviderReply, Answer>> = {
-  picture: undefined,
+  image: undefined,
   blocked: { kind: "blocked", stage: "output", categories: ["violence"] },
   error: {
     kind: "failed",

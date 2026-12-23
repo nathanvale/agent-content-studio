@@ -62,7 +62,7 @@ export type ImageLook =
     } & ImageCause)
   | {
       readonly kind: "done";
-      readonly picture: Uint8Array;
+      readonly image: Uint8Array;
       readonly sent: RequestContent;
       readonly usage: ImageUsage;
     };

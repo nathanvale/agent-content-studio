@@ -5,7 +5,7 @@ import type { ImageLook, ImageStudioPort } from "../../../src/shared/ports.ts";
 import { boundedWait } from "../bounded-wait.ts";
 import { someText } from "../meme.ts";
 
-export type ProviderReply = "picture" | "blocked" | "error" | "silence";
+export type ProviderReply = "image" | "blocked" | "error" | "silence";
 
 type ImageStudioRunner = {
   readonly adapter: string;
@@ -37,18 +37,18 @@ function requestFor(caption = "Low tide, high hopes"): ImageRequest {
 
 export function imageStudioContract(runner: ImageStudioRunner): void {
   const { adapter, make } = runner;
-  describe(`Studio Port contract, picture shape: ${adapter}`, () => {
+  describe(`Studio Port contract, image shape: ${adapter}`, () => {
     test("a run nobody asked for is not sent", async () => {
-      const { port } = make("picture");
+      const { port } = make("image");
       expect(await port.look(requestFor().run)).toEqual({ kind: "not-sent" });
     });
 
     test("a drawn picture is a PNG with what was sent and its cost, looks the same later, and is never sent twice", async () => {
-      const { port, sentCount } = make("picture");
+      const { port, sentCount } = make("image");
       const request = requestFor();
       const drawn = await port.draw(request, never);
       if (drawn.kind !== "done") throw new Error(`Got ${drawn.kind}.`);
-      expect([...drawn.picture.slice(0, 8)]).toEqual(pngSignature);
+      expect([...drawn.image.slice(0, 8)]).toEqual(pngSignature);
       expect(drawn.sent).toEqual({
         caption: request.caption,
         prompt: request.prompt,
@@ -82,7 +82,7 @@ export function imageStudioContract(runner: ImageStudioRunner): void {
       },
     );
 
-    test.each(["picture", ...unhappy.map(([reply]) => reply)] as const)(
+    test.each(["image", ...unhappy.map(([reply]) => reply)] as const)(
       "a Run answered with %s is remembered by an Adapter opened anew over the same storage, and is never sent again",
       async (reply) => {
         const { port, reopen, sentCount } = make(reply);
@@ -97,7 +97,7 @@ export function imageStudioContract(runner: ImageStudioRunner): void {
     );
 
     test("looking at a run while it is drawn says drawing", async () => {
-      const { port, holdNextDraw } = make("picture");
+      const { port, holdNextDraw } = make("image");
       const request = requestFor();
       const held = holdNextDraw();
       const drawing = port.draw(request, never);
@@ -112,7 +112,7 @@ export function imageStudioContract(runner: ImageStudioRunner): void {
     });
 
     test("a used run given a different request is refused with a repair, sends nothing and keeps its picture", async () => {
-      const { port, sentCount } = make("picture");
+      const { port, sentCount } = make("image");
       const request = requestFor();
       const drawn = await port.draw(request, never);
       expect<unknown>(
@@ -127,7 +127,7 @@ export function imageStudioContract(runner: ImageStudioRunner): void {
     });
 
     test("a stop before sending sends nothing", async () => {
-      const { port, sentCount } = make("picture");
+      const { port, sentCount } = make("image");
       const request = requestFor();
       expect(await port.draw(request, AbortSignal.abort())).toEqual({
         kind: "not-sent",

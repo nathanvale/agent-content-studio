@@ -150,13 +150,13 @@ type QueuedJobKind = SharedParts & {
   };
 };
 
-type PictureKind = SharedParts & {
-  readonly studioShape: "picture";
+type ImageKind = SharedParts & {
+  readonly studioShape: "image";
   readonly becomesFinal: "as-it-is";
   readonly plan: SharedPlan;
 };
 
-export type KindEntry = QueuedJobKind | PictureKind;
+export type KindEntry = QueuedJobKind | ImageKind;
 
 export const artifactKinds = {
   "audio-overview": {
@@ -182,9 +182,9 @@ export const artifactKinds = {
   },
   "meme-image": {
     settings: memeImageSettings,
-    studioShape: "picture",
+    studioShape: "image",
     becomesFinal: "as-it-is",
-    keepPaths: { artifact: "data/picture.png", source: "data/concept.json" },
+    keepPaths: { artifact: "data/image.png", source: "data/concept.json" },
     decidePublish: refuseMemePublish,
     plan: {
       finalText: (artifact) =>
