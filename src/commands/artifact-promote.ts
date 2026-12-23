@@ -2,18 +2,17 @@ import { changing, emptyInput, unchangedEffects } from "agent-cli-kernel";
 import type { commonCauses } from "agent-cli-kernel";
 import type { stateAddon } from "agent-cli-kernel/addons/state";
 import { artifactKinds, requestKeyFor } from "../artifact/rules.ts";
-import { contentSha256Of } from "../catalogue/artifact-record.ts";
 import type { AudioOverviewRecord } from "../catalogue/artifact-record.ts";
 import type { ArtifactRecord, Catalogue } from "../catalogue/catalogue.ts";
 import type { Source } from "../catalogue/source.ts";
 import { sourceFromBytes } from "../catalogue/source.ts";
-import { keepCopyFor, sha256Of } from "../keep/rules.ts";
-import type { KeepPort } from "../shared/ports.ts";
+import { sha256Of } from "../keep/rules.ts";
+import { keepAndRecord } from "./artifact-final.ts";
 import type {
-  FinalBytes,
   FinalPlan,
   FinalStep,
   FinalChange,
+  KeepPlan,
 } from "./artifact-final.ts";
 import { artifactKeyArgument } from "./artifact-plan.ts";
 import { conceptFinal } from "./concept-final.ts";
@@ -45,23 +44,12 @@ import {
 } from "./stations.ts";
 import { jobCoordination, recordAndWait } from "./studio-job.ts";
 import type { Wiring } from "./wiring.ts";
-import {
-  completedFrom,
-  keepEnding,
-  causeFrom,
-  unknownText,
-} from "./change-ending.ts";
+import { keepEnding, causeFrom, unknownText } from "./change-ending.ts";
 import type { ChangeEnding } from "./change-ending.ts";
 
 const identity = "agent-content-studio.artifact-promote";
 
-type PromotePlan = {
-  readonly keep: KeepPort;
-  readonly keepEffect: Parameters<typeof keepFor>[2];
-  readonly catalogue: Catalogue;
-  readonly preview: ArtifactRecord;
-  readonly step: FinalStep;
-};
+type PromotePlan = KeepPlan & { readonly step: FinalStep };
 
 type AudioPlan = Parameters<typeof recordAndWait>[1] & {
   readonly preview: AudioOverviewRecord;
@@ -99,64 +87,6 @@ async function makeAgain(
 type PromoteEnding =
   | ChangeEnding
   | { readonly kind: "picture-final"; readonly message: string };
-
-async function keepAndRecord(
-  transaction: FinalChange,
-  plan: PromotePlan,
-  { bytes, path, madeFrom, parts }: FinalBytes,
-): Promise<void> {
-  const { catalogue, keep } = plan;
-  const { key } = plan.preview;
-  const copy = keepCopyFor({
-    kind: parts.kind,
-    artifact: key.text,
-    bytes,
-    sourceText: madeFrom,
-    provenance: parts.provenance,
-  });
-  const kept = await completedFrom<Awaited<ReturnType<KeepPort["put"]>>>(
-    (readBack) =>
-      transaction.record(
-        "keep.copy",
-        async (recorded) => {
-          plan.keepEffect.current = recorded;
-          try {
-            return (
-              (await keep.find(copy.contentHash)) ?? (await keep.put(copy))
-            );
-          } finally {
-            plan.keepEffect.current = undefined;
-          }
-        },
-        readBack,
-      ),
-    async () => (await keep.find(copy.contentHash)) !== undefined,
-  );
-  if (kept.kind === "unconfirmed") return;
-  const stored = kept.value;
-  const record: ArtifactRecord = {
-    key,
-    stage: "final",
-    ...parts,
-    kept: { name: stored.name, contentHash: stored.contentHash },
-  };
-  const sha256 = contentSha256Of(record);
-  await transaction.record(
-    "record.final",
-    async () => {
-      await catalogue.writeBytes(path, bytes);
-      await catalogue.writeArtifact(record);
-    },
-    () => {
-      const back = catalogue.artifact(key);
-      return Promise.resolve(
-        back.kind === "found" &&
-          back.value.stage === "final" &&
-          contentSha256Of(back.value) === sha256,
-      );
-    },
-  );
-}
 
 async function promote(
   transaction: FinalChange,
