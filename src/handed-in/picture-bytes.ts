@@ -438,6 +438,7 @@ export function parsePictureBytes(bytes: Uint8Array): Parsed<Uint8Array> {
       plte,
       trns,
     );
+    if (!cleaned.ok) return refuse(cleaned.cause);
     chunks.push(encodeChunk("PLTE", cleaned.plte));
     if (cleaned.trns !== null) chunks.push(encodeChunk("tRNS", cleaned.trns));
   } else if (trns !== null) {

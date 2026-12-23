@@ -81,16 +81,30 @@ export function pictureBytesFor(
   bitDepth: number,
   plte: Uint8Array,
   trns: Uint8Array | null,
-): { readonly plte: Uint8Array; readonly trns: Uint8Array | null } {
+):
+  | {
+      readonly ok: true;
+      readonly plte: Uint8Array;
+      readonly trns: Uint8Array | null;
+    }
+  | { readonly ok: false; readonly cause: string } {
   const used = usedEntries(raw, shapes, bitDepth);
+  const paletteEntries = plte.length / 3;
+  for (let entry = paletteEntries; entry < used.length; entry += 1) {
+    if (used[entry] === 1)
+      return {
+        ok: false,
+        cause: "An indexed PNG pixel points past the end of its PLTE palette",
+      };
+  }
   const cleanPlte = new Uint8Array(plte.length);
-  for (let entry = 0; entry < plte.length / 3; entry += 1) {
+  for (let entry = 0; entry < paletteEntries; entry += 1) {
     if (used[entry] !== 1) continue;
     cleanPlte.set(plte.subarray(entry * 3, entry * 3 + 3), entry * 3);
   }
-  if (trns === null) return { plte: cleanPlte, trns: null };
+  if (trns === null) return { ok: true, plte: cleanPlte, trns: null };
   const cleanTrns = new Uint8Array(trns.length);
   for (let entry = 0; entry < trns.length; entry += 1)
     if (used[entry] === 1) cleanTrns[entry] = trns[entry] ?? 0;
-  return { plte: cleanPlte, trns: cleanTrns };
+  return { ok: true, plte: cleanPlte, trns: cleanTrns };
 }
