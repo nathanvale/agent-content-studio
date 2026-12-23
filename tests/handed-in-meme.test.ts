@@ -190,7 +190,7 @@ describe("hand-in flags are strictly checked", () => {
     if (!parsedRun.ok) throw new Error(parsedRun.cause);
     expect(await port.look(parsedRun.value)).toMatchObject({
       kind: "waiting",
-      message: textWith("match no Run"),
+      message: `No handed-in picture for Run ${run} at ${expectedPath}. Other files in ${folder} were not used, because this Run reads only ${run}.png`,
     });
     writeFileSync(
       expectedPath,

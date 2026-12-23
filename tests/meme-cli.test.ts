@@ -153,7 +153,10 @@ test("the released CLI takes a handed-in PNG from plan through waiting, cleaning
       3,
     );
     expect(withOther.envelope.result.causeCode).toBe("DOMAIN_IMAGE_WAITING");
-    expect(withOther.envelope.message).toContain("match no Run");
+    expect(withOther.envelope.message).toContain(
+      `Other files in ${join(home, "state", "agent-content-studio", "hand-in")} were not used, because this Run reads only ${run}.png`,
+    );
+    expect(withOther.envelope.message).not.toContain("match no Run");
     expect(withOther.envelope.message).toContain(expectedPath);
 
     writeFileSync(expectedPath, "not a real png");
