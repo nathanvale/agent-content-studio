@@ -2,8 +2,8 @@ import type { RunKey } from "../artifact/rules.ts";
 import { sha256Of } from "../keep/rules.ts";
 import {
   fieldOf,
-  maxItemTextLength,
-  maxStyleRulesLength,
+  itemTextLimit,
+  styleRulesLimit,
   memeItemLists,
   packNameOf,
   plainTextOf,
@@ -369,7 +369,7 @@ export function parseResolvedStyle(
   raw: unknown,
 ): ResolvedStyle | null | undefined {
   if (raw === null) return null;
-  const rules = plainTextOf(fieldOf(raw, "rules"), maxStyleRulesLength);
+  const rules = plainTextOf(fieldOf(raw, "rules"), styleRulesLimit);
   const imageSha256 = sha256TextOf(fieldOf(raw, "imageSha256"));
   if (
     rules === undefined ||
@@ -383,7 +383,7 @@ export function parseResolvedStyle(
 function parseMemeItem(raw: unknown): MemeItem | undefined {
   const list = memeItemLists.find((entry) => entry === fieldOf(raw, "list"));
   const key = packNameOf(fieldOf(raw, "key"));
-  const looksLike = plainTextOf(fieldOf(raw, "looksLike"), maxItemTextLength);
+  const looksLike = plainTextOf(fieldOf(raw, "looksLike"), itemTextLimit);
   if (
     list === undefined ||
     key === undefined ||

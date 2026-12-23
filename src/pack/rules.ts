@@ -54,8 +54,8 @@ const itemFields = ["looksLike", "meaning", "image"];
 const imageFields = ["file", "sha256"];
 const pngFilePattern = /^[a-z0-9][a-z0-9-]*\.png$/;
 const sha256Pattern = /^[0-9a-f]{64}$/;
-export const maxStyleRulesLength = 500;
-export const maxItemTextLength = 200;
+export const styleRulesLimit = 500;
+export const itemTextLimit = 200;
 
 export function sha256TextOf(value: unknown): string | undefined {
   return typeof value === "string" && sha256Pattern.test(value)
@@ -257,11 +257,11 @@ function parseStyle(raw: unknown, pack: PackReference): Parsed<MemePackStyle> {
       `Pack ${pack} style has unknown field ${JSON.stringify(unknown)}`,
       `Keep only "rules" and "image" in style of Pack ${pack}.`,
     );
-  const rules = plainTextOf(fieldOf(raw, "rules"), maxStyleRulesLength);
+  const rules = plainTextOf(fieldOf(raw, "rules"), styleRulesLimit);
   if (rules === undefined)
     return refuse(
-      `Pack ${pack} style rules must be 1 to ${String(maxStyleRulesLength)} characters on one line with no control characters`,
-      `Rewrite style.rules in Pack ${pack} as one line of 1 to ${String(maxStyleRulesLength)} characters.`,
+      `Pack ${pack} style rules must be 1 to ${String(styleRulesLimit)} characters on one line with no control characters`,
+      `Rewrite style.rules in Pack ${pack} as one line of 1 to ${String(styleRulesLimit)} characters.`,
     );
   const image = parseImageRef(fieldOf(raw, "image"), pack, "style");
   if (!image.ok) return image;
@@ -286,16 +286,16 @@ function parseMemeItem(
       `Pack ${pack} ${where} has unknown field ${JSON.stringify(unknown)}`,
       `Keep only "looksLike", "meaning" and optional "image" on ${where} in Pack ${pack}.`,
     );
-  const looksLike = plainTextOf(fieldOf(raw, "looksLike"), maxItemTextLength);
+  const looksLike = plainTextOf(fieldOf(raw, "looksLike"), itemTextLimit);
   if (looksLike === undefined)
     return refuse(
-      `Pack ${pack} ${where} looksLike must be 1 to ${String(maxItemTextLength)} characters on one line with no control characters`,
+      `Pack ${pack} ${where} looksLike must be 1 to ${String(itemTextLimit)} characters on one line with no control characters`,
       `Rewrite looksLike for ${where} in Pack ${pack}.`,
     );
-  const meaning = plainTextOf(fieldOf(raw, "meaning"), maxItemTextLength);
+  const meaning = plainTextOf(fieldOf(raw, "meaning"), itemTextLimit);
   if (meaning === undefined)
     return refuse(
-      `Pack ${pack} ${where} meaning must be 1 to ${String(maxItemTextLength)} characters on one line with no control characters`,
+      `Pack ${pack} ${where} meaning must be 1 to ${String(itemTextLimit)} characters on one line with no control characters`,
       `Rewrite meaning for ${where} in Pack ${pack}.`,
     );
   const rawImage = fieldOf(raw, "image");
