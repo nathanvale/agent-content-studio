@@ -1,4 +1,4 @@
-import { fieldOf } from "../settings/rules.ts";
+import { fieldOf } from "../pack/rules.ts";
 
 export const signInFlags = ["--services", "drive", "--drive-scope", "file"];
 export const signInText = `Look at the keep-account Setting's account in gog auth list --json first. If it has no sign-in there, or its scopes show only drive.file, run gog auth add <keep-account> ${signInFlags.join(" ")}. A new sign-in replaces a wider one and narrows it, so to keep that access sign in again with the services and scopes it has now, drive among them.`;

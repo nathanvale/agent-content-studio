@@ -1,0 +1,34 @@
+{
+  "$schema": "urn:agent-content-studio:pack-format:1",
+  "packFormat": 1,
+  "name": "beach-day",
+  "version": 1,
+  "settings": {
+    "characters": {
+      "crab": {
+        "looksLike": "small red crab with one big claw",
+        "meaning": "a stubborn little beachgoer who keeps trying"
+      }
+    },
+    "props": {
+      "beach-umbrella": {
+        "looksLike": "red and white striped beach umbrella",
+        "meaning": "shade and optimism on a sunny shore",
+        "image": {
+          "file": "beach-umbrella.png",
+          "sha256": "8749aff88f2da0bc213dc358d6d015322ff0a08b5244cc65c2d8d096d8d35533"
+        }
+      },
+      "sandcastle-bucket": {
+        "looksLike": "yellow bucket with a chipped rim",
+        "meaning": "ambitious plans built in sand"
+      }
+    },
+    "places": {
+      "low-tide-beach": {
+        "looksLike": "wide flat beach at low tide",
+        "meaning": "an open stretch of wet sand with room to spare"
+      }
+    }
+  }
+}

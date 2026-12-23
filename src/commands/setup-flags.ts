@@ -6,7 +6,7 @@ import type {
   FlagBytes,
   Question,
 } from "../doctor/rules.ts";
-import { fieldOf } from "../settings/rules.ts";
+import { fieldOf } from "../pack/rules.ts";
 import {
   flagOf,
   missingBytes,

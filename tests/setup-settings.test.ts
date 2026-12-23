@@ -10,7 +10,7 @@ import { join } from "node:path";
 import { writeMissingSetting } from "../src/commands/setup-settings.ts";
 import { localChecks } from "../src/doctor/local.ts";
 import type { Check, Question } from "../src/doctor/rules.ts";
-import { fieldOf } from "../src/settings/rules.ts";
+import { fieldOf } from "../src/pack/rules.ts";
 import { FakeCheckout, installedAsLocked } from "./support/fakes/checkout.ts";
 import { skeleton } from "./support/skeleton.ts";
 import { testFolder } from "./support/test-folder.ts";

@@ -3,9 +3,9 @@ import type { MemeImageRecord } from "../catalogue/artifact-record.ts";
 import type { Catalogue } from "../catalogue/catalogue.ts";
 import { decodeStrict, parseStrictJson } from "../catalogue/strict-text.ts";
 import { parseConcept } from "../concept/rules.ts";
-import type { Concept } from "../concept/rules.ts";
+import type { Concept, ReferenceRole } from "../concept/rules.ts";
 import { keepCopyFor, sha256Of } from "../keep/rules.ts";
-import type { KeepCopy } from "../keep/rules.ts";
+import type { KeepCopy, KeepEntry } from "../keep/rules.ts";
 import type { FinalPlan } from "./artifact-final.ts";
 import type { CauseRefused } from "./preflight.ts";
 
@@ -22,7 +22,7 @@ function bytesWith(
 
 function changed(
   key: ArtifactKey,
-  what: "picture" | "Concept",
+  what: "picture" | "Concept" | "reference image",
 ): CauseRefused<"DOMAIN_STATE_UNREADABLE"> {
   return {
     ok: false,
@@ -30,6 +30,12 @@ function changed(
     message: `The ${what} of ${key.text} cannot be read from user state, or it changed after it was saved. Restore it, or start a new Run with meme make plan.`,
   };
 }
+
+type SavedReferenceView = {
+  readonly role: ReferenceRole;
+  readonly sha256: string;
+  readonly path: string;
+};
 
 export function memeImageBytes(
   catalogue: Catalogue,
@@ -48,6 +54,7 @@ type MemeKeepReady = {
   readonly imagePath: string;
   readonly finalPath: string;
   readonly concept: Concept;
+  readonly references: readonly SavedReferenceView[];
   readonly copy: KeepCopy;
   readonly parts: Pick<MemeImageRecord, "kind" | "imageSha256" | "provenance">;
 };
@@ -71,12 +78,31 @@ export function memeKeepPlan(
     return changed(key, "Concept");
   const concept = parseConcept(json.value);
   if (!concept.ok) return changed(key, "Concept");
+  const references: SavedReferenceView[] = [];
+  const extraFiles: KeepEntry[] = [];
+  for (let index = 0; index < provenance.references.length; index += 1) {
+    const reference = provenance.references[index];
+    if (reference === undefined) continue;
+    const savedPath = catalogue.referencePath(key, index + 1);
+    const referenceBytes = bytesWith(catalogue, savedPath, reference.sha256);
+    if (referenceBytes === undefined) return changed(key, "reference image");
+    references.push({
+      role: reference.role,
+      sha256: reference.sha256,
+      path: savedPath,
+    });
+    extraFiles.push({
+      path: `data/references/${String(index + 1)}.png`,
+      bytes: referenceBytes,
+    });
+  }
   const copy = keepCopyFor({
     kind,
     artifact: key.text,
     bytes: saved.bytes,
     sourceText: decoded.text,
     provenance,
+    extraFiles,
   });
   return {
     ok: true,
@@ -84,6 +110,7 @@ export function memeKeepPlan(
     imagePath: catalogue.imagePath(key, preview.stage),
     finalPath: catalogue.imagePath(key, "final"),
     concept: concept.value,
+    references,
     copy,
     parts: { kind, imageSha256, provenance },
   };

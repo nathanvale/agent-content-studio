@@ -2,7 +2,7 @@ import { basename, dirname, resolve } from "node:path";
 import { parseConcept } from "../concept/rules.ts";
 import type { Concept } from "../concept/rules.ts";
 import { sha256Of } from "../keep/rules.ts";
-import type { Parsed } from "../settings/rules.ts";
+import type { Parsed } from "../pack/rules.ts";
 import { readBytes } from "../shared/read-bytes.ts";
 import { decodeStrict, parseStrictJson } from "./strict-text.ts";
 

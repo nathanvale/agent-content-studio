@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import type { KeepCopy } from "../keep/rules.ts";
-import type { Parsed } from "../settings/rules.ts";
+import { sha256TextOf } from "../pack/rules.ts";
+import type { Parsed } from "../pack/rules.ts";
 import { removeKeepAccount } from "../shared/account-text.ts";
 import type { KeepPort } from "../shared/ports.ts";
 import {
@@ -41,7 +42,6 @@ type DriveTools = {
 
 const manifestPath = "manifest-sha256.txt";
 const pendingManifest = `${manifestPath}.pending`;
-const contentHashPattern = /^[0-9a-f]{64}$/;
 const rerun = "the same artifact promote command";
 
 function withAccountHint(repair: string): string {
@@ -282,7 +282,7 @@ export class DriveKeep implements KeepPort {
   }
 
   async find(contentHash: string): Promise<KeptCopy | undefined> {
-    if (!contentHashPattern.test(contentHash)) return undefined;
+    if (sha256TextOf(contentHash) === undefined) return undefined;
     const bag = await this.bagFolder(contentHash);
     if (bag === undefined) return undefined;
     const inside = await this.children(bag.id);
@@ -292,7 +292,7 @@ export class DriveKeep implements KeepPort {
   }
 
   async put(copy: KeepCopy): Promise<KeptCopy> {
-    if (!contentHashPattern.test(copy.contentHash))
+    if (sha256TextOf(copy.contentHash) === undefined)
       throw refusedWith(
         `The Keep copy ${copy.name} has no SHA-256 content hash`,
         "Make the copy with keepCopyFor",

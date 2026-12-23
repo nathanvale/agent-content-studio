@@ -7,7 +7,7 @@ import {
 } from "../doctor/rules.ts";
 import type { CheckReport, FoundProgramExit } from "../doctor/rules.ts";
 import { keepChecks } from "../keep/rules.ts";
-import { fieldOf } from "../settings/rules.ts";
+import { fieldOf } from "../pack/rules.ts";
 import type { SettingRead } from "../settings/rules.ts";
 import { removeAccounts, removeKeepAccount } from "../shared/account-text.ts";
 import { decodeDrive, parseDrive } from "./rules.ts";

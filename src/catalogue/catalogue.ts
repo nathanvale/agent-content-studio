@@ -5,7 +5,7 @@ import type { RunKey, Stage } from "../artifact/rules.ts";
 import { EpisodeGuid, FeedName } from "../episode/rules.ts";
 import type { EpisodeStage } from "../episode/rules.ts";
 import type { StudioSettings } from "../studio/rules.ts";
-import { fieldOf } from "../settings/rules.ts";
+import { fieldOf } from "../pack/rules.ts";
 import { artifactJson, parseArtifact } from "./artifact-record.ts";
 import type { ArtifactRecord } from "./artifact-record.ts";
 import { parseRun, runJson } from "./run-record.ts";
@@ -140,6 +140,13 @@ export class Catalogue {
   }
   imagePath(id: ArtifactKey, stage: Stage): string {
     return join(this.root, "artifacts", `${id.text}.${stage}.png`);
+  }
+  referencePath(id: ArtifactKey, index: number): string {
+    return join(
+      this.root,
+      "artifacts",
+      `${id.text}.reference.${String(index)}.png`,
+    );
   }
   conceptPath(id: ArtifactKey): string {
     return join(this.root, "concepts", `${id.text}.json`);

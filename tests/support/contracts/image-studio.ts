@@ -51,6 +51,7 @@ function requestFor(caption = "Low tide, high hopes"): ImageRequest {
     prompt: "A made-up crab holds a tiny umbrella",
     size: "1024x1536",
     quality: "medium",
+    references: [],
   };
 }
 
@@ -116,6 +117,7 @@ export function drawingImageStudioContract(
         prompt: request.prompt,
         size: request.size,
         quality: request.quality,
+        references: [],
       });
       expect(drawn.usage.usCents).toBeGreaterThan(0);
       expect(port.capabilities.estimateUsCents[request.size]).toBeGreaterThan(

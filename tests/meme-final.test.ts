@@ -207,13 +207,16 @@ test("a picture keeps the Settings recorded when it was made, not today's", asyn
   );
   const before = readFileSync(path, "utf8");
   const recorded = {
-    archetype: "meme-image",
-    packReferences: ["older-pack@3"],
+    archetypes: [{ name: "meme-image", version: 1 }],
+    packs: [{ reference: "older-pack@3", sha256: "a".repeat(64) }],
     profile: "older",
     values: [],
   };
   const changed = before
-    .replace('"packReferences": []', '"packReferences": ["older-pack@3"]')
+    .replace(
+      '"packs": []',
+      `"packs": [{"reference": "older-pack@3", "sha256": "${"a".repeat(64)}"}]`,
+    )
     .replace('"profile": null', '"profile": "older"');
   writeFileSync(path, changed);
   const planned = await planPromoteMeme(studio, `art-${run}`);

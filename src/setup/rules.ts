@@ -6,7 +6,7 @@ import type {
   Fix,
   Question,
 } from "../doctor/rules.ts";
-import { fieldOf } from "../settings/rules.ts";
+import { fieldOf } from "../pack/rules.ts";
 
 const readyStatuses: readonly string[] = ["pass", "warn", "not set up"];
 

@@ -49,8 +49,22 @@ describe("a handed-in Run is never sent to a drawing image Studio", () => {
     const parsedRun = RunKey.parse(run);
     if (!parsedRun.ok) throw new Error(parsedRun.cause);
     const drawFingerprint = planSha256Of(
-      requestFor(parsedRun.value, { ...madeUpConcept, why: null }),
+      requestFor(
+        parsedRun.value,
+        {
+          ...madeUpConcept,
+          why: null,
+          items: { characters: [], props: [], places: [] },
+        },
+        madeUpConcept.scene,
+        [],
+      ),
       { kind: "studio", studio: fake.capabilities.studio },
+      {
+        archetypes: [{ name: "meme-image", version: 1 }],
+        packs: [],
+        items: [],
+      },
     );
     expect(
       await drawing.run([
@@ -238,7 +252,7 @@ describe("hand-in flags are strictly checked", () => {
     const expectedPath = textIn(plan.data, "path");
     expect(existsSync(studio.stateRoot)).toBe(false);
     expect(plan.message).toBe(
-      `Plan: Run ${run} takes a handed-in ${madeUpConcept.size} picture at ${expectedPath} (made with a drawing app, source type digitalCreation). Nothing will be sent and there is no cost. If the folder is not there yet, run the yesCommand once to create it; then save the PNG at ${expectedPath} and run the yesCommand again.`,
+      `Plan: Run ${run} takes a handed-in ${madeUpConcept.size} picture at ${expectedPath} (made with a drawing app, source type digitalCreation). Nothing will be sent and there is no cost. No style was picked. Available Archetypes: beach-ink, beach-paper. If the folder is not there yet, run the yesCommand once to create it; then save the PNG at ${expectedPath} and run the yesCommand again.`,
     );
     const folder = join(studio.stateRoot, "hand-in");
     mkdirSync(folder, { recursive: true });
@@ -306,10 +320,16 @@ describe("HandedInImageStudio handles unreadable or blocked hand-in folders", ()
       const parsedRun = RunKey.parse("run-2026-04-01-02");
       if (!parsedRun.ok) throw new Error(parsedRun.cause);
       const port = new HandedInImageStudio(folder, readBytes);
-      const request = requestFor(parsedRun.value, {
-        ...madeUpConcept,
-        why: null,
-      });
+      const request = requestFor(
+        parsedRun.value,
+        {
+          ...madeUpConcept,
+          why: null,
+          items: { characters: [], props: [], places: [] },
+        },
+        madeUpConcept.scene,
+        [],
+      );
       expect(await port.draw(request, new AbortController().signal)).toEqual({
         kind: "waiting",
         message: `The hand-in folder ${folder} could not be created (EEXIST)`,
@@ -330,10 +350,16 @@ describe("HandedInImageStudio handles unreadable or blocked hand-in folders", ()
       const parsedRun = RunKey.parse("run-2026-04-01-03");
       if (!parsedRun.ok) throw new Error(parsedRun.cause);
       const port = new HandedInImageStudio(folder, readBytes);
-      const request = requestFor(parsedRun.value, {
-        ...madeUpConcept,
-        why: null,
-      });
+      const request = requestFor(
+        parsedRun.value,
+        {
+          ...madeUpConcept,
+          why: null,
+          items: { characters: [], props: [], places: [] },
+        },
+        madeUpConcept.scene,
+        [],
+      );
       expect(await port.draw(request, new AbortController().signal)).toEqual({
         kind: "waiting",
         message: `The hand-in folder ${folder} could not be created (EACCES)`,
@@ -351,10 +377,16 @@ describe("HandedInImageStudio handles unreadable or blocked hand-in folders", ()
     try {
       const parsedRun = RunKey.parse("run-2026-04-01-04");
       if (!parsedRun.ok) throw new Error(parsedRun.cause);
-      const request = requestFor(parsedRun.value, {
-        ...madeUpConcept,
-        why: null,
-      });
+      const request = requestFor(
+        parsedRun.value,
+        {
+          ...madeUpConcept,
+          why: null,
+          items: { characters: [], props: [], places: [] },
+        },
+        madeUpConcept.scene,
+        [],
+      );
       const plainErrorPort = new HandedInImageStudio(folder, readBytes, () => {
         throw new Error("unexpected bug");
       });

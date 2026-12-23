@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { builtInPacks } from "../src/commands/settings.ts";
+import { aSha256 } from "./support/meme.ts";
 import { publishSecret, skeleton } from "./support/skeleton.ts";
 
 function stateFiles(root: string): Record<string, string> {
@@ -62,8 +63,13 @@ describe("AC-02: each Plan prints the resolved Settings with each source Layer, 
       effectClass: "inspect",
       data: {
         settings: {
-          archetype: "audio-overview",
-          packReferences: ["audio-overview@1"],
+          archetypes: [{ name: "audio-overview", version: 1 }],
+          packs: [
+            {
+              reference: "audio-overview@1",
+              sha256: aSha256,
+            },
+          ],
           profile: "draft",
           values: [
             { name: "language", value: "en", layer: "declared-default" },
@@ -228,16 +234,6 @@ describe("AC-12: the built-in Pack loads through the Pack parser", () => {
       ],
       message:
         "Two loaded Packs have the Pack reference audio-overview@1. Keep one of them, or give the changed Pack a new version.",
-    },
-    {
-      label: "two loaded Packs with one Pack reference no Archetype names",
-      packs: [
-        builtInPacks[0],
-        { ...Object(builtInPacks[0]), version: 2 },
-        { ...Object(builtInPacks[0]), version: 2 },
-      ],
-      message:
-        "Two loaded Packs have the Pack reference audio-overview@2. Keep one of them, or give the changed Pack a new version.",
     },
   ])("$label is refused", async ({ packs, message }) => {
     const studio = skeleton({ packs });

@@ -2,14 +2,15 @@ import { join } from "node:path";
 import type { RootedRefusal } from "agent-cli-kernel/rooted-file";
 import { parseStrictJson } from "../catalogue/strict-text.ts";
 import { setupCommand } from "../doctor/rules.ts";
+import { fieldOf } from "../pack/rules.ts";
+import type { Parsed } from "../pack/rules.ts";
 import {
-  fieldOf,
   resolveKeepAccount,
   resolveKeepSetting,
   resolveStudioAccount,
   studioAccountSetting,
 } from "../settings/rules.ts";
-import type { Parsed, SettingRead } from "../settings/rules.ts";
+import type { SettingRead } from "../settings/rules.ts";
 import { settingsOf } from "../setup/rules.ts";
 import { readBytes } from "../shared/read-bytes.ts";
 

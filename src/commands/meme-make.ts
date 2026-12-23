@@ -7,18 +7,21 @@ import type { MemeImageRecord } from "../catalogue/artifact-record.ts";
 import type { Catalogue } from "../catalogue/catalogue.ts";
 import { planSha256Of } from "../concept/rules.ts";
 import { keepEnding, causeFrom, stateText } from "./change-ending.ts";
+import { resolveMemePlan } from "./meme-archetype.ts";
 import {
+  conceptFrom,
   memeMakeFlags,
-  requestFrom,
   resolveImageRunStudio,
 } from "./meme-flags.ts";
 import { runMeme, runBlock } from "./meme-run.ts";
 import type { MemeEnding } from "./meme-run.ts";
 import { artifactState, stateWords } from "./meme-state.ts";
 import {
+  archetypeRefusedStation,
   conceptStation,
   handedInFlagsStation,
   imageStudioStation,
+  itemRefusedStation,
   memeRunStation,
   memeEndingStations,
   runLabelStation,
@@ -29,6 +32,7 @@ import { adapterFor, coordinationCause } from "./preflight.ts";
 import type { CauseRefused } from "./preflight.ts";
 import {
   coordinationStations,
+  packStation,
   partialStation,
   stateUnreadableStation,
   stepStation,
@@ -66,10 +70,18 @@ function answerText(
 type ReadyToAsk =
   | (Pick<
       Parameters<typeof runMeme>[1],
-      "studio" | "imageStudio" | "request" | "requestSha256" | "conceptBytes"
+      | "studio"
+      | "imageStudio"
+      | "composed"
+      | "request"
+      | "requestSha256"
+      | "conceptBytes"
     > & { readonly ok: true })
   | CauseRefused<
       | "DOMAIN_CONCEPT_UNREADABLE"
+      | "DOMAIN_ARCHETYPE_INVALID"
+      | "DOMAIN_ITEM_INVALID"
+      | "DOMAIN_PACK_UNREADABLE"
       | "DOMAIN_RUN_KEY_INVALID"
       | "DOMAIN_HAND_IN_INVALID"
       | "DOMAIN_YES_MISMATCH"
@@ -85,13 +97,14 @@ function readyToAsk(
   given: {
     readonly run: string;
     readonly concept: string;
+    readonly archetype: string | undefined;
     readonly yes: string;
     readonly askedBy: string | undefined;
     readonly madeWith: string | undefined;
     readonly sourceType: string | undefined;
   },
 ): ReadyToAsk {
-  const found = requestFrom(given.run, given.concept, wiring.workingFolder);
+  const found = conceptFrom(given.run, given.concept, wiring.workingFolder);
   if (!found.ok) return found;
   const studio = adapterFor(wiring.ports.imageStudio, "image Studio");
   if (!studio.ok) return studio;
@@ -100,17 +113,29 @@ function readyToAsk(
     sourceType: given.sourceType,
   });
   if (!resolved.ok) return resolved;
-  const requestSha256 = planSha256Of(found.request, resolved.imageStudio);
+  const planned = resolveMemePlan(
+    wiring,
+    found.run,
+    found.concept,
+    given.archetype,
+  );
+  if (!planned.ok) return planned;
+  const requestSha256 = planSha256Of(planned.request, resolved.imageStudio, {
+    archetypes: planned.composed.settings.archetypes,
+    packs: planned.composed.settings.packs,
+    items: planned.composed.items,
+  });
   if (given.yes !== requestSha256)
     return {
       ok: false,
       causeCode: "DOMAIN_YES_MISMATCH",
-      message: `${nothingByCommand(studio.port.capabilities.kind)}: the yes is for a different request. The Concept, the Run key or the picture details are not the ones that were shown.`,
+      message: `${nothingByCommand(studio.port.capabilities.kind)}: the yes is for a different request. The Concept, Archetype, Packs, reference images, Run key or picture details are not the ones that were shown.`,
     };
   const next = {
     studio: studio.port,
     imageStudio: resolved.imageStudio,
-    request: found.request,
+    composed: planned.composed,
+    request: planned.request,
     requestSha256,
     conceptBytes: found.conceptBytes,
   };
@@ -195,6 +220,9 @@ export function memeMake(
     stations: [
       successStation(identity, "The Preview picture is saved."),
       conceptStation(identity),
+      archetypeRefusedStation(identity),
+      itemRefusedStation(identity),
+      packStation(identity),
       memeRunStation(identity),
       handedInFlagsStation(identity),
       requestRefusedStation(identity),
@@ -211,6 +239,9 @@ export function memeMake(
       const refuse = (
         causeCode:
           | "DOMAIN_CONCEPT_UNREADABLE"
+          | "DOMAIN_ARCHETYPE_INVALID"
+          | "DOMAIN_ITEM_INVALID"
+          | "DOMAIN_PACK_UNREADABLE"
           | "DOMAIN_RUN_KEY_INVALID"
           | "DOMAIN_HAND_IN_INVALID"
           | "DOMAIN_YES_MISMATCH"
@@ -231,6 +262,7 @@ export function memeMake(
       const ready = readyToAsk(wiring, catalogue, {
         run: input["--run"],
         concept: input["--concept"],
+        archetype: input["--archetype"],
         yes: input["--yes"],
         askedBy: input["--asked-by"],
         madeWith: input["--made-with"],

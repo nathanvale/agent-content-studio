@@ -3,7 +3,7 @@ import { join } from "node:path";
 import { writeRootedFile } from "agent-cli-kernel/rooted-file";
 import type { RootedWriteResult } from "agent-cli-kernel/rooted-file";
 import type { FixEnding, FixSetting } from "../doctor/rules.ts";
-import { fieldOf } from "../settings/rules.ts";
+import { fieldOf } from "../pack/rules.ts";
 import { settingsOf } from "../setup/rules.ts";
 import { readSettingsLayer } from "./keep-settings.ts";
 

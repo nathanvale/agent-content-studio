@@ -1,5 +1,5 @@
-import type { Parsed, Refused } from "../settings/rules.ts";
-import { fieldOf } from "../settings/rules.ts";
+import { fieldOf } from "../pack/rules.ts";
+import type { Parsed, Refused } from "../pack/rules.ts";
 import { unknownCause } from "../doctor/rules.ts";
 import type { FoundProgramExit } from "../doctor/rules.ts";
 

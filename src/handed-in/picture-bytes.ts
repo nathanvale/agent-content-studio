@@ -1,5 +1,5 @@
 import { crc32, deflateSync, inflateSync } from "node:zlib";
-import type { Parsed, Refused } from "../settings/rules.ts";
+import type { Parsed, Refused } from "../pack/rules.ts";
 import { pictureBytesFor } from "./picture-rules.ts";
 import type { PictureShape } from "./picture-rules.ts";
 

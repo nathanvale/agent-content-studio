@@ -1,4 +1,4 @@
-import { fieldOf } from "../settings/rules.ts";
+import { fieldOf } from "../pack/rules.ts";
 import { readBytes } from "../shared/read-bytes.ts";
 import { lstat, mkdir } from "node:fs/promises";
 import { basename, dirname, join, relative, sep } from "node:path";

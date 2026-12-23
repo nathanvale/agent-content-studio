@@ -8,7 +8,7 @@ import {
 import type { commonCauses } from "agent-cli-kernel";
 import { doctorCommand, runChecks, setupCommand } from "../doctor/rules.ts";
 import type { DoctorReport } from "../doctor/rules.ts";
-import { fieldOf } from "../settings/rules.ts";
+import { fieldOf } from "../pack/rules.ts";
 import { causes } from "./causes.ts";
 import type { Wiring } from "./wiring.ts";
 

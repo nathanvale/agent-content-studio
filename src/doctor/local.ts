@@ -1,5 +1,5 @@
 import { removeAccounts } from "../shared/account-text.ts";
-import { fieldOf } from "../settings/rules.ts";
+import { fieldOf } from "../pack/rules.ts";
 import { unknownCause, unknownReport, setupCommand } from "./rules.ts";
 import type { Check, CheckReport, FixProgram, ProgramExit } from "./rules.ts";
 

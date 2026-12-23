@@ -1,18 +1,18 @@
 import type { Question } from "../doctor/rules.ts";
-
-export type Refused = {
-  readonly ok: false;
-  readonly cause: string;
-  readonly repair: string;
-};
-export type Parsed<T> = { readonly ok: true; readonly value: T } | Refused;
+import {
+  fieldOf,
+  packFields,
+  packSha256Of,
+  parsePackFormat,
+  unknownFieldOf,
+} from "../pack/rules.ts";
+import type { PackReference, Parsed, Refused } from "../pack/rules.ts";
 
 export type SettingRead =
   | { readonly ok: true; readonly value: string }
   | (Refused & { readonly applicability: "setup" | "person" });
 
 type SettingName = "language" | "format" | "length" | "focus";
-export type PackReference = `${string}@${number}`;
 type LayerName = "declared-default" | "user" | "pack" | "run";
 
 type SettingDeclaration =
@@ -28,8 +28,20 @@ type SettingDeclaration =
     };
 
 export type Pack = {
+  readonly kind: "audio";
   readonly reference: PackReference;
+  readonly sha256: string;
   readonly settings: Readonly<Partial<Record<SettingName, string>>>;
+};
+
+export type ArchetypeRecord = {
+  readonly name: string;
+  readonly version: number | null;
+};
+
+export type PackRecord = {
+  readonly reference: PackReference;
+  readonly sha256: string | null;
 };
 
 export type Profile = {
@@ -46,8 +58,8 @@ export type ResolvedSetting = {
 };
 
 export type ResolvedSettings = {
-  readonly archetype: string;
-  readonly packReferences: readonly PackReference[];
+  readonly archetypes: readonly [ArchetypeRecord, ...ArchetypeRecord[]];
+  readonly packs: readonly PackRecord[];
   readonly profile: string | null;
   readonly values: readonly ResolvedSetting[];
 };
@@ -82,18 +94,21 @@ const declarations: Readonly<Record<SettingName, SettingDeclaration>> = {
 
 export type KindSettings = {
   readonly archetype: string;
+  readonly archetypeVersion: number;
   readonly packReferences: readonly PackReference[];
   readonly names: readonly SettingName[];
 };
 
 export const audioOverviewSettings: KindSettings = {
   archetype: "audio-overview",
+  archetypeVersion: 1,
   packReferences: ["audio-overview@1"],
   names: ["language", "format", "length", "focus"],
 };
 
 export const memeImageSettings: KindSettings = {
   archetype: "meme-image",
+  archetypeVersion: 1,
   packReferences: [],
   names: [],
 };
@@ -106,20 +121,6 @@ export const draftProfile: Profile = {
 
 function refuse(cause: string, repair: string): Refused {
   return { ok: false, cause, repair };
-}
-
-export function fieldOf(value: unknown, key: string): unknown {
-  if (typeof value !== "object" || value === null || Array.isArray(value))
-    return undefined;
-  return Object.hasOwn(value, key) ? Reflect.get(value, key) : undefined;
-}
-
-export function unknownFieldOf(
-  value: unknown,
-  known: readonly string[],
-): string | undefined {
-  if (typeof value !== "object" || value === null) return undefined;
-  return Object.keys(value).find((field) => !known.includes(field));
 }
 
 export function settingNameOf(
@@ -177,67 +178,28 @@ function parsePackSettings(
   return { ok: true, value: settings };
 }
 
-const packSchema = `urn:agent-content-studio:pack-format:${String(knownPackFormat)}`;
-
-function parsePackHeader(raw: unknown): Parsed<PackReference> {
-  const format = fieldOf(raw, "packFormat");
-  if (format !== knownPackFormat)
-    return refuse(
-      `The Pack declares packFormat ${JSON.stringify(format ?? null)}, and this release reads only packFormat ${String(knownPackFormat)}`,
-      `Upgrade agent-content-studio to a release that reads that packFormat, or rewrite the Pack as packFormat ${String(knownPackFormat)}.`,
-    );
-  const schema = fieldOf(raw, "$schema");
-  if (schema !== packSchema)
-    return refuse(
-      `The Pack declares $schema ${JSON.stringify(schema ?? null)}, not ${packSchema}`,
-      `Set "$schema" to "${packSchema}" in the Pack file.`,
-    );
-  const name = fieldOf(raw, "name");
-  const version = fieldOf(raw, "version");
-  if (
-    typeof name !== "string" ||
-    !/^[a-z][a-z0-9-]{0,63}$/.test(name) ||
-    typeof version !== "number" ||
-    !Number.isSafeInteger(version) ||
-    version < 1
-  )
-    return refuse(
-      "The Pack has no valid name and version",
-      'Give the Pack a lower-case "name" and a whole-number "version" of 1 or more.',
-    );
-  return { ok: true, value: `${name}@${version}` };
-}
-
-const packFields: readonly string[] = [
-  "$schema",
-  "packFormat",
-  "name",
-  "version",
-  "settings",
-];
-
 export function parsePack(raw: unknown, kind: KindSettings): Parsed<Pack> {
-  const header = parsePackHeader(raw);
+  const header = parsePackFormat(raw);
   if (!header.ok) return header;
-  const unknownField = Object.keys(raw ?? {}).find(
-    (key) => !packFields.includes(key),
-  );
+  const { reference } = header.value;
+  const unknownField = unknownFieldOf(raw, packFields);
   if (unknownField !== undefined) {
     const field = JSON.stringify(unknownField);
     return refuse(
-      `Pack ${header.value} has the field ${field}, which packFormat ${String(knownPackFormat)} does not have`,
-      `Remove ${field} from Pack ${header.value}; a Pack holds only ${packFields.join(", ")}.`,
+      `Pack ${reference} has the field ${field}, which packFormat ${String(knownPackFormat)} does not have`,
+      `Remove ${field} from Pack ${reference}; a Pack holds only ${packFields.join(", ")}.`,
     );
   }
-  const settings = parsePackSettings(
-    header.value,
-    fieldOf(raw, "settings"),
-    kind,
-  );
+  const settings = parsePackSettings(reference, fieldOf(raw, "settings"), kind);
   if (!settings.ok) return settings;
   return {
     ok: true,
-    value: { reference: header.value, settings: settings.value },
+    value: {
+      kind: "audio",
+      reference,
+      sha256: packSha256Of(raw),
+      settings: settings.value,
+    },
   };
 }
 
@@ -260,24 +222,49 @@ function resolveOne(
   packs: readonly Pack[],
   profile: Profile | null,
   kind: KindSettings,
-): ResolvedSetting {
+): Parsed<ResolvedSetting> {
   const fromProfile = profile?.settings[name];
   if (profile !== null && fromProfile !== undefined)
     return {
-      name,
-      value: fromProfile,
-      layer: "run",
-      from: `profile ${profile.name}`,
+      ok: true,
+      value: {
+        name,
+        value: fromProfile,
+        layer: "run",
+        from: `profile ${profile.name}`,
+      },
     };
-  const fromPack = packs.findLast((pack) => pack.settings[name] !== undefined);
-  const packValue = fromPack?.settings[name];
-  if (fromPack !== undefined && packValue !== undefined)
-    return { name, value: packValue, layer: "pack", from: fromPack.reference };
+  const defining = packs.filter((pack) => pack.settings[name] !== undefined);
+  const first = defining[0];
+  if (first !== undefined) {
+    const firstValue = first.settings[name];
+    const conflict = defining.find(
+      (pack) => pack.settings[name] !== firstValue,
+    );
+    if (conflict !== undefined)
+      return refuse(
+        `Packs ${first.reference} and ${conflict.reference} disagree on Setting ${name}`,
+        `Keep one Pack for ${name}, or give both Packs the same ${name}.`,
+      );
+    if (firstValue !== undefined)
+      return {
+        ok: true,
+        value: {
+          name,
+          value: firstValue,
+          layer: "pack",
+          from: first.reference,
+        },
+      };
+  }
   return {
-    name,
-    value: declarations[name].fallback,
-    layer: "declared-default",
-    from: `${kind.archetype} Setting declaration`,
+    ok: true,
+    value: {
+      name,
+      value: declarations[name].fallback,
+      layer: "declared-default",
+      from: `${kind.archetype} Setting declaration`,
+    },
   };
 }
 
@@ -296,20 +283,27 @@ export function resolveSettings(
       "Keep one of them, or give the changed Pack a new version.",
     );
   const composed: Pack[] = [];
-  for (const reference of kind.packReferences) {
+  for (const reference of [...new Set(kind.packReferences)].toSorted()) {
     const pack = packFor(reference, packs, kind);
     if (!pack.ok) return pack;
     composed.push(pack.value);
   }
+  const values: ResolvedSetting[] = [];
+  for (const name of kind.names) {
+    const resolved = resolveOne(name, composed, profile, kind);
+    if (!resolved.ok) return resolved;
+    values.push(resolved.value);
+  }
   return {
     ok: true,
     value: {
-      archetype: kind.archetype,
-      packReferences: composed.map((pack) => pack.reference),
+      archetypes: [{ name: kind.archetype, version: kind.archetypeVersion }],
+      packs: composed.map((pack) => ({
+        reference: pack.reference,
+        sha256: pack.sha256,
+      })),
       profile: profile?.name ?? null,
-      values: kind.names.map((name) =>
-        resolveOne(name, composed, profile, kind),
-      ),
+      values,
     },
   };
 }

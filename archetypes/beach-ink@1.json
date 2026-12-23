@@ -1,0 +1,6 @@
+{
+  "name": "beach-ink",
+  "version": 1,
+  "about": "Thin black ink lines and flat pale colours for beach scenes.",
+  "packs": ["ink-style@1", "beach-day@1"]
+}

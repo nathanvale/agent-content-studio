@@ -29,6 +29,8 @@ export type Wiring = {
   readonly clock: Clock;
   readonly mint: Mint;
   readonly packs: readonly unknown[];
+  readonly archetypes: readonly unknown[];
+  readonly packsFolder: string;
   readonly pollMilliseconds: number;
   readonly checks: (inspect: ProgramRun, files?: FlagBytes) => readonly Check[];
   readonly questions: readonly Question[];

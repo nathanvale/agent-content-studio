@@ -9,7 +9,7 @@ import { setupCommand, timeoutText } from "../doctor/rules.ts";
 import type { SettingRead } from "../settings/rules.ts";
 import { removeKeepAccount } from "../shared/account-text.ts";
 import type { LocalSignIn } from "../shared/local-sign-in.ts";
-import { fieldOf } from "../settings/rules.ts";
+import { fieldOf } from "../pack/rules.ts";
 import { decodeDrive, refusalField, parseDrive } from "./rules.ts";
 import { accountStatusOf, signInFlags, signInText } from "./sign-ins.ts";
 

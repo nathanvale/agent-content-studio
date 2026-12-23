@@ -1,0 +1,15 @@
+{
+  "$schema": "urn:agent-content-studio:pack-format:1",
+  "packFormat": 1,
+  "name": "ink-style",
+  "version": 1,
+  "settings": {
+    "style": {
+      "rules": "thin black ink lines, flat pale colours, cream background",
+      "image": {
+        "file": "ink-style.png",
+        "sha256": "1bcddb5b6c4b6e574675198db91e40cbde7fc5acc8c92333d5a829f0e3740851"
+      }
+    }
+  }
+}

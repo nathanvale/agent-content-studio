@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { cpSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { recordStudioChecks } from "../scripts/record-studio-checks.ts";
-import { fieldOf } from "../src/settings/rules.ts";
+import { fieldOf } from "../src/pack/rules.ts";
 import { studioSignInOutput } from "./support/fakes/studio-checks.ts";
 import { testFolder } from "./support/test-folder.ts";
 

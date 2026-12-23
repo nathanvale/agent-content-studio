@@ -4,7 +4,7 @@ import { handoff, repairAction, words } from "./stations.ts";
 
 export function conceptStation<const I extends string>(identity: I) {
   const repair =
-    "Pass --concept with the path of a readable JSON file that holds only a caption, a scene, a size and, if you like, why it is funny.";
+    "Pass --concept with the path of a readable JSON file that holds only a caption, a scene, a size and, if you like, why it is funny and items.";
   return station(causes, {
     ...words(
       identity,
@@ -14,6 +14,38 @@ export function conceptStation<const I extends string>(identity: I) {
     ),
     commandIdentity: identity,
     causeCode: "DOMAIN_CONCEPT_UNREADABLE",
+    guidance: repairAction(repair),
+  });
+}
+
+export function archetypeRefusedStation<const I extends string>(identity: I) {
+  const repair =
+    "Run archetype list to see available Archetypes, pass a valid --archetype name, or leave --archetype out.";
+  return station(causes, {
+    ...words(
+      identity,
+      "DOMAIN_ARCHETYPE_INVALID",
+      "The chosen Archetype is unknown, broken, has no style, or is a Plain Archetype.",
+      repair,
+    ),
+    commandIdentity: identity,
+    causeCode: "DOMAIN_ARCHETYPE_INVALID",
+    guidance: repairAction(repair),
+  });
+}
+
+export function itemRefusedStation<const I extends string>(identity: I) {
+  const repair =
+    "Run archetype list to check the Archetype's items, keep at most 4 reference images, and keep the finished prompt at most 2000 characters.";
+  return station(causes, {
+    ...words(
+      identity,
+      "DOMAIN_ITEM_INVALID",
+      "The Concept's items, reference image count, or finished prompt length cannot be used with this Archetype.",
+      repair,
+    ),
+    commandIdentity: identity,
+    causeCode: "DOMAIN_ITEM_INVALID",
     guidance: repairAction(repair),
   });
 }

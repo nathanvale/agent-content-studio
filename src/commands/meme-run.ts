@@ -1,19 +1,15 @@
-import {
-  ArtifactKey,
-  artifactKinds,
-  requestKeyFor,
-} from "../artifact/rules.ts";
+import { ArtifactKey, requestKeyFor } from "../artifact/rules.ts";
+import type { ResolvedMeme } from "../archetype/rules.ts";
 import type { MemeImageRecord } from "../catalogue/artifact-record.ts";
 import type { RunRecord } from "../catalogue/run-record.ts";
 import type { Catalogue } from "../catalogue/catalogue.ts";
-import { imageRunStudioChanged } from "../concept/rules.ts";
+import { imageRunStudioChanged, storedReferencesOf } from "../concept/rules.ts";
 import type { ImageRequest, ImageRunStudio } from "../concept/rules.ts";
 import { sha256Of } from "../keep/rules.ts";
 import type { ImageResult, ImageStudioPort } from "../shared/ports.ts";
 import { completedFrom } from "./change-ending.ts";
 import type { EndingCause, NotRun } from "./change-ending.ts";
 import { findRun, runMatchesStudio } from "./meme-state.ts";
-import { settingsFor } from "./settings.ts";
 
 const defaultAskedBy = "me";
 
@@ -50,6 +46,7 @@ type MemePlan = {
   readonly studio: ImageStudioPort;
   readonly imageStudio: ImageRunStudio;
   readonly catalogue: Catalogue;
+  readonly composed: ResolvedMeme;
   readonly request: ImageRequest;
   readonly requestSha256: string;
   readonly conceptBytes: Uint8Array;
@@ -180,9 +177,10 @@ function provenanceFor(
   plan: MemePlan,
   askedBy: string,
   answer: Extract<ImageResult, { readonly kind: "done" }>,
-  settings: MemeImageRecord["provenance"]["settings"],
 ): MemeImageRecord["provenance"] {
   const conceptSha256 = sha256Of(plan.conceptBytes);
+  const { settings, style, items, finishedPrompt } = plan.composed;
+  const references = storedReferencesOf(plan.request.references);
   switch (answer.form) {
     case "drawn": {
       if (plan.studio.capabilities.kind !== "draw")
@@ -196,6 +194,9 @@ function provenanceFor(
         askedBy,
         costUsCents: answer.usage.usCents,
         settings,
+        style,
+        items,
+        references,
       };
     }
     case "handed-in": {
@@ -204,10 +205,14 @@ function provenanceFor(
       return {
         kind: "handed-in",
         conceptSha256,
+        finishedPrompt,
         madeWith: plan.imageStudio.madeWith,
         digitalSourceType: plan.imageStudio.digitalSourceType,
         askedBy,
         settings,
+        style,
+        items,
+        references,
       };
     }
     default: {
@@ -225,20 +230,26 @@ async function savePreview(
 ): Promise<MemeImageRecord> {
   const { catalogue, request, conceptBytes } = plan;
   const key = ArtifactKey.forRun(request.run);
-  const settings = settingsFor(artifactKinds["meme-image"].settings, [], null);
-  if (!settings.ok) throw new Error(`${settings.cause}. ${settings.repair}`);
   const artifact: MemeImageRecord = {
     key,
     kind: "meme-image",
     stage: "preview",
     imageSha256: sha256Of(answer.image),
-    provenance: provenanceFor(plan, askedBy, answer, settings.value),
+    provenance: provenanceFor(plan, askedBy, answer),
     kept: null,
   };
   await transaction.record(
     "record.preview",
     async () => {
       await catalogue.writeBytes(catalogue.conceptPath(key), conceptBytes);
+      for (let index = 0; index < request.references.length; index += 1) {
+        const reference = request.references[index];
+        if (reference !== undefined)
+          await catalogue.writeBytes(
+            catalogue.referencePath(key, index + 1),
+            reference.bytes,
+          );
+      }
       await catalogue.writeBytes(
         catalogue.imagePath(key, "preview"),
         answer.image,
@@ -248,10 +259,19 @@ async function savePreview(
     () => {
       const back = catalogue.artifact(key);
       const bytes = catalogue.readBytes(catalogue.imagePath(key, "preview"));
+      const referencesMatch = request.references.every((reference, index) => {
+        const saved = catalogue.readBytes(
+          catalogue.referencePath(key, index + 1),
+        );
+        return (
+          saved.kind === "read" && sha256Of(saved.bytes) === reference.sha256
+        );
+      });
       return Promise.resolve(
         back.kind === "found" &&
           bytes.kind === "read" &&
-          sha256Of(bytes.bytes) === artifact.imageSha256,
+          sha256Of(bytes.bytes) === artifact.imageSha256 &&
+          referencesMatch,
       );
     },
   );

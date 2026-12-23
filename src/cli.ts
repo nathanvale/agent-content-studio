@@ -17,7 +17,7 @@ import {
 import { programFind } from "./commands/program-find.ts";
 import { studioCli } from "./commands/studio-cli.ts";
 import { studioSignInChecksFor } from "./commands/studio-wiring.ts";
-import { builtInPacks } from "./commands/settings.ts";
+import { builtInArchetypes, builtInPacks } from "./commands/settings.ts";
 import { uuidFrom } from "./commands/uuid.ts";
 import { HandedInImageStudio } from "./handed-in/image-studio.ts";
 import {
@@ -70,6 +70,8 @@ const { contract, setup } = studioCli({
       `urn:uuid:${uuidFrom(Date.now(), crypto.getRandomValues(new Uint8Array(10)))}`,
   },
   packs: builtInPacks,
+  archetypes: builtInArchetypes,
+  packsFolder: join(checkout, "packs"),
   pollMilliseconds: 10_000,
   checks: setupChecksFrom(
     checkoutChecks(checkout, misePath, {

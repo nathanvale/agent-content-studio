@@ -106,8 +106,15 @@ test("the released CLI takes a handed-in PNG from plan through waiting, cleaning
       run,
       caption: concept.caption,
       scene: concept.scene,
+      finishedPrompt: concept.scene,
       size: concept.size,
+      quality: "medium",
       why,
+      archetypes: [{ name: "meme-image", version: 1 }],
+      packs: [],
+      style: null,
+      items: [],
+      references: [],
       path: expectedPath,
       madeWith: "a drawing app",
       digitalSourceType: "digitalCreation",
@@ -371,15 +378,19 @@ test("studioCli with the hand-in Adapter and fake Keep approves and keeps the cl
   expect(JSON.parse(decode(files.get("data/provenance.json")))).toEqual({
     kind: "handed-in",
     conceptSha256: aSha256,
+    finishedPrompt: madeUpConcept.scene,
     madeWith: "a drawing app",
     digitalSourceType: "digitalCreation",
     askedBy: "sam-example",
     settings: {
-      archetype: "meme-image",
-      packReferences: [],
+      archetypes: [{ name: "meme-image", version: 1 }],
+      packs: [],
       profile: null,
       values: [],
     },
+    style: null,
+    items: [],
+    references: [],
   });
   expect(decode(files.get("data/concept.json"))).toContain(why);
 });
