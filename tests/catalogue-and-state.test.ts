@@ -9,7 +9,7 @@ import { causes } from "../src/commands/causes.ts";
 import { builtInPacks } from "../src/commands/settings.ts";
 import { stateReport } from "../src/commands/state-report.ts";
 import { reportIdentity } from "../src/commands/stations.ts";
-import { parsePack } from "../src/settings/rules.ts";
+import { audioOverviewSettings, parsePack } from "../src/settings/rules.ts";
 import { loadedState } from "../src/shared/loaded-state.ts";
 import { FakeStudio } from "./support/fakes/studio.ts";
 import { makePreview, skeleton } from "./support/skeleton.ts";
@@ -155,7 +155,9 @@ describe("input that must fail closed", () => {
       '"version":1',
       '"version":9007199254740993',
     );
-    expect(parsePack(JSON.parse(text))).toMatchObject({ ok: false });
+    expect(parsePack(JSON.parse(text), audioOverviewSettings)).toMatchObject({
+      ok: false,
+    });
   });
 
   test.each([["it's here.md"], ["-dash.md"]])(

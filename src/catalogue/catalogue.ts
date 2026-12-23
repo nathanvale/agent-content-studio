@@ -1,12 +1,18 @@
 import { readdir } from "node:fs/promises";
 import { join } from "node:path";
-import { ArtifactKey, JobKey } from "../artifact/rules.ts";
-import type { Stage } from "../artifact/rules.ts";
+import {
+  ArtifactKey,
+  JobKey,
+  artifactKindOf,
+  artifactKinds,
+} from "../artifact/rules.ts";
+import type { ArtifactKind, Stage } from "../artifact/rules.ts";
 import { EpisodeGuid, FeedName } from "../episode/rules.ts";
 import type { EpisodeStage } from "../episode/rules.ts";
 import type { StudioSettings } from "../studio/rules.ts";
 import { fieldOf, layerNameOf, settingNameOf } from "../settings/rules.ts";
 import type {
+  KindSettings,
   PackReference,
   ResolvedSetting,
   ResolvedSettings,
@@ -34,7 +40,7 @@ type JobRecord = {
   readonly studioSettings: StudioSettings;
 };
 
-type Provenance = {
+type SourceProvenance = {
   readonly sourceName: string;
   readonly sourceSha256: string;
   readonly studio: string;
@@ -46,14 +52,18 @@ type KeptRecord = {
   readonly contentHash: string;
 };
 
+type AudioOverviewParts = {
+  readonly kind: "audio-overview";
+  readonly jobKey: JobKey;
+  readonly audioSha256: string;
+  readonly provenance: SourceProvenance;
+};
+
 export type ArtifactRecord = {
   readonly key: ArtifactKey;
   readonly stage: Stage;
-  readonly jobKey: JobKey;
-  readonly audioSha256: string;
-  readonly provenance: Provenance;
   readonly kept: KeptRecord | null;
-};
+} & AudioOverviewParts;
 
 type EpisodeRecord = {
   readonly feed: FeedName;
@@ -63,8 +73,11 @@ type EpisodeRecord = {
   readonly audioAddress: string;
 };
 
-function parseSetting(raw: unknown): ResolvedSetting | undefined {
-  const name = settingNameOf(textOf(raw, "name") ?? "");
+function parseSetting(
+  raw: unknown,
+  kind: KindSettings,
+): ResolvedSetting | undefined {
+  const name = settingNameOf(textOf(raw, "name") ?? "", kind);
   const layer = layerNameOf(textOf(raw, "layer") ?? "");
   const value = textOf(raw, "value");
   const from = textOf(raw, "from");
@@ -83,7 +96,10 @@ function parseReference(raw: unknown): PackReference | undefined {
     : undefined;
 }
 
-function parseSettings(raw: unknown): ResolvedSettings | undefined {
+function parseSettings(
+  raw: unknown,
+  kind: KindSettings,
+): ResolvedSettings | undefined {
   const archetype = textOf(raw, "archetype");
   const profile = fieldOf(raw, "profile");
   const rawValues = fieldOf(raw, "values");
@@ -95,7 +111,7 @@ function parseSettings(raw: unknown): ResolvedSettings | undefined {
     !Array.isArray(rawReferences)
   )
     return undefined;
-  const values = rawValues.map(parseSetting);
+  const values = rawValues.map((value) => parseSetting(value, kind));
   const packReferences = rawReferences.map(parseReference);
   if (values.includes(undefined) || packReferences.includes(undefined))
     return undefined;
@@ -107,11 +123,17 @@ function parseSettings(raw: unknown): ResolvedSettings | undefined {
   };
 }
 
-function parseProvenance(raw: unknown): Provenance | undefined {
+function parseProvenance(
+  raw: unknown,
+  kind: ArtifactKind,
+): SourceProvenance | undefined {
   const sourceName = textOf(raw, "sourceName");
   const sourceSha256 = textOf(raw, "sourceSha256");
   const studio = textOf(raw, "studio");
-  const settings = parseSettings(fieldOf(raw, "settings"));
+  const settings = parseSettings(
+    fieldOf(raw, "settings"),
+    artifactKinds[kind].settings,
+  );
   if (!sourceName || !sourceSha256 || !studio || !settings) return undefined;
   return { sourceName, sourceSha256, studio, settings };
 }
@@ -124,11 +146,15 @@ function parseKept(raw: unknown): KeptRecord | null | undefined {
 }
 
 function parseArtifact(raw: unknown): ArtifactRecord | undefined {
+  const rawKind = fieldOf(raw, "kind");
+  const kind =
+    rawKind === undefined ? "audio-overview" : artifactKindOf(rawKind);
+  if (kind === undefined) return undefined;
   const key = ArtifactKey.parse(textOf(raw, "key") ?? "");
   const jobKey = JobKey.parse(textOf(raw, "jobKey") ?? "");
   const stage = textOf(raw, "stage");
   const audioSha256 = textOf(raw, "audioSha256");
-  const provenance = parseProvenance(fieldOf(raw, "provenance"));
+  const provenance = parseProvenance(fieldOf(raw, "provenance"), kind);
   const kept = parseKept(fieldOf(raw, "kept"));
   if (
     !key.ok ||
@@ -141,6 +167,7 @@ function parseArtifact(raw: unknown): ArtifactRecord | undefined {
     return undefined;
   return {
     key: key.value,
+    kind,
     jobKey: jobKey.value,
     stage,
     audioSha256,
@@ -285,6 +312,7 @@ export class Catalogue {
       this.artifactPath(record.key),
       jsonBytes({
         key: record.key.text,
+        kind: record.kind,
         stage: record.stage,
         jobKey: record.jobKey.text,
         audioSha256: record.audioSha256,

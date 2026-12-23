@@ -1,4 +1,6 @@
 import { createHash } from "node:crypto";
+import { artifactKinds } from "../artifact/rules.ts";
+import type { ArtifactKind } from "../artifact/rules.ts";
 import type { Check, KeepSetupCheck, Fix } from "../doctor/rules.ts";
 
 type KeepEntry = { readonly path: string; readonly bytes: Uint8Array };
@@ -16,18 +18,20 @@ export function sha256Of(bytes: Uint8Array): string {
 }
 
 export function keepCopyFor(found: {
+  readonly kind: ArtifactKind;
   readonly artifact: string;
-  readonly audio: Uint8Array;
+  readonly bytes: Uint8Array;
   readonly sourceText: string;
   readonly provenance: unknown;
 }): KeepCopy {
+  const paths = artifactKinds[found.kind].keepPaths;
   const payload: readonly KeepEntry[] = [
-    { path: "data/audio.m4a", bytes: found.audio },
+    { path: paths.artifact, bytes: found.bytes },
     {
       path: "data/provenance.json",
       bytes: encoder.encode(`${JSON.stringify(found.provenance, null, 2)}\n`),
     },
-    { path: "data/source.md", bytes: encoder.encode(found.sourceText) },
+    { path: paths.source, bytes: encoder.encode(found.sourceText) },
   ];
   const manifestBytes = encoder.encode(
     payload.map((file) => `${sha256Of(file.bytes)}  ${file.path}\n`).join(""),

@@ -1,4 +1,5 @@
-import type { Parsed, Refused } from "../settings/rules.ts";
+import { audioOverviewSettings } from "../settings/rules.ts";
+import type { KindSettings, Parsed, Refused } from "../settings/rules.ts";
 
 const keyPattern = /^[a-z0-9][a-z0-9-]{2,63}$/;
 
@@ -96,7 +97,7 @@ export function decidePromote(stage: Stage): Parsed<"final"> {
   }
 }
 
-export function decidePublish(stage: Stage): Parsed<"final"> {
+function decideAudioPublish(stage: Stage): Parsed<"final"> {
   switch (stage) {
     case "final":
       return { ok: true, value: "final" };
@@ -111,3 +112,51 @@ export function decidePublish(stage: Stage): Parsed<"final"> {
     }
   }
 }
+
+const artifactKindNames = ["audio-overview"] as const;
+
+export type ArtifactKind = (typeof artifactKindNames)[number];
+
+export function artifactKindOf(raw: unknown): ArtifactKind | undefined {
+  return artifactKindNames.find((name) => name === raw);
+}
+
+export type KindEntry = {
+  readonly settings: KindSettings;
+  readonly studioShape: "queued-job";
+  readonly missingJob: (recorded: JobKey) => Refused;
+  readonly becomesFinal: "made-again";
+  readonly keepPaths: { readonly artifact: string; readonly source: string };
+  readonly decidePublish: (stage: Stage) => Parsed<"final">;
+  readonly plan: {
+    readonly previewText: (source: string, profile: string) => string;
+    readonly finalText: (artifact: ArtifactKey) => string;
+    readonly studioCalls: readonly string[];
+    readonly keepCalls: readonly string[];
+    readonly quota: { readonly studioJobs: number };
+  };
+};
+
+export const artifactKinds = {
+  "audio-overview": {
+    settings: audioOverviewSettings,
+    studioShape: "queued-job",
+    missingJob: (recorded) =>
+      refuse(
+        `The Studio does not list Job ${recorded.text}, which user state records for this request`,
+        "Run the same command again first, because a Studio can list a Job late. If the Job is still not listed, start a new Run: run artifact make without --run, and promote the new Preview.",
+      ),
+    becomesFinal: "made-again",
+    keepPaths: { artifact: "data/audio.m4a", source: "data/source.md" },
+    decidePublish: decideAudioPublish,
+    plan: {
+      previewText: (source, profile) =>
+        `Plan: one Studio Job makes a Preview of ${source} under the ${profile} Profile.`,
+      finalText: (artifact) =>
+        `Plan: one Studio Job makes ${artifact.text} final, then the Keep Port keeps its copy.`,
+      studioCalls: ["create one audio Job", "wait for the Job"],
+      keepCalls: ["put one copy of the audio, Source and Provenance"],
+      quota: { studioJobs: 1 },
+    },
+  },
+} as const satisfies Record<ArtifactKind, KindEntry>;

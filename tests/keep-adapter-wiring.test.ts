@@ -85,8 +85,9 @@ describe("per-run wiring for a Keep Adapter that runs no program", () => {
       const wired = await keepFor(adapter, programs, { current: undefined });
       if (!wired.ok) throw new Error(wired.message);
       const copy = keepCopyFor({
+        kind: "audio-overview",
         artifact: "art-run-client",
-        audio: new TextEncoder().encode("made-up audio bytes"),
+        bytes: new TextEncoder().encode("made-up audio bytes"),
         sourceText: "# Made up\n",
         provenance: { sourceName: "made-up.md" },
       });

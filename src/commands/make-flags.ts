@@ -1,3 +1,4 @@
+import { artifactKinds } from "../artifact/rules.ts";
 import { draftProfile } from "../settings/rules.ts";
 import type { ResolvedSettings } from "../settings/rules.ts";
 import type { CauseRefused } from "./preflight.ts";
@@ -50,7 +51,11 @@ export function previewSource(
       causeCode: "DOMAIN_SOURCE_UNREADABLE",
       message: `${source.cause}. ${source.repair}`,
     };
-  const settings = settingsFor(wiring.packs, draftProfile);
+  const settings = settingsFor(
+    artifactKinds["audio-overview"].settings,
+    wiring.packs,
+    draftProfile,
+  );
   if (!settings.ok)
     return {
       ok: false,

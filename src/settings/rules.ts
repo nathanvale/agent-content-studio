@@ -80,19 +80,16 @@ const declarations: Readonly<Record<SettingName, SettingDeclaration>> = {
   focus: { kind: "text", maxLength: 500, fallback: "" },
 };
 
-const settingNames: readonly SettingName[] = [
-  "language",
-  "format",
-  "length",
-  "focus",
-];
-
-const audioOverviewArchetype = {
-  name: "audio-overview",
-  packReferences: ["audio-overview@1"],
-} as const satisfies {
-  readonly name: string;
+export type KindSettings = {
+  readonly archetype: string;
   readonly packReferences: readonly PackReference[];
+  readonly names: readonly SettingName[];
+};
+
+export const audioOverviewSettings: KindSettings = {
+  archetype: "audio-overview",
+  packReferences: ["audio-overview@1"],
+  names: ["language", "format", "length", "focus"],
 };
 
 export const draftProfile: Profile = {
@@ -111,8 +108,11 @@ export function fieldOf(value: unknown, key: string): unknown {
   return Object.hasOwn(value, key) ? Reflect.get(value, key) : undefined;
 }
 
-export function settingNameOf(key: string): SettingName | undefined {
-  return settingNames.find((name) => name === key);
+export function settingNameOf(
+  key: string,
+  kind: KindSettings,
+): SettingName | undefined {
+  return kind.names.find((name) => name === key);
 }
 
 function checkSettingValue(name: SettingName, value: unknown): string | null {
@@ -137,6 +137,7 @@ function checkSettingValue(name: SettingName, value: unknown): string | null {
 function parsePackSettings(
   reference: PackReference,
   raw: unknown,
+  kind: KindSettings,
 ): Parsed<Partial<Record<SettingName, string>>> {
   if (typeof raw !== "object" || raw === null || Array.isArray(raw))
     return refuse(
@@ -145,11 +146,11 @@ function parsePackSettings(
     );
   const settings: Partial<Record<SettingName, string>> = {};
   for (const [key, value] of Object.entries(raw)) {
-    const name = settingNameOf(key);
+    const name = settingNameOf(key, kind);
     if (name === undefined)
       return refuse(
-        `Pack ${reference} sets ${key}, which the ${audioOverviewArchetype.name} Archetype does not declare`,
-        `Remove ${key} from Pack ${reference}; a Pack may set only ${settingNames.join(", ")}.`,
+        `Pack ${reference} sets ${key}, which the ${kind.archetype} Archetype does not declare`,
+        `Remove ${key} from Pack ${reference}; a Pack may set only ${kind.names.join(", ")}.`,
       );
     const problem = checkSettingValue(name, value);
     if (problem !== null)
@@ -201,7 +202,7 @@ const packFields: readonly string[] = [
   "settings",
 ];
 
-export function parsePack(raw: unknown): Parsed<Pack> {
+export function parsePack(raw: unknown, kind: KindSettings): Parsed<Pack> {
   const header = parsePackHeader(raw);
   if (!header.ok) return header;
   const unknownField = Object.keys(raw ?? {}).find(
@@ -214,7 +215,11 @@ export function parsePack(raw: unknown): Parsed<Pack> {
       `Remove ${field} from Pack ${header.value}; a Pack holds only ${packFields.join(", ")}.`,
     );
   }
-  const settings = parsePackSettings(header.value, fieldOf(raw, "settings"));
+  const settings = parsePackSettings(
+    header.value,
+    fieldOf(raw, "settings"),
+    kind,
+  );
   if (!settings.ok) return settings;
   return {
     ok: true,
@@ -225,11 +230,12 @@ export function parsePack(raw: unknown): Parsed<Pack> {
 function packFor(
   reference: PackReference,
   packs: readonly Pack[],
+  kind: KindSettings,
 ): Parsed<Pack> {
   const pack = packs.find((item) => item.reference === reference);
   return pack === undefined
     ? refuse(
-        `The ${audioOverviewArchetype.name} Archetype names Pack ${reference}, which no loaded Pack provides`,
+        `The ${kind.archetype} Archetype names Pack ${reference}, which no loaded Pack provides`,
         `Restore Pack ${reference} in this release's packs folder.`,
       )
     : { ok: true, value: pack };
@@ -239,6 +245,7 @@ function resolveOne(
   name: SettingName,
   packs: readonly Pack[],
   profile: Profile | null,
+  kind: KindSettings,
 ): ResolvedSetting {
   const fromProfile = profile?.settings[name];
   if (profile !== null && fromProfile !== undefined)
@@ -256,11 +263,12 @@ function resolveOne(
     name,
     value: declarations[name].fallback,
     layer: "declared-default",
-    from: `${audioOverviewArchetype.name} Setting declaration`,
+    from: `${kind.archetype} Setting declaration`,
   };
 }
 
 export function resolveSettings(
+  kind: KindSettings,
   packs: readonly Pack[],
   profile: Profile | null,
 ): Parsed<ResolvedSettings> {
@@ -274,18 +282,20 @@ export function resolveSettings(
       "Keep one of them, or give the changed Pack a new version.",
     );
   const composed: Pack[] = [];
-  for (const reference of audioOverviewArchetype.packReferences) {
-    const pack = packFor(reference, packs);
+  for (const reference of kind.packReferences) {
+    const pack = packFor(reference, packs, kind);
     if (!pack.ok) return pack;
     composed.push(pack.value);
   }
   return {
     ok: true,
     value: {
-      archetype: audioOverviewArchetype.name,
+      archetype: kind.archetype,
       packReferences: composed.map((pack) => pack.reference),
       profile: profile?.name ?? null,
-      values: settingNames.map((name) => resolveOne(name, composed, profile)),
+      values: kind.names.map((name) =>
+        resolveOne(name, composed, profile, kind),
+      ),
     },
   };
 }

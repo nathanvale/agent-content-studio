@@ -24,8 +24,9 @@ const noWrite = () => Promise.reject(new Error("no write in this test"));
 
 function madeUpCopy(artifact = "art-run-drive") {
   return keepCopyFor({
+    kind: "audio-overview",
     artifact,
-    audio: new TextEncoder().encode("made-up audio bytes"),
+    bytes: new TextEncoder().encode("made-up audio bytes"),
     sourceText: "# Made up\n",
     provenance: { sourceName: "made-up.md" },
   });

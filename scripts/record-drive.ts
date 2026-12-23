@@ -387,8 +387,9 @@ async function record(): Promise<number> {
       outputs["get-folder"],
     );
     const copy = keepCopyFor({
+      kind: "audio-overview",
       artifact: `art-record-${crypto.randomUUID().slice(0, 8)}`,
-      audio: new TextEncoder().encode(
+      bytes: new TextEncoder().encode(
         "made-up audio bytes for a gog recording\n",
       ),
       sourceText:

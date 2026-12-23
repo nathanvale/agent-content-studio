@@ -10,7 +10,7 @@ import {
 import { dirname, join } from "node:path";
 import { builtInPacks } from "../src/commands/settings.ts";
 import { uuidFrom } from "../src/commands/uuid.ts";
-import { parsePack } from "../src/settings/rules.ts";
+import { audioOverviewSettings, parsePack } from "../src/settings/rules.ts";
 import { boundedWait } from "./support/bounded-wait.ts";
 import { FakeStudio } from "./support/fakes/studio.ts";
 import { makePreview, skeleton } from "./support/skeleton.ts";
@@ -354,8 +354,12 @@ describe("input contracts fail closed", () => {
           JSON.stringify(schema),
         ),
       );
-      expect(parsePack(pack)).toMatchObject({ ok: false });
-      expect(parsePack(builtInPacks[0])).toMatchObject({ ok: true });
+      expect(parsePack(pack, audioOverviewSettings)).toMatchObject({
+        ok: false,
+      });
+      expect(parsePack(builtInPacks[0], audioOverviewSettings)).toMatchObject({
+        ok: true,
+      });
     },
   );
 });

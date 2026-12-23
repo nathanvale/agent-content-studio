@@ -1,5 +1,5 @@
 import type { ArtifactKey } from "../artifact/rules.ts";
-import { decidePromote } from "../artifact/rules.ts";
+import { artifactKinds, decidePromote } from "../artifact/rules.ts";
 import type { ResolvedSettings } from "../settings/rules.ts";
 import { artifactIn } from "../catalogue/catalogue.ts";
 import type { ArtifactRecord, Catalogue } from "../catalogue/catalogue.ts";
@@ -34,7 +34,11 @@ export function findPreview(
       causeCode: "DOMAIN_ARTIFACT_NOT_PREVIEW",
       message: `${decided.cause}. ${decided.repair}`,
     };
-  const settings = settingsFor(packs, null);
+  const settings = settingsFor(
+    artifactKinds[found.artifact.kind].settings,
+    packs,
+    null,
+  );
   if (!settings.ok)
     return {
       ok: false,

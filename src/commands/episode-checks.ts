@@ -1,4 +1,4 @@
-import { decidePublish } from "../artifact/rules.ts";
+import { artifactKinds } from "../artifact/rules.ts";
 import { FeedName, decideEpisodePublish } from "../episode/rules.ts";
 import { artifactIn } from "../catalogue/catalogue.ts";
 import type { ArtifactRecord, Catalogue } from "../catalogue/catalogue.ts";
@@ -49,7 +49,7 @@ export function findPublishable(
   const found = artifactIn(catalogue, rawId);
   if (!found.ok) return found;
   const artifact = found.artifact;
-  const decided = decidePublish(artifact.stage);
+  const decided = artifactKinds[artifact.kind].decidePublish(artifact.stage);
   if (!decided.ok)
     return {
       ok: false,
