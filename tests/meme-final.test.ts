@@ -247,6 +247,41 @@ test("audio made beside a picture has the Settings, Job and Keep copy it always 
   expect(outcomes[1]).toEqual(outcomes[0]);
 });
 
+test("a Keep copy whose read-back fails gives a resume command with --yes that finishes with one copy", async () => {
+  const keep = new FakeKeep();
+  const studio = skeleton({ keep });
+  const run = await makePicture(studio);
+  const { yes: argv } = await planPromoteMeme(studio, `art-${run}`);
+  const fingerprint = argv[4] ?? "";
+  const originalFind = keep.find.bind(keep);
+  let findCalls = 0;
+  keep.find = (contentHash) => {
+    findCalls += 1;
+    if (findCalls === 2)
+      return Promise.reject(new Error("The Keep Port lost its connection."));
+    return originalFind(contentHash);
+  };
+  const first = await studio.run(argv);
+  const expectedResume = `artifact promote art-${run} --yes ${fingerprint}`;
+  expect(first).toMatchObject({
+    causeCode: "DOMAIN_CHANGE_UNCONFIRMED",
+    message: `Promoting art-${run} is not confirmed: The Keep Port lost its connection. To resume it, run ${expectedResume}.`,
+    repairAction:
+      "Do what the message names first. Only when it names nothing else, run state report to see the change, then run the same artifact promote command with the same key.",
+  });
+  expect(keep.puts.length).toBe(1);
+  const resumePrefix = "To resume it, run ";
+  const start = first.message.indexOf(resumePrefix);
+  const namedCommand = first.message
+    .slice(start + resumePrefix.length)
+    .replace(/\.$/, "")
+    .split(" ");
+  expect(await studio.run(namedCommand)).toMatchObject({
+    causeCode: "SUCCESS_COMPLETED",
+  });
+  expect(keep.puts.length).toBe(1);
+});
+
 test("a meme promote without --yes or with a wrong --yes keeps nothing, and --yes on audio is refused", async () => {
   const studio = skeleton();
   const run = await makePicture(studio);
@@ -254,6 +289,7 @@ test("a meme promote without --yes or with a wrong --yes keeps nothing, and --ye
     {
       causeCode: "DOMAIN_YES_MISMATCH",
       transactionState: "unchanged",
+      message: `This command promoted and kept nothing for art-${run}: approving a meme requires --yes from artifact promote plan art-${run}.`,
     },
   );
   expect(
@@ -267,6 +303,7 @@ test("a meme promote without --yes or with a wrong --yes keeps nothing, and --ye
   ).toMatchObject({
     causeCode: "DOMAIN_YES_MISMATCH",
     transactionState: "unchanged",
+    message: `This command promoted and kept nothing for art-${run}: --yes does not match the Keep copy fingerprint. Run artifact promote plan art-${run} to review it and get a fresh yes.`,
   });
   const audioKey = await makePreview(studio, "run-audio-yes");
   expect(

@@ -109,7 +109,7 @@ describe(`the drive Keep Adapter over ${RecordedDrive.provisional ? "provisional
     const copy = { ...made, files: [...made.files].reverse() };
     const keep = driveKeep(wrong);
     expect(await refusalOf(keep.put(copy))).toMatch(
-      /Drive's md5Checksum for data\/audio\.m4a is f{32}, and the local copy's MD5 is [0-9a-f]{32}\. Run artifact promote again/,
+      /Drive's md5Checksum for data\/audio\.m4a is f{32}, and the local copy's MD5 is [0-9a-f]{32}\. Run the same artifact promote command again/,
     );
     expect(await keep.find(copy.contentHash)).toBeUndefined();
     wrong.heal();
@@ -238,7 +238,7 @@ describe(`the drive Keep Adapter over ${RecordedDrive.provisional ? "provisional
     const drive = new RecordedDrive({ rateLimitUploads: [3] });
     const copy = madeUpCopy();
     expect(await refusalOf(driveKeep(drive).put(copy))).toMatch(
-      /Drive rate limited the Keep Port \(Error: googleapi: Error 429: Rate Limit Exceeded, rateLimitExceeded\)\. Wait a minute, then run artifact promote <artifact> again/,
+      /Drive rate limited the Keep Port \(Error: googleapi: Error 429: Rate Limit Exceeded, rateLimitExceeded\)\. Wait a minute, then run the same artifact promote command again/,
     );
     expect(await driveKeep(drive).find(copy.contentHash)).toBeUndefined();
     const kept = await driveKeep(drive).put(copy);
