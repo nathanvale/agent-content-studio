@@ -31,13 +31,38 @@ function otherFilesIn(folder: string): readonly string[] {
   }
 }
 
+const systemErrorCode = /^E[A-Z0-9]+$/;
+
+function fileSystemErrorCode(error: unknown): string | undefined {
+  const code: unknown = Reflect.get(Object(error), "code");
+  return typeof code === "string" &&
+    code !== "EBADF" &&
+    systemErrorCode.test(code)
+    ? code
+    : undefined;
+}
+
+function folderRepairFor(folder: string, code: string): string {
+  if (code === "EEXIST" || code === "ENOTDIR")
+    return `Remove or move the file blocking ${folder}, then run the same meme make command again.`;
+  if (code === "EACCES" || code === "EPERM")
+    return `Give your user write permission to create ${folder}, then run the same meme make command again.`;
+  return `Fix the problem preventing ${folder} from being created (${code}), then run the same meme make command again.`;
+}
+
 export class HandedInImageStudio implements ImageStudioPort {
   readonly capabilities: HandedInStudioCapabilities;
   private readonly readFile: typeof readBytes;
+  private readonly makeFolder: typeof mkdirSync;
 
-  constructor(folder: string, readFile: typeof readBytes) {
+  constructor(
+    folder: string,
+    readFile: typeof readBytes,
+    makeFolder: typeof mkdirSync = mkdirSync,
+  ) {
     this.capabilities = { kind: "hand-in", folder };
     this.readFile = readFile;
+    this.makeFolder = makeFolder;
   }
 
   look(run: RunKey): Promise<HandedInImageLook> {
@@ -56,9 +81,27 @@ export class HandedInImageStudio implements ImageStudioPort {
         repair: `Save a PNG picture at ${expectedPath}, then run the same meme make command again.`,
       });
     const inspected = this.inspect(request.run);
-    if (inspected.kind === "waiting")
-      mkdirSync(this.capabilities.folder, { recursive: true });
+    if (inspected.kind === "waiting") {
+      const folderProblem = this.ensureFolder();
+      if (folderProblem !== null) return Promise.resolve(folderProblem);
+    }
     return Promise.resolve(inspected);
+  }
+
+  private ensureFolder(): HandedInImageLook | null {
+    const { folder } = this.capabilities;
+    try {
+      this.makeFolder(folder, { recursive: true });
+      return null;
+    } catch (error) {
+      const code = fileSystemErrorCode(error);
+      if (code === undefined) throw error;
+      return {
+        kind: "waiting",
+        message: `The hand-in folder ${folder} could not be created (${code})`,
+        repair: folderRepairFor(folder, code),
+      };
+    }
   }
 
   private inspect(run: RunKey): HandedInImageLook {
