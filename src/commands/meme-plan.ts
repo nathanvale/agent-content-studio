@@ -79,7 +79,7 @@ export function memeMakePlan(wiring: Wiring) {
             causeCode: "SUCCESS_UNCHANGED" satisfies keyof typeof commonCauses,
           },
           {
-            message: `Plan: Run ${run} takes a handed-in ${concept.size} picture at ${path} (made with ${imageStudio.madeWith}, source type ${imageStudio.digitalSourceType}). Nothing will be sent and there is no cost. Save the PNG there, then run meme make with the yesCommand.`,
+            message: `Plan: Run ${run} takes a handed-in ${concept.size} picture at ${path} (made with ${imageStudio.madeWith}, source type ${imageStudio.digitalSourceType}). Nothing will be sent and there is no cost. If the folder is not there yet, run the yesCommand once to create it; then save the PNG at ${path} and run the yesCommand again.`,
             data: {
               run,
               caption: concept.caption,
