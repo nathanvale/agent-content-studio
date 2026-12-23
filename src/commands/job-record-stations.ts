@@ -2,9 +2,10 @@ import { station } from "agent-cli-kernel";
 import { causes } from "./causes.ts";
 import { words } from "./stations.ts";
 
-function jobNotRecordedStation<const I extends string>(identity: I) {
-  const repair =
-    "Start a new Run: run artifact make without --run, and promote the new Preview.";
+function jobNotRecordedStation<const I extends string>(
+  identity: I,
+  repair: string,
+) {
   return station(causes, {
     ...words(
       identity,
@@ -37,10 +38,10 @@ function jobNotListedStation<const I extends string>(
 
 export function jobRecordStations<const I extends string>(
   identity: I,
-  notListedRepair: string,
+  repairs: { readonly notListed: string; readonly notRecorded: string },
 ) {
   return [
-    jobNotListedStation(identity, notListedRepair),
-    jobNotRecordedStation(identity),
+    jobNotListedStation(identity, repairs.notListed),
+    jobNotRecordedStation(identity, repairs.notRecorded),
   ] as const;
 }

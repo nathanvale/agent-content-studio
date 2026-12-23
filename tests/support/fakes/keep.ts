@@ -4,7 +4,10 @@ import type { KeepCopy } from "../../../src/keep/rules.ts";
 import type { KeepPort } from "../../../src/shared/ports.ts";
 import type { KeptCopy } from "./ports.ts";
 
-type Script = { readonly rateLimitPuts?: number };
+type Script = {
+  readonly rateLimitPuts?: number;
+  readonly findsBeforeError?: number;
+};
 
 export class FakeKeep implements KeepPort {
   readonly capabilities = {
@@ -17,8 +20,11 @@ export class FakeKeep implements KeepPort {
   readonly puts: KeepCopy[] = [];
   private readonly kept = new Map<string, KeptCopy>();
   private rateLimited: number;
+  private readonly findsBeforeError: number;
+  private finds = 0;
   constructor(script: Script = {}) {
     this.rateLimited = script.rateLimitPuts ?? 0;
+    this.findsBeforeError = script.findsBeforeError ?? Infinity;
   }
   checks(reports: Partial<Record<KeepSetupCheck, CheckReport>> = {}) {
     const lookOf = (id: KeepSetupCheck) => () => {
@@ -54,6 +60,9 @@ export class FakeKeep implements KeepPort {
   }
   find(contentHash: string): Promise<KeptCopy | undefined> {
     this.calls.push(`find ${contentHash}`);
+    this.finds += 1;
+    if (this.finds > this.findsBeforeError)
+      return Promise.reject(new Error("The Keep Port lost its connection."));
     return Promise.resolve(this.kept.get(contentHash));
   }
 }

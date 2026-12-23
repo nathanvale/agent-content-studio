@@ -10,6 +10,7 @@ type Script = {
   readonly failWithSecret?: boolean;
   readonly answerAddress?: string;
   readonly listedAddress?: string;
+  readonly onPublish?: () => void;
 };
 
 export class FakePublish implements PublishPort {
@@ -47,6 +48,7 @@ export class FakePublish implements PublishPort {
         new Error(`The origin refused the upload signed with ${delivered}.`),
       );
     this.published.push(episode);
+    this.script.onPublish?.();
     const leak = this.script.leakSecretInAddress ? `${delivered}/` : "";
     const done: PublishedEpisode = {
       feed: episode.feed,

@@ -1,6 +1,7 @@
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { writeRootedFile } from "agent-cli-kernel/rooted-file";
+import type { RootedWriteResult } from "agent-cli-kernel/rooted-file";
 import type { FixEnding, FixSetting } from "../doctor/rules.ts";
 import { fieldOf } from "../settings/rules.ts";
 import { settingsOf } from "../setup/rules.ts";
@@ -46,7 +47,24 @@ export function writeSettings(
   );
   return wrote.kind === "written" && settingsMatch(stateRoot, changes)
     ? { kind: "saved" }
-    : { kind: "unwritten", reason: wrote.kind };
+    : { kind: "unwritten", reason: unwrittenReason(wrote) };
+}
+
+function unwrittenReason(wrote: RootedWriteResult): string {
+  switch (wrote.kind) {
+    case "written":
+      return "it was written, and reading it back gave another value";
+    case "missing":
+      return "its folder is missing";
+    case "refused":
+    case "failed":
+    case "unconfirmed":
+      return wrote.message.replace(/\.$/, "");
+    default: {
+      const unhandled: never = wrote;
+      return unhandled;
+    }
+  }
 }
 
 function settingsMatch(

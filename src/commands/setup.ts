@@ -436,11 +436,13 @@ export function setup(
             throw error;
           }),
       );
-      if (outcome.kind !== "ran")
+      if (outcome.kind !== "ran") {
+        const refused = coordinationCause(outcome);
         return refuse(
-          coordinationCause(outcome.kind),
-          `Setup changed nothing: ${outcome.kind}.`,
+          refused.causeCode,
+          `Setup changed nothing. ${refused.message}`,
         );
+      }
       done.said.push(...stopText(outcome, thrown));
       done.stepFailed =
         outcome.workFailed && outcome.storageFailure === undefined;

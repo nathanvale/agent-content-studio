@@ -1,5 +1,6 @@
 import type { Catalogue } from "../catalogue/catalogue.ts";
 import type { ProgramsCapability, RecordedEffect } from "agent-cli-kernel";
+import type { Refusal } from "agent-cli-kernel/addons/state";
 import type { Parsed } from "../settings/rules.ts";
 import type {
   Adapter,
@@ -9,8 +10,9 @@ import type {
   StudioPort,
 } from "../shared/ports.ts";
 import { decideSignIn } from "../studio/rules.ts";
-import type { JobEnding } from "../studio/rules.ts";
 import { admitJob } from "./studio-job.ts";
+import { causeFrom, messageText, stateText } from "./change-ending.ts";
+import type { ChangeEnding } from "./change-ending.ts";
 
 export type CauseRefused<C extends string> = {
   readonly ok: false;
@@ -94,17 +96,37 @@ function resolveKeepAdapter(
   }
 }
 
+async function checked<T>(
+  check: () => Promise<T>,
+): Promise<
+  { readonly ok: true; readonly value: T } | CauseRefused<"DOMAIN_STEP_FAILED">
+> {
+  try {
+    return { ok: true, value: await check() };
+  } catch (error) {
+    return {
+      ok: false,
+      causeCode: "DOMAIN_STEP_FAILED",
+      message: `A check failed before anything changed: ${causeFrom(error).reason}.`,
+    };
+  }
+}
+
 export async function keepFor(
   adapter: Ports["keep"],
   programs: Pick<ProgramsCapability, "inspect" | "domain">,
   effect: KeepEffect,
 ): Promise<
   | { readonly ok: true; readonly port: KeepPort }
-  | CauseRefused<"DOMAIN_ADAPTER_MISSING" | "DOMAIN_KEEP_REFUSED">
+  | CauseRefused<
+      "DOMAIN_ADAPTER_MISSING" | "DOMAIN_KEEP_REFUSED" | "DOMAIN_STEP_FAILED"
+    >
 > {
   const resolved = resolveKeepAdapter(adapter, programs, effect);
   if (!resolved.ok) return resolved;
-  const readiness = await resolved.port.ready();
+  const looked = await checked(() => resolved.port.ready());
+  if (!looked.ok) return looked;
+  const readiness = looked.value;
   return readiness.kind === "ready"
     ? { ok: true, port: resolved.port }
     : {
@@ -116,8 +138,12 @@ export async function keepFor(
 
 async function signInRefusal(
   port: SignInPort,
-): Promise<CauseRefused<"DOMAIN_SIGN_IN_NEEDED"> | null> {
-  const proved = decideSignIn(await port.check());
+): Promise<CauseRefused<
+  "DOMAIN_SIGN_IN_NEEDED" | "DOMAIN_STEP_FAILED"
+> | null> {
+  const looked = await checked(() => port.check());
+  if (!looked.ok) return looked;
+  const proved = decideSignIn(looked.value);
   return proved.ok
     ? null
     : {
@@ -142,6 +168,7 @@ export async function startStudio(
       | "DOMAIN_JOB_NOT_LISTED"
       | "DOMAIN_JOB_NOT_RECORDED"
       | "DOMAIN_STATE_UNREADABLE"
+      | "DOMAIN_STEP_FAILED"
     >
 > {
   const signIn = adapterFor(ports.signIn, "Sign-in");
@@ -150,7 +177,9 @@ export async function startStudio(
   if (!studio.ok) return studio;
   const refused = await signInRefusal(signIn.port);
   if (refused !== null) return refused;
-  const admitted = await admitJob(studio.port, catalogue, request);
+  const looked = await checked(() => admitJob(studio.port, catalogue, request));
+  if (!looked.ok) return looked;
+  const admitted = looked.value;
   if (admitted.kind === "refused")
     return {
       ok: false,
@@ -160,21 +189,22 @@ export async function startStudio(
   return { ok: true, studio: studio.port };
 }
 
-export function endingMessage(
-  ending: JobEnding | undefined,
-  rerun: string,
-): {
+type Ending = Extract<ChangeEnding, { readonly kind: "ended" }>["ending"];
+
+type EndedShort = {
   readonly causeCode:
     | "DOMAIN_JOB_PENDING"
     | "DOMAIN_JOB_FAILED"
     | "DOMAIN_CHANGE_PARTIAL";
   readonly message: string;
-} {
-  switch (ending?.kind) {
+};
+
+function jobEndingMessage(ending: Ending, rerun: string): EndedShort {
+  switch (ending.kind) {
     case "failed":
       return {
         causeCode: "DOMAIN_JOB_FAILED",
-        message: `Studio Job ${ending.job.key.text} failed: ${ending.reason}`,
+        message: `Studio Job ${ending.job.key.text} failed: ${messageText(ending.reason)}.`,
       };
     case "pending":
       return {
@@ -186,10 +216,7 @@ export function endingMessage(
         causeCode: "DOMAIN_CHANGE_PARTIAL",
         message: `Studio Job ${ending.job.key.text} completed, and a later step never started; run ${rerun} to finish it.`,
       };
-    case "refused":
-      return { causeCode: "DOMAIN_CHANGE_PARTIAL", message: ending.message };
     case "unconfirmed":
-    case undefined:
       return {
         causeCode: "DOMAIN_CHANGE_PARTIAL",
         message: `The change stopped before its last step; run ${rerun} to finish it.`,
@@ -201,10 +228,117 @@ export function endingMessage(
   }
 }
 
-export function coordinationCause(
-  kind: string,
-): "DOMAIN_CHANGE_HELD" | "DOMAIN_RUN_UNRESOLVED" | "DOMAIN_STATE_UNAVAILABLE" {
-  if (kind === "held-lock") return "DOMAIN_CHANGE_HELD";
-  if (kind === "unresolved-case") return "DOMAIN_RUN_UNRESOLVED";
-  return "DOMAIN_STATE_UNAVAILABLE";
+export function endingMessage(
+  outcome: Parameters<typeof stateText>[0],
+  result: ChangeEnding,
+  rerun: string,
+): EndedShort {
+  const ended = endedShort(result, rerun);
+  const state = stateText(outcome, ended.message);
+  return { ...ended, message: `${state} ${ended.message}`.trimStart() };
+}
+
+function endedShort(result: ChangeEnding, rerun: string): EndedShort {
+  switch (result.kind) {
+    case "ended":
+      return jobEndingMessage(result.ending, rerun);
+    case "refused":
+      return { causeCode: "DOMAIN_CHANGE_PARTIAL", message: result.message };
+    case "threw":
+      return {
+        causeCode: "DOMAIN_CHANGE_PARTIAL",
+        message: `The change stopped before its last step: ${result.reason}. To finish it, run ${rerun}.`,
+      };
+    case "not-run":
+      return {
+        causeCode: "DOMAIN_CHANGE_PARTIAL",
+        message: `The change stopped before its first step; run ${rerun} to finish it.`,
+      };
+    default: {
+      const unhandled: never = result;
+      return unhandled;
+    }
+  }
+}
+
+export function unchangedRefusal(
+  result: ChangeEnding,
+  nothing: string,
+): {
+  readonly causeCode:
+    | Extract<ChangeEnding, { readonly kind: "refused" }>["causeCode"]
+    | "DOMAIN_STEP_FAILED"
+    | "DOMAIN_STATE_UNAVAILABLE";
+  readonly message: string;
+} {
+  switch (result.kind) {
+    case "refused":
+      return { causeCode: result.causeCode, message: result.message };
+    case "threw":
+      return {
+        causeCode: "DOMAIN_STEP_FAILED",
+        message: `${nothing}: ${result.reason}.`,
+      };
+    case "ended":
+    case "not-run":
+      return { causeCode: "DOMAIN_STATE_UNAVAILABLE", message: `${nothing}.` };
+    default: {
+      const unhandled: never = result;
+      return unhandled;
+    }
+  }
+}
+
+function repairOf(refusal: { readonly repairAction?: string }): string {
+  return refusal.repairAction === undefined ? "" : ` ${refusal.repairAction}`;
+}
+
+export function coordinationCause(refusal: Refusal): {
+  readonly causeCode:
+    | "DOMAIN_CHANGE_HELD"
+    | "DOMAIN_RUN_UNRESOLVED"
+    | "DOMAIN_STATE_UNAVAILABLE";
+  readonly message: string;
+} {
+  switch (refusal.kind) {
+    case "held-lock":
+      return {
+        causeCode: "DOMAIN_CHANGE_HELD",
+        message: `Change ${refusal.operationId} holds a lock this command needs. Wait for it to end, then run this command again.`,
+      };
+    case "busy":
+      return {
+        causeCode: "DOMAIN_CHANGE_HELD",
+        message:
+          "Another command holds a lock this command needs for a moment. Wait a moment, then run this command again.",
+      };
+    case "unresolved-case": {
+      const programs = (refusal.notStarted ?? []).map(
+        ({ effect, program, code }) =>
+          ` Program ${program} could not start for ${effect} (${code}).`,
+      );
+      return {
+        causeCode: "DOMAIN_RUN_UNRESOLVED",
+        message: `Change ${refusal.operationId} never finished, and this command cannot resume it.${programs.join("")}${repairOf(refusal)}`,
+      };
+    }
+    case "unavailable": {
+      const detail = refusal.detail === undefined ? "" : ` (${refusal.detail})`;
+      return {
+        causeCode: "DOMAIN_STATE_UNAVAILABLE",
+        message: `The state folder cannot take a change: ${refusal.reason}${detail}.${repairOf(refusal)}`,
+      };
+    }
+    case "denied":
+    case "approval-lost":
+    case "approval-unavailable":
+      return {
+        causeCode: "DOMAIN_STATE_UNAVAILABLE",
+        message: `The kernel answered ${refusal.kind}, and this command asks for no approval. Report it as a fault in agent-content-studio.`,
+      };
+    default: {
+      const unhandled: never = refusal;
+      return unhandled;
+    }
+  }
 }

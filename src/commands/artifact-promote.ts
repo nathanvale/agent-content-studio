@@ -9,7 +9,7 @@ import { sourceFromBytes } from "../catalogue/source.ts";
 import { keepCopyFor, sha256Of } from "../keep/rules.ts";
 import type { ResolvedSettings } from "../settings/rules.ts";
 import type { KeepPort, StudioPort } from "../shared/ports.ts";
-import type { CompletedJob, JobEnding } from "../studio/rules.ts";
+import type { CompletedJob } from "../studio/rules.ts";
 import { artifactKeyArgument } from "./artifact-plan.ts";
 import { timeoutFlag } from "./make-flags.ts";
 import {
@@ -17,6 +17,7 @@ import {
   endingMessage,
   keepFor,
   startStudio,
+  unchangedRefusal,
 } from "./preflight.ts";
 import type { CauseRefused } from "./preflight.ts";
 
@@ -35,8 +36,15 @@ import {
   studioJobStations,
   successStation,
 } from "./stations.ts";
-import { recordAndWait } from "./studio-job.ts";
+import { jobCoordination, recordAndWait } from "./studio-job.ts";
 import type { Wiring } from "./wiring.ts";
+import {
+  completedFrom,
+  keepEnding,
+  causeFrom,
+  unknownText,
+} from "./change-ending.ts";
+import type { ChangeEnding } from "./change-ending.ts";
 
 const identity = "agent-content-studio.artifact-promote";
 
@@ -82,23 +90,26 @@ async function keepAndRecord(
     sourceText: plan.source.text,
     provenance,
   });
-  let kept = false;
-  const stored = await transaction.record(
-    "keep.copy",
-    async (recorded) => {
-      plan.keepEffect.current = recorded;
-      try {
-        return (await keep.find(copy.contentHash)) ?? (await keep.put(copy));
-      } finally {
-        plan.keepEffect.current = undefined;
-      }
-    },
-    async () => {
-      kept = (await keep.find(copy.contentHash)) !== undefined;
-      return kept;
-    },
+  const kept = await completedFrom<Awaited<ReturnType<KeepPort["put"]>>>(
+    (readBack) =>
+      transaction.record(
+        "keep.copy",
+        async (recorded) => {
+          plan.keepEffect.current = recorded;
+          try {
+            return (
+              (await keep.find(copy.contentHash)) ?? (await keep.put(copy))
+            );
+          } finally {
+            plan.keepEffect.current = undefined;
+          }
+        },
+        readBack,
+      ),
+    async () => (await keep.find(copy.contentHash)) !== undefined,
   );
-  if (!kept) return;
+  if (kept.kind === "unconfirmed") return;
+  const stored = kept.value;
   const record: ArtifactRecord = {
     key,
     stage: "final",
@@ -124,42 +135,28 @@ async function keepAndRecord(
   );
 }
 
-type PromoteRefusal = {
-  readonly causeCode:
-    | "DOMAIN_ARTIFACT_NOT_PREVIEW"
-    | "DOMAIN_STATE_UNREADABLE"
-    | "DOMAIN_JOB_LIMIT_REACHED"
-    | "DOMAIN_SOURCE_CHANGED"
-    | "DOMAIN_SETTINGS_CHANGED"
-    | "DOMAIN_JOB_NOT_LISTED"
-    | "DOMAIN_JOB_NOT_RECORDED";
-  readonly message: string;
-};
-
 async function promote(
   transaction: PromoteRecorder,
   plan: PromotePlan,
-): Promise<{ readonly ending?: JobEnding; readonly refusal?: PromoteRefusal }> {
+): Promise<ChangeEnding> {
   const again = plan.catalogue.artifact(plan.preview.key);
   if (again.kind !== "found")
     return {
-      refusal: {
-        causeCode: "DOMAIN_STATE_UNREADABLE",
-        message: `The record of ${plan.preview.key.text} cannot be read inside its lock. Repair the record that state report names, then run artifact promote ${plan.preview.key.text} again.`,
-      },
+      kind: "refused",
+      causeCode: "DOMAIN_STATE_UNREADABLE",
+      message: `The record of ${plan.preview.key.text} cannot be read inside its lock. Repair the record that state report names, then run artifact promote ${plan.preview.key.text} again.`,
     };
   if (again.value.stage === "final")
     return {
-      refusal: {
-        causeCode: "DOMAIN_ARTIFACT_NOT_PREVIEW",
-        message: `${plan.preview.key.text} became final while this command waited for its lock. Publish it with episode publish ${plan.preview.key.text} --feed <name>.`,
-      },
+      kind: "refused",
+      causeCode: "DOMAIN_ARTIFACT_NOT_PREVIEW",
+      message: `${plan.preview.key.text} became final while this command waited for its lock. Publish it with episode publish ${plan.preview.key.text} --feed <name>.`,
     };
   const ending = await recordAndWait(transaction, plan);
-  if (ending.kind === "refused") return { ending, refusal: ending };
+  if (ending.kind === "refused") return ending;
   if (ending.kind === "completed")
     await keepAndRecord(transaction, plan, ending.job);
-  return { ending };
+  return { kind: "ended", ending };
 }
 
 function sourceOf(
@@ -221,10 +218,12 @@ export function artifactPromote(
       signInStation(identity),
       sourceChangedStation(identity),
       settingsChangedStation(identity),
-      ...jobRecordStations(
-        identity,
-        "Run the same command again first, because a Studio can list a Job late. If the Job is still not listed, start a new Run: run artifact make without --run, and promote the new Preview.",
-      ),
+      ...jobRecordStations(identity, {
+        notListed:
+          "Run the same command again first, because a Studio can list a Job late. If the Job is still not listed, start a new Run: run artifact make without --run, and promote the new Preview.",
+        notRecorded:
+          "Start a new Run: run artifact make without --run, and promote the new Preview.",
+      }),
       ...studioJobStations(identity, {
         rerun: "artifact promote <artifact>",
         failedRepair:
@@ -246,6 +245,7 @@ export function artifactPromote(
           | "DOMAIN_JOB_NOT_LISTED"
           | "DOMAIN_JOB_NOT_RECORDED"
           | "DOMAIN_JOB_LIMIT_REACHED"
+          | "DOMAIN_STEP_FAILED"
           | "DOMAIN_CHANGE_HELD"
           | "DOMAIN_RUN_UNRESOLVED"
           | "DOMAIN_STATE_UNAVAILABLE",
@@ -277,55 +277,46 @@ export function artifactPromote(
         settings,
       });
       if (!start.ok) return refuse(start.causeCode, start.message);
-      let promoted: Awaited<ReturnType<typeof promote>> = {};
+      const work = keepEnding<ChangeEnding>(causeFrom);
       const outcome = await state.transaction(
         context.state,
         {
           command: identity,
-          scope: {
-            resources: [
-              { resource: "artifact", key: key.text },
-              { resource: "studio", key: start.studio.capabilities.studio },
-            ],
-          },
+          scope: jobCoordination(key, start.studio),
           facts: { artifact: key.text },
           supersedeUnresolved: true,
         },
-        async (transaction) => {
-          promoted = await promote(transaction, {
-            studio: start.studio,
-            keep: keep.port,
-            keepEffect,
-            catalogue,
-            wiring,
-            preview,
-            requestKey,
-            source,
-            settings,
-            timeoutSeconds: input["--timeout"],
-            signal: context.signal,
-          });
-        },
+        (transaction) =>
+          work.run(() =>
+            promote(transaction, {
+              studio: start.studio,
+              keep: keep.port,
+              keepEffect,
+              catalogue,
+              wiring,
+              preview,
+              requestKey,
+              source,
+              settings,
+              timeoutSeconds: input["--timeout"],
+              signal: context.signal,
+            }),
+          ),
       );
-      if (outcome.kind !== "ran")
-        return refuse(
-          coordinationCause(outcome.kind),
-          `Nothing was promoted for ${key.text}: ${outcome.kind}.`,
-        );
+      const nothing = `Nothing was promoted for ${key.text}`;
+      if (outcome.kind !== "ran") {
+        const refused = coordinationCause(outcome);
+        return refuse(refused.causeCode, `${nothing}. ${refused.message}`);
+      }
+      const rerun = `artifact promote ${key.text}`;
       const proof = outcome.proof;
       const facts = { idempotencyKey: key.text };
-      if (proof.transactionState === "unchanged")
-        return promoted.refusal
-          ? refuse(promoted.refusal.causeCode, promoted.refusal.message)
-          : refuse(
-              "DOMAIN_STATE_UNAVAILABLE",
-              `Nothing was promoted for ${key.text}.`,
-            );
+      if (proof.transactionState === "unchanged") {
+        const refused = unchangedRefusal(work.result(), nothing);
+        return refuse(refused.causeCode, refused.message);
+      }
       if (proof.transactionState === "partially-completed") {
-        const ended = endingMessage(
-          promoted.ending,
-          `artifact promote ${key.text}`,
-        );
+        const ended = endingMessage(outcome, work.result(), rerun);
         return context.result(
           { commandIdentity: identity, causeCode: ended.causeCode },
           {
@@ -340,7 +331,7 @@ export function artifactPromote(
         return context.result(
           { commandIdentity: identity, causeCode: "DOMAIN_CHANGE_UNCONFIRMED" },
           {
-            message: `Promoting ${key.text} is not confirmed; run artifact promote ${key.text} again to resume it.`,
+            message: `Promoting ${key.text} ${unknownText(outcome, work.result(), rerun)}`,
             data: null,
             transaction: proof,
             ...facts,

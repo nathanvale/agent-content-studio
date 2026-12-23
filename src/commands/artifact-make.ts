@@ -12,9 +12,13 @@ import type { Source } from "../catalogue/source.ts";
 import { sha256Of } from "../keep/rules.ts";
 import type { ResolvedSettings } from "../settings/rules.ts";
 import type { StudioPort } from "../shared/ports.ts";
-import type { JobEnding } from "../studio/rules.ts";
 import { previewSource, sourceFlag, timeoutFlag } from "./make-flags.ts";
-import { coordinationCause, endingMessage, startStudio } from "./preflight.ts";
+import {
+  coordinationCause,
+  endingMessage,
+  startStudio,
+  unchangedRefusal,
+} from "./preflight.ts";
 import { jobRecordStations } from "./job-record-stations.ts";
 import {
   adapterStation,
@@ -29,8 +33,10 @@ import {
   studioJobStations,
   successStation,
 } from "./stations.ts";
-import { recordAndWait } from "./studio-job.ts";
+import { jobCoordination, recordAndWait } from "./studio-job.ts";
 import type { Wiring } from "./wiring.ts";
+import { keepEnding, causeFrom, unknownText } from "./change-ending.ts";
+import type { ChangeEnding } from "./change-ending.ts";
 
 const identity = "agent-content-studio.artifact-make";
 
@@ -48,29 +54,35 @@ type MakeRecorder = {
   ): Promise<T>;
 };
 
-type MakeRefusal = {
-  readonly causeCode:
-    | "DOMAIN_ARTIFACT_NOT_PREVIEW"
-    | "DOMAIN_STATE_UNREADABLE"
-    | "DOMAIN_JOB_LIMIT_REACHED"
-    | "DOMAIN_SOURCE_CHANGED"
-    | "DOMAIN_SETTINGS_CHANGED"
-    | "DOMAIN_JOB_NOT_LISTED"
-    | "DOMAIN_JOB_NOT_RECORDED";
-  readonly message: string;
-};
+type MakeRefusal = Extract<ChangeEnding, { readonly kind: "refused" }>;
 
 function makeBlock(catalogue: Catalogue, key: ArtifactKey): MakeRefusal | null {
   const found = catalogue.artifact(key);
   if (found.kind === "unreadable")
-    return { causeCode: "DOMAIN_STATE_UNREADABLE", message: found.reason };
+    return {
+      kind: "refused",
+      causeCode: "DOMAIN_STATE_UNREADABLE",
+      message: found.reason,
+    };
   const decided = decideMake(found.kind === "found" ? found.value.stage : null);
   return decided.ok
     ? null
     : {
+        kind: "refused",
         causeCode: "DOMAIN_ARTIFACT_NOT_PREVIEW",
         message: `${key.text}: ${decided.cause}. ${decided.repair}`,
       };
+}
+
+function jobMismatch(causeCode: string, run: RunKey): string | undefined {
+  switch (causeCode) {
+    case "DOMAIN_JOB_NOT_LISTED":
+      return `The Studio does not list the Job of Run ${run.text}`;
+    case "DOMAIN_JOB_NOT_RECORDED":
+      return `The Studio lists a Job for Run ${run.text} that user state does not record`;
+    default:
+      return undefined;
+  }
 }
 
 function jobRefusalMessage(
@@ -79,11 +91,12 @@ function jobRefusalMessage(
   refusal: { readonly causeCode: string; readonly message: string },
 ): string {
   const key = ArtifactKey.forRun(run);
+  const mismatch = jobMismatch(refusal.causeCode, run);
   const recorded = catalogue.artifact(key);
-  return refusal.causeCode === "DOMAIN_JOB_NOT_LISTED" &&
+  return mismatch !== undefined &&
     recorded.kind === "found" &&
     recorded.value.stage === "preview"
-    ? `The Studio does not list the Job of Run ${run.text}, and Preview ${key.text} is already recorded for that Run. Run artifact promote ${key.text} to use it; start a new Run with artifact make without --run only to make another Preview.`
+    ? `${mismatch}, and Preview ${key.text} is already recorded for that Run. Run artifact promote ${key.text} to use it; start a new Run with artifact make without --run only to make another Preview.`
     : refusal.message;
 }
 
@@ -100,13 +113,13 @@ async function makePreview(
     readonly timeoutSeconds: number | undefined;
     readonly signal: AbortSignal;
   },
-): Promise<{ readonly ending?: JobEnding; readonly refusal?: MakeRefusal }> {
+): Promise<ChangeEnding> {
   const { catalogue, key, source } = found;
   const blocked = makeBlock(catalogue, key);
-  if (blocked !== null) return { refusal: blocked };
+  if (blocked !== null) return blocked;
   const ending = await recordAndWait(transaction, found);
-  if (ending.kind === "refused") return { ending, refusal: ending };
-  if (ending.kind !== "completed") return { ending };
+  if (ending.kind === "refused") return ending;
+  if (ending.kind !== "completed") return { kind: "ended", ending };
   const audio = ending.job.audio;
   const audioSha256 = sha256Of(audio);
   await transaction.record(
@@ -142,7 +155,7 @@ async function makePreview(
       );
     },
   );
-  return { ending };
+  return { kind: "ended", ending };
 }
 
 export function artifactMake(
@@ -193,10 +206,12 @@ export function artifactMake(
       sourceStation(identity),
       sourceChangedStation(identity),
       settingsChangedStation(identity),
-      ...jobRecordStations(
-        identity,
-        "If state report shows a Preview for this Run, promote it with artifact promote. Otherwise run the same command again first, because a Studio can list a Job late. If the Job is still not listed, start a new Run: run artifact make without --run, and promote the new Preview.",
-      ),
+      ...jobRecordStations(identity, {
+        notListed:
+          "If state report shows a Preview for this Run, promote it with artifact promote. Otherwise run the same command again first, because a Studio can list a Job late. If the Job is still not listed, start a new Run: run artifact make without --run, and promote the new Preview.",
+        notRecorded:
+          "If state report shows a Preview for this Run, promote it with artifact promote. Otherwise start a new Run: run artifact make without --run, and promote the new Preview.",
+      }),
       runKeyStation(identity),
       packStation(identity),
       notPreviewStation(identity),
@@ -222,6 +237,7 @@ export function artifactMake(
           | "DOMAIN_ARTIFACT_NOT_PREVIEW"
           | "DOMAIN_STATE_UNREADABLE"
           | "DOMAIN_JOB_LIMIT_REACHED"
+          | "DOMAIN_STEP_FAILED"
           | "DOMAIN_CHANGE_HELD"
           | "DOMAIN_RUN_UNRESOLVED"
           | "DOMAIN_STATE_UNAVAILABLE",
@@ -251,56 +267,47 @@ export function artifactMake(
           start.causeCode,
           jobRefusalMessage(catalogue, run.value, start),
         );
-      let made: Awaited<ReturnType<typeof makePreview>> = {};
+      const work = keepEnding<ChangeEnding>(causeFrom);
       const outcome = await state.transaction(
         context.state,
         {
           command: identity,
-          scope: {
-            resources: [
-              { resource: "artifact", key: key.text },
-              { resource: "studio", key: start.studio.capabilities.studio },
-            ],
-          },
+          scope: jobCoordination(key, start.studio),
           facts: { run: run.value.text, artifact: key.text },
           supersedeUnresolved: true,
         },
-        async (transaction) => {
-          made = await makePreview(transaction, {
-            studio: start.studio,
-            catalogue,
-            wiring,
-            key,
-            requestKey,
-            source,
-            settings,
-            timeoutSeconds: input["--timeout"],
-            signal: context.signal,
-          });
-        },
+        (transaction) =>
+          work.run(() =>
+            makePreview(transaction, {
+              studio: start.studio,
+              catalogue,
+              wiring,
+              key,
+              requestKey,
+              source,
+              settings,
+              timeoutSeconds: input["--timeout"],
+              signal: context.signal,
+            }),
+          ),
       );
-      if (outcome.kind !== "ran")
-        return refuse(
-          coordinationCause(outcome.kind),
-          `Nothing was made for Run ${run.value.text}: ${outcome.kind}.`,
-        );
+      const nothing = `Nothing was made for Run ${run.value.text}`;
+      if (outcome.kind !== "ran") {
+        const refused = coordinationCause(outcome);
+        return refuse(refused.causeCode, `${nothing}. ${refused.message}`);
+      }
+      const rerun = `artifact make --source ${shellWord(input["--source"])} --run ${run.value.text}`;
       const proof = outcome.proof;
       const facts = { idempotencyKey: run.value.text };
-      if (proof.transactionState === "unchanged")
-        return made.refusal
-          ? refuse(
-              made.refusal.causeCode,
-              jobRefusalMessage(catalogue, run.value, made.refusal),
-            )
-          : refuse(
-              "DOMAIN_STATE_UNAVAILABLE",
-              `Nothing was made for Run ${run.value.text}.`,
-            );
-      if (proof.transactionState === "partially-completed") {
-        const ended = endingMessage(
-          made.ending,
-          `artifact make --source ${shellWord(input["--source"])} --run ${run.value.text}`,
+      if (proof.transactionState === "unchanged") {
+        const refused = unchangedRefusal(work.result(), nothing);
+        return refuse(
+          refused.causeCode,
+          jobRefusalMessage(catalogue, run.value, refused),
         );
+      }
+      if (proof.transactionState === "partially-completed") {
+        const ended = endingMessage(outcome, work.result(), rerun);
         return context.result(
           { commandIdentity: identity, causeCode: ended.causeCode },
           {
@@ -315,7 +322,7 @@ export function artifactMake(
         return context.result(
           { commandIdentity: identity, causeCode: "DOMAIN_CHANGE_UNCONFIRMED" },
           {
-            message: `Run ${run.value.text} is not confirmed; run artifact make --source ${shellWord(input["--source"])} --run ${run.value.text} again to resume it.`,
+            message: `Run ${run.value.text} ${unknownText(outcome, work.result(), rerun)}`,
             data: null,
             transaction: proof,
             ...facts,

@@ -38,6 +38,7 @@ export class FakeStudio implements StudioPort {
   listing: "listed" | "unlisted" = "listed";
   onTick: (() => void) | undefined;
   findsBeforeUnlisting: number | undefined;
+  findError: { finds: number; readonly text: string } | undefined;
   private createGate:
     | { readonly reached: () => void; readonly released: Promise<void> }
     | undefined;
@@ -86,6 +87,10 @@ export class FakeStudio implements StudioPort {
     this.onTick?.();
   }
 
+  holdJobs(): void {
+    for (const held of this.jobs.values()) held.ticks = 0;
+  }
+
   giveEveryJobAnotherKey(): void {
     for (const held of this.jobs.values()) {
       this.serial += 1;
@@ -132,6 +137,11 @@ export class FakeStudio implements StudioPort {
 
   findJob(requestKey: string): Promise<Job | undefined> {
     this.calls.push(`findJob ${requestKey}`);
+    if (this.findError !== undefined) {
+      if (this.findError.finds === 0)
+        return Promise.reject(new Error(this.findError.text));
+      this.findError.finds -= 1;
+    }
     if (this.findsBeforeUnlisting !== undefined) {
       if (this.findsBeforeUnlisting === 0) this.listing = "unlisted";
       else this.findsBeforeUnlisting -= 1;

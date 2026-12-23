@@ -32,6 +32,8 @@ import {
   withdrawnStation,
 } from "./stations.ts";
 import type { Wiring } from "./wiring.ts";
+import { keepEnding, causeFrom, stateText } from "./change-ending.ts";
+import type { NotRun, EndingCause } from "./change-ending.ts";
 
 const identity = "agent-content-studio.episode-publish";
 const publishRerun = "episode publish <artifact> --feed <name>";
@@ -90,34 +92,77 @@ async function guidOnce(
   return adopted.value;
 }
 
+type PublishResult =
+  | NotRun
+  | EndingCause
+  | { readonly kind: "withheld" }
+  | { readonly kind: "guid-unreadable"; readonly reason: string }
+  | { readonly kind: "credential-missing"; readonly message: string }
+  | { readonly kind: "address-refused"; readonly message: string }
+  | { readonly kind: "published"; readonly guid: EpisodeGuid };
+
+class CatalogueStepError extends Error {}
+
+async function catalogueStep<T>(step: () => Promise<T>): Promise<T> {
+  try {
+    return await step();
+  } catch (error) {
+    throw new CatalogueStepError(causeFrom(error).reason, { cause: error });
+  }
+}
+
+function publishThrew(error: unknown): PublishResult {
+  return error instanceof CatalogueStepError
+    ? causeFrom(error)
+    : { kind: "withheld" };
+}
+
+function stopReason(result: PublishResult): string {
+  switch (result.kind) {
+    case "threw":
+      return `${result.reason}.`;
+    case "withheld":
+      return "a step failed, and its error text is not shown because it can hold a Credential.";
+    case "credential-missing":
+    case "address-refused":
+      return result.message;
+    case "not-run":
+    case "guid-unreadable":
+    case "published":
+      return "a step did not confirm.";
+    default: {
+      const unhandled: never = result;
+      return unhandled;
+    }
+  }
+}
+
 async function publishEpisode(
   transaction: PublishRecorder,
   plan: EpisodePlan,
-): Promise<{
-  readonly guid?: EpisodeGuid;
-  readonly missing?: string;
-  readonly unreadable?: string;
-  readonly addressRefused?: string;
-}> {
+): Promise<PublishResult> {
   const { catalogue, publish, feed, key } = plan;
   const stored = catalogue.guid(feed, key);
-  if (stored.kind === "unreadable") return { unreadable: stored.reason };
-  const guid = await transaction.record(
-    "episode.guid",
-    () => guidOnce(plan, stored.kind === "found" ? stored.value : null),
-    (kept) => {
-      const back = catalogue.guid(feed, key);
-      return Promise.resolve(
-        back.kind === "found" && back.value.text === kept.text,
-      );
-    },
+  if (stored.kind === "unreadable")
+    return { kind: "guid-unreadable", reason: stored.reason };
+  const guid = await catalogueStep(() =>
+    transaction.record(
+      "episode.guid",
+      () => guidOnce(plan, stored.kind === "found" ? stored.value : null),
+      (kept) => {
+        const back = catalogue.guid(feed, key);
+        return Promise.resolve(
+          back.kind === "found" && back.value.text === kept.text,
+        );
+      },
+    ),
   );
   const granted = await grantFor(plan.credentials, publish);
-  if (!granted.ok) return { guid, missing: granted.message };
-  let addressRefused: string | undefined;
-  await transaction.record(
+  if (!granted.ok)
+    return { kind: "credential-missing", message: granted.message };
+  return transaction.record(
     "feed.publish",
-    async () => {
+    async (): Promise<PublishResult> => {
       const published =
         (await publish.find(feed, guid)) ??
         (await publish.publish(
@@ -125,17 +170,21 @@ async function publishEpisode(
           granted.grant,
         ));
       const address = decideAudioAddress(published.audioAddress);
-      if (!address.ok) {
-        addressRefused = `${address.cause}. ${address.repair}`;
-        return;
-      }
-      await catalogue.writeEpisode({
-        feed,
-        artifactKey: key,
-        guid,
-        stage: "published",
-        audioAddress: address.value,
-      });
+      if (!address.ok)
+        return {
+          kind: "address-refused",
+          message: `${address.cause}. ${address.repair}`,
+        };
+      await catalogueStep(() =>
+        catalogue.writeEpisode({
+          feed,
+          artifactKey: key,
+          guid,
+          stage: "published",
+          audioAddress: address.value,
+        }),
+      );
+      return { kind: "published", guid };
     },
     async () => {
       const listed = await publish.find(feed, guid);
@@ -152,7 +201,6 @@ async function publishEpisode(
       );
     },
   );
-  return addressRefused === undefined ? { guid } : { guid, addressRefused };
 }
 
 type Publishable = Extract<
@@ -273,7 +321,7 @@ export function episodePublish(
       const ready = await readyToPublish(wiring, catalogue, checked);
       if (!ready.ok) return refuse(ready.causeCode, ready.message);
       const episodeKey = `${feed.text}/${artifact.key.text}`;
-      let done: Awaited<ReturnType<typeof publishEpisode>> = {};
+      const work = keepEnding<PublishResult>(publishThrew);
       const outcome = await state.transaction(
         context.state,
         {
@@ -282,53 +330,57 @@ export function episodePublish(
           facts: { feed: feed.text, artifact: artifact.key.text },
           supersedeUnresolved: true,
         },
-        async (transaction) => {
-          done = await publishEpisode(transaction, {
-            catalogue,
-            publish: ready.publish,
-            credentials: ready.credentials,
-            feed,
-            key: artifact.key,
-            title:
-              artifact.provenance.sourceName.replace(/\.[^.]*$/, "") ||
-              artifact.key.text,
-            audio: ready.audio,
-            mint: () => wiring.mint.episodeGuid(),
-          });
-        },
+        (transaction) =>
+          work.run(() =>
+            publishEpisode(transaction, {
+              catalogue,
+              publish: ready.publish,
+              credentials: ready.credentials,
+              feed,
+              key: artifact.key,
+              title:
+                artifact.provenance.sourceName.replace(/\.[^.]*$/, "") ||
+                artifact.key.text,
+              audio: ready.audio,
+              mint: () => wiring.mint.episodeGuid(),
+            }),
+          ),
       );
-      if (outcome.kind !== "ran")
-        return refuse(
-          coordinationCause(outcome.kind),
-          `Nothing was published for ${episodeKey}: ${outcome.kind}.`,
-        );
+      const nothing = `Nothing was published for ${episodeKey}`;
+      if (outcome.kind !== "ran") {
+        const refused = coordinationCause(outcome);
+        return refuse(refused.causeCode, `${nothing}. ${refused.message}`);
+      }
+      const done = work.result();
       const proof = outcome.proof;
       const facts = { idempotencyKey: episodeKey };
       if (proof.transactionState === "unchanged")
-        return done.unreadable === undefined
+        return done.kind === "guid-unreadable"
           ? refuse(
-              "DOMAIN_STATE_UNAVAILABLE",
-              `Nothing was published for ${episodeKey}.`,
+              "DOMAIN_STATE_UNREADABLE",
+              `${done.reason}. The guid record of ${episodeKey} cannot be read, so nothing was published.`,
             )
           : refuse(
-              "DOMAIN_STATE_UNREADABLE",
-              `${done.unreadable}. The guid record of ${episodeKey} cannot be read, so nothing was published.`,
+              "DOMAIN_STATE_UNAVAILABLE",
+              `${nothing}: ${stopReason(done)}`,
             );
+      const reason = stopReason(done);
+      const stopped = `${reason}${stateText(outcome, reason)}`;
       if (proof.transactionState === "partially-completed")
         return context.result(
           { commandIdentity: identity, causeCode: "DOMAIN_CHANGE_PARTIAL" },
           {
-            message: `The guid of ${episodeKey} is recorded and the Episode is not published: ${done.missing ?? "the publish step never started"}. Run the same command again; it keeps the same guid.`,
+            message: `The guid of ${episodeKey} is recorded and the Episode is not published: ${stopped} Run the same command again; it keeps the same guid.`,
             data: null,
             transaction: proof,
             ...facts,
           },
         );
-      if (proof.transactionState === "unknown" || done.guid === undefined)
+      if (proof.transactionState === "unknown" || done.kind !== "published")
         return context.result(
           { commandIdentity: identity, causeCode: "DOMAIN_CHANGE_UNCONFIRMED" },
           {
-            message: `Publishing ${episodeKey} is not confirmed: ${done.addressRefused ?? "a step did not confirm"}. Run episode publish ${artifact.key.text} --feed ${feed.text} again; it keeps the same guid.`,
+            message: `Publishing ${episodeKey} is not confirmed: ${stopped} Run episode publish ${artifact.key.text} --feed ${feed.text} again; it keeps the same guid.`,
             data: null,
             transaction: proof,
             ...facts,
