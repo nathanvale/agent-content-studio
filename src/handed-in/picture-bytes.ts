@@ -1,5 +1,7 @@
 import { crc32, deflateSync, inflateSync } from "node:zlib";
 import type { Parsed, Refused } from "../settings/rules.ts";
+import { pictureBytesFor } from "./picture-rules.ts";
+import type { PictureShape } from "./picture-rules.ts";
 
 export const pictureByteLimit = 20 * 1024 * 1024;
 const maxSide = 8192;
@@ -29,10 +31,7 @@ type Ihdr = {
   readonly raw: Uint8Array;
 };
 
-type PassShape = {
-  readonly rows: number;
-  readonly rowBytes: number;
-};
+type PassShape = PictureShape;
 
 type CollectedPng = {
   readonly ihdr: Ihdr;
@@ -326,7 +325,13 @@ function collectChunks(bytes: Uint8Array): Parsed<CollectedPng> {
 function passShapesFor(ihdr: Ihdr): readonly PassShape[] {
   const bpp = ihdr.channels * ihdr.bitDepth;
   if (ihdr.interlace === 0)
-    return [{ rows: ihdr.height, rowBytes: Math.ceil((ihdr.width * bpp) / 8) }];
+    return [
+      {
+        width: ihdr.width,
+        rows: ihdr.height,
+        rowBytes: Math.ceil((ihdr.width * bpp) / 8),
+      },
+    ];
   const shapes: PassShape[] = [];
   for (const [xStart, xStep, yStart, yStep] of adam7Passes) {
     const passWidth =
@@ -335,6 +340,7 @@ function passShapesFor(ihdr: Ihdr): readonly PassShape[] {
       ihdr.height > yStart ? Math.ceil((ihdr.height - yStart) / yStep) : 0;
     if (passWidth > 0 && passHeight > 0)
       shapes.push({
+        width: passWidth,
         rows: passHeight,
         rowBytes: Math.ceil((passWidth * bpp) / 8),
       });
@@ -417,8 +423,19 @@ export function parsePictureBytes(bytes: Uint8Array): Parsed<Uint8Array> {
   if (gama !== null) chunks.push(encodeChunk("gAMA", gama));
   if (chrm !== null) chunks.push(encodeChunk("cHRM", chrm));
   if (srgb !== null) chunks.push(encodeChunk("sRGB", srgb));
-  if (plte !== null) chunks.push(encodeChunk("PLTE", plte));
-  if (trns !== null) chunks.push(encodeChunk("tRNS", trns));
+  if (ihdr.colorType === 3 && plte !== null) {
+    const cleaned = pictureBytesFor(
+      inflated.value,
+      shapes,
+      ihdr.bitDepth,
+      plte,
+      trns,
+    );
+    chunks.push(encodeChunk("PLTE", cleaned.plte));
+    if (cleaned.trns !== null) chunks.push(encodeChunk("tRNS", cleaned.trns));
+  } else if (trns !== null) {
+    chunks.push(encodeChunk("tRNS", trns));
+  }
   chunks.push(encodeChunk("IDAT", new Uint8Array(deflateSync(inflated.value))));
   chunks.push(encodeChunk("IEND", new Uint8Array(0)));
   return { ok: true, value: concatBytes(chunks) };
