@@ -20,7 +20,13 @@ function otherFilesIn(folder: string): readonly string[] {
     return readdirSync(folder).filter((name) => !name.startsWith("."));
   } catch (error) {
     const code: unknown = Reflect.get(Object(error), "code");
-    if (code === "ENOENT" || code === "ENOTDIR") return [];
+    if (
+      code === "ENOENT" ||
+      code === "ENOTDIR" ||
+      code === "EACCES" ||
+      code === "EPERM"
+    )
+      return [];
     throw error;
   }
 }
