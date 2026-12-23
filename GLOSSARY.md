@@ -28,7 +28,8 @@ _Avoid_: driver, connector (for an adapter)
 
 **Archetype**:
 A named composition of Packs, each named by Pack reference, such as a commute
-digest made of a voice, a format and a content Pack. A Run names one or more
+digest made of a voice, a format and a content Pack. Each has a name and a
+version, and an Artifact's Provenance records both. A Run names one or more
 Archetypes, and they compose only by adding: all their Packs act together, in
 any order, naming one twice is the same as naming it once, and two Packs that
 disagree on a value are refused, never settled by order. No Archetype overrides
@@ -63,8 +64,8 @@ _Avoid_: media type, file type (for an artifact kind)
 
 **Concept**:
 One written idea for a meme, before any picture is made: its captions, what the
-picture shows and why it is funny. The person's agent writes Concepts and the
-person picks one. See also Lens.
+picture shows, the Pack items it uses and why it is funny. The person's agent
+writes Concepts and the person picks one. See also Lens.
 _Avoid_: draft, prompt (for a concept)
 
 **Content Studio**:
@@ -99,6 +100,12 @@ Feed, for trying a change apart from the real one, holds its own Episodes;
 Publish Port puts the Feed on the origin; the Feed itself is not a Port. See
 also Episode, Series and Publish.
 _Avoid_: channel, show (for a feed)
+
+**Finished prompt**:
+The full text a meme's picture is made from: the Concept's scene, then the style
+and the 'looks like' line of each Pack item it uses. It never holds the caption,
+which goes beside it. See also Concept and Pack.
+_Avoid_: final prompt, full prompt (for a finished prompt)
 
 **Handed-in picture**:
 A picture the person made outside Content Studio and gave to a Run, such as a
