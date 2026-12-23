@@ -102,6 +102,7 @@ describe("hand-in flags are strictly checked", () => {
       ...flags,
     ]);
     expect(result.causeCode).toBe("DOMAIN_HAND_IN_INVALID");
+    expect(existsSync(studio.stateRoot)).toBe(false);
   });
 
   test("refuses --made-with over 80 characters and unknown --source-type at usage validation", async () => {
@@ -168,6 +169,52 @@ describe("hand-in flags are strictly checked", () => {
     expect(await studio.run(["meme", "look", run])).toMatchObject({
       causeCode: "DOMAIN_STATE_UNREADABLE",
     });
+    writeFileSync(
+      runPath,
+      JSON.stringify({
+        run,
+        requestSha256: "0".repeat(64),
+        askedBy: "me",
+        imageStudio: {
+          kind: "hand-in",
+          madeWith: "line one\nline two",
+          digitalSourceType: "digitalCreation",
+        },
+      }),
+    );
+    expect(await studio.run(["meme", "look", run])).toMatchObject({
+      causeCode: "DOMAIN_STATE_UNREADABLE",
+    });
+  });
+
+  test("refuses a changed --made-with or --source-type after meme make plan", async () => {
+    const studio = skeleton({
+      imageStudioPort: (stateRoot) =>
+        new HandedInImageStudio(join(stateRoot, "hand-in"), readBytes),
+    });
+    const { yes } = await planMeme(studio, madeUpConcept, [
+      "--made-with",
+      "a drawing app",
+      "--source-type",
+      "digitalCreation",
+    ]);
+    const changedMadeWith = yes.map((arg) =>
+      arg === "a drawing app" ? "another drawing app" : arg,
+    );
+    expect(await studio.run(changedMadeWith)).toMatchObject({
+      causeCode: "DOMAIN_YES_MISMATCH",
+      transactionState: "unchanged",
+    });
+    expect(existsSync(studio.stateRoot)).toBe(false);
+
+    const changedSourceType = yes.map((arg) =>
+      arg === "digitalCreation" ? "trainedAlgorithmicMedia" : arg,
+    );
+    expect(await studio.run(changedSourceType)).toMatchObject({
+      causeCode: "DOMAIN_YES_MISMATCH",
+      transactionState: "unchanged",
+    });
+    expect(existsSync(studio.stateRoot)).toBe(false);
   });
 
   test("an existing handed-in PNG is cleaned, saved, looked up and promoted in-process, and unrelated files in hand-in are ignored", async () => {
