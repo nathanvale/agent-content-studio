@@ -1,0 +1,213 @@
+import { describe, expect, test } from "bun:test";
+import { mkdirSync, rmdirSync } from "node:fs";
+import { join } from "node:path";
+import { boundedWait } from "./support/bounded-wait.ts";
+import { makePicture, planMeme, someText, textWith } from "./support/meme.ts";
+import { FakeImageStudio } from "./support/fakes/image-studio.ts";
+import { skeleton } from "./support/skeleton.ts";
+
+type Answer = NonNullable<ConstructorParameters<typeof FakeImageStudio>[0]>;
+
+const trouble = {
+  causeCode: "made-up-cause",
+  message: "The made-up provider stopped",
+  sent: true,
+} as const;
+
+const answers: readonly (readonly [Answer, string, object])[] = [
+  [
+    { kind: "in-doubt", ...trouble, paid: "unknown" },
+    "DOMAIN_IMAGE_IN_DOUBT",
+    {
+      message:
+        "Run run-test-1 is in doubt: The made-up provider stopped. The request was sent. Nobody knows yet whether it was paid for. It is never sent again. Look at the image Studio's own usage page before you start a new Run with meme make plan.",
+      data: {
+        state: "in-doubt",
+        image: null,
+        cost: null,
+        cause: { ...trouble, paid: "unknown", repair: someText },
+      },
+    },
+  ],
+  [
+    { kind: "failed", ...trouble, paid: "yes", usage: { usCents: 2.5 } },
+    "DOMAIN_IMAGE_NOT_DRAWN",
+    {
+      message:
+        "Run run-test-1 failed: The made-up provider stopped. The request was sent. It was paid for. Put that right, then run meme make plan for a new Run.",
+      data: {
+        state: "failed",
+        image: null,
+        cost: { kind: "real", usCents: 2.5 },
+        cause: { ...trouble, paid: "yes", repair: someText },
+      },
+    },
+  ],
+  [
+    { kind: "blocked", stage: "input", categories: ["violence"] },
+    "DOMAIN_IMAGE_NOT_DRAWN",
+    {
+      message:
+        "The image Studio blocked Run run-test-1: it stopped at the words for violence. The request was sent. Nobody knows yet whether it was paid for. Change the scene in the Concept, then run meme make plan for a new Run.",
+      data: {
+        state: "blocked",
+        image: null,
+        cause: { causeCode: "blocked", sent: true, paid: "unknown" },
+      },
+    },
+  ],
+  [
+    { kind: "blocked", stage: null, categories: [] },
+    "DOMAIN_IMAGE_NOT_DRAWN",
+    {
+      message: textWith("it gave no stage and gave no category"),
+      data: { state: "blocked" },
+    },
+  ],
+  [
+    { kind: "drawing" },
+    "DOMAIN_IMAGE_DRAWING",
+    {
+      message:
+        "Run run-test-1 is being drawn. Run meme look run-test-1 again in a moment.",
+      data: { state: "drawing", image: null, cost: null, cause: null },
+    },
+  ],
+  [
+    { kind: "not-sent" },
+    "DOMAIN_IMAGE_NOT_DRAWN",
+    {
+      message:
+        "Run run-test-1 is waiting: the image Studio has not been asked for this picture. The request was not sent. It was not paid for. Run the same meme make command again to draw it.",
+      data: {
+        state: "not-sent",
+        cause: { causeCode: "not-sent", sent: false, paid: "no" },
+      },
+    },
+  ],
+];
+
+describe("each answer of the image Studio has its own message", () => {
+  test.each(answers)(
+    "%j ends meme make, and meme look says the same later",
+    async (answer, causeCode, looked) => {
+      const studio = skeleton({ imageStudio: new FakeImageStudio(answer) });
+      const { run, yes } = await planMeme(studio);
+      const made = await studio.run(yes);
+      expect(made.causeCode).toBe(causeCode);
+      if (answer.kind === "drawing")
+        expect(made.repairAction).toBe(
+          "Run meme look with this Run key until it says not-saved, then run the same meme make command again to save the picture.",
+        );
+      const look = await studio.run(["meme", "look", run]);
+      expect(look.message).toBe(made.message);
+      expect(look).toMatchObject({ causeCode: "SUCCESS_UNCHANGED", ...looked });
+      expect(await studio.run(["state", "report"])).toMatchObject({
+        data: { artifacts: [] },
+      });
+    },
+  );
+
+  test("a refused draw says how to fix it, and the same yes works once it is fixed", async () => {
+    const studio = skeleton({
+      imageStudio: new FakeImageStudio({
+        kind: "refused",
+        cause: "The made-up program is not installed",
+        repair: "Install it",
+      }),
+    });
+    const { run, yes } = await planMeme(studio);
+    expect(await studio.run(yes)).toMatchObject({
+      causeCode: "DOMAIN_IMAGE_NOT_DRAWN",
+      message:
+        "The image Studio refused Run run-test-1: The made-up program is not installed. The request was not sent. It was not paid for. Install it.",
+    });
+    expect(await studio.run(["meme", "look", run])).toMatchObject({
+      data: { state: "not-sent" },
+    });
+    studio.fakes.imageStudio.answer = undefined;
+    expect(await studio.run(yes)).toMatchObject({
+      causeCode: "SUCCESS_COMPLETED",
+    });
+    expect(studio.fakes.imageStudio.sent.length).toBe(1);
+  });
+
+  test("a run in doubt is not sent again by the same yes", async () => {
+    const studio = skeleton({
+      imageStudio: new FakeImageStudio({
+        kind: "in-doubt",
+        ...trouble,
+        paid: "unknown",
+      }),
+    });
+    const { yes } = await planMeme(studio);
+    await studio.run(yes);
+    expect(await studio.run(yes)).toMatchObject({
+      causeCode: "DOMAIN_IMAGE_IN_DOUBT",
+    });
+    expect(studio.fakes.imageStudio.sent.length).toBe(1);
+  });
+
+  test("a run looked up while its picture is drawn says drawing", async () => {
+    const studio = skeleton();
+    const { run, yes } = await planMeme(studio);
+    const held = studio.fakes.imageStudio.holdNextDraw();
+    const making = studio.run(yes);
+    await boundedWait([held.reached], {
+      limitMilliseconds: 5000,
+      what: "the picture to be sent",
+    });
+    const look = await studio.run(["meme", "look", run]);
+    held.release();
+    expect(look).toMatchObject({
+      causeCode: "SUCCESS_UNCHANGED",
+      message:
+        "Run run-test-1 is being drawn. Run meme look run-test-1 again in a moment.",
+      data: { state: "drawing", image: null, cost: null, cause: null },
+    });
+    expect(await making).toMatchObject({ causeCode: "SUCCESS_COMPLETED" });
+  });
+});
+
+test("a drawn picture that could not be saved says so, and the same yes saves it without sending again", async () => {
+  const studio = skeleton();
+  const { run, yes } = await planMeme(studio);
+  const path = join(
+    studio.stateRoot,
+    "catalogue",
+    "artifacts",
+    `art-${run}.preview.png`,
+  );
+  studio.fakes.imageStudio.onSend = () => {
+    mkdirSync(path, { recursive: true });
+  };
+  expect(await studio.run(yes)).toMatchObject({
+    causeCode: "DOMAIN_CHANGE_UNCONFIRMED",
+  });
+  expect(await studio.run(["meme", "look", run])).toMatchObject({
+    message:
+      "Run run-test-1 is drawn: its picture is not saved in user state yet. The request was sent. It was paid for. Run the same meme make command again to save it; the request is not sent twice.",
+    data: {
+      state: "not-saved",
+      image: null,
+      cost: { kind: "real", usCents: 6.4 },
+      cause: { causeCode: "not-saved" },
+    },
+  });
+  rmdirSync(path);
+  expect(await studio.run(yes)).toMatchObject({
+    causeCode: "SUCCESS_COMPLETED",
+  });
+  expect(studio.fakes.imageStudio.sent.length).toBe(1);
+});
+
+test("look refuses a Run nobody started and a Run key of the wrong shape", async () => {
+  const studio = skeleton();
+  await makePicture(studio);
+  expect(await studio.run(["meme", "look", "run-none"])).toMatchObject({
+    causeCode: "DOMAIN_RUN_UNKNOWN",
+  });
+  expect(await studio.run(["meme", "look", "Not A Run"])).toMatchObject({
+    causeCode: "DOMAIN_RUN_KEY_INVALID",
+  });
+});

@@ -3,6 +3,7 @@ import type { commonCauses } from "agent-cli-kernel";
 import { artifactKinds } from "../artifact/rules.ts";
 import { draftProfile } from "../settings/rules.ts";
 import type { Catalogue } from "../catalogue/catalogue.ts";
+import { memeImageFinalStation } from "./meme-stations.ts";
 import { previewSource, sourceFlag } from "./make-flags.ts";
 import { findPreview } from "./promote-checks.ts";
 import {
@@ -107,13 +108,14 @@ export function artifactPromotePlan(wiring: Wiring, catalogue: Catalogue) {
     identity: promoteIdentity,
     route: ["artifact", "promote", "plan"],
     summary:
-      "Show the Plan for artifact promote: the Settings resolved again without the draft Profile, the Studio Job and the Keep copy. Changes nothing.",
+      "Show the Plan for artifact promote: the Settings, resolved again without the draft Profile for audio, any Studio Job and the Keep copy. Changes nothing.",
     input: { ...emptyInput, arguments: [artifactKeyArgument] },
     capabilities: {},
     stations: [
       unchangedStation(promoteIdentity, "The Plan was resolved."),
       artifactUnknownStation(promoteIdentity),
       notPreviewStation(promoteIdentity),
+      memeImageFinalStation(promoteIdentity),
       stateUnreadableStation(promoteIdentity),
       packStation(promoteIdentity),
     ],

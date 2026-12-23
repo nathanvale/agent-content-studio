@@ -54,11 +54,11 @@ export function words(
   };
 }
 
-function next(text: string) {
+export function repairAction(text: string) {
   return { next: { kind: "instruction", text } } as const;
 }
 
-function handoff(reason: string, repair: string) {
+export function handoff(reason: string, repair: string) {
   return {
     handoff: {
       owner: "human",
@@ -209,7 +209,7 @@ export function adapterStation<const I extends string>(identity: I) {
     ),
     commandIdentity: identity,
     causeCode: "DOMAIN_ADAPTER_MISSING",
-    guidance: next(repair),
+    guidance: repairAction(repair),
   });
 }
 
@@ -225,7 +225,7 @@ export function keepRefusedStation<const I extends string>(identity: I) {
     ),
     commandIdentity: identity,
     causeCode: "DOMAIN_KEEP_REFUSED",
-    guidance: next(repair),
+    guidance: repairAction(repair),
   });
 }
 
@@ -241,7 +241,7 @@ export function signInStation<const I extends string>(identity: I) {
     ),
     commandIdentity: identity,
     causeCode: "DOMAIN_SIGN_IN_NEEDED",
-    guidance: next(repair),
+    guidance: repairAction(repair),
   });
 }
 
@@ -257,7 +257,7 @@ export function sourceStation<const I extends string>(identity: I) {
     ),
     commandIdentity: identity,
     causeCode: "DOMAIN_SOURCE_UNREADABLE",
-    guidance: next(repair),
+    guidance: repairAction(repair),
   });
 }
 
@@ -273,7 +273,7 @@ export function sourceChangedStation<const I extends string>(identity: I) {
     ),
     commandIdentity: identity,
     causeCode: "DOMAIN_SOURCE_CHANGED",
-    guidance: next(repair),
+    guidance: repairAction(repair),
   });
 }
 
@@ -289,7 +289,7 @@ export function settingsChangedStation<const I extends string>(identity: I) {
     ),
     commandIdentity: identity,
     causeCode: "DOMAIN_SETTINGS_CHANGED",
-    guidance: next(repair),
+    guidance: repairAction(repair),
   });
 }
 
@@ -305,7 +305,7 @@ export function packStation<const I extends string>(identity: I) {
     ),
     commandIdentity: identity,
     causeCode: "DOMAIN_PACK_UNREADABLE",
-    guidance: next(repair),
+    guidance: repairAction(repair),
   });
 }
 
@@ -321,7 +321,7 @@ export function artifactUnknownStation<const I extends string>(identity: I) {
     ),
     commandIdentity: identity,
     causeCode: "DOMAIN_ARTIFACT_UNKNOWN",
-    guidance: next(repair),
+    guidance: repairAction(repair),
   });
 }
 
@@ -337,7 +337,7 @@ function jobLimitStation<const I extends string>(identity: I) {
     ),
     commandIdentity: identity,
     causeCode: "DOMAIN_JOB_LIMIT_REACHED",
-    guidance: next(repair),
+    guidance: repairAction(repair),
   });
 }
 
@@ -353,7 +353,7 @@ export function notPreviewStation<const I extends string>(identity: I) {
     ),
     commandIdentity: identity,
     causeCode: "DOMAIN_ARTIFACT_NOT_PREVIEW",
-    guidance: next(repair),
+    guidance: repairAction(repair),
   });
 }
 
@@ -369,7 +369,7 @@ export function notFinalStation<const I extends string>(identity: I) {
     ),
     commandIdentity: identity,
     causeCode: "DOMAIN_ARTIFACT_NOT_FINAL",
-    guidance: next(repair),
+    guidance: repairAction(repair),
   });
 }
 
@@ -385,7 +385,7 @@ export function feedUnknownStation<const I extends string>(identity: I) {
     ),
     commandIdentity: identity,
     causeCode: "DOMAIN_FEED_UNKNOWN",
-    guidance: next(repair),
+    guidance: repairAction(repair),
   });
 }
 
@@ -401,7 +401,7 @@ export function credentialMissingStation<const I extends string>(identity: I) {
     ),
     commandIdentity: identity,
     causeCode: "DOMAIN_CREDENTIAL_MISSING",
-    guidance: next(repair),
+    guidance: repairAction(repair),
   });
 }
 
@@ -417,7 +417,7 @@ export function withdrawnStation<const I extends string>(identity: I) {
     ),
     commandIdentity: identity,
     causeCode: "DOMAIN_EPISODE_WITHDRAWN",
-    guidance: next(repair),
+    guidance: repairAction(repair),
   });
 }
 
@@ -433,7 +433,7 @@ export function stateUnreadableStation<const I extends string>(identity: I) {
     ),
     commandIdentity: identity,
     causeCode: "DOMAIN_STATE_UNREADABLE",
-    guidance: next(repair),
+    guidance: repairAction(repair),
   });
 }
 
@@ -449,11 +449,11 @@ export function runKeyStation<const I extends string>(identity: I) {
     ),
     commandIdentity: identity,
     causeCode: "DOMAIN_RUN_KEY_INVALID",
-    guidance: next(repair),
+    guidance: repairAction(repair),
   });
 }
 
-function stepFailedStation<const I extends string>(identity: I) {
+export function stepStation<const I extends string>(identity: I) {
   const repair = "Do what the message names, then run this command again.";
   return station(causes, {
     ...words(
@@ -464,7 +464,7 @@ function stepFailedStation<const I extends string>(identity: I) {
     ),
     commandIdentity: identity,
     causeCode: "DOMAIN_STEP_FAILED",
-    guidance: next(repair),
+    guidance: repairAction(repair),
   });
 }
 
@@ -474,7 +474,7 @@ export function studioJobStations<const I extends string>(
 ) {
   return [
     jobLimitStation(identity),
-    stepFailedStation(identity),
+    stepStation(identity),
     pendingStation(identity, wording.rerun),
     jobFailedStation(identity, wording.failedRepair),
     partialStation(identity, wording.rerun),

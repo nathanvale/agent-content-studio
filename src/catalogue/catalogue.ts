@@ -1,22 +1,15 @@
 import { readdir } from "node:fs/promises";
 import { join } from "node:path";
-import {
-  ArtifactKey,
-  JobKey,
-  artifactKindOf,
-  artifactKinds,
-} from "../artifact/rules.ts";
-import type { ArtifactKind, Stage } from "../artifact/rules.ts";
+import { ArtifactKey, JobKey } from "../artifact/rules.ts";
+import type { RunKey, Stage } from "../artifact/rules.ts";
 import { EpisodeGuid, FeedName } from "../episode/rules.ts";
 import type { EpisodeStage } from "../episode/rules.ts";
 import type { StudioSettings } from "../studio/rules.ts";
-import { fieldOf, layerNameOf, settingNameOf } from "../settings/rules.ts";
-import type {
-  KindSettings,
-  PackReference,
-  ResolvedSetting,
-  ResolvedSettings,
-} from "../settings/rules.ts";
+import { fieldOf } from "../settings/rules.ts";
+import { artifactJson, parseArtifact } from "./artifact-record.ts";
+import type { ArtifactRecord } from "./artifact-record.ts";
+import { parseRun, runJson } from "./run-record.ts";
+import type { RunRecord } from "./run-record.ts";
 import {
   createCatalogueBytes,
   jsonBytes,
@@ -26,6 +19,8 @@ import {
   writeCatalogueBytes,
 } from "./store.ts";
 import type { BytesRead } from "./store.ts";
+
+export type { ArtifactRecord } from "./artifact-record.ts";
 
 export type Loaded<T> =
   | { readonly kind: "found"; readonly value: T }
@@ -40,31 +35,6 @@ type JobRecord = {
   readonly studioSettings: StudioSettings;
 };
 
-type SourceProvenance = {
-  readonly sourceName: string;
-  readonly sourceSha256: string;
-  readonly studio: string;
-  readonly settings: ResolvedSettings;
-};
-
-type KeptRecord = {
-  readonly name: string;
-  readonly contentHash: string;
-};
-
-type AudioOverviewParts = {
-  readonly kind: "audio-overview";
-  readonly jobKey: JobKey;
-  readonly audioSha256: string;
-  readonly provenance: SourceProvenance;
-};
-
-export type ArtifactRecord = {
-  readonly key: ArtifactKey;
-  readonly stage: Stage;
-  readonly kept: KeptRecord | null;
-} & AudioOverviewParts;
-
 type EpisodeRecord = {
   readonly feed: FeedName;
   readonly artifactKey: ArtifactKey;
@@ -72,109 +42,6 @@ type EpisodeRecord = {
   readonly stage: EpisodeStage;
   readonly audioAddress: string;
 };
-
-function parseSetting(
-  raw: unknown,
-  kind: KindSettings,
-): ResolvedSetting | undefined {
-  const name = settingNameOf(textOf(raw, "name") ?? "", kind);
-  const layer = layerNameOf(textOf(raw, "layer") ?? "");
-  const value = textOf(raw, "value");
-  const from = textOf(raw, "from");
-  if (!name || !layer || value === undefined || from === undefined)
-    return undefined;
-  return { name, value, layer, from };
-}
-
-function parseReference(raw: unknown): PackReference | undefined {
-  if (typeof raw !== "string") return undefined;
-  const match = /^([a-z][a-z0-9-]*)@([1-9][0-9]*)$/.exec(raw);
-  const name = match?.[1];
-  const version = Number(match?.[2]);
-  return name && Number.isSafeInteger(version)
-    ? `${name}@${version}`
-    : undefined;
-}
-
-function parseSettings(
-  raw: unknown,
-  kind: KindSettings,
-): ResolvedSettings | undefined {
-  const archetype = textOf(raw, "archetype");
-  const profile = fieldOf(raw, "profile");
-  const rawValues = fieldOf(raw, "values");
-  const rawReferences = fieldOf(raw, "packReferences");
-  if (
-    archetype === undefined ||
-    (profile !== null && typeof profile !== "string") ||
-    !Array.isArray(rawValues) ||
-    !Array.isArray(rawReferences)
-  )
-    return undefined;
-  const values = rawValues.map((value) => parseSetting(value, kind));
-  const packReferences = rawReferences.map(parseReference);
-  if (values.includes(undefined) || packReferences.includes(undefined))
-    return undefined;
-  return {
-    archetype,
-    profile,
-    values: values.filter((item) => item !== undefined),
-    packReferences: packReferences.filter((item) => item !== undefined),
-  };
-}
-
-function parseProvenance(
-  raw: unknown,
-  kind: ArtifactKind,
-): SourceProvenance | undefined {
-  const sourceName = textOf(raw, "sourceName");
-  const sourceSha256 = textOf(raw, "sourceSha256");
-  const studio = textOf(raw, "studio");
-  const settings = parseSettings(
-    fieldOf(raw, "settings"),
-    artifactKinds[kind].settings,
-  );
-  if (!sourceName || !sourceSha256 || !studio || !settings) return undefined;
-  return { sourceName, sourceSha256, studio, settings };
-}
-
-function parseKept(raw: unknown): KeptRecord | null | undefined {
-  if (raw === null) return null;
-  const name = textOf(raw, "name");
-  const contentHash = textOf(raw, "contentHash");
-  return name && contentHash ? { name, contentHash } : undefined;
-}
-
-function parseArtifact(raw: unknown): ArtifactRecord | undefined {
-  const rawKind = fieldOf(raw, "kind");
-  const kind =
-    rawKind === undefined ? "audio-overview" : artifactKindOf(rawKind);
-  if (kind === undefined) return undefined;
-  const key = ArtifactKey.parse(textOf(raw, "key") ?? "");
-  const jobKey = JobKey.parse(textOf(raw, "jobKey") ?? "");
-  const stage = textOf(raw, "stage");
-  const audioSha256 = textOf(raw, "audioSha256");
-  const provenance = parseProvenance(fieldOf(raw, "provenance"), kind);
-  const kept = parseKept(fieldOf(raw, "kept"));
-  if (
-    !key.ok ||
-    !jobKey.ok ||
-    (stage !== "preview" && stage !== "final") ||
-    !audioSha256 ||
-    !provenance ||
-    kept === undefined
-  )
-    return undefined;
-  return {
-    key: key.value,
-    kind,
-    jobKey: jobKey.value,
-    stage,
-    audioSha256,
-    provenance,
-    kept,
-  };
-}
 
 function parseEpisode(raw: unknown): EpisodeRecord | undefined {
   const feed = FeedName.parse(textOf(raw, "feed") ?? "");
@@ -271,6 +138,15 @@ export class Catalogue {
   sourcePath(id: ArtifactKey): string {
     return join(this.root, "artifacts", `${id.text}.source.md`);
   }
+  imagePath(id: ArtifactKey, stage: Stage): string {
+    return join(this.root, "artifacts", `${id.text}.${stage}.png`);
+  }
+  conceptPath(id: ArtifactKey): string {
+    return join(this.root, "concepts", `${id.text}.json`);
+  }
+  private runPath(run: RunKey): string {
+    return join(this.root, "runs", `${run.text}.json`);
+  }
   private guidPath(feed: FeedName, id: ArtifactKey): string {
     return join(this.root, "episodes", feed.text, `${id.text}.guid.json`);
   }
@@ -310,15 +186,22 @@ export class Catalogue {
     return writeCatalogueBytes(
       this.root,
       this.artifactPath(record.key),
-      jsonBytes({
-        key: record.key.text,
-        kind: record.kind,
-        stage: record.stage,
-        jobKey: record.jobKey.text,
-        audioSha256: record.audioSha256,
-        provenance: record.provenance,
-        kept: record.kept,
-      }),
+      jsonBytes(artifactJson(record)),
+    );
+  }
+
+  run(run: RunKey): Loaded<RunRecord> {
+    return this.load(
+      this.runPath(run),
+      parseRun,
+      (record) => record.run.text === run.text,
+    );
+  }
+  createRun(record: RunRecord): Promise<"created" | "exists"> {
+    return createCatalogueBytes(
+      this.root,
+      this.runPath(record.run),
+      jsonBytes(runJson(record)),
     );
   }
 

@@ -16,6 +16,7 @@ import type {
   PublishPort,
 } from "../shared/ports.ts";
 import { artifactKeyArgument } from "./artifact-plan.ts";
+import { notAudioStation } from "./meme-stations.ts";
 import { feedFlag, findPublishable } from "./episode-checks.ts";
 import { adapterFor, coordinationCause } from "./preflight.ts";
 import type { CauseRefused } from "./preflight.ts";
@@ -284,6 +285,7 @@ export function episodePublish(
       successStation(identity, "The Episode is in the Feed and the catalogue."),
       artifactUnknownStation(identity),
       notFinalStation(identity),
+      notAudioStation(identity),
       feedUnknownStation(identity),
       withdrawnStation(identity),
       stateUnreadableStation(identity),
@@ -297,6 +299,7 @@ export function episodePublish(
         causeCode:
           | "DOMAIN_ARTIFACT_UNKNOWN"
           | "DOMAIN_ARTIFACT_NOT_FINAL"
+          | "DOMAIN_ARTIFACT_NOT_AUDIO"
           | "DOMAIN_FEED_UNKNOWN"
           | "DOMAIN_EPISODE_WITHDRAWN"
           | "DOMAIN_STATE_UNREADABLE"

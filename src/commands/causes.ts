@@ -33,6 +33,13 @@ export const causes = {
   DOMAIN_EPISODE_WITHDRAWN: nextRow,
   DOMAIN_STATE_UNREADABLE: nextRow,
   DOMAIN_STEP_FAILED: nextRow,
+  DOMAIN_CONCEPT_UNREADABLE: nextRow,
+  DOMAIN_YES_MISMATCH: nextRow,
+  DOMAIN_RUN_USED: nextRow,
+  DOMAIN_RUN_LABEL_CHANGED: nextRow,
+  DOMAIN_RUN_UNKNOWN: nextRow,
+  DOMAIN_ARTIFACT_NOT_AUDIO: nextRow,
+  DOMAIN_IMAGE_FINAL: nextRow,
   DOMAIN_SETUP_CHECK_FAILED: {
     ...commonCauses.DOMAIN_PRECONDITION_UNMET,
     carriesData: true,
@@ -63,6 +70,21 @@ export const causes = {
     ...handoffRow,
     outcome: "failed",
     transactionState: "partially-completed",
+  },
+  DOMAIN_IMAGE_NOT_DRAWN: {
+    ...handoffRow,
+    outcome: "failed",
+    transactionState: "completed",
+  },
+  DOMAIN_IMAGE_DRAWING: {
+    ...handoffRow,
+    outcome: "failed",
+    transactionState: "partially-completed",
+  },
+  DOMAIN_IMAGE_IN_DOUBT: {
+    ...handoffRow,
+    outcome: "failed",
+    transactionState: "unknown",
   },
   DOMAIN_CHANGE_UNCONFIRMED: {
     ...handoffRow,

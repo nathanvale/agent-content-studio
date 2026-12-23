@@ -156,6 +156,11 @@
       "approved": "PR #30: owner approved in review, 2026-12-19"
     },
     {
+      "word": "image",
+      "reason": "Plain noun for what the image Studio is asked for and answers with, as in ImageRequest.",
+      "approved": "PR #85: owner approved, 2026-12-23"
+    },
+    {
       "word": "loaded",
       "reason": "Plain English for the result of reading a record from the catalogue.",
       "approved": "PR #30: owner approved in review, 2026-12-19"
@@ -164,6 +169,11 @@
       "word": "make",
       "reason": "Command verb of artifact make; the user-visible command name.",
       "approved": "PR #30: owner approved in review, 2026-12-19"
+    },
+    {
+      "word": "meme",
+      "reason": "Plain noun for a captioned picture made from a Concept; the user-visible command name, as in memeMake.",
+      "approved": "PR #85: owner approved, 2026-12-23"
     },
     {
       "word": "missing",

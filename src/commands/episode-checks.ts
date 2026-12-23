@@ -1,7 +1,8 @@
 import { artifactKinds } from "../artifact/rules.ts";
 import { FeedName, decideEpisodePublish } from "../episode/rules.ts";
 import { artifactIn } from "../catalogue/catalogue.ts";
-import type { ArtifactRecord, Catalogue } from "../catalogue/catalogue.ts";
+import type { AudioOverviewRecord } from "../catalogue/artifact-record.ts";
+import type { Catalogue } from "../catalogue/catalogue.ts";
 import type { CauseRefused } from "./preflight.ts";
 
 export const feedFlag = {
@@ -23,12 +24,13 @@ export const feedFlag = {
 type Publishable =
   | {
       readonly ok: true;
-      readonly artifact: ArtifactRecord;
+      readonly artifact: AudioOverviewRecord;
       readonly feed: FeedName;
     }
   | CauseRefused<
       | "DOMAIN_ARTIFACT_UNKNOWN"
       | "DOMAIN_ARTIFACT_NOT_FINAL"
+      | "DOMAIN_ARTIFACT_NOT_AUDIO"
       | "DOMAIN_FEED_UNKNOWN"
       | "DOMAIN_EPISODE_WITHDRAWN"
       | "DOMAIN_STATE_UNREADABLE"
@@ -49,6 +51,14 @@ export function findPublishable(
   const found = artifactIn(catalogue, rawId);
   if (!found.ok) return found;
   const artifact = found.artifact;
+  if (artifact.kind !== "audio-overview") {
+    const refused = artifactKinds[artifact.kind].decidePublish();
+    return {
+      ok: false,
+      causeCode: "DOMAIN_ARTIFACT_NOT_AUDIO",
+      message: `${refused.cause}. ${refused.repair}`,
+    };
+  }
   const decided = artifactKinds[artifact.kind].decidePublish(artifact.stage);
   if (!decided.ok)
     return {

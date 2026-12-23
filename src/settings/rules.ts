@@ -92,6 +92,12 @@ export const audioOverviewSettings: KindSettings = {
   names: ["language", "format", "length", "focus"],
 };
 
+export const memeImageSettings: KindSettings = {
+  archetype: "meme-image",
+  packReferences: [],
+  names: [],
+};
+
 export const draftProfile: Profile = {
   name: "draft",
   draft: true,
@@ -106,6 +112,14 @@ export function fieldOf(value: unknown, key: string): unknown {
   if (typeof value !== "object" || value === null || Array.isArray(value))
     return undefined;
   return Object.hasOwn(value, key) ? Reflect.get(value, key) : undefined;
+}
+
+export function unknownFieldOf(
+  value: unknown,
+  known: readonly string[],
+): string | undefined {
+  if (typeof value !== "object" || value === null) return undefined;
+  return Object.keys(value).find((field) => !known.includes(field));
 }
 
 export function settingNameOf(

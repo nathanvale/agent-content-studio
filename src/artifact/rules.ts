@@ -1,4 +1,4 @@
-import { audioOverviewSettings } from "../settings/rules.ts";
+import { audioOverviewSettings, memeImageSettings } from "../settings/rules.ts";
 import type { KindSettings, Parsed, Refused } from "../settings/rules.ts";
 
 const keyPattern = /^[a-z0-9][a-z0-9-]{2,63}$/;
@@ -113,7 +113,14 @@ function decideAudioPublish(stage: Stage): Parsed<"final"> {
   }
 }
 
-const artifactKindNames = ["audio-overview"] as const;
+function refuseMemePublish(): Refused {
+  return refuse(
+    "The Artifact is a meme image, and only an audio Artifact becomes an Episode",
+    "Publish a final audio Artifact instead.",
+  );
+}
+
+const artifactKindNames = ["audio-overview", "meme-image"] as const;
 
 export type ArtifactKind = (typeof artifactKindNames)[number];
 
@@ -121,21 +128,35 @@ export function artifactKindOf(raw: unknown): ArtifactKind | undefined {
   return artifactKindNames.find((name) => name === raw);
 }
 
-export type KindEntry = {
+type SharedParts = {
   readonly settings: KindSettings;
+  readonly keepPaths: { readonly artifact: string; readonly source: string };
+  readonly decidePublish: (stage: Stage) => Parsed<"final">;
+};
+
+type SharedPlan = {
+  readonly finalText: (artifact: ArtifactKey) => string;
+  readonly studioCalls: readonly string[];
+  readonly keepCalls: readonly string[];
+  readonly quota: { readonly studioJobs: number };
+};
+
+type QueuedJobKind = SharedParts & {
   readonly studioShape: "queued-job";
   readonly missingJob: (recorded: JobKey) => Refused;
   readonly becomesFinal: "made-again";
-  readonly keepPaths: { readonly artifact: string; readonly source: string };
-  readonly decidePublish: (stage: Stage) => Parsed<"final">;
-  readonly plan: {
+  readonly plan: SharedPlan & {
     readonly previewText: (source: string, profile: string) => string;
-    readonly finalText: (artifact: ArtifactKey) => string;
-    readonly studioCalls: readonly string[];
-    readonly keepCalls: readonly string[];
-    readonly quota: { readonly studioJobs: number };
   };
 };
+
+type ImageKind = SharedParts & {
+  readonly studioShape: "image";
+  readonly becomesFinal: "as-it-is";
+  readonly plan: SharedPlan;
+};
+
+export type KindEntry = QueuedJobKind | ImageKind;
 
 export const artifactKinds = {
   "audio-overview": {
@@ -157,6 +178,20 @@ export const artifactKinds = {
       studioCalls: ["create one audio Job", "wait for the Job"],
       keepCalls: ["put one copy of the audio, Source and Provenance"],
       quota: { studioJobs: 1 },
+    },
+  },
+  "meme-image": {
+    settings: memeImageSettings,
+    studioShape: "image",
+    becomesFinal: "as-it-is",
+    keepPaths: { artifact: "data/image.png", source: "data/concept.json" },
+    decidePublish: refuseMemePublish,
+    plan: {
+      finalText: (artifact) =>
+        `Plan: ${artifact.text} becomes final exactly as it is, with nothing sent to a Studio, then the Keep Port keeps its copy.`,
+      studioCalls: [],
+      keepCalls: ["put one copy of the picture, Concept and Provenance"],
+      quota: { studioJobs: 0 },
     },
   },
 } as const satisfies Record<ArtifactKind, KindEntry>;

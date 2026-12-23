@@ -1,4 +1,10 @@
 import type { ProgramRequest, ProgramResult } from "agent-cli-kernel";
+import type { RunKey } from "../artifact/rules.ts";
+import type {
+  ImageRequest,
+  ImageSize,
+  RequestContent,
+} from "../concept/rules.ts";
 import type { EpisodeGuid, FeedName } from "../episode/rules.ts";
 import type { KeepCopy } from "../keep/rules.ts";
 import type { Parsed } from "../settings/rules.ts";
@@ -25,6 +31,54 @@ export interface StudioPort {
   activeJobs(): Promise<readonly Job[]>;
   findJob(requestKey: string): Promise<Job | undefined>;
   createJob(request: JobRequest): Promise<Job>;
+}
+
+type ImageStudioCapabilities = {
+  readonly studio: string;
+  readonly estimateUsCents: Readonly<Record<ImageSize, number>>;
+};
+
+type ImageUsage = { readonly usCents: number };
+
+export type ImageCause = {
+  readonly causeCode: string;
+  readonly message: string;
+  readonly sent: boolean;
+  readonly paid: "yes" | "no" | "unknown";
+};
+
+export type ImageLook =
+  | { readonly kind: "not-sent" }
+  | { readonly kind: "drawing" }
+  | ({ readonly kind: "in-doubt" } & ImageCause)
+  | {
+      readonly kind: "blocked";
+      readonly stage: "input" | "output" | null;
+      readonly categories: readonly string[];
+    }
+  | ({
+      readonly kind: "failed";
+      readonly usage: ImageUsage | null;
+    } & ImageCause)
+  | {
+      readonly kind: "done";
+      readonly image: Uint8Array;
+      readonly sent: RequestContent;
+      readonly usage: ImageUsage;
+    };
+
+export type ImageResult =
+  | ImageLook
+  | {
+      readonly kind: "refused";
+      readonly cause: string;
+      readonly repair: string;
+    };
+
+export interface ImageStudioPort {
+  readonly capabilities: ImageStudioCapabilities;
+  look(run: RunKey): Promise<ImageLook>;
+  draw(request: ImageRequest, signal: AbortSignal): Promise<ImageResult>;
 }
 
 export interface CredentialGrant {
@@ -112,6 +166,7 @@ type KeepPrograms = {
 export type Ports = {
   readonly signIn: Adapter<SignInPort>;
   readonly studio: Adapter<StudioPort>;
+  readonly imageStudio: Adapter<ImageStudioPort>;
   readonly credentials: Adapter<CredentialsPort>;
   readonly publish: Adapter<PublishPort>;
   readonly keep:
