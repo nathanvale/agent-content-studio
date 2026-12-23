@@ -1,6 +1,7 @@
 import type { RunKey } from "../../../src/artifact/rules.ts";
-import { planSha256Of } from "../../../src/concept/rules.ts";
+import { requestJson, storedReferencesOf } from "../../../src/concept/rules.ts";
 import type { ImageRequest } from "../../../src/concept/rules.ts";
+import { sha256Of } from "../../../src/keep/rules.ts";
 import type {
   ImageLook,
   ImageResult,
@@ -88,10 +89,14 @@ export class FakeImageStudio implements ImageStudioPort {
     signal: AbortSignal,
   ): Promise<DrawingImageResult> {
     this.calls.push(`draw ${request.run.text}`);
-    const requestSha256 = planSha256Of(request, {
-      kind: "studio",
-      studio: this.capabilities.studio,
-    });
+    const requestSha256 = sha256Of(
+      new TextEncoder().encode(
+        JSON.stringify({
+          ...requestJson(request),
+          studio: this.capabilities.studio,
+        }),
+      ),
+    );
     const before = this.runs.get(request.run.text);
     if (before !== undefined)
       return before.requestSha256 === requestSha256
@@ -112,7 +117,8 @@ export class FakeImageStudio implements ImageStudioPort {
     this.gate = undefined;
     gate?.reached();
     await gate?.released;
-    const { run, ...sent } = request;
+    const { run, references, ...rest } = request;
+    const sent = { ...rest, references: storedReferencesOf(references) };
     held.look = this.answer ?? {
       kind: "done",
       form: "drawn",

@@ -24,12 +24,23 @@ describe("a written Concept becomes an approved, kept picture with no terminal",
     const { plan, run, fingerprint, yes, path } = await planMeme(studio);
     expect<unknown>(plan.data).toEqual({
       run: "run-test-1",
+      caption: madeUpConcept.caption,
+      scene: madeUpConcept.scene,
+      finishedPrompt: madeUpConcept.scene,
+      size: "1024x1536",
+      quality: "medium",
+      archetypes: [{ name: "meme-image", version: 1 }],
+      packs: [],
+      style: null,
+      items: [],
+      references: [],
       request: {
         run: "run-test-1",
         caption: madeUpConcept.caption,
         prompt: madeUpConcept.scene,
         size: "1024x1536",
         quality: "medium",
+        references: [],
       },
       fingerprint: aSha256,
       cost: { kind: "estimate", usCents: 7 },
@@ -108,16 +119,20 @@ describe("a written Concept becomes an approved, kept picture with no terminal",
         prompt: madeUpConcept.scene,
         size: "1024x1536",
         quality: "medium",
+        references: [],
       },
       studio: "fake-image-studio",
       askedBy: "sam-example",
       costUsCents: 6.4,
       settings: {
-        archetype: "meme-image",
-        packReferences: [],
+        archetypes: [{ name: "meme-image", version: 1 }],
+        packs: [],
         profile: null,
         values: [],
       },
+      style: null,
+      items: [],
+      references: [],
     });
     expect(copy?.name).not.toContain("sam-example");
   });
@@ -173,7 +188,12 @@ describe("a yes starts only the request it was given for", () => {
     await studio.run(yes);
     studio.fakes.imageStudio.answer = undefined;
     const callsBefore = [...studio.fakes.imageStudio.calls];
-    const changed = { ...madeUpConcept, caption: "High tide", why: null };
+    const changed = {
+      ...madeUpConcept,
+      caption: "High tide",
+      why: null,
+      items: { characters: [], props: [], places: [] },
+    };
     writeConcept(studio, {
       caption: changed.caption,
       scene: changed.scene,
@@ -181,10 +201,18 @@ describe("a yes starts only the request it was given for", () => {
     });
     const key = RunKey.parse(run);
     if (!key.ok) throw new Error(key.cause);
-    const fingerprint = planSha256Of(requestFor(key.value, changed), {
-      kind: "studio",
-      studio: "fake-image-studio",
-    });
+    const fingerprint = planSha256Of(
+      requestFor(key.value, changed),
+      {
+        kind: "studio",
+        studio: "fake-image-studio",
+      },
+      {
+        archetypes: [{ name: "meme-image", version: 1 }],
+        packs: [],
+        items: [],
+      },
+    );
     expect(
       await studio.run([
         "meme",
@@ -382,12 +410,12 @@ test("a Concept that still says picture is refused with a repair that names scen
   const path = writeConcept(studio, { ...rest, picture: scene });
   const refused = await studio.run(["meme", "make", "plan", "--concept", path]);
   expect(refused.message).toBe(
-    'The Concept has a field this release does not know. Write the Concept as one JSON object with only these fields: "caption" and "scene" (what the picture shows), each text of 1 to 2000 characters, and "size", one of 1024x1024, 1024x1536, 1536x1024. It may also hold "why", text of the same length that says why it is funny and is never sent.',
+    'The Concept has a field this release does not know. Write the Concept as one JSON object with only these fields: "caption" and "scene" (what the picture shows), each text of 1 to 2000 characters, and "size", one of 1024x1024, 1024x1536, 1536x1024. It may also hold "why" (text of the same length that is never sent) and "items" (an object with optional "characters", "props" and "places" lists of Merge keys).',
   );
   expect(refused).toMatchObject({
     causeCode: "DOMAIN_CONCEPT_UNREADABLE",
     repairAction:
-      "Pass --concept with the path of a readable JSON file that holds only a caption, a scene, a size and, if you like, why it is funny.",
+      "Pass --concept with the path of a readable JSON file that holds only a caption, a scene, a size and, if you like, why it is funny and items.",
   });
 });
 

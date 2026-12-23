@@ -12,7 +12,10 @@ import type { SignInState } from "../../src/studio/rules.ts";
 import { studioCli } from "../../src/commands/studio-cli.ts";
 import type { Wiring } from "../../src/commands/wiring.ts";
 import { localChecks } from "../../src/doctor/local.ts";
-import { builtInPacks } from "../../src/commands/settings.ts";
+import {
+  builtInArchetypes,
+  builtInPacks,
+} from "../../src/commands/settings.ts";
 import { FakeCheckout } from "./fakes/checkout.ts";
 import { FakeImageStudio } from "./fakes/image-studio.ts";
 import { FakeCredentials } from "./fakes/credentials.ts";
@@ -30,6 +33,8 @@ type Options = {
   readonly imageStudioPort?: (stateRoot: string) => ImageStudioPort;
   readonly signIn?: SignInState;
   readonly packs?: readonly unknown[];
+  readonly archetypes?: readonly unknown[];
+  readonly packsFolder?: string;
   readonly credentials?: ReadonlyMap<string, string>;
   readonly credentialsScript?: ConstructorParameters<typeof FakeCredentials>[1];
   readonly publishScript?: ConstructorParameters<typeof FakePublish>[2];
@@ -102,6 +107,8 @@ export function skeleton(options: Options = {}) {
       },
     },
     packs: options.packs ?? builtInPacks,
+    archetypes: options.archetypes ?? builtInArchetypes,
+    packsFolder: options.packsFolder ?? join(import.meta.dir, "../../packs"),
     pollMilliseconds: 1000,
     checks: options.checks ?? (() => localChecks(new FakeCheckout())),
     questions: options.questions ?? [],
