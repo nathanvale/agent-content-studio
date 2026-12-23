@@ -14,6 +14,7 @@ import {
   conceptStation,
   conceptStudioStation,
   conceptEndingStations,
+  runLabelStation,
   runRecordStation,
   requestRefusedStation,
 } from "./concept-stations.ts";
@@ -30,7 +31,6 @@ import {
 import type { Wiring } from "./wiring.ts";
 
 const identity = "agent-content-studio.meme-make";
-const defaultAskedBy = "me";
 const rerun = "the same meme make command";
 
 function stoppedText(ending: ConceptEnding): string {
@@ -66,6 +66,7 @@ type ReadyToAsk =
       | "DOMAIN_YES_MISMATCH"
       | "DOMAIN_ADAPTER_MISSING"
       | "DOMAIN_RUN_USED"
+      | "DOMAIN_RUN_LABEL_CHANGED"
       | "DOMAIN_STATE_UNREADABLE"
     >;
 
@@ -76,6 +77,7 @@ function readyToAsk(
     readonly run: string;
     readonly concept: string;
     readonly yes: string;
+    readonly askedBy: string | undefined;
   },
 ): ReadyToAsk {
   const found = requestFrom(given.run, given.concept, wiring.workingFolder);
@@ -89,7 +91,10 @@ function readyToAsk(
     };
   const studio = adapterFor(wiring.ports.conceptStudio, "image Studio");
   if (!studio.ok) return studio;
-  const blocked = runBlock(catalogue, request.run, requestSha256);
+  const blocked = runBlock(catalogue, {
+    ...found,
+    askedBy: given.askedBy,
+  });
   return blocked === null
     ? { ...found, studio: studio.port }
     : { ok: false, causeCode: blocked.causeCode, message: blocked.message };
@@ -122,6 +127,7 @@ export function conceptMake(
       requestRefusedStation(identity),
       conceptStudioStation(identity),
       runRecordStation(identity),
+      runLabelStation(identity),
       stateUnreadableStation(identity),
       stepStation(identity),
       ...conceptEndingStations(identity),
@@ -136,6 +142,7 @@ export function conceptMake(
           | "DOMAIN_YES_MISMATCH"
           | "DOMAIN_ADAPTER_MISSING"
           | "DOMAIN_RUN_USED"
+          | "DOMAIN_RUN_LABEL_CHANGED"
           | "DOMAIN_STATE_UNREADABLE"
           | "DOMAIN_STEP_FAILED"
           | "DOMAIN_CHANGE_HELD"
@@ -151,6 +158,7 @@ export function conceptMake(
         run: input["--run"],
         concept: input["--concept"],
         yes: input["--yes"],
+        askedBy: input["--asked-by"],
       });
       if (!ready.ok) return refuse(ready.causeCode, ready.message);
       const { request } = ready;
@@ -170,7 +178,7 @@ export function conceptMake(
             runConcept(transaction, {
               ...ready,
               catalogue,
-              askedBy: input["--asked-by"] ?? defaultAskedBy,
+              askedBy: input["--asked-by"],
               signal: context.signal,
             }),
           ),

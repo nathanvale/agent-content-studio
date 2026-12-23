@@ -4,7 +4,7 @@ import { handoff, repairAction, words } from "./stations.ts";
 
 export function conceptStation<const I extends string>(identity: I) {
   const repair =
-    "Pass --concept with the path of a readable JSON file that holds only a caption, a picture and a size.";
+    "Pass --concept with the path of a readable JSON file that holds only a caption, a picture, a size and, if you like, why it is funny.";
   return station(causes, {
     ...words(
       identity,
@@ -62,6 +62,22 @@ export function runRecordStation<const I extends string>(identity: I) {
     ),
     commandIdentity: identity,
     causeCode: "DOMAIN_RUN_USED",
+    guidance: repairAction(repair),
+  });
+}
+
+export function runLabelStation<const I extends string>(identity: I) {
+  const repair =
+    "Leave out --asked-by to keep the recorded label, or run meme make plan to start a new Run.";
+  return station(causes, {
+    ...words(
+      identity,
+      "DOMAIN_RUN_LABEL_CHANGED",
+      "The Run was asked for under another label.",
+      repair,
+    ),
+    commandIdentity: identity,
+    causeCode: "DOMAIN_RUN_LABEL_CHANGED",
     guidance: repairAction(repair),
   });
 }

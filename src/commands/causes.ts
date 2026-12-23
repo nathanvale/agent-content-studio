@@ -36,6 +36,7 @@ export const causes = {
   DOMAIN_CONCEPT_UNREADABLE: nextRow,
   DOMAIN_YES_MISMATCH: nextRow,
   DOMAIN_RUN_USED: nextRow,
+  DOMAIN_RUN_LABEL_CHANGED: nextRow,
   DOMAIN_RUN_UNKNOWN: nextRow,
   DOMAIN_ARTIFACT_NOT_AUDIO: nextRow,
   DOMAIN_PICTURE_FINAL: nextRow,

@@ -18,7 +18,7 @@ export const conceptFlag = {
   name: "--concept",
   aliases: [],
   summary:
-    "The Concept file: JSON with a caption, what the picture shows, and a size.",
+    "The Concept file: JSON with a caption, what the picture shows, a size, and optionally why it is funny, which is kept and never sent.",
   required: true,
   repeatable: false,
   value: fileText,
@@ -47,7 +47,7 @@ const askedByFlag = {
   name: "--asked-by",
   aliases: [],
   summary:
-    "A short label for the person who asked, not the agent: 1 to 32 lower-case letters, digits or dashes (default me). It is recorded, never sent to the Studio, and gives nobody access.",
+    "A short label for the person who asked, not the agent: 1 to 32 lower-case letters, digits or dashes (default me, or the label this Run already has). It is recorded, never sent to the Studio, and gives nobody access.",
   required: false,
   repeatable: false,
   value: { ...fileText, maxLength: 32, pattern: runLabel },

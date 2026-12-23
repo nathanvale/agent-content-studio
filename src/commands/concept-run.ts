@@ -3,8 +3,8 @@ import {
   artifactKinds,
   requestKeyFor,
 } from "../artifact/rules.ts";
-import type { RunKey } from "../artifact/rules.ts";
 import type { ConceptRecord } from "../catalogue/artifact-record.ts";
+import type { RunRecord } from "../catalogue/run-record.ts";
 import type { Catalogue } from "../catalogue/catalogue.ts";
 import type { ConceptRequest } from "../concept/rules.ts";
 import { sha256Of } from "../keep/rules.ts";
@@ -13,6 +13,8 @@ import { completedFrom } from "./change-ending.ts";
 import type { EndingCause, NotRun } from "./change-ending.ts";
 import { findRun } from "./concept-state.ts";
 import { settingsFor } from "./settings.ts";
+
+const defaultAskedBy = "me";
 
 type ConceptRecorder = {
   record<T>(
@@ -28,7 +30,10 @@ type ConceptRecorder = {
 
 type RunRefused = {
   readonly kind: "refused";
-  readonly causeCode: "DOMAIN_RUN_USED" | "DOMAIN_STATE_UNREADABLE";
+  readonly causeCode:
+    | "DOMAIN_RUN_USED"
+    | "DOMAIN_RUN_LABEL_CHANGED"
+    | "DOMAIN_STATE_UNREADABLE";
   readonly message: string;
 };
 
@@ -46,15 +51,16 @@ type ConceptPlan = {
   readonly request: ConceptRequest;
   readonly requestSha256: string;
   readonly conceptBytes: Uint8Array;
-  readonly askedBy: string;
+  readonly askedBy: string | undefined;
   readonly signal: AbortSignal;
 };
 
 export function runBlock(
   catalogue: Catalogue,
-  run: RunKey,
-  requestSha256: string,
+  given: Pick<ConceptPlan, "request" | "requestSha256" | "askedBy">,
 ): RunRefused | null {
+  const { requestSha256, askedBy } = given;
+  const { run } = given.request;
   const used = (message: string) =>
     ({ kind: "refused", causeCode: "DOMAIN_RUN_USED", message }) as const;
   const found = findRun(catalogue, run);
@@ -74,9 +80,15 @@ export function runBlock(
     case "found":
       if (found.record.requestSha256 !== requestSha256)
         return used(`Run ${run.text} was started with a different request.`);
-      return found.artifact === null
+      if (found.artifact !== null)
+        return used(`Run ${run.text} already has its picture.`);
+      return askedBy === undefined || askedBy === found.record.askedBy
         ? null
-        : used(`Run ${run.text} already has its picture.`);
+        : {
+            kind: "refused",
+            causeCode: "DOMAIN_RUN_LABEL_CHANGED",
+            message: `Run ${run.text} was asked for by ${found.record.askedBy}, not ${askedBy}. Nothing was sent.`,
+          };
     default: {
       const unhandled: never = found;
       return unhandled;
@@ -87,10 +99,12 @@ export function runBlock(
 async function recordRun(
   transaction: ConceptRecorder,
   plan: ConceptPlan,
-): Promise<boolean> {
-  const { catalogue, request, requestSha256, askedBy } = plan;
+): Promise<RunRecord | null> {
+  const { catalogue, request, requestSha256 } = plan;
+  const askedBy = plan.askedBy ?? defaultAskedBy;
   const { run } = request;
-  const recorded = await completedFrom(
+  const seen: { record: RunRecord | null } = { record: null };
+  await completedFrom(
     (readBack) =>
       transaction.record(
         "meme.begin",
@@ -99,12 +113,12 @@ async function recordRun(
       ),
     () => {
       const back = catalogue.run(run);
-      return Promise.resolve(
-        back.kind === "found" && back.value.requestSha256 === requestSha256,
-      );
+      if (back.kind === "found" && back.value.requestSha256 === requestSha256)
+        seen.record = back.value;
+      return Promise.resolve(seen.record !== null);
     },
   );
-  return recorded.kind === "confirmed";
+  return seen.record;
 }
 
 async function answerStands(
@@ -126,13 +140,13 @@ async function answerStands(
 async function savePreview(
   transaction: ConceptRecorder,
   plan: ConceptPlan,
+  askedBy: string,
   answer: Extract<ConceptResult, { readonly kind: "done" }>,
 ): Promise<ConceptRecord> {
   const { catalogue, request, conceptBytes } = plan;
   const key = ArtifactKey.forRun(request.run);
   const settings = settingsFor(artifactKinds["meme-image"].settings, [], null);
   if (!settings.ok) throw new Error(`${settings.cause}. ${settings.repair}`);
-  const record = catalogue.run(request.run);
   const artifact: ConceptRecord = {
     key,
     kind: "meme-image",
@@ -143,7 +157,7 @@ async function savePreview(
       requestSha256: plan.requestSha256,
       sent: answer.sent,
       studio: plan.studio.capabilities.studio,
-      askedBy: record.kind === "found" ? record.value.askedBy : plan.askedBy,
+      askedBy,
       costUsCents: answer.usage.usCents,
       settings: settings.value,
     },
@@ -176,10 +190,11 @@ export async function runConcept(
   transaction: ConceptRecorder,
   plan: ConceptPlan,
 ): Promise<ConceptEnding> {
-  const { studio, catalogue, request, requestSha256, signal } = plan;
-  const blocked = runBlock(catalogue, request.run, requestSha256);
+  const { studio, catalogue, request, signal } = plan;
+  const blocked = runBlock(catalogue, plan);
   if (blocked !== null) return blocked;
-  if (!(await recordRun(transaction, plan))) return { kind: "unrecorded" };
+  const record = await recordRun(transaction, plan);
+  if (record === null) return { kind: "unrecorded" };
   const seen = { stands: false };
   const answer = await transaction.record(
     "picture.ask",
@@ -194,7 +209,7 @@ export async function runConcept(
   if (answer.kind === "done")
     return {
       kind: "saved",
-      artifact: await savePreview(transaction, plan, answer),
+      artifact: await savePreview(transaction, plan, record.askedBy, answer),
     };
   await transaction.notNeeded({
     effect: "record.preview",

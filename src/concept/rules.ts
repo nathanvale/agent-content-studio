@@ -25,13 +25,13 @@ export type ConceptRequest = { readonly run: RunKey } & RequestContent;
 export const runLabel = "^[a-z0-9][a-z0-9-]{0,31}$";
 
 const textLimit = 2000;
-const conceptFields = ["caption", "picture", "size"];
+const conceptFields = ["caption", "picture", "size", "why"];
 
 function refuse(cause: string): Refused {
   return {
     ok: false,
     cause: `The Concept ${cause}`,
-    repair: `Write the Concept as one JSON object with only these fields: "caption" and "picture", each text of 1 to ${String(textLimit)} characters, and "size", one of ${pictureSizes.join(", ")}.`,
+    repair: `Write the Concept as one JSON object with only these fields: "caption" and "picture", each text of 1 to ${String(textLimit)} characters, and "size", one of ${pictureSizes.join(", ")}. It may also hold "why", text of the same length that says why it is funny and is never sent.`,
   };
 }
 
@@ -59,6 +59,9 @@ export function parseConcept(raw: unknown): Parsed<Concept> {
     return refuse("does not say what the picture shows");
   const size = sizeOf(fieldOf(raw, "size"));
   if (size === undefined) return refuse("has no size this release can ask for");
+  const why = fieldOf(raw, "why");
+  if (why !== undefined && wordsIn(why) === undefined)
+    return refuse("has no usable words for why it is funny");
   return { ok: true, value: { caption, picture, size } };
 }
 

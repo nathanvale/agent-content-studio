@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
+import { FakeConceptStudio } from "./support/fakes/concept-studio.ts";
 import { makePreview, skeleton } from "./support/skeleton.ts";
 import {
   aSha256,
@@ -188,6 +189,35 @@ describe("who asked is recorded and never sent", () => {
     );
   });
 
+  test("a rerun under another label is refused and sends nothing, and a rerun with no label keeps the recorded one", async () => {
+    const studio = skeleton({
+      conceptStudio: new FakeConceptStudio({
+        kind: "refused",
+        cause: "The made-up program is not installed",
+        repair: "Install it",
+      }),
+    });
+    const { yes } = await planConcept(studio);
+    await studio.run([...yes, "--asked-by", "sam-example"]);
+    studio.fakes.conceptStudio.answer = undefined;
+    const callsBefore = [...studio.fakes.conceptStudio.calls];
+    expect(
+      await studio.run([...yes, "--asked-by", "alex-example"]),
+    ).toMatchObject({
+      causeCode: "DOMAIN_RUN_LABEL_CHANGED",
+      transactionState: "unchanged",
+      message:
+        "Run run-test-1 was asked for by sam-example, not alex-example. Nothing was sent.",
+      repairAction:
+        "Leave out --asked-by to keep the recorded label, or run meme make plan to start a new Run.",
+    });
+    expect(studio.fakes.conceptStudio.calls).toEqual(callsBefore);
+    expect(await studio.run(yes)).toMatchObject({
+      causeCode: "SUCCESS_COMPLETED",
+      data: { askedBy: "sam-example" },
+    });
+  });
+
   test("with no label given, the person who asked is me", async () => {
     const studio = skeleton();
     const run = await makePicture(studio);
@@ -195,6 +225,30 @@ describe("who asked is recorded and never sent", () => {
       data: { askedBy: "me" },
     });
   });
+});
+
+test("why it is funny is kept with the Concept, and is in neither the request nor its fingerprint", async () => {
+  const studio = skeleton();
+  const why = "The umbrella is smaller than the crab";
+  const { plan, path, yes, run } = await planConcept(studio, {
+    ...madeUpConcept,
+    why,
+  });
+  expect(JSON.stringify(plan.data)).not.toContain(why);
+  const reworded = "A crab needs no umbrella";
+  writeConcept(studio, { ...madeUpConcept, why: reworded });
+  expect(await studio.run(yes)).toMatchObject({
+    causeCode: "SUCCESS_COMPLETED",
+  });
+  expect(JSON.stringify(studio.fakes.conceptStudio.sent)).not.toContain(
+    reworded,
+  );
+  await studio.run(["artifact", "promote", `art-${run}`]);
+  const kept = studio.fakes.keep.puts[0]?.files.find(
+    (file) => file.path === "data/concept.json",
+  );
+  expect(text(kept?.bytes)).toBe(readFileSync(path, "utf8"));
+  expect(text(kept?.bytes)).toContain(reworded);
 });
 
 test.each([
@@ -214,6 +268,11 @@ test.each([
     "a picture text over the limit",
     "what the picture shows",
     { ...madeUpConcept, picture: "a".repeat(2001) },
+  ],
+  [
+    "blank words for why it is funny",
+    "no usable words for why it is funny",
+    { ...madeUpConcept, why: " " },
   ],
   [
     "another size",
