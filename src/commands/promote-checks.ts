@@ -44,7 +44,10 @@ export function findPreview(
       causeCode: "DOMAIN_ARTIFACT_NOT_PREVIEW",
       message: `${decided.cause}. ${decided.repair}`,
     };
-  const settings = settingsFor(kindSettings, packs, null);
+  const settings =
+    becomesFinal === "as-it-is"
+      ? ({ ok: true, value: found.artifact.provenance.settings } as const)
+      : settingsFor(kindSettings, packs, null);
   if (!settings.ok)
     return {
       ok: false,

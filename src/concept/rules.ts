@@ -78,7 +78,10 @@ export function requestFor(run: RunKey, concept: Concept): ImageRequest {
 
 export function requestJson(request: ImageRequest) {
   const { run, caption, prompt, size, quality } = request;
-  return { run: run.text, caption, prompt, size, quality };
+  return { run: run.text, caption, prompt, size, quality } satisfies Record<
+    keyof ImageRequest,
+    unknown
+  >;
 }
 
 export function requestSha256Of(request: ImageRequest): string {

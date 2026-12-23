@@ -191,6 +191,41 @@ test("a picture reads no audio Pack, and audio still does", async () => {
   ).toMatchObject({ causeCode: "DOMAIN_PACK_UNREADABLE" });
 });
 
+test("a picture keeps the Settings recorded when it was made, not today's", async () => {
+  const studio = skeleton();
+  const run = await makePicture(studio);
+  const path = join(
+    studio.stateRoot,
+    "catalogue",
+    "artifacts",
+    `art-${run}.json`,
+  );
+  const before = readFileSync(path, "utf8");
+  const recorded = {
+    archetype: "meme-image",
+    packReferences: ["older-pack@3"],
+    profile: "older",
+    values: [],
+  };
+  const changed = before
+    .replace('"packReferences": []', '"packReferences": ["older-pack@3"]')
+    .replace('"profile": null', '"profile": "older"');
+  writeFileSync(path, changed);
+  for (const argv of [
+    ["artifact", "promote", "plan", `art-${run}`],
+    ["artifact", "promote", `art-${run}`],
+  ])
+    expect(await studio.run(argv)).toMatchObject({
+      data: { settings: recorded },
+    });
+  const kept = studio.fakes.keep.puts[0]?.files.find(
+    (file) => file.path === "data/provenance.json",
+  );
+  expect(JSON.parse(new TextDecoder().decode(kept?.bytes))).toMatchObject({
+    settings: recorded,
+  });
+});
+
 test("audio made beside a picture has the Settings, Job and Keep copy it always had", async () => {
   const alone = skeleton();
   const beside = skeleton();

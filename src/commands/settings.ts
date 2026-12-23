@@ -18,8 +18,7 @@ export function settingsFor(
   profile: Profile | null,
 ): Parsed<ResolvedSettings> {
   const parsed: Pack[] = [];
-  const named = kind.packReferences.length === 0 ? [] : packs;
-  for (const raw of named) {
+  for (const raw of packs) {
     const pack = parsePack(raw, kind);
     if (!pack.ok) return pack;
     parsed.push(pack.value);
