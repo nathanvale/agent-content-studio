@@ -43,7 +43,7 @@ _Avoid_: recipe, bundle, preset (a named composition, for an archetype); base
 archetype, child archetype (Archetypes never build on one another)
 
 **Artifact**:
-One file a Studio generates for a request, of one Artifact kind. Every Artifact
+One file of one Artifact kind: one a Studio generates for a request, or a handed-in picture. Every Artifact
 is at one stage: preview or final. A Preview is an Artifact at the preview
 stage, and Promote moves a Preview to final. A final Artifact never changes.
 Publishing a final audio Artifact makes an Episode, which points at the
@@ -98,6 +98,14 @@ Feed, for trying a change apart from the real one, holds its own Episodes;
 Publish Port puts the Feed on the origin; the Feed itself is not a Port. See
 also Episode, Series and Publish.
 _Avoid_: channel, show (for a feed)
+
+**Handed-in picture**:
+A picture the person made outside Content Studio and gave to a Run, such as a
+crab drawing from another app. No Studio made it for that Run, so its Provenance
+says what made it and its digital source type, and holds no Studio, cost or sent
+request. It is a Preview until the person approves it. See also Artifact,
+Preview, Provenance and Studio.
+_Avoid_: upload, import (for a handed-in picture)
 
 **Job**:
 One generation that a Studio queues, from queued to running to completed or
@@ -212,7 +220,8 @@ _Avoid_: integration, interface (for a port)
 
 **Preview**:
 An Artifact at the preview stage: one made under a Profile marked draft to check
-it cheaply, or any picture an image Studio makes, until the person approves it.
+it cheaply, or any picture an image Studio makes or the person hands in, until
+the person approves it.
 A Preview never reaches a Feed; Promote moves it to final.
 _Avoid_: draft artifact (for a preview); test episode (write "Episode in a test
 Feed")
