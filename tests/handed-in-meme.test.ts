@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { mkdirSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { RunKey } from "../src/artifact/rules.ts";
 import { planSha256Of, requestFor } from "../src/concept/rules.ts";
@@ -182,6 +182,10 @@ describe("hand-in flags are strictly checked", () => {
       "digitalCreation",
     ]);
     const expectedPath = textIn(plan.data, "path");
+    expect(existsSync(studio.stateRoot)).toBe(false);
+    expect(plan.message).toBe(
+      `Plan: Run ${run} takes a handed-in ${madeUpConcept.size} picture at ${expectedPath} (made with a drawing app, source type digitalCreation). Nothing will be sent and there is no cost. If the folder is not there yet, run the yesCommand once to create it; then save the PNG at ${expectedPath} and run the yesCommand again.`,
+    );
     const folder = join(studio.stateRoot, "hand-in");
     mkdirSync(folder, { recursive: true });
     writeFileSync(join(folder, "unrelated.png"), "ignored");
