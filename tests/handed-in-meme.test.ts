@@ -295,4 +295,82 @@ describe("HandedInImageStudio handles unreadable or blocked hand-in folders", ()
       rmSync(root, { recursive: true, force: true });
     }
   });
+
+  test("returns waiting with cause, folder path and repair when a file blocks the hand-in folder (EEXIST)", async () => {
+    const root = testFolder("hand-in-file-block-");
+    const folder = join(root, "hand-in");
+    writeFileSync(folder, "blocking file");
+    try {
+      const parsedRun = RunKey.parse("run-2026-04-01-02");
+      if (!parsedRun.ok) throw new Error(parsedRun.cause);
+      const port = new HandedInImageStudio(folder, readBytes);
+      const request = requestFor(parsedRun.value, {
+        ...madeUpConcept,
+        why: null,
+      });
+      expect(await port.draw(request, new AbortController().signal)).toEqual({
+        kind: "waiting",
+        message: `The hand-in folder ${folder} could not be created (EEXIST)`,
+        repair: `Remove or move the file blocking ${folder}, then run the same meme make command again.`,
+      });
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  test("returns waiting with cause, folder path and repair when the parent folder is not writable (EACCES)", async () => {
+    const root = testFolder("hand-in-parent-locked-");
+    const parent = join(root, "locked");
+    const folder = join(parent, "hand-in");
+    mkdirSync(parent, { recursive: true });
+    chmodSync(parent, 0o500);
+    try {
+      const parsedRun = RunKey.parse("run-2026-04-01-03");
+      if (!parsedRun.ok) throw new Error(parsedRun.cause);
+      const port = new HandedInImageStudio(folder, readBytes);
+      const request = requestFor(parsedRun.value, {
+        ...madeUpConcept,
+        why: null,
+      });
+      expect(await port.draw(request, new AbortController().signal)).toEqual({
+        kind: "waiting",
+        message: `The hand-in folder ${folder} could not be created (EACCES)`,
+        repair: `Give your user write permission to create ${folder}, then run the same meme make command again.`,
+      });
+    } finally {
+      chmodSync(parent, 0o700);
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  test("rethrows non-file-system errors from mkdirSync", () => {
+    const root = testFolder("hand-in-non-fs-");
+    const folder = join(root, "hand-in");
+    try {
+      const parsedRun = RunKey.parse("run-2026-04-01-04");
+      if (!parsedRun.ok) throw new Error(parsedRun.cause);
+      const request = requestFor(parsedRun.value, {
+        ...madeUpConcept,
+        why: null,
+      });
+      const plainErrorPort = new HandedInImageStudio(folder, readBytes, () => {
+        throw new Error("unexpected bug");
+      });
+      expect(() =>
+        plainErrorPort.draw(request, new AbortController().signal),
+      ).toThrow("unexpected bug");
+
+      const nodeCodeError = new (class extends Error {
+        readonly code = "ERR_INVALID_ARG_VALUE";
+      })("bad arg");
+      const nodeCodePort = new HandedInImageStudio(folder, readBytes, () => {
+        throw nodeCodeError;
+      });
+      expect(() =>
+        nodeCodePort.draw(request, new AbortController().signal),
+      ).toThrow("bad arg");
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
 });
