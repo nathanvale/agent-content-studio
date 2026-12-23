@@ -58,7 +58,7 @@ function usedEntries(
   const used = new Uint8Array(256);
   let offset = 0;
   for (const { width, rows, rowBytes } of shapes) {
-    let previous = new Uint8Array(rowBytes);
+    let previous: Uint8Array = new Uint8Array(rowBytes);
     for (let r = 0; r < rows; r += 1) {
       const row = unfilterRow(
         raw[offset] ?? 0,
