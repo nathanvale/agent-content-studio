@@ -154,10 +154,12 @@ export function createPictureBytes(spec: PictureSpec): Uint8Array {
 
 export function decodePictureBytes(bytes: Uint8Array): {
   readonly chunks: readonly string[];
+  readonly chunkData: ReadonlyMap<string, Uint8Array>;
   readonly scanlines: Uint8Array;
 } {
   let offset = 8;
   const chunks: string[] = [];
+  const chunkData = new Map<string, Uint8Array>();
   const idats: Uint8Array[] = [];
   while (offset + 12 <= bytes.length) {
     const view = new DataView(bytes.buffer, bytes.byteOffset + offset, 4);
@@ -167,12 +169,14 @@ export function decodePictureBytes(bytes: Uint8Array): {
     );
     const data = bytes.subarray(offset + 8, offset + 8 + length);
     chunks.push(type);
+    chunkData.set(type, data);
     if (type === "IDAT") idats.push(data);
     offset += 12 + length;
     if (type === "IEND") break;
   }
   return {
     chunks,
+    chunkData,
     scanlines: new Uint8Array(inflateSync(concatBytes(idats))),
   };
 }

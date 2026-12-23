@@ -73,6 +73,79 @@ describe("parsePictureBytes keeps pixels and strips hidden details", () => {
     expect(again).toEqual({ ok: true, value: cleaned.value });
   });
 
+  test("drops PLTE on color types 2 and 6 and zeroes unused PLTE and tRNS entries on color type 3", () => {
+    const planted = "made-up-pelican-bay-33.86S";
+    const plantedBytes = encode(planted);
+    const paddedLength = Math.ceil(plantedBytes.length / 3) * 3;
+    const plantedPalette = new Uint8Array(paddedLength);
+    plantedPalette.set(plantedBytes, 0);
+
+    for (const colorType of [2, 6] as const) {
+      const original = createPictureBytes({
+        width: 5,
+        height: 4,
+        colorType,
+        bitDepth: 8,
+        interlace: 0,
+        extraChunks: [{ type: "PLTE", data: plantedPalette }],
+      });
+      const cleaned = parsePictureBytes(original);
+      if (!cleaned.ok)
+        throw new Error(
+          `Expected valid PNG for ct=${colorType}: ${cleaned.cause}`,
+        );
+      expect(Buffer.from(cleaned.value).toString("latin1")).not.toContain(
+        planted,
+      );
+      const after = decodePictureBytes(cleaned.value);
+      expect(after.chunks).not.toContain("PLTE");
+      expect(after.scanlines).toEqual(decodePictureBytes(original).scanlines);
+    }
+
+    const ihdrIndexed = new Uint8Array(13);
+    const view = new DataView(ihdrIndexed.buffer);
+    view.setUint32(0, 4, false);
+    view.setUint32(4, 5, false);
+    ihdrIndexed[8] = 8;
+    ihdrIndexed[9] = 3;
+
+    const palette = new Uint8Array(30 * 3);
+    palette.set([10, 20, 30, 40, 50, 60, 70, 80, 90, 100, 110, 120], 0);
+    palette.set(encode(`${planted}-plte`), 12);
+
+    const trns = new Uint8Array(30);
+    trns.set([255, 200, 150, 100], 0);
+    trns.set(encode(planted.slice(0, 26)), 4);
+
+    const scanlines = new Uint8Array([
+      0, 0, 1, 2, 3, 1, 0, 1, 1, 1, 2, 0, 0, 0, 0, 3, 0, 1, 1, 1, 4, 0, 0, 0, 0,
+    ]);
+    const indexedOriginal = new Uint8Array([
+      ...pictureSignature,
+      ...pictureChunk("IHDR", ihdrIndexed),
+      ...pictureChunk("PLTE", palette),
+      ...pictureChunk("tRNS", trns),
+      ...pictureChunk("IDAT", new Uint8Array(deflateSync(scanlines))),
+      ...pictureChunk("IEND", new Uint8Array(0)),
+    ]);
+    const indexedCleaned = parsePictureBytes(indexedOriginal);
+    if (!indexedCleaned.ok)
+      throw new Error(`Expected valid indexed PNG: ${indexedCleaned.cause}`);
+    expect(Buffer.from(indexedCleaned.value).toString("latin1")).not.toContain(
+      planted,
+    );
+    const indexedAfter = decodePictureBytes(indexedCleaned.value);
+    expect(indexedAfter.scanlines).toEqual(scanlines);
+    const cleanedPlte = indexedAfter.chunkData.get("PLTE");
+    const cleanedTrns = indexedAfter.chunkData.get("tRNS");
+    const expectedPlte = new Uint8Array(30 * 3);
+    expectedPlte.set([10, 20, 30, 40, 50, 60, 70, 80, 90, 100, 110, 120], 0);
+    const expectedTrns = new Uint8Array(30);
+    expectedTrns.set([255, 200, 150, 100], 0);
+    expect(cleanedPlte).toEqual(expectedPlte);
+    expect(cleanedTrns).toEqual(expectedTrns);
+  });
+
   test("generated matrix over legal color types, bit depths and interlacing preserves pixels and idempotence", () => {
     const matrix: readonly (readonly [
       PictureColorType,
