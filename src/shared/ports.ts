@@ -1,4 +1,10 @@
 import type { ProgramRequest, ProgramResult } from "agent-cli-kernel";
+import type { RunKey } from "../artifact/rules.ts";
+import type {
+  ConceptRequest,
+  ConceptSize,
+  RequestContent,
+} from "../concept/rules.ts";
 import type { EpisodeGuid, FeedName } from "../episode/rules.ts";
 import type { KeepCopy } from "../keep/rules.ts";
 import type { Parsed } from "../settings/rules.ts";
@@ -25,6 +31,54 @@ export interface StudioPort {
   activeJobs(): Promise<readonly Job[]>;
   findJob(requestKey: string): Promise<Job | undefined>;
   createJob(request: JobRequest): Promise<Job>;
+}
+
+type ConceptStudioCapabilities = {
+  readonly studio: string;
+  readonly estimateUsCents: Readonly<Record<ConceptSize, number>>;
+};
+
+type PictureUsage = { readonly usCents: number };
+
+export type ConceptCause = {
+  readonly causeCode: string;
+  readonly message: string;
+  readonly sent: boolean;
+  readonly paid: "yes" | "no" | "unknown";
+};
+
+export type ConceptLook =
+  | { readonly kind: "not-sent" }
+  | { readonly kind: "drawing" }
+  | ({ readonly kind: "in-doubt" } & ConceptCause)
+  | {
+      readonly kind: "blocked";
+      readonly stage: "input" | "output" | null;
+      readonly categories: readonly string[];
+    }
+  | ({
+      readonly kind: "failed";
+      readonly usage: PictureUsage | null;
+    } & ConceptCause)
+  | {
+      readonly kind: "done";
+      readonly picture: Uint8Array;
+      readonly sent: RequestContent;
+      readonly usage: PictureUsage;
+    };
+
+export type ConceptResult =
+  | ConceptLook
+  | {
+      readonly kind: "refused";
+      readonly cause: string;
+      readonly repair: string;
+    };
+
+export interface ConceptStudioPort {
+  readonly capabilities: ConceptStudioCapabilities;
+  look(run: RunKey): Promise<ConceptLook>;
+  draw(request: ConceptRequest, signal: AbortSignal): Promise<ConceptResult>;
 }
 
 export interface CredentialGrant {
@@ -112,6 +166,7 @@ type KeepPrograms = {
 export type Ports = {
   readonly signIn: Adapter<SignInPort>;
   readonly studio: Adapter<StudioPort>;
+  readonly conceptStudio: Adapter<ConceptStudioPort>;
   readonly credentials: Adapter<CredentialsPort>;
   readonly publish: Adapter<PublishPort>;
   readonly keep:

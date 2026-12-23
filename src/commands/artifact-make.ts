@@ -251,6 +251,11 @@ export function artifactMake(
       const run = RunKey.parse(input["--run"] ?? wiring.mint.runKey());
       if (!run.ok)
         return refuse("DOMAIN_RUN_KEY_INVALID", `${run.cause}. ${run.repair}`);
+      if (catalogue.run(run.value).kind !== "missing")
+        return refuse(
+          "DOMAIN_RUN_KEY_INVALID",
+          `Run ${run.value.text} is a meme Run. Leave out --run to start a new Run.`,
+        );
       const inputs = previewSource(input["--source"], wiring);
       if (!inputs.ok) return refuse(inputs.causeCode, inputs.message);
       const { source, settings } = inputs;

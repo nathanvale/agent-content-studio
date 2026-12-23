@@ -96,7 +96,7 @@ function resolveKeepAdapter(
   }
 }
 
-async function checked<T>(
+export async function stepResult<T>(
   check: () => Promise<T>,
 ): Promise<
   { readonly ok: true; readonly value: T } | CauseRefused<"DOMAIN_STEP_FAILED">
@@ -124,7 +124,7 @@ export async function keepFor(
 > {
   const resolved = resolveKeepAdapter(adapter, programs, effect);
   if (!resolved.ok) return resolved;
-  const looked = await checked(() => resolved.port.ready());
+  const looked = await stepResult(() => resolved.port.ready());
   if (!looked.ok) return looked;
   const readiness = looked.value;
   return readiness.kind === "ready"
@@ -141,7 +141,7 @@ async function signInRefusal(
 ): Promise<CauseRefused<
   "DOMAIN_SIGN_IN_NEEDED" | "DOMAIN_STEP_FAILED"
 > | null> {
-  const looked = await checked(() => port.check());
+  const looked = await stepResult(() => port.check());
   if (!looked.ok) return looked;
   const proved = decideSignIn(looked.value);
   return proved.ok
@@ -177,7 +177,9 @@ export async function startStudio(
   if (!studio.ok) return studio;
   const refused = await signInRefusal(signIn.port);
   if (refused !== null) return refused;
-  const looked = await checked(() => admitJob(studio.port, catalogue, request));
+  const looked = await stepResult(() =>
+    admitJob(studio.port, catalogue, request),
+  );
   if (!looked.ok) return looked;
   const admitted = looked.value;
   if (admitted.kind === "refused")

@@ -2,6 +2,7 @@ import { command, emptyInput, unchangedEffects } from "agent-cli-kernel";
 import type { commonCauses } from "agent-cli-kernel";
 import type { Catalogue } from "../catalogue/catalogue.ts";
 import { artifactKeyArgument } from "./artifact-plan.ts";
+import { notAudioStation } from "./concept-stations.ts";
 import { feedFlag, findPublishable } from "./episode-checks.ts";
 import {
   artifactUnknownStation,
@@ -30,6 +31,7 @@ export function episodePublishPlan(catalogue: Catalogue) {
       unchangedStation(identity, "The Plan was resolved."),
       artifactUnknownStation(identity),
       notFinalStation(identity),
+      notAudioStation(identity),
       feedUnknownStation(identity),
       withdrawnStation(identity),
       stateUnreadableStation(identity),

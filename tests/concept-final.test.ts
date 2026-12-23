@@ -1,0 +1,157 @@
+import { expect, test } from "bun:test";
+import { readFileSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { makePicture, planConcept, textWith } from "./support/concept.ts";
+import { FakeKeep } from "./support/fakes/keep.ts";
+import { makePreview, skeleton } from "./support/skeleton.ts";
+
+const pictureAt = (
+  studio: ReturnType<typeof skeleton>,
+  run: string,
+  stage: "preview" | "final",
+) =>
+  join(studio.stateRoot, "catalogue", "artifacts", `art-${run}.${stage}.png`);
+
+test("approving run 2 after run 3 exists makes run 2 final, byte for byte, and sends nothing", async () => {
+  const studio = skeleton();
+  const runs = [
+    await makePicture(studio),
+    await makePicture(studio),
+    await makePicture(studio),
+  ];
+  const second = runs[1] ?? "";
+  const before = readFileSync(pictureAt(studio, second, "preview"));
+  const callsBefore = [...studio.fakes.conceptStudio.calls];
+  expect(
+    await studio.run(["artifact", "promote", "plan", `art-${second}`]),
+  ).toMatchObject({
+    message: `Plan: art-${second} becomes final exactly as it is, with nothing sent to a Studio, then the Keep Port keeps its copy.`,
+    data: { studioCalls: [], quota: { studioJobs: 0 } },
+  });
+  expect(
+    await studio.run(["artifact", "promote", `art-${second}`]),
+  ).toMatchObject({ causeCode: "SUCCESS_COMPLETED" });
+  expect(readFileSync(pictureAt(studio, second, "final"))).toEqual(before);
+  expect({
+    pictures: studio.fakes.conceptStudio.calls,
+    jobs: studio.fakes.studio.calls,
+    keepPuts: studio.fakes.keep.puts.length,
+  }).toEqual({ pictures: callsBefore, jobs: [], keepPuts: 1 });
+  expect(await studio.run(["state", "report"])).toMatchObject({
+    data: {
+      unfinished: [],
+      artifacts: runs.map((run) => ({
+        artifact: `art-${run}`,
+        stage: run === second ? "final" : "preview",
+      })),
+    },
+  });
+});
+
+test("a final picture is not promoted twice", async () => {
+  const studio = skeleton();
+  const run = await makePicture(studio);
+  const argv = ["artifact", "promote", `art-${run}`];
+  await studio.run(argv);
+  expect(await studio.run(argv)).toMatchObject({
+    causeCode: "DOMAIN_PICTURE_FINAL",
+    repairAction:
+      "Use the picture as it is, or run meme make plan to start another.",
+  });
+  expect(studio.fakes.keep.puts.length).toBe(1);
+});
+
+test("a picture that another command makes final first is refused, and one copy is kept", async () => {
+  const keep = new FakeKeep();
+  const studio = skeleton({ keep });
+  const run = await makePicture(studio);
+  const argv = ["artifact", "promote", `art-${run}`];
+  const ready = keep.ready.bind(keep);
+  const other: string[] = [];
+  keep.ready = async () => {
+    keep.ready = ready;
+    other.push((await studio.run(argv)).causeCode);
+    return ready();
+  };
+  expect(await studio.run(argv)).toMatchObject({
+    causeCode: "DOMAIN_PICTURE_FINAL",
+    message: `art-${run} became final while this command waited for its lock.`,
+  });
+  expect(other).toEqual(["SUCCESS_COMPLETED"]);
+  expect(keep.puts.length).toBe(1);
+});
+
+test("a picture that changed after it was saved is refused, and nothing is kept", async () => {
+  const studio = skeleton();
+  const run = await makePicture(studio);
+  writeFileSync(pictureAt(studio, run, "preview"), "changed");
+  expect(await studio.run(["artifact", "promote", `art-${run}`])).toMatchObject(
+    {
+      causeCode: "DOMAIN_STATE_UNREADABLE",
+      message: textWith(`The picture of art-${run}`),
+    },
+  );
+  expect(studio.fakes.keep.puts).toEqual([]);
+});
+
+test("a Keep Port that fails leaves the picture a Preview, and approving again keeps one copy", async () => {
+  const studio = skeleton({ keep: new FakeKeep({ rateLimitPuts: 1 }) });
+  const run = await makePicture(studio);
+  const argv = ["artifact", "promote", `art-${run}`];
+  expect(await studio.run(argv)).toMatchObject({
+    causeCode: "DOMAIN_CHANGE_UNCONFIRMED",
+  });
+  expect(await studio.run(["meme", "look", run])).toMatchObject({
+    data: { stage: "preview" },
+  });
+  expect(await studio.run(argv)).toMatchObject({
+    causeCode: "SUCCESS_COMPLETED",
+  });
+  expect(studio.fakes.keep.puts.length).toBe(1);
+});
+
+test("a picture never becomes an Episode, before or after it is approved", async () => {
+  const studio = skeleton();
+  const run = await makePicture(studio);
+  const tries = [
+    ["episode", "publish", "plan", `art-${run}`, "--feed", "test"],
+    ["episode", "publish", `art-${run}`, "--feed", "test"],
+  ];
+  const results = [];
+  for (const argv of tries) results.push(await studio.run(argv));
+  await studio.run(["artifact", "promote", `art-${run}`]);
+  for (const argv of tries) results.push(await studio.run(argv));
+  expect(results.map((result) => result.causeCode)).toEqual(
+    results.map(() => "DOMAIN_ARTIFACT_NOT_AUDIO"),
+  );
+  expect(studio.fakes.publish.published).toEqual([]);
+});
+
+test("a picture reads no audio Pack, and audio still does", async () => {
+  const studio = skeleton({ packs: [{ packFormat: 99 }] });
+  const run = await makePicture(studio);
+  expect(await studio.run(["artifact", "promote", `art-${run}`])).toMatchObject(
+    { causeCode: "SUCCESS_COMPLETED" },
+  );
+  expect(
+    await studio.run(["artifact", "make", "--source", studio.note]),
+  ).toMatchObject({ causeCode: "DOMAIN_PACK_UNREADABLE" });
+});
+
+test("audio made beside a picture has the Settings, Job and Keep copy it always had", async () => {
+  const alone = skeleton();
+  const beside = skeleton();
+  await planConcept(beside);
+  await makePicture(beside);
+  const outcomes = [];
+  for (const studio of [alone, beside]) {
+    const key = await makePreview(studio, "run-audio");
+    const promoted = await studio.run(["artifact", "promote", key]);
+    outcomes.push({
+      data: promoted.data,
+      jobs: studio.fakes.studio.created,
+      kept: studio.fakes.keep.puts,
+    });
+  }
+  expect(outcomes[1]).toEqual(outcomes[0]);
+});

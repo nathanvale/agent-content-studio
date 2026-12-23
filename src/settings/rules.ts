@@ -92,6 +92,12 @@ export const audioOverviewSettings: KindSettings = {
   names: ["language", "format", "length", "focus"],
 };
 
+export const conceptSettings: KindSettings = {
+  archetype: "meme-image",
+  packReferences: [],
+  names: [],
+};
+
 export const draftProfile: Profile = {
   name: "draft",
   draft: true,

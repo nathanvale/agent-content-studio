@@ -38,6 +38,7 @@ const missing = (module: string) => ({ kind: "missing", module }) as const;
 const ports = {
   signIn: missing("notebooklm"),
   studio: missing("notebooklm"),
+  conceptStudio: missing("image-studio"),
   credentials: missing("credentials"),
   publish: missing("r2"),
   keep: driveKeepFor(stateRoot, find(keepProgram)),

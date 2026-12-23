@@ -1,0 +1,263 @@
+import { describe, expect, test } from "bun:test";
+import { existsSync, readFileSync } from "node:fs";
+import { join } from "node:path";
+import { makePreview, skeleton } from "./support/skeleton.ts";
+import {
+  aSha256,
+  madeUpConcept,
+  makePicture,
+  planConcept,
+  textIn,
+  textWith,
+  writeConcept,
+} from "./support/concept.ts";
+
+const text = (bytes: Uint8Array | undefined) => new TextDecoder().decode(bytes);
+
+describe("a written Concept becomes an approved, kept picture with no terminal", () => {
+  test("plan, yes, look, approve and keep give data at every step", async () => {
+    const studio = skeleton();
+    const { plan, run, fingerprint, yes, path } = await planConcept(studio);
+    expect<unknown>(plan.data).toEqual({
+      run: "run-test-1",
+      request: {
+        run: "run-test-1",
+        caption: madeUpConcept.caption,
+        prompt: madeUpConcept.picture,
+        size: "1024x1536",
+        quality: "medium",
+      },
+      fingerprint: aSha256,
+      cost: { kind: "estimate", usCents: 7 },
+      yes: [
+        "meme",
+        "make",
+        "--concept",
+        path,
+        "--run",
+        run,
+        "--yes",
+        fingerprint,
+      ],
+    });
+    expect(plan.message).toContain("Estimated cost: 7 US cents");
+    expect(existsSync(studio.stateRoot)).toBe(false);
+    expect(studio.fakes.conceptStudio.calls).toEqual([]);
+
+    const made = await studio.run([...yes, "--asked-by", "sam-example"]);
+    const preview = {
+      run,
+      askedBy: "sam-example",
+      state: "done",
+      artifact: `art-${run}`,
+      stage: "preview",
+      picture: join(
+        studio.stateRoot,
+        "catalogue",
+        "artifacts",
+        `art-${run}.preview.png`,
+      ),
+      cost: { kind: "real", usCents: 6.4 },
+      cause: null,
+    };
+    expect(made).toMatchObject({ causeCode: "SUCCESS_COMPLETED" });
+    expect<unknown>(made.data).toEqual(preview);
+    expect(await studio.run(["meme", "look", run])).toMatchObject({
+      causeCode: "SUCCESS_UNCHANGED",
+      data: preview,
+    });
+
+    expect(
+      await studio.run(["artifact", "promote", `art-${run}`]),
+    ).toMatchObject({
+      causeCode: "SUCCESS_COMPLETED",
+      data: { artifact: `art-${run}`, stage: "final" },
+    });
+    const looked = await studio.run(["meme", "look", run]);
+    expect(looked.data).toMatchObject({ state: "done", stage: "final" });
+    expect(readFileSync(textIn(looked.data, "picture"))).toEqual(
+      readFileSync(preview.picture),
+    );
+
+    const [copy, ...more] = studio.fakes.keep.puts;
+    expect(more).toEqual([]);
+    const files = new Map(
+      copy?.files.map((file) => [file.path, file.bytes] as const),
+    );
+    expect([...files.keys()]).toEqual([
+      "bagit.txt",
+      "data/picture.png",
+      "data/provenance.json",
+      "data/concept.json",
+      "manifest-sha256.txt",
+    ]);
+    expect(Buffer.from(files.get("data/picture.png") ?? [])).toEqual(
+      readFileSync(preview.picture),
+    );
+    expect(text(files.get("data/concept.json"))).toBe(
+      readFileSync(path, "utf8"),
+    );
+    expect(JSON.parse(text(files.get("data/provenance.json")))).toEqual({
+      conceptSha256: aSha256,
+      requestSha256: fingerprint,
+      sent: {
+        caption: madeUpConcept.caption,
+        prompt: madeUpConcept.picture,
+        size: "1024x1536",
+        quality: "medium",
+      },
+      studio: "fake-image-studio",
+      askedBy: "sam-example",
+      costUsCents: 6.4,
+      settings: {
+        archetype: "meme-image",
+        packReferences: [],
+        profile: null,
+        values: [],
+      },
+    });
+    expect(copy?.name).not.toContain("sam-example");
+  });
+});
+
+describe("a yes starts only the request it was given for", () => {
+  test("a wrong fingerprint, a changed Concept, another Run key and a missing yes each draw nothing", async () => {
+    const studio = skeleton();
+    const { path, run, fingerprint, yes } = await planConcept(studio);
+    const make = (runKey: string, given: string) => [
+      "meme",
+      "make",
+      "--concept",
+      path,
+      "--run",
+      runKey,
+      "--yes",
+      given,
+    ];
+    const refused = [
+      await studio.run(make(run, "0".repeat(64))),
+      await studio.run(make("run-another", fingerprint)),
+    ];
+    writeConcept(studio, { ...madeUpConcept, caption: "High tide" });
+    refused.push(await studio.run(yes));
+    for (const result of refused)
+      expect(result).toMatchObject({
+        causeCode: "DOMAIN_YES_MISMATCH",
+        transactionState: "unchanged",
+        message: textWith("Nothing was sent or spent"),
+      });
+    expect(await studio.run(make(run, "").slice(0, -2))).toMatchObject({
+      causeCode: "USAGE_INVALID_INVOCATION",
+    });
+    expect(studio.fakes.conceptStudio.calls).toEqual([]);
+    expect(existsSync(studio.stateRoot)).toBe(false);
+  });
+
+  test("saying the same yes twice sends one request", async () => {
+    const studio = skeleton();
+    const { yes } = await planConcept(studio);
+    await studio.run(yes);
+    expect(await studio.run(yes)).toMatchObject({
+      causeCode: "DOMAIN_RUN_USED",
+    });
+    expect(studio.fakes.conceptStudio.sent.length).toBe(1);
+  });
+});
+
+describe("who asked is recorded and never sent", () => {
+  test("the whole outgoing request is the one shown, with no label in it, and the run is recorded before it is sent", async () => {
+    const studio = skeleton();
+    const { plan, run, fingerprint, yes } = await planConcept(studio);
+    const recorded: unknown[] = [];
+    studio.fakes.conceptStudio.onSend = () => {
+      const path = join(studio.stateRoot, "catalogue", "runs", `${run}.json`);
+      recorded.push(JSON.parse(readFileSync(path, "utf8")));
+    };
+    await studio.run([...yes, "--asked-by", "sam-example"]);
+    expect(recorded).toEqual([
+      { run, requestSha256: fingerprint, askedBy: "sam-example" },
+    ]);
+    const sent = studio.fakes.conceptStudio.sent.map((request) => ({
+      ...request,
+      run: request.run.text,
+    }));
+    const shown: unknown = Reflect.get(Object(plan.data), "request");
+    expect<unknown>(sent).toEqual([shown]);
+    expect(JSON.stringify(studio.fakes.conceptStudio.sent)).not.toContain(
+      "sam-example",
+    );
+  });
+
+  test("with no label given, the person who asked is me", async () => {
+    const studio = skeleton();
+    const run = await makePicture(studio);
+    expect(await studio.run(["meme", "look", run])).toMatchObject({
+      data: { askedBy: "me" },
+    });
+  });
+});
+
+test.each([
+  ["a list", "is not one JSON object", []],
+  [
+    "an unknown field",
+    "a field this release does not know",
+    { ...madeUpConcept, reason: "private words" },
+  ],
+  ["an empty caption", "no usable caption", { ...madeUpConcept, caption: " " }],
+  [
+    "no picture",
+    "what the picture shows",
+    { caption: "Low tide", size: "1024x1536" },
+  ],
+  [
+    "a picture text over the limit",
+    "what the picture shows",
+    { ...madeUpConcept, picture: "a".repeat(2001) },
+  ],
+  [
+    "another size",
+    "no size this release can ask for",
+    { ...madeUpConcept, size: "4096x4096" },
+  ],
+])(
+  "a Concept with %s is refused before any request, without printing its words",
+  async (_, reason, concept) => {
+    const studio = skeleton();
+    const path = writeConcept(studio, concept);
+    const refused = await studio.run([
+      "meme",
+      "make",
+      "plan",
+      "--concept",
+      path,
+    ]);
+    expect(refused.message).not.toContain("private words");
+    expect(refused).toMatchObject({
+      causeCode: "DOMAIN_CONCEPT_UNREADABLE",
+      message: textWith(reason),
+    });
+  },
+);
+
+test("a Run key belongs to one kind of Artifact", async () => {
+  const studio = skeleton();
+  const run = await makePicture(studio);
+  expect(
+    await studio.run([
+      "artifact",
+      "make",
+      "--source",
+      studio.note,
+      "--run",
+      run,
+    ]),
+  ).toMatchObject({ causeCode: "DOMAIN_RUN_KEY_INVALID" });
+  expect(studio.fakes.studio.created).toEqual([]);
+
+  await makePreview(studio, "run-test-2");
+  const { yes } = await planConcept(studio);
+  expect(yes).toContain("run-test-2");
+  expect(await studio.run(yes)).toMatchObject({ causeCode: "DOMAIN_RUN_USED" });
+  expect(studio.fakes.conceptStudio.sent.length).toBe(1);
+});
