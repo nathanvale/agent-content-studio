@@ -3,6 +3,7 @@ import type { commonCauses } from "agent-cli-kernel";
 import { artifactKinds } from "../artifact/rules.ts";
 import { draftProfile } from "../settings/rules.ts";
 import type { Catalogue } from "../catalogue/catalogue.ts";
+import { memeKeepPlan } from "./meme-final.ts";
 import { memeImageFinalStation } from "./meme-stations.ts";
 import { previewSource, sourceFlag } from "./make-flags.ts";
 import { findPreview } from "./promote-checks.ts";
@@ -129,6 +130,46 @@ export function artifactPromotePlan(wiring: Wiring, catalogue: Catalogue) {
       const { key, preview, settings } = checked;
       const { plan } = artifactKinds[preview.kind];
       const keepSettings = keepSettingsFor(wiring.ports.keep);
+      if (preview.kind === "meme-image") {
+        const meme = memeKeepPlan(catalogue, preview);
+        if (!meme.ok)
+          return context.result(
+            { commandIdentity: promoteIdentity, causeCode: meme.causeCode },
+            { message: meme.message, data: null, effects: unchangedEffects },
+          );
+        const fingerprint = meme.copy.contentHash;
+        return context.result(
+          {
+            commandIdentity: promoteIdentity,
+            causeCode: "SUCCESS_UNCHANGED" satisfies keyof typeof commonCauses,
+          },
+          {
+            message: plan.finalText(key),
+            data: {
+              artifact: key.text,
+              image: meme.imagePath,
+              caption: meme.concept.caption,
+              scene: meme.concept.scene,
+              why: meme.concept.why,
+              provenance: preview.provenance,
+              fingerprint,
+              yesCommand: [
+                "artifact",
+                "promote",
+                key.text,
+                "--yes",
+                fingerprint,
+              ],
+              settings,
+              studioCalls: plan.studioCalls,
+              keepCalls: plan.keepCalls,
+              keepSettings,
+              quota: plan.quota,
+            },
+            effects: unchangedEffects,
+          },
+        );
+      }
       return context.result(
         {
           commandIdentity: promoteIdentity,

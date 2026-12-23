@@ -33,10 +33,20 @@ export interface StudioPort {
   createJob(request: JobRequest): Promise<Job>;
 }
 
-type ImageStudioCapabilities = {
+type DrawingStudioCapabilities = {
+  readonly kind: "draw";
   readonly studio: string;
   readonly estimateUsCents: Readonly<Record<ImageSize, number>>;
 };
+
+export type HandedInStudioCapabilities = {
+  readonly kind: "hand-in";
+  readonly folder: string;
+};
+
+type ImageStudioCapabilities =
+  | DrawingStudioCapabilities
+  | HandedInStudioCapabilities;
 
 type ImageUsage = { readonly usCents: number };
 
@@ -47,7 +57,27 @@ export type ImageCause = {
   readonly paid: "yes" | "no" | "unknown";
 };
 
-export type ImageLook =
+type DrawnImageDone = {
+  readonly kind: "done";
+  readonly form: "drawn";
+  readonly image: Uint8Array;
+  readonly sent: RequestContent;
+  readonly usage: ImageUsage;
+};
+
+type HandedInImageDone = {
+  readonly kind: "done";
+  readonly form: "handed-in";
+  readonly image: Uint8Array;
+};
+
+type ImageWaiting = {
+  readonly kind: "waiting";
+  readonly message: string;
+  readonly repair: string;
+};
+
+type DrawingImageLook =
   | { readonly kind: "not-sent" }
   | { readonly kind: "drawing" }
   | ({ readonly kind: "in-doubt" } & ImageCause)
@@ -60,20 +90,23 @@ export type ImageLook =
       readonly kind: "failed";
       readonly usage: ImageUsage | null;
     } & ImageCause)
-  | {
-      readonly kind: "done";
-      readonly image: Uint8Array;
-      readonly sent: RequestContent;
-      readonly usage: ImageUsage;
-    };
+  | DrawnImageDone;
 
-export type ImageResult =
-  | ImageLook
+export type HandedInImageLook = ImageWaiting | HandedInImageDone;
+
+export type ImageLook = DrawingImageLook | HandedInImageLook;
+
+type DrawingImageResult =
+  | DrawingImageLook
   | {
       readonly kind: "refused";
       readonly cause: string;
       readonly repair: string;
     };
+
+export type HandedInImageResult = HandedInImageLook;
+
+export type ImageResult = DrawingImageResult | HandedInImageResult;
 
 export interface ImageStudioPort {
   readonly capabilities: ImageStudioCapabilities;

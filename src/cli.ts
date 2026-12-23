@@ -19,10 +19,12 @@ import { studioCli } from "./commands/studio-cli.ts";
 import { studioSignInChecksFor } from "./commands/studio-wiring.ts";
 import { builtInPacks } from "./commands/settings.ts";
 import { uuidFrom } from "./commands/uuid.ts";
+import { HandedInImageStudio } from "./handed-in/image-studio.ts";
 import {
   keepAccountQuestion,
   studioAccountQuestion,
 } from "./settings/rules.ts";
+import { readBytes } from "./shared/read-bytes.ts";
 
 const stateHome =
   xdgBaseFolder(process.env, "state") ?? join(homedir(), ".local", "state");
@@ -38,11 +40,14 @@ const missing = (module: string) => ({ kind: "missing", module }) as const;
 const ports = {
   signIn: missing("notebooklm"),
   studio: missing("notebooklm"),
-  imageStudio: missing("image-studio"),
+  imageStudio: {
+    kind: "ready",
+    port: new HandedInImageStudio(join(stateRoot, "hand-in"), readBytes),
+  },
   credentials: missing("credentials"),
   publish: missing("r2"),
   keep: driveKeepFor(stateRoot, find(keepProgram)),
-};
+} as const;
 
 const { contract, setup } = studioCli({
   stateRoot,

@@ -5,8 +5,12 @@ import {
   artifactKinds,
 } from "../artifact/rules.ts";
 import type { ArtifactKind, Stage } from "../artifact/rules.ts";
-import { parseRequestContent } from "../concept/rules.ts";
-import type { RequestContent } from "../concept/rules.ts";
+import {
+  imageSourceTypeOf,
+  parseMadeFrom,
+  parseRequestContent,
+} from "../concept/rules.ts";
+import type { ImageSourceType, RequestContent } from "../concept/rules.ts";
 import {
   fieldOf,
   layerNameOf,
@@ -28,7 +32,8 @@ type SourceProvenance = {
   readonly settings: ResolvedSettings;
 };
 
-type MemeImageProvenance = {
+type DrawnMemeProvenance = {
+  readonly kind: "drawn";
   readonly conceptSha256: string;
   readonly requestSha256: string;
   readonly sent: RequestContent;
@@ -37,6 +42,17 @@ type MemeImageProvenance = {
   readonly costUsCents: number;
   readonly settings: ResolvedSettings;
 };
+
+type HandedInMemeProvenance = {
+  readonly kind: "handed-in";
+  readonly conceptSha256: string;
+  readonly madeWith: string;
+  readonly digitalSourceType: ImageSourceType;
+  readonly askedBy: string;
+  readonly settings: ResolvedSettings;
+};
+
+type MemeImageProvenance = DrawnMemeProvenance | HandedInMemeProvenance;
 
 type KeptRecord = {
   readonly name: string;
@@ -151,7 +167,8 @@ function parseAudioOverview(raw: unknown): AudioOverviewParts | undefined {
     : undefined;
 }
 
-const provenanceFields = [
+const drawnProvenanceFields = [
+  "kind",
   "conceptSha256",
   "requestSha256",
   "sent",
@@ -161,32 +178,36 @@ const provenanceFields = [
   "settings",
 ];
 
-function parseMemeImageProvenance(
+const handedInProvenanceFields = [
+  "kind",
+  "conceptSha256",
+  "madeWith",
+  "digitalSourceType",
+  "askedBy",
+  "settings",
+];
+
+function parseDrawnProvenance(
   raw: unknown,
-): MemeImageProvenance | undefined {
-  const conceptSha256 = textOf(raw, "conceptSha256");
+  conceptSha256: string,
+  askedBy: string,
+  settings: ResolvedSettings,
+): DrawnMemeProvenance | undefined {
   const requestSha256 = textOf(raw, "requestSha256");
   const sent = parseRequestContent(fieldOf(raw, "sent"));
   const studio = textOf(raw, "studio");
-  const askedBy = textOf(raw, "askedBy");
   const costUsCents = fieldOf(raw, "costUsCents");
-  const settings = parseSettings(
-    fieldOf(raw, "settings"),
-    artifactKinds["meme-image"].settings,
-  );
   if (
-    !conceptSha256 ||
     !requestSha256 ||
     !sent ||
     !studio ||
-    !askedBy ||
     typeof costUsCents !== "number" ||
     !Number.isFinite(costUsCents) ||
-    !settings ||
-    unknownFieldOf(raw, provenanceFields) !== undefined
+    unknownFieldOf(raw, drawnProvenanceFields) !== undefined
   )
     return undefined;
   return {
+    kind: "drawn",
     conceptSha256,
     requestSha256,
     sent,
@@ -195,6 +216,50 @@ function parseMemeImageProvenance(
     costUsCents,
     settings,
   };
+}
+
+function parseHandedInProvenance(
+  raw: unknown,
+  conceptSha256: string,
+  askedBy: string,
+  settings: ResolvedSettings,
+): HandedInMemeProvenance | undefined {
+  const madeWith = parseMadeFrom(fieldOf(raw, "madeWith"));
+  const digitalSourceType = imageSourceTypeOf(
+    fieldOf(raw, "digitalSourceType"),
+  );
+  if (
+    !madeWith.ok ||
+    digitalSourceType === undefined ||
+    unknownFieldOf(raw, handedInProvenanceFields) !== undefined
+  )
+    return undefined;
+  return {
+    kind: "handed-in",
+    conceptSha256,
+    madeWith: madeWith.value,
+    digitalSourceType,
+    askedBy,
+    settings,
+  };
+}
+
+function parseMemeImageProvenance(
+  raw: unknown,
+): MemeImageProvenance | undefined {
+  const kind = textOf(raw, "kind");
+  const conceptSha256 = textOf(raw, "conceptSha256");
+  const askedBy = textOf(raw, "askedBy");
+  const settings = parseSettings(
+    fieldOf(raw, "settings"),
+    artifactKinds["meme-image"].settings,
+  );
+  if (!conceptSha256 || !askedBy || !settings) return undefined;
+  if (kind === "drawn")
+    return parseDrawnProvenance(raw, conceptSha256, askedBy, settings);
+  if (kind === "handed-in")
+    return parseHandedInProvenance(raw, conceptSha256, askedBy, settings);
+  return undefined;
 }
 
 const memeImageFields = [

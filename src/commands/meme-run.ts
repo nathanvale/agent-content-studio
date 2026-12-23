@@ -6,12 +6,13 @@ import {
 import type { MemeImageRecord } from "../catalogue/artifact-record.ts";
 import type { RunRecord } from "../catalogue/run-record.ts";
 import type { Catalogue } from "../catalogue/catalogue.ts";
-import type { ImageRequest } from "../concept/rules.ts";
+import { imageRunStudioChanged } from "../concept/rules.ts";
+import type { ImageRequest, ImageRunStudio } from "../concept/rules.ts";
 import { sha256Of } from "../keep/rules.ts";
 import type { ImageResult, ImageStudioPort } from "../shared/ports.ts";
 import { completedFrom } from "./change-ending.ts";
 import type { EndingCause, NotRun } from "./change-ending.ts";
-import { findRun } from "./meme-state.ts";
+import { findRun, runMatchesStudio } from "./meme-state.ts";
 import { settingsFor } from "./settings.ts";
 
 const defaultAskedBy = "me";
@@ -47,6 +48,7 @@ export type MemeEnding =
 
 type MemePlan = {
   readonly studio: ImageStudioPort;
+  readonly imageStudio: ImageRunStudio;
   readonly catalogue: Catalogue;
   readonly request: ImageRequest;
   readonly requestSha256: string;
@@ -55,14 +57,58 @@ type MemePlan = {
   readonly signal: AbortSignal;
 };
 
+function commandNote(studio: ImageStudioPort): string {
+  return studio.capabilities.kind === "draw"
+    ? " This command sent nothing to an image Studio and spent nothing."
+    : "";
+}
+
+function blockFoundRun(
+  found: Extract<ReturnType<typeof findRun>, { readonly kind: "found" }>,
+  given: Pick<
+    MemePlan,
+    "studio" | "imageStudio" | "request" | "requestSha256" | "askedBy"
+  >,
+  used: (message: string) => RunRefused,
+  note: string,
+): RunRefused | null {
+  const { run } = given.request;
+  if (!runMatchesStudio(found.record, given.studio))
+    return used(
+      found.record.imageStudio.kind === "hand-in"
+        ? `Run ${run.text} is for a handed-in picture, not the wired image Studio.`
+        : `Run ${run.text} is for image Studio ${found.record.imageStudio.studio}, not the wired Adapter.`,
+    );
+  if (
+    found.record.requestSha256 !== given.requestSha256 ||
+    imageRunStudioChanged(found.record.imageStudio, given.imageStudio)
+  )
+    return used(`Run ${run.text} was started with a different request.`);
+  if (found.artifact !== null)
+    return used(`Run ${run.text} already has its picture.`);
+  return given.askedBy === undefined || given.askedBy === found.record.askedBy
+    ? null
+    : {
+        kind: "refused",
+        causeCode: "DOMAIN_RUN_LABEL_CHANGED",
+        message: `Run ${run.text} was asked for by ${found.record.askedBy}, not ${given.askedBy}.${note}`,
+      };
+}
+
 export function runBlock(
   catalogue: Catalogue,
-  given: Pick<MemePlan, "request" | "requestSha256" | "askedBy">,
+  given: Pick<
+    MemePlan,
+    "studio" | "imageStudio" | "request" | "requestSha256" | "askedBy"
+  >,
 ): RunRefused | null {
-  const { requestSha256, askedBy } = given;
   const { run } = given.request;
-  const used = (message: string) =>
-    ({ kind: "refused", causeCode: "DOMAIN_RUN_USED", message }) as const;
+  const note = commandNote(given.studio);
+  const used = (message: string): RunRefused => ({
+    kind: "refused",
+    causeCode: "DOMAIN_RUN_USED",
+    message: `${message}${note}`,
+  });
   const found = findRun(catalogue, run);
   switch (found.kind) {
     case "unreadable":
@@ -78,17 +124,7 @@ export function runBlock(
         ? null
         : used(`Run ${run.text} belongs to another kind of Artifact.`);
     case "found":
-      if (found.record.requestSha256 !== requestSha256)
-        return used(`Run ${run.text} was started with a different request.`);
-      if (found.artifact !== null)
-        return used(`Run ${run.text} already has its picture.`);
-      return askedBy === undefined || askedBy === found.record.askedBy
-        ? null
-        : {
-            kind: "refused",
-            causeCode: "DOMAIN_RUN_LABEL_CHANGED",
-            message: `Run ${run.text} was asked for by ${found.record.askedBy}, not ${askedBy}. Nothing was sent.`,
-          };
+      return blockFoundRun(found, given, used, note);
     default: {
       const unhandled: never = found;
       return unhandled;
@@ -100,7 +136,7 @@ async function recordRun(
   transaction: MemeRecorder,
   plan: MemePlan,
 ): Promise<RunRecord | null> {
-  const { catalogue, request, requestSha256 } = plan;
+  const { catalogue, request, requestSha256, imageStudio } = plan;
   const askedBy = plan.askedBy ?? defaultAskedBy;
   const { run } = request;
   const seen: { record: RunRecord | null } = { record: null };
@@ -108,12 +144,16 @@ async function recordRun(
     (readBack) =>
       transaction.record(
         "meme.begin",
-        () => catalogue.createRun({ run, requestSha256, askedBy }),
+        () => catalogue.createRun({ run, requestSha256, askedBy, imageStudio }),
         readBack,
       ),
     () => {
       const back = catalogue.run(run);
-      if (back.kind === "found" && back.value.requestSha256 === requestSha256)
+      if (
+        back.kind === "found" &&
+        back.value.requestSha256 === requestSha256 &&
+        !imageRunStudioChanged(back.value.imageStudio, imageStudio)
+      )
         seen.record = back.value;
       return Promise.resolve(seen.record !== null);
     },
@@ -136,6 +176,47 @@ async function answerStands(
   return look.kind === answer.kind;
 }
 
+function provenanceFor(
+  plan: MemePlan,
+  askedBy: string,
+  answer: Extract<ImageResult, { readonly kind: "done" }>,
+  settings: MemeImageRecord["provenance"]["settings"],
+): MemeImageRecord["provenance"] {
+  const conceptSha256 = sha256Of(plan.conceptBytes);
+  switch (answer.form) {
+    case "drawn": {
+      if (plan.studio.capabilities.kind !== "draw")
+        throw new Error("A hand-in Adapter returned a drawn picture.");
+      return {
+        kind: "drawn",
+        conceptSha256,
+        requestSha256: plan.requestSha256,
+        sent: answer.sent,
+        studio: plan.studio.capabilities.studio,
+        askedBy,
+        costUsCents: answer.usage.usCents,
+        settings,
+      };
+    }
+    case "handed-in": {
+      if (plan.imageStudio.kind !== "hand-in")
+        throw new Error("A drawing Adapter returned a handed-in picture.");
+      return {
+        kind: "handed-in",
+        conceptSha256,
+        madeWith: plan.imageStudio.madeWith,
+        digitalSourceType: plan.imageStudio.digitalSourceType,
+        askedBy,
+        settings,
+      };
+    }
+    default: {
+      const unhandled: never = answer;
+      return unhandled;
+    }
+  }
+}
+
 async function savePreview(
   transaction: MemeRecorder,
   plan: MemePlan,
@@ -151,15 +232,7 @@ async function savePreview(
     kind: "meme-image",
     stage: "preview",
     imageSha256: sha256Of(answer.image),
-    provenance: {
-      conceptSha256: sha256Of(conceptBytes),
-      requestSha256: plan.requestSha256,
-      sent: answer.sent,
-      studio: plan.studio.capabilities.studio,
-      askedBy,
-      costUsCents: answer.usage.usCents,
-      settings: settings.value,
-    },
+    provenance: provenanceFor(plan, askedBy, answer, settings.value),
     kept: null,
   };
   await transaction.record(
@@ -195,15 +268,15 @@ export async function runMeme(
   const record = await recordRun(transaction, plan);
   if (record === null) return { kind: "unrecorded" };
   const seen = { stands: false };
-  const answer = await transaction.record(
+  const answer = await transaction.record<ImageResult>(
     "image.ask",
-    () => studio.draw(request, signal),
+    async () => studio.draw(request, signal),
     async (given) => {
       seen.stands = await answerStands(plan, given);
       return seen.stands;
     },
   );
-  if (!seen.stands || answer.kind === "drawing")
+  if (!seen.stands || answer.kind === "drawing" || answer.kind === "waiting")
     return { kind: "answered", answer };
   if (answer.kind === "done")
     return {

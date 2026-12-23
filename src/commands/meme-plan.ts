@@ -1,9 +1,15 @@
 import { command, emptyInput, unchangedEffects } from "agent-cli-kernel";
 import type { commonCauses } from "agent-cli-kernel";
-import { requestJson } from "../concept/rules.ts";
-import { conceptFlag, requestFrom } from "./meme-flags.ts";
+import { planSha256Of, requestJson } from "../concept/rules.ts";
+import { handedInPathFor } from "../handed-in/image-studio.ts";
+import {
+  memePlanFlags,
+  requestFrom,
+  resolveImageRunStudio,
+} from "./meme-flags.ts";
 import {
   conceptStation,
+  handedInFlagsStation,
   imageStudioStation,
   memeRunStation,
 } from "./meme-stations.ts";
@@ -18,13 +24,14 @@ export function memeMakePlan(wiring: Wiring) {
     identity,
     route: ["meme", "make", "plan"],
     summary:
-      "Show the Plan for meme make: the exact request a Concept makes, its estimated cost and the fingerprint that says yes to it. Changes nothing.",
-    input: { ...emptyInput, options: [conceptFlag] },
+      "Show the Plan for meme make: the Run key, where a handed-in picture goes or what a drawing Studio would ask for, and the fingerprint that says yes. Changes nothing.",
+    input: { ...emptyInput, options: memePlanFlags },
     capabilities: {},
     stations: [
       unchangedStation(identity, "The Plan was made."),
       conceptStation(identity),
       memeRunStation(identity),
+      handedInFlagsStation(identity),
       imageStudioStation(identity),
     ],
     run: (input, context) => {
@@ -32,6 +39,7 @@ export function memeMakePlan(wiring: Wiring) {
         causeCode:
           | "DOMAIN_CONCEPT_UNREADABLE"
           | "DOMAIN_RUN_KEY_INVALID"
+          | "DOMAIN_HAND_IN_INVALID"
           | "DOMAIN_ADAPTER_MISSING",
         message: string,
       ) =>
@@ -39,19 +47,73 @@ export function memeMakePlan(wiring: Wiring) {
           { commandIdentity: identity, causeCode },
           { message, data: null, effects: unchangedEffects },
         );
-      const concept = input["--concept"];
+      const conceptPath = input["--concept"];
       const found = requestFrom(
         wiring.mint.runKey(),
-        concept,
+        conceptPath,
         wiring.workingFolder,
       );
       if (!found.ok) return refuse(found.causeCode, found.message);
       const studio = adapterFor(wiring.ports.imageStudio, "image Studio");
       if (!studio.ok) return refuse(studio.causeCode, studio.message);
-      const { request, requestSha256 } = found;
+      const resolved = resolveImageRunStudio(studio.port, {
+        madeWith: input["--made-with"],
+        sourceType: input["--source-type"],
+      });
+      if (!resolved.ok) return refuse(resolved.causeCode, resolved.message);
+      const { concept, request } = found;
+      const { imageStudio } = resolved;
+      const fingerprint = planSha256Of(request, imageStudio);
+      const run = request.run.text;
+      if (
+        studio.port.capabilities.kind === "hand-in" &&
+        imageStudio.kind === "hand-in"
+      ) {
+        const path = handedInPathFor(
+          studio.port.capabilities.folder,
+          request.run,
+        );
+        return context.result(
+          {
+            commandIdentity: identity,
+            causeCode: "SUCCESS_UNCHANGED" satisfies keyof typeof commonCauses,
+          },
+          {
+            message: `Plan: Run ${run} takes a handed-in ${concept.size} picture at ${path} (made with ${imageStudio.madeWith}, source type ${imageStudio.digitalSourceType}). Nothing will be sent and there is no cost. Save the PNG there, then run meme make with the yesCommand.`,
+            data: {
+              run,
+              caption: concept.caption,
+              scene: concept.scene,
+              size: concept.size,
+              why: concept.why,
+              path,
+              madeWith: imageStudio.madeWith,
+              digitalSourceType: imageStudio.digitalSourceType,
+              fingerprint,
+              cost: null,
+              yesCommand: [
+                "meme",
+                "make",
+                "--concept",
+                conceptPath,
+                "--run",
+                run,
+                "--yes",
+                fingerprint,
+                "--made-with",
+                imageStudio.madeWith,
+                "--source-type",
+                imageStudio.digitalSourceType,
+              ],
+            },
+            effects: unchangedEffects,
+          },
+        );
+      }
+      if (studio.port.capabilities.kind !== "draw")
+        return refuse("DOMAIN_HAND_IN_INVALID", "Mismatched image Studio.");
       const { capabilities } = studio.port;
       const usCents = capabilities.estimateUsCents[request.size];
-      const run = request.run.text;
       return context.result(
         {
           commandIdentity: identity,
@@ -62,17 +124,17 @@ export function memeMakePlan(wiring: Wiring) {
           data: {
             run,
             request: requestJson(request),
-            fingerprint: requestSha256,
+            fingerprint,
             cost: { kind: "estimate", usCents },
             yesCommand: [
               "meme",
               "make",
               "--concept",
-              concept,
+              conceptPath,
               "--run",
               run,
               "--yes",
-              requestSha256,
+              fingerprint,
             ],
           },
           effects: unchangedEffects,

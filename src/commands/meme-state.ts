@@ -3,10 +3,21 @@ import type { RunKey } from "../artifact/rules.ts";
 import type { MemeImageRecord } from "../catalogue/artifact-record.ts";
 import type { Catalogue } from "../catalogue/catalogue.ts";
 import type { RunRecord } from "../catalogue/run-record.ts";
-import type { ImageResult, ImageLook, ImageCause } from "../shared/ports.ts";
+import type {
+  ImageCause,
+  ImageLook,
+  ImageResult,
+  ImageStudioPort,
+} from "../shared/ports.ts";
 import { messageText } from "./change-ending.ts";
 
-type StateCause = ImageCause & { readonly repair: string };
+type StateCause =
+  | (ImageCause & { readonly repair: string })
+  | {
+      readonly causeCode: "waiting" | "not-saved";
+      readonly message: string;
+      readonly repair: string;
+    };
 
 type StateWords = {
   readonly message: string;
@@ -61,6 +72,15 @@ export function stateWords(run: RunKey, answer: ImageResult): StateWords {
         },
         "Run the same meme make command again to draw it.",
       );
+    case "waiting": {
+      const message = messageText(answer.message);
+      const repair = messageText(answer.repair);
+      return {
+        message: `${message}. ${repair}.`,
+        cause: { causeCode: "waiting", message, repair },
+        costUsCents: null,
+      };
+    }
     case "drawing":
       return {
         message: `Run ${run.text} is being drawn. Run meme look ${run.text} again in a moment.`,
@@ -98,6 +118,18 @@ export function stateWords(run: RunKey, answer: ImageResult): StateWords {
         `${messageText(answer.repair)}.`,
       );
     case "done":
+      if (answer.form === "handed-in") {
+        const repair = "Run the same meme make command again to save it.";
+        return {
+          message: `Run ${run.text} has a handed-in picture that is not saved in user state yet. ${repair}`,
+          cause: {
+            causeCode: "not-saved",
+            message: "its picture is not saved in user state yet",
+            repair,
+          },
+          costUsCents: null,
+        };
+      }
       return troubled(
         `Run ${run.text} is drawn`,
         {
@@ -127,7 +159,7 @@ export function artifactState(catalogue: Catalogue, artifact: MemeImageRecord) {
     artifact: key.text,
     stage,
     image: catalogue.imagePath(key, stage),
-    cost: costOf(provenance.costUsCents),
+    cost: provenance.kind === "drawn" ? costOf(provenance.costUsCents) : null,
     cause: null,
   } as const;
 }
@@ -141,6 +173,18 @@ export function studioState(answer: ImageLook, words: StateWords) {
     cost: costOf(words.costUsCents),
     cause: words.cause,
   };
+}
+
+export function runMatchesStudio(
+  record: RunRecord,
+  studio: ImageStudioPort,
+): boolean {
+  if (studio.capabilities.kind === "draw")
+    return (
+      record.imageStudio.kind === "studio" &&
+      record.imageStudio.studio === studio.capabilities.studio
+    );
+  return record.imageStudio.kind === "hand-in";
 }
 
 type RunFound =

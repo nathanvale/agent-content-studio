@@ -1,8 +1,11 @@
 import type { ArtifactKey } from "../artifact/rules.ts";
 import type { MemeImageRecord } from "../catalogue/artifact-record.ts";
 import type { Catalogue } from "../catalogue/catalogue.ts";
-import { decodeStrict } from "../catalogue/strict-text.ts";
-import { sha256Of } from "../keep/rules.ts";
+import { decodeStrict, parseStrictJson } from "../catalogue/strict-text.ts";
+import { parseConcept } from "../concept/rules.ts";
+import type { Concept } from "../concept/rules.ts";
+import { keepCopyFor, sha256Of } from "../keep/rules.ts";
+import type { KeepCopy } from "../keep/rules.ts";
 import type { FinalPlan } from "./artifact-final.ts";
 import type { CauseRefused } from "./preflight.ts";
 
@@ -39,28 +42,110 @@ export function memeImageBytes(
   return bytes === undefined ? changed(key, "picture") : { ok: true, bytes };
 }
 
-export function memeImageFinal(
+type MemeKeepReady = {
+  readonly ok: true;
+  readonly bytes: Uint8Array;
+  readonly imagePath: string;
+  readonly finalPath: string;
+  readonly concept: Concept;
+  readonly copy: KeepCopy;
+  readonly parts: Pick<MemeImageRecord, "kind" | "imageSha256" | "provenance">;
+};
+
+export function memeKeepPlan(
   catalogue: Catalogue,
   preview: MemeImageRecord,
-): FinalPlan {
+): MemeKeepReady | CauseRefused<"DOMAIN_STATE_UNREADABLE"> {
   const { key, kind, imageSha256, provenance } = preview;
   const saved = memeImageBytes(catalogue, preview);
   if (!saved.ok) return saved;
-  const { bytes } = saved;
-  const concept = bytesWith(
+  const conceptBytes = bytesWith(
     catalogue,
     catalogue.conceptPath(key),
     provenance.conceptSha256,
   );
-  const decoded = concept === undefined ? undefined : decodeStrict(concept);
-  if (decoded?.kind !== "ok") return changed(key, "Concept");
+  if (conceptBytes === undefined) return changed(key, "Concept");
+  const decoded = decodeStrict(conceptBytes);
+  const json = parseStrictJson(conceptBytes);
+  if (decoded.kind !== "ok" || json.kind !== "ok")
+    return changed(key, "Concept");
+  const concept = parseConcept(json.value);
+  if (!concept.ok) return changed(key, "Concept");
+  const copy = keepCopyFor({
+    kind,
+    artifact: key.text,
+    bytes: saved.bytes,
+    sourceText: decoded.text,
+    provenance,
+  });
+  return {
+    ok: true,
+    bytes: saved.bytes,
+    imagePath: catalogue.imagePath(key, preview.stage),
+    finalPath: catalogue.imagePath(key, "final"),
+    concept: concept.value,
+    copy,
+    parts: { kind, imageSha256, provenance },
+  };
+}
+
+function yesMismatch(key: ArtifactKey): CauseRefused<"DOMAIN_YES_MISMATCH"> {
+  return {
+    ok: false,
+    causeCode: "DOMAIN_YES_MISMATCH",
+    message: `Nothing was promoted or kept for ${key.text}: --yes does not match the Keep copy fingerprint. Run artifact promote plan ${key.text} to review it and get a fresh yes.`,
+  };
+}
+
+export function memeImageFinal(
+  catalogue: Catalogue,
+  preview: MemeImageRecord,
+  yes: string | undefined,
+): FinalPlan {
+  const { key } = preview;
+  if (yes === undefined)
+    return {
+      ok: false,
+      causeCode: "DOMAIN_YES_MISMATCH",
+      message: `Nothing was promoted or kept for ${key.text}: approving a meme requires --yes from artifact promote plan ${key.text}.`,
+    };
+  const planned = memeKeepPlan(catalogue, preview);
+  if (!planned.ok) return planned;
+  if (yes !== planned.copy.contentHash) return yesMismatch(key);
   return {
     ok: true,
     start: () =>
       Promise.resolve({
         ok: true,
         scope: { resources: [{ resource: "artifact", key: key.text }] },
-        step: async (transaction) => {
+        step: async (transaction, fresh) => {
+          if (fresh.kind !== "meme-image")
+            return {
+              ending: {
+                kind: "refused",
+                causeCode: "DOMAIN_STATE_UNREADABLE",
+                message: `The record of ${key.text} is no longer a meme image.`,
+              },
+              made: null,
+            };
+          const checked = memeKeepPlan(catalogue, fresh);
+          if (!checked.ok)
+            return {
+              ending: {
+                kind: "refused",
+                causeCode: checked.causeCode,
+                message: checked.message,
+              },
+              made: null,
+            };
+          if (yes !== checked.copy.contentHash)
+            return {
+              ending: {
+                kind: "yes-mismatch",
+                message: yesMismatch(key).message,
+              },
+              made: null,
+            };
           await transaction.notNeeded({
             effect: "job.start",
             reason: "A picture becomes final exactly as it is.",
@@ -68,10 +153,10 @@ export function memeImageFinal(
           return {
             ending: { kind: "ended", ending: { kind: "unconfirmed" } },
             made: {
-              bytes,
-              path: catalogue.imagePath(key, "final"),
-              madeFrom: decoded.text,
-              parts: { kind, imageSha256, provenance },
+              bytes: checked.bytes,
+              path: checked.finalPath,
+              copy: checked.copy,
+              parts: checked.parts,
             },
           };
         },

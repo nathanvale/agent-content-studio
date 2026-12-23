@@ -34,7 +34,9 @@ export const causes = {
   DOMAIN_STATE_UNREADABLE: nextRow,
   DOMAIN_STEP_FAILED: nextRow,
   DOMAIN_CONCEPT_UNREADABLE: nextRow,
+  DOMAIN_HAND_IN_INVALID: nextRow,
   DOMAIN_YES_MISMATCH: nextRow,
+  DOMAIN_YES_UNEXPECTED: nextRow,
   DOMAIN_RUN_USED: nextRow,
   DOMAIN_RUN_LABEL_CHANGED: nextRow,
   DOMAIN_RUN_UNKNOWN: nextRow,
@@ -77,6 +79,11 @@ export const causes = {
     transactionState: "completed",
   },
   DOMAIN_IMAGE_DRAWING: {
+    ...handoffRow,
+    outcome: "failed",
+    transactionState: "partially-completed",
+  },
+  DOMAIN_IMAGE_WAITING: {
     ...handoffRow,
     outcome: "failed",
     transactionState: "partially-completed",

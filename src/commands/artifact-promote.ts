@@ -6,17 +6,23 @@ import type { AudioOverviewRecord } from "../catalogue/artifact-record.ts";
 import type { ArtifactRecord, Catalogue } from "../catalogue/catalogue.ts";
 import type { Source } from "../catalogue/source.ts";
 import { sourceFromBytes } from "../catalogue/source.ts";
-import { sha256Of } from "../keep/rules.ts";
+import { keepCopyFor, sha256Of } from "../keep/rules.ts";
 import { keepAndRecord } from "./artifact-final.ts";
 import type {
   FinalPlan,
   FinalStep,
   FinalChange,
   KeepPlan,
+  PromoteStepEnding,
 } from "./artifact-final.ts";
 import { artifactKeyArgument } from "./artifact-plan.ts";
 import { memeImageFinal } from "./meme-final.ts";
-import { memeImageFinalStation } from "./meme-stations.ts";
+import { promotePlanFlag } from "./meme-flags.ts";
+import {
+  memeImageFinalStation,
+  promoteNotImageStation,
+  promotePlanRefusedStation,
+} from "./meme-stations.ts";
 import { timeoutFlag } from "./make-flags.ts";
 import {
   coordinationCause,
@@ -45,7 +51,6 @@ import {
 import { jobCoordination, recordAndWait } from "./studio-job.ts";
 import type { Wiring } from "./wiring.ts";
 import { keepEnding, causeFrom, unknownText } from "./change-ending.ts";
-import type { ChangeEnding } from "./change-ending.ts";
 
 const identity = "agent-content-studio.artifact-promote";
 
@@ -64,28 +69,35 @@ async function makeAgain(
   if (ending.kind !== "completed")
     return { ending: { kind: "ended", ending }, made: null };
   const { key: jobKey, audio } = ending.job;
+  const parts = {
+    kind: plan.preview.kind,
+    jobKey,
+    audioSha256: sha256Of(audio),
+    provenance: {
+      ...plan.preview.provenance,
+      studio: plan.studio.capabilities.studio,
+      settings: plan.settings,
+    },
+  } as const;
   return {
     ending: { kind: "ended", ending },
     made: {
       bytes: audio,
       path: plan.catalogue.audioPath(plan.preview.key, "final"),
-      madeFrom: plan.source.text,
-      parts: {
-        kind: plan.preview.kind,
-        jobKey,
-        audioSha256: sha256Of(audio),
-        provenance: {
-          ...plan.preview.provenance,
-          studio: plan.studio.capabilities.studio,
-          settings: plan.settings,
-        },
-      },
+      copy: keepCopyFor({
+        kind: parts.kind,
+        artifact: plan.preview.key.text,
+        bytes: audio,
+        sourceText: plan.source.text,
+        provenance: parts.provenance,
+      }),
+      parts,
     },
   };
 }
 
 type PromoteEnding =
-  | ChangeEnding
+  | PromoteStepEnding
   | { readonly kind: "image-final"; readonly message: string };
 
 async function promote(
@@ -109,7 +121,7 @@ async function promote(
       causeCode: "DOMAIN_ARTIFACT_NOT_PREVIEW",
       message: `${waited} Publish it with episode publish ${plan.preview.key.text} --feed <name>.`,
     };
-  const { ending, made } = await plan.step(transaction);
+  const { ending, made } = await plan.step(transaction, again.value);
   if (made !== null) await keepAndRecord(transaction, plan, made);
   return ending;
 }
@@ -181,14 +193,23 @@ function finalPlan(
   plan: Pick<
     AudioPlan,
     "catalogue" | "settings" | "timeoutSeconds" | "signal"
-  > & { readonly preview: ArtifactRecord },
+  > & {
+    readonly preview: ArtifactRecord;
+    readonly yes: string | undefined;
+  },
 ): FinalPlan {
-  const { preview } = plan;
+  const { preview, yes } = plan;
   switch (preview.kind) {
     case "audio-overview":
-      return audioFinal(wiring, { ...plan, preview });
+      return yes === undefined
+        ? audioFinal(wiring, { ...plan, preview })
+        : {
+            ok: false,
+            causeCode: "DOMAIN_YES_UNEXPECTED",
+            message: `Audio promote does not take --yes. Run artifact promote ${preview.key.text} without --yes.`,
+          };
     case "meme-image":
-      return memeImageFinal(plan.catalogue, preview);
+      return memeImageFinal(plan.catalogue, preview, yes);
     default: {
       const unhandled: never = preview;
       return unhandled;
@@ -209,7 +230,7 @@ export function artifactPromote(
     input: {
       ...emptyInput,
       arguments: [artifactKeyArgument],
-      options: [timeoutFlag],
+      options: [timeoutFlag, promotePlanFlag],
     },
     capabilities: { programs: true },
     effectClass: "external",
@@ -225,6 +246,8 @@ export function artifactPromote(
       artifactUnknownStation(identity),
       notPreviewStation(identity),
       memeImageFinalStation(identity),
+      promotePlanRefusedStation(identity),
+      promoteNotImageStation(identity),
       stateUnreadableStation(identity),
       packStation(identity),
       adapterStation(identity),
@@ -250,6 +273,8 @@ export function artifactPromote(
           | "DOMAIN_ARTIFACT_UNKNOWN"
           | "DOMAIN_ARTIFACT_NOT_PREVIEW"
           | "DOMAIN_IMAGE_FINAL"
+          | "DOMAIN_YES_MISMATCH"
+          | "DOMAIN_YES_UNEXPECTED"
           | "DOMAIN_STATE_UNREADABLE"
           | "DOMAIN_PACK_UNREADABLE"
           | "DOMAIN_ADAPTER_MISSING"
@@ -277,6 +302,7 @@ export function artifactPromote(
         catalogue,
         preview,
         settings,
+        yes: input["--yes"],
         timeoutSeconds: input["--timeout"],
         signal: context.signal,
       });
@@ -322,6 +348,8 @@ export function artifactPromote(
       const ending = work.result();
       if (ending.kind === "image-final")
         return refuse("DOMAIN_IMAGE_FINAL", ending.message);
+      if (ending.kind === "yes-mismatch")
+        return refuse("DOMAIN_YES_MISMATCH", ending.message);
       const facts = { idempotencyKey: key.text };
       if (proof.transactionState === "unchanged") {
         const refused = unchangedRefusal(ending, nothing);
