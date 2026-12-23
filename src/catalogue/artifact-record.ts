@@ -8,9 +8,19 @@ import type { ArtifactKind, Stage } from "../artifact/rules.ts";
 import {
   imageSourceTypeOf,
   parseMadeFrom,
+  parseMemeItems,
   parseRequestContent,
+  parseResolvedStyle,
+  parseStoredReferences,
 } from "../concept/rules.ts";
-import type { ImageSourceType, RequestContent } from "../concept/rules.ts";
+import type {
+  ImageSourceType,
+  MemeItem,
+  RequestContent,
+  ResolvedStyle,
+  StoredReference,
+} from "../concept/rules.ts";
+import { parsePackReference } from "../pack/rules.ts";
 import {
   fieldOf,
   layerNameOf,
@@ -18,8 +28,9 @@ import {
   unknownFieldOf,
 } from "../settings/rules.ts";
 import type {
+  ArchetypeRecord,
   KindSettings,
-  PackReference,
+  PackRecord,
   ResolvedSetting,
   ResolvedSettings,
 } from "../settings/rules.ts";
@@ -41,15 +52,22 @@ type DrawnMemeProvenance = {
   readonly askedBy: string;
   readonly costUsCents: number;
   readonly settings: ResolvedSettings;
+  readonly style: ResolvedStyle | null;
+  readonly items: readonly MemeItem[];
+  readonly references: readonly StoredReference[];
 };
 
 type HandedInMemeProvenance = {
   readonly kind: "handed-in";
   readonly conceptSha256: string;
+  readonly finishedPrompt: string | null;
   readonly madeWith: string;
   readonly digitalSourceType: ImageSourceType;
   readonly askedBy: string;
   readonly settings: ResolvedSettings;
+  readonly style: ResolvedStyle | null;
+  readonly items: readonly MemeItem[];
+  readonly references: readonly StoredReference[];
 };
 
 type MemeImageProvenance = DrawnMemeProvenance | HandedInMemeProvenance;
@@ -97,41 +115,112 @@ function parseSetting(
   return { name, value, layer, from };
 }
 
-function parseReference(raw: unknown): PackReference | undefined {
-  if (typeof raw !== "string") return undefined;
-  const match = /^([a-z][a-z0-9-]*)@([1-9][0-9]*)$/.exec(raw);
-  const name = match?.[1];
-  const version = Number(match?.[2]);
-  return name && Number.isSafeInteger(version)
-    ? `${name}@${version}`
-    : undefined;
+const sha256Pattern = /^[0-9a-f]{64}$/;
+const archetypeStampFields = ["name", "version"];
+const packStampFields = ["reference", "sha256"];
+const newSettingsFields = ["archetypes", "packs", "profile", "values"];
+const oldSettingsFields = ["archetype", "packReferences", "profile", "values"];
+
+function parseArchetypeStamp(raw: unknown): ArchetypeRecord | undefined {
+  const name = textOf(raw, "name");
+  const version = fieldOf(raw, "version");
+  if (
+    !name ||
+    (version !== null &&
+      (typeof version !== "number" ||
+        !Number.isSafeInteger(version) ||
+        version < 1)) ||
+    unknownFieldOf(raw, archetypeStampFields) !== undefined
+  )
+    return undefined;
+  return { name, version };
+}
+
+function parsePackStamp(raw: unknown): PackRecord | undefined {
+  const reference = parsePackReference(fieldOf(raw, "reference"));
+  const sha256 = fieldOf(raw, "sha256");
+  if (
+    reference === undefined ||
+    (sha256 !== null &&
+      (typeof sha256 !== "string" || !sha256Pattern.test(sha256))) ||
+    unknownFieldOf(raw, packStampFields) !== undefined
+  )
+    return undefined;
+  return { reference, sha256 };
+}
+
+function parseNewSettings(
+  raw: unknown,
+  rawArchetypes: unknown,
+  profile: string | null,
+  values: readonly ResolvedSetting[],
+  strictFields: boolean,
+): ResolvedSettings | undefined {
+  const rawPacks = fieldOf(raw, "packs");
+  if (
+    !Array.isArray(rawArchetypes) ||
+    rawArchetypes.length === 0 ||
+    !Array.isArray(rawPacks) ||
+    (strictFields && unknownFieldOf(raw, newSettingsFields) !== undefined)
+  )
+    return undefined;
+  const archetypes = rawArchetypes.map(parseArchetypeStamp);
+  const packs = rawPacks.map(parsePackStamp);
+  if (archetypes.includes(undefined) || packs.includes(undefined))
+    return undefined;
+  return {
+    archetypes: archetypes.filter((item) => item !== undefined),
+    packs: packs.filter((item) => item !== undefined),
+    profile,
+    values,
+  };
+}
+
+function parseLegacySettings(
+  raw: unknown,
+  profile: string | null,
+  values: readonly ResolvedSetting[],
+  strictFields: boolean,
+): ResolvedSettings | undefined {
+  const archetype = textOf(raw, "archetype");
+  const rawReferences = fieldOf(raw, "packReferences");
+  if (
+    archetype === undefined ||
+    !Array.isArray(rawReferences) ||
+    (strictFields && unknownFieldOf(raw, oldSettingsFields) !== undefined)
+  )
+    return undefined;
+  const packReferences = rawReferences.map(parsePackReference);
+  if (packReferences.includes(undefined)) return undefined;
+  return {
+    archetypes: [{ name: archetype, version: null }],
+    packs: packReferences
+      .filter((item) => item !== undefined)
+      .map((reference) => ({ reference, sha256: null })),
+    profile,
+    values,
+  };
 }
 
 function parseSettings(
   raw: unknown,
   kind: KindSettings,
+  strictFields = false,
 ): ResolvedSettings | undefined {
-  const archetype = textOf(raw, "archetype");
   const profile = fieldOf(raw, "profile");
   const rawValues = fieldOf(raw, "values");
-  const rawReferences = fieldOf(raw, "packReferences");
   if (
-    archetype === undefined ||
     (profile !== null && typeof profile !== "string") ||
-    !Array.isArray(rawValues) ||
-    !Array.isArray(rawReferences)
+    !Array.isArray(rawValues)
   )
     return undefined;
   const values = rawValues.map((value) => parseSetting(value, kind));
-  const packReferences = rawReferences.map(parseReference);
-  if (values.includes(undefined) || packReferences.includes(undefined))
-    return undefined;
-  return {
-    archetype,
-    profile,
-    values: values.filter((item) => item !== undefined),
-    packReferences: packReferences.filter((item) => item !== undefined),
-  };
+  if (values.includes(undefined)) return undefined;
+  const parsedValues = values.filter((item) => item !== undefined);
+  const rawArchetypes = fieldOf(raw, "archetypes");
+  return rawArchetypes !== undefined
+    ? parseNewSettings(raw, rawArchetypes, profile, parsedValues, strictFields)
+    : parseLegacySettings(raw, profile, parsedValues, strictFields);
 }
 
 function parseSourceProvenance(raw: unknown): SourceProvenance | undefined {
@@ -176,16 +265,42 @@ const drawnProvenanceFields = [
   "askedBy",
   "costUsCents",
   "settings",
+  "style",
+  "items",
+  "references",
 ];
 
 const handedInProvenanceFields = [
   "kind",
   "conceptSha256",
+  "finishedPrompt",
   "madeWith",
   "digitalSourceType",
   "askedBy",
   "settings",
+  "style",
+  "items",
+  "references",
 ];
+
+function parseCompositionFields(raw: unknown):
+  | {
+      readonly style: ResolvedStyle | null;
+      readonly items: readonly MemeItem[];
+      readonly references: readonly StoredReference[];
+    }
+  | undefined {
+  const rawStyle = fieldOf(raw, "style");
+  const style = rawStyle === undefined ? null : parseResolvedStyle(rawStyle);
+  const rawItems = fieldOf(raw, "items");
+  const items = rawItems === undefined ? [] : parseMemeItems(rawItems);
+  const rawReferences = fieldOf(raw, "references");
+  const references =
+    rawReferences === undefined ? [] : parseStoredReferences(rawReferences);
+  if (style === undefined || items === undefined || references === undefined)
+    return undefined;
+  return { style, items, references };
+}
 
 function parseDrawnProvenance(
   raw: unknown,
@@ -197,12 +312,14 @@ function parseDrawnProvenance(
   const sent = parseRequestContent(fieldOf(raw, "sent"));
   const studio = textOf(raw, "studio");
   const costUsCents = fieldOf(raw, "costUsCents");
+  const composition = parseCompositionFields(raw);
   if (
     !requestSha256 ||
     !sent ||
     !studio ||
     typeof costUsCents !== "number" ||
     !Number.isFinite(costUsCents) ||
+    composition === undefined ||
     unknownFieldOf(raw, drawnProvenanceFields) !== undefined
   )
     return undefined;
@@ -215,6 +332,7 @@ function parseDrawnProvenance(
     askedBy,
     costUsCents,
     settings,
+    ...composition,
   };
 }
 
@@ -228,19 +346,31 @@ function parseHandedInProvenance(
   const digitalSourceType = imageSourceTypeOf(
     fieldOf(raw, "digitalSourceType"),
   );
+  const rawFinishedPrompt = fieldOf(raw, "finishedPrompt");
+  const finishedPrompt =
+    rawFinishedPrompt === undefined || rawFinishedPrompt === null
+      ? null
+      : typeof rawFinishedPrompt === "string" && rawFinishedPrompt.trim() !== ""
+        ? rawFinishedPrompt
+        : undefined;
+  const composition = parseCompositionFields(raw);
   if (
     !madeWith.ok ||
     digitalSourceType === undefined ||
+    finishedPrompt === undefined ||
+    composition === undefined ||
     unknownFieldOf(raw, handedInProvenanceFields) !== undefined
   )
     return undefined;
   return {
     kind: "handed-in",
     conceptSha256,
+    finishedPrompt,
     madeWith: madeWith.value,
     digitalSourceType,
     askedBy,
     settings,
+    ...composition,
   };
 }
 
@@ -253,6 +383,7 @@ function parseMemeImageProvenance(
   const settings = parseSettings(
     fieldOf(raw, "settings"),
     artifactKinds["meme-image"].settings,
+    true,
   );
   if (!conceptSha256 || !askedBy || !settings) return undefined;
   if (kind === "drawn")

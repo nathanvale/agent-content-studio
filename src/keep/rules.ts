@@ -3,7 +3,7 @@ import { artifactKinds } from "../artifact/rules.ts";
 import type { ArtifactKind } from "../artifact/rules.ts";
 import type { Check, KeepSetupCheck, Fix } from "../doctor/rules.ts";
 
-type KeepEntry = { readonly path: string; readonly bytes: Uint8Array };
+export type KeepEntry = { readonly path: string; readonly bytes: Uint8Array };
 
 export type KeepCopy = {
   readonly name: string;
@@ -23,6 +23,7 @@ export function keepCopyFor(found: {
   readonly bytes: Uint8Array;
   readonly sourceText: string;
   readonly provenance: unknown;
+  readonly extraFiles?: readonly KeepEntry[];
 }): KeepCopy {
   const paths = artifactKinds[found.kind].keepPaths;
   const payload: readonly KeepEntry[] = [
@@ -32,6 +33,7 @@ export function keepCopyFor(found: {
       bytes: encoder.encode(`${JSON.stringify(found.provenance, null, 2)}\n`),
     },
     { path: paths.source, bytes: encoder.encode(found.sourceText) },
+    ...(found.extraFiles ?? []),
   ];
   const manifestBytes = encoder.encode(
     payload.map((file) => `${sha256Of(file.bytes)}  ${file.path}\n`).join(""),

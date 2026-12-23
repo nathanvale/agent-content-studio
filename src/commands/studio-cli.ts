@@ -3,6 +3,7 @@ import { contractFor } from "agent-cli-kernel";
 import { programsAddon } from "agent-cli-kernel/addons/programs";
 import { stateAddon } from "agent-cli-kernel/addons/state";
 import { commands } from "../commands.ts";
+import { archetypeList } from "./archetype-list.ts";
 import { artifactMake } from "./artifact-make.ts";
 import { artifactMakePlan, artifactPromotePlan } from "./artifact-plan.ts";
 import { artifactPromote } from "./artifact-promote.ts";
@@ -30,6 +31,7 @@ export function studioCli(wiring: Wiring) {
     cli: "agent-content-studio",
     commands: [
       ...commands,
+      archetypeList(wiring),
       artifactMake(state, wiring, catalogue),
       artifactMakePlan(wiring),
       artifactPromote(state, wiring, catalogue),

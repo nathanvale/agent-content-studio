@@ -1,0 +1,6 @@
+{
+  "name": "beach-paper",
+  "version": 1,
+  "about": "Cut paper shapes and soft shadows for beach scenes.",
+  "packs": ["paper-style@1", "beach-day@1"]
+}

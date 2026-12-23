@@ -1,0 +1,15 @@
+{
+  "$schema": "urn:agent-content-studio:pack-format:1",
+  "packFormat": 1,
+  "name": "paper-style",
+  "version": 1,
+  "settings": {
+    "style": {
+      "rules": "cut paper shapes, soft shadows, sky blue background",
+      "image": {
+        "file": "paper-style.png",
+        "sha256": "e1ee470b0dd13dcc475bba29db8f5077fb527f5bd46e04661ec7d53a9bd9081c"
+      }
+    }
+  }
+}

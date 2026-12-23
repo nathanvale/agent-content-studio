@@ -104,6 +104,18 @@ function keepSettingsFor(adapter: Wiring["ports"]["keep"]) {
   }
 }
 
+function notRecordedNote(settings: {
+  readonly archetypes: readonly { readonly version: number | null }[];
+  readonly packs: readonly { readonly sha256: string | null }[];
+}): string {
+  const hasUnrecorded =
+    settings.archetypes.some((entry) => entry.version === null) ||
+    settings.packs.some((entry) => entry.sha256 === null);
+  return hasUnrecorded
+    ? " Some Archetype version or Pack fingerprint details were not recorded when this Preview was saved."
+    : "";
+}
+
 export function artifactPromotePlan(wiring: Wiring, catalogue: Catalogue) {
   return command({
     identity: promoteIdentity,
@@ -138,19 +150,21 @@ export function artifactPromotePlan(wiring: Wiring, catalogue: Catalogue) {
             { message: meme.message, data: null, effects: unchangedEffects },
           );
         const fingerprint = meme.copy.contentHash;
+        const legacyNote = notRecordedNote(preview.provenance.settings);
         return context.result(
           {
             commandIdentity: promoteIdentity,
             causeCode: "SUCCESS_UNCHANGED" satisfies keyof typeof commonCauses,
           },
           {
-            message: plan.finalText(key),
+            message: `${plan.finalText(key)}${legacyNote}`,
             data: {
               artifact: key.text,
               image: meme.imagePath,
               caption: meme.concept.caption,
               scene: meme.concept.scene,
               why: meme.concept.why,
+              references: meme.references,
               provenance: preview.provenance,
               fingerprint,
               yesCommand: [
@@ -170,13 +184,14 @@ export function artifactPromotePlan(wiring: Wiring, catalogue: Catalogue) {
           },
         );
       }
+      const legacyNote = notRecordedNote(preview.provenance.settings);
       return context.result(
         {
           commandIdentity: promoteIdentity,
           causeCode: "SUCCESS_UNCHANGED" satisfies keyof typeof commonCauses,
         },
         {
-          message: plan.finalText(key),
+          message: `${plan.finalText(key)}${legacyNote}`,
           data: {
             artifact: key.text,
             settings,

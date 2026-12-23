@@ -26,6 +26,10 @@
       "approved": "PR #30: owner approved in review, 2026-12-19"
     },
     {
+      "word": "beach",
+      "reason": "Part of the made-up example names beach-ink, beach-paper, beach-day and beach-umbrella that ticket #87 sets."
+    },
+    {
       "word": "built",
       "reason": "Plain English, as in builtInPacks: the Packs that ship inside the CLI.",
       "approved": "PR #30: owner approved in review, 2026-12-19"
@@ -69,6 +73,10 @@
       "word": "create",
       "reason": "Plain verb for writing a record only when none exists, as in createCatalogueBytes.",
       "approved": "PR #30: owner approved in review, 2026-12-19"
+    },
+    {
+      "word": "day",
+      "reason": "Part of the made-up example Pack name beach-day that ticket #87 sets."
     },
     {
       "word": "decide",
@@ -161,6 +169,10 @@
       "approved": "PR #85: owner approved, 2026-12-23"
     },
     {
+      "word": "ink",
+      "reason": "Part of the made-up example names beach-ink and ink-style that ticket #87 sets."
+    },
+    {
       "word": "loaded",
       "reason": "Plain English for the result of reading a record from the catalogue.",
       "approved": "PR #30: owner approved in review, 2026-12-19"
@@ -199,6 +211,10 @@
       "word": "overview",
       "reason": "Plain English; names the built-in audio-overview Archetype and Pack.",
       "approved": "PR #30: owner approved in review, 2026-12-19"
+    },
+    {
+      "word": "paper",
+      "reason": "Part of the made-up example names beach-paper and paper-style that ticket #87 sets."
     },
     {
       "word": "parse",
@@ -271,6 +287,10 @@
       "approved": "PR #30: owner approved in review, 2026-12-19"
     },
     {
+      "word": "style",
+      "reason": "Plain noun for the drawing style a Pack gives a meme, as in MemePackStyle and ink-style."
+    },
+    {
       "word": "success",
       "reason": "agent-cli-kernel outcome word.",
       "approved": "PR #30: owner approved in review, 2026-12-19"
@@ -279,6 +299,10 @@
       "word": "timeout",
       "reason": "Plain computing word for the --timeout wait limit in seconds.",
       "approved": "PR #30: owner approved in review, 2026-12-19"
+    },
+    {
+      "word": "umbrella",
+      "reason": "Part of the made-up example picture name beach-umbrella that ticket #87 sets."
     },
     {
       "word": "unchanged",

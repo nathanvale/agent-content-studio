@@ -141,6 +141,13 @@ export class Catalogue {
   imagePath(id: ArtifactKey, stage: Stage): string {
     return join(this.root, "artifacts", `${id.text}.${stage}.png`);
   }
+  referencePath(id: ArtifactKey, index: number): string {
+    return join(
+      this.root,
+      "artifacts",
+      `${id.text}.reference.${String(index)}.png`,
+    );
+  }
   conceptPath(id: ArtifactKey): string {
     return join(this.root, "concepts", `${id.text}.json`);
   }

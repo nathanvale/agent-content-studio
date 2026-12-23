@@ -4,14 +4,9 @@ import {
   imageSourceTypeOf,
   imageSourceTypes,
   parseMadeFrom,
-  requestFor,
   runLabel,
 } from "../concept/rules.ts";
-import type {
-  Concept,
-  ImageRequest,
-  ImageRunStudio,
-} from "../concept/rules.ts";
+import type { Concept, ImageRunStudio } from "../concept/rules.ts";
 import type { ImageStudioPort } from "../shared/ports.ts";
 import type { CauseRefused } from "./preflight.ts";
 
@@ -100,14 +95,26 @@ const sourceTypeFlag = {
   },
 } as const;
 
+const archetypeFlag = {
+  name: "--archetype",
+  aliases: [],
+  summary:
+    "The built-in Archetype name to compose style and items from (not name@version). Leave out to make a meme with no style.",
+  required: false,
+  repeatable: false,
+  value: { ...fileText, maxLength: 64 },
+} as const;
+
 export const memePlanFlags = [
   conceptFlag,
+  archetypeFlag,
   madeWithFlag,
   sourceTypeFlag,
 ] as const;
 
 export const memeMakeFlags = [
   conceptFlag,
+  archetypeFlag,
   memeRunFlag,
   yesFlag,
   askedByFlag,
@@ -122,11 +129,11 @@ export const runArgument = {
   value: runText,
 } as const;
 
-type RequestFound =
+type ConceptFound =
   | {
       readonly ok: true;
+      readonly run: RunKey;
       readonly concept: Concept;
-      readonly request: ImageRequest;
       readonly conceptBytes: Uint8Array;
     }
   | CauseRefused<"DOMAIN_RUN_KEY_INVALID" | "DOMAIN_CONCEPT_UNREADABLE">;
@@ -146,11 +153,11 @@ export function memeRunFrom(
       };
 }
 
-export function requestFrom(
+export function conceptFrom(
   rawRun: string,
   conceptPath: string,
   folder: string,
-): RequestFound {
+): ConceptFound {
   const run = memeRunFrom(rawRun);
   if (!run.ok) return run;
   const read = readConcept(conceptPath, folder);
@@ -162,8 +169,8 @@ export function requestFrom(
     };
   return {
     ok: true,
+    run: run.run,
     concept: read.value.concept,
-    request: requestFor(run.run, read.value.concept),
     conceptBytes: read.value.bytes,
   };
 }
