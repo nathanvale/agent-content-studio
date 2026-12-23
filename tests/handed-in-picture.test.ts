@@ -212,21 +212,94 @@ describe("parsePictureBytes keeps pixels and strips hidden details", () => {
 });
 
 describe("parsePictureBytes refuses invalid PNGs one guard at a time", () => {
-  test("refuses non-PNG bytes and bad CRC", () => {
-    expect(parsePictureBytes(encode("not a png"))).toMatchObject({ ok: false });
-    const valid = createPictureBytes({
-      width: 2,
-      height: 2,
-      colorType: 2,
-      bitDepth: 8,
-      interlace: 0,
+  const grayIhdr = (
+    width = 1,
+    height = 1,
+    bitDepth = 8,
+    colorType = 0,
+    compression = 0,
+    filter = 0,
+    interlace = 0,
+  ) => {
+    const ihdr = new Uint8Array(13);
+    const view = new DataView(ihdr.buffer);
+    view.setUint32(0, width, false);
+    view.setUint32(4, height, false);
+    ihdr[8] = bitDepth;
+    ihdr[9] = colorType;
+    ihdr[10] = compression;
+    ihdr[11] = filter;
+    ihdr[12] = interlace;
+    return ihdr;
+  };
+  const grayIdat = new Uint8Array(deflateSync(new Uint8Array([0, 128])));
+  const validGray = new Uint8Array([
+    ...pictureSignature,
+    ...pictureChunk("IHDR", grayIhdr()),
+    ...pictureChunk("IDAT", grayIdat),
+    ...pictureChunk("IEND", new Uint8Array(0)),
+  ]);
+
+  test("refuses non-PNG signature, truncated chunk, bad length, invalid chunk type and bad CRC with exact causes", () => {
+    expect(parsePictureBytes(encode("not a png"))).toMatchObject({
+      ok: false,
+      cause: "The file does not have the PNG signature",
     });
-    const badCrc = new Uint8Array(valid);
+
+    expect(parsePictureBytes(validGray.subarray(0, 8 + 5))).toMatchObject({
+      ok: false,
+      cause: "The PNG ends in the middle of a chunk",
+    });
+
+    expect(parsePictureBytes(validGray.subarray(0, 8 + 15))).toMatchObject({
+      ok: false,
+      cause: "A PNG chunk length runs past the end of the file",
+    });
+
+    const badType = new Uint8Array([
+      ...pictureSignature,
+      ...pictureChunk("IHDR", grayIhdr()),
+      ...pictureChunk("1EXt", encode("a\0b")),
+      ...pictureChunk("IDAT", grayIdat),
+      ...pictureChunk("IEND", new Uint8Array(0)),
+    ]);
+    expect(parsePictureBytes(badType)).toMatchObject({
+      ok: false,
+      cause: "A PNG chunk has an invalid type",
+    });
+
+    const badCrc = new Uint8Array(validGray);
     badCrc[32] = (badCrc[32] ?? 0) ^ 0xff;
-    expect(parsePictureBytes(badCrc)).toMatchObject({ ok: false });
+    expect(parsePictureBytes(badCrc)).toMatchObject({
+      ok: false,
+      cause: "A PNG chunk failed its CRC check",
+    });
   });
 
-  test("refuses sides outside 1..8192 and illegal color/bit-depth pairs", () => {
+  test("refuses bad IHDR placement, size, dimensions, color/bit-depth pair, header method and duplicate IHDR", () => {
+    const notIhdrFirst = new Uint8Array([
+      ...pictureSignature,
+      ...pictureChunk("tEXt", encode("a\0b")),
+      ...pictureChunk("IHDR", grayIhdr()),
+      ...pictureChunk("IDAT", grayIdat),
+      ...pictureChunk("IEND", new Uint8Array(0)),
+    ]);
+    expect(parsePictureBytes(notIhdrFirst)).toMatchObject({
+      ok: false,
+      cause: "The PNG does not start with IHDR",
+    });
+
+    const wrongIhdrSize = new Uint8Array([
+      ...pictureSignature,
+      ...pictureChunk("IHDR", new Uint8Array(12)),
+      ...pictureChunk("IDAT", grayIdat),
+      ...pictureChunk("IEND", new Uint8Array(0)),
+    ]);
+    expect(parsePictureBytes(wrongIhdrSize)).toMatchObject({
+      ok: false,
+      cause: "The PNG header chunk is the wrong size",
+    });
+
     const badSide = createPictureBytes({
       width: 8193,
       height: 1,
@@ -234,110 +307,194 @@ describe("parsePictureBytes refuses invalid PNGs one guard at a time", () => {
       bitDepth: 8,
       interlace: 0,
     });
-    expect(parsePictureBytes(badSide)).toMatchObject({ ok: false });
-
-    const zeroSide = createPictureBytes({
-      width: 1,
-      height: 1,
-      colorType: 0,
-      bitDepth: 8,
-      interlace: 0,
+    expect(parsePictureBytes(badSide)).toMatchObject({
+      ok: false,
+      cause: "The PNG dimensions are outside 1 to 8192 pixels",
     });
-    const ihdrZero = new Uint8Array(13);
-    ihdrZero[3] = 0;
-    ihdrZero[7] = 1;
-    ihdrZero[8] = 8;
-    const withZero = new Uint8Array([
-      ...pictureSignature,
-      ...pictureChunk("IHDR", ihdrZero),
-      ...zeroSide.subarray(8 + 25),
-    ]);
-    expect(parsePictureBytes(withZero)).toMatchObject({ ok: false });
 
-    const badPairIhdr = new Uint8Array(13);
-    badPairIhdr[3] = 1;
-    badPairIhdr[7] = 1;
-    badPairIhdr[8] = 4;
-    badPairIhdr[9] = 6;
+    const zeroSide = new Uint8Array([
+      ...pictureSignature,
+      ...pictureChunk("IHDR", grayIhdr(0, 1)),
+      ...pictureChunk("IDAT", new Uint8Array(deflateSync(new Uint8Array(0)))),
+      ...pictureChunk("IEND", new Uint8Array(0)),
+    ]);
+    expect(parsePictureBytes(zeroSide)).toMatchObject({
+      ok: false,
+      cause: "The PNG dimensions are outside 1 to 8192 pixels",
+    });
+
     const withBadPair = new Uint8Array([
       ...pictureSignature,
-      ...pictureChunk("IHDR", badPairIhdr),
-      ...pictureChunk(
-        "IDAT",
-        new Uint8Array(deflateSync(new Uint8Array([0, 0]))),
-      ),
+      ...pictureChunk("IHDR", grayIhdr(1, 1, 4, 6)),
+      ...pictureChunk("IDAT", grayIdat),
       ...pictureChunk("IEND", new Uint8Array(0)),
     ]);
-    expect(parsePictureBytes(withBadPair)).toMatchObject({ ok: false });
+    expect(parsePictureBytes(withBadPair)).toMatchObject({
+      ok: false,
+      cause: "The PNG color type and bit depth are not legal together",
+    });
+
+    for (const badMethod of [
+      grayIhdr(1, 1, 8, 0, 1, 0, 0),
+      grayIhdr(1, 1, 8, 0, 0, 1, 0),
+      grayIhdr(1, 1, 8, 0, 0, 0, 2),
+    ]) {
+      const png = new Uint8Array([
+        ...pictureSignature,
+        ...pictureChunk("IHDR", badMethod),
+        ...pictureChunk("IDAT", grayIdat),
+        ...pictureChunk("IEND", new Uint8Array(0)),
+      ]);
+      expect(parsePictureBytes(png)).toMatchObject({
+        ok: false,
+        cause: "The PNG header uses an unsupported method",
+      });
+    }
+
+    const duplicateIhdr = new Uint8Array([
+      ...pictureSignature,
+      ...pictureChunk("IHDR", grayIhdr()),
+      ...pictureChunk("IHDR", grayIhdr()),
+      ...pictureChunk("IDAT", grayIdat),
+      ...pictureChunk("IEND", new Uint8Array(0)),
+    ]);
+    expect(parsePictureBytes(duplicateIhdr)).toMatchObject({
+      ok: false,
+      cause: "The PNG has more than one IHDR chunk",
+    });
   });
 
-  test("refuses indexed PNG without PLTE, non-consecutive IDAT, wrong inflated length and bad filter byte", () => {
-    const ihdrIndexed = new Uint8Array(13);
-    ihdrIndexed[3] = 1;
-    ihdrIndexed[7] = 1;
-    ihdrIndexed[8] = 8;
-    ihdrIndexed[9] = 3;
-    const noPlte = new Uint8Array([
+  test("refuses invalid PLTE/tRNS, missing PLTE/IDAT/IEND, non-empty IEND, non-consecutive IDAT, wrong inflated length and bad filter byte", () => {
+    const invalidPlte = new Uint8Array([
       ...pictureSignature,
-      ...pictureChunk("IHDR", ihdrIndexed),
+      ...pictureChunk("IHDR", grayIhdr()),
+      ...pictureChunk("PLTE", new Uint8Array([1, 2, 3])),
+      ...pictureChunk("IDAT", grayIdat),
+      ...pictureChunk("IEND", new Uint8Array(0)),
+    ]);
+    expect(parsePictureBytes(invalidPlte)).toMatchObject({
+      ok: false,
+      cause: "The PNG palette chunk is invalid",
+    });
+
+    const invalidTrns = new Uint8Array([
+      ...pictureSignature,
+      ...pictureChunk("IHDR", grayIhdr(1, 1, 8, 6)),
+      ...pictureChunk("tRNS", new Uint8Array([0])),
       ...pictureChunk(
         "IDAT",
-        new Uint8Array(deflateSync(new Uint8Array([0, 0]))),
+        new Uint8Array(deflateSync(new Uint8Array([0, 1, 2, 3, 4]))),
       ),
       ...pictureChunk("IEND", new Uint8Array(0)),
     ]);
-    expect(parsePictureBytes(noPlte)).toMatchObject({ ok: false });
+    expect(parsePictureBytes(invalidTrns)).toMatchObject({
+      ok: false,
+      cause: "The PNG transparency chunk is invalid",
+    });
 
-    const ihdrGray = new Uint8Array(13);
-    ihdrGray[3] = 1;
-    ihdrGray[7] = 1;
-    ihdrGray[8] = 8;
-    ihdrGray[9] = 0;
-    const compressed = new Uint8Array(deflateSync(new Uint8Array([0, 128])));
-    const nonConsecutive = new Uint8Array([
+    const noPlte = new Uint8Array([
       ...pictureSignature,
-      ...pictureChunk("IHDR", ihdrGray),
-      ...pictureChunk("IDAT", compressed.subarray(0, 4)),
-      ...pictureChunk("tEXt", encode("a\0b")),
-      ...pictureChunk("IDAT", compressed.subarray(4)),
+      ...pictureChunk("IHDR", grayIhdr(1, 1, 8, 3)),
+      ...pictureChunk("IDAT", grayIdat),
       ...pictureChunk("IEND", new Uint8Array(0)),
     ]);
-    expect(parsePictureBytes(nonConsecutive)).toMatchObject({ ok: false });
+    expect(parsePictureBytes(noPlte)).toMatchObject({
+      ok: false,
+      cause: "An indexed PNG must include a PLTE chunk",
+    });
+
+    const noIdat = new Uint8Array([
+      ...pictureSignature,
+      ...pictureChunk("IHDR", grayIhdr()),
+      ...pictureChunk("IEND", new Uint8Array(0)),
+    ]);
+    expect(parsePictureBytes(noIdat)).toMatchObject({
+      ok: false,
+      cause: "The PNG has no IDAT image data",
+    });
+
+    const missingIend = new Uint8Array([
+      ...pictureSignature,
+      ...pictureChunk("IHDR", grayIhdr()),
+      ...pictureChunk("IDAT", grayIdat),
+    ]);
+    expect(parsePictureBytes(missingIend)).toMatchObject({
+      ok: false,
+      cause: "The PNG is missing its IEND chunk",
+    });
+
+    const nonEmptyIend = new Uint8Array([
+      ...pictureSignature,
+      ...pictureChunk("IHDR", grayIhdr()),
+      ...pictureChunk("IDAT", grayIdat),
+      ...pictureChunk("IEND", new Uint8Array([1])),
+    ]);
+    expect(parsePictureBytes(nonEmptyIend)).toMatchObject({
+      ok: false,
+      cause: "The PNG IEND chunk is not empty",
+    });
+
+    const nonConsecutive = new Uint8Array([
+      ...pictureSignature,
+      ...pictureChunk("IHDR", grayIhdr()),
+      ...pictureChunk("IDAT", grayIdat.subarray(0, 4)),
+      ...pictureChunk("tEXt", encode("a\0b")),
+      ...pictureChunk("IDAT", grayIdat.subarray(4)),
+      ...pictureChunk("IEND", new Uint8Array(0)),
+    ]);
+    expect(parsePictureBytes(nonConsecutive)).toMatchObject({
+      ok: false,
+      cause: "The PNG IDAT chunks are not consecutive",
+    });
 
     const tooShort = new Uint8Array([
       ...pictureSignature,
-      ...pictureChunk("IHDR", ihdrGray),
+      ...pictureChunk("IHDR", grayIhdr()),
       ...pictureChunk("IDAT", new Uint8Array(deflateSync(new Uint8Array([0])))),
       ...pictureChunk("IEND", new Uint8Array(0)),
     ]);
-    expect(parsePictureBytes(tooShort)).toMatchObject({ ok: false });
+    expect(parsePictureBytes(tooShort)).toMatchObject({
+      ok: false,
+      cause: "The PNG pixel data does not match the dimensions in IHDR",
+    });
 
     const tooLong = new Uint8Array([
       ...pictureSignature,
-      ...pictureChunk("IHDR", ihdrGray),
+      ...pictureChunk("IHDR", grayIhdr()),
       ...pictureChunk(
         "IDAT",
         new Uint8Array(deflateSync(new Uint8Array([0, 1, 2]))),
       ),
       ...pictureChunk("IEND", new Uint8Array(0)),
     ]);
-    expect(parsePictureBytes(tooLong)).toMatchObject({ ok: false });
+    const tooLongResult = parsePictureBytes(tooLong);
+    expect(tooLongResult.ok).toBe(false);
+    if (!tooLongResult.ok)
+      expect(tooLongResult.cause).toMatch(
+        /^The PNG pixel data could not be inflated within its header size \(/,
+      );
 
     const badFilter = new Uint8Array([
       ...pictureSignature,
-      ...pictureChunk("IHDR", ihdrGray),
+      ...pictureChunk("IHDR", grayIhdr()),
       ...pictureChunk(
         "IDAT",
         new Uint8Array(deflateSync(new Uint8Array([5, 0]))),
       ),
       ...pictureChunk("IEND", new Uint8Array(0)),
     ]);
-    expect(parsePictureBytes(badFilter)).toMatchObject({ ok: false });
+    expect(parsePictureBytes(badFilter)).toMatchObject({
+      ok: false,
+      cause: "A PNG scanline has an invalid filter byte",
+    });
   });
 
   test("refuses files over 20 MiB", () => {
     const over = new Uint8Array(pictureByteLimit + 1);
-    over.set(pictureSignature, 0);
-    expect(parsePictureBytes(over)).toMatchObject({ ok: false });
+    over.set(validGray, 0);
+    expect(parsePictureBytes(over)).toMatchObject({
+      ok: false,
+      cause: "The PNG file is larger than 20 MiB",
+    });
   });
 });
