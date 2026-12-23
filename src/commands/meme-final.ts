@@ -93,7 +93,7 @@ function yesMismatch(key: ArtifactKey): CauseRefused<"DOMAIN_YES_MISMATCH"> {
   return {
     ok: false,
     causeCode: "DOMAIN_YES_MISMATCH",
-    message: `Nothing was promoted or kept for ${key.text}: --yes does not match the Keep copy fingerprint. Run artifact promote plan ${key.text} to review it and get a fresh yes.`,
+    message: `This command promoted and kept nothing for ${key.text}: --yes does not match the Keep copy fingerprint. Run artifact promote plan ${key.text} to review it and get a fresh yes.`,
   };
 }
 
@@ -107,7 +107,7 @@ export function memeImageFinal(
     return {
       ok: false,
       causeCode: "DOMAIN_YES_MISMATCH",
-      message: `Nothing was promoted or kept for ${key.text}: approving a meme requires --yes from artifact promote plan ${key.text}.`,
+      message: `This command promoted and kept nothing for ${key.text}: approving a meme requires --yes from artifact promote plan ${key.text}.`,
     };
   const planned = memeKeepPlan(catalogue, preview);
   if (!planned.ok) return planned;

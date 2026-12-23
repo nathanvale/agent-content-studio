@@ -54,7 +54,10 @@ import { keepEnding, causeFrom, unknownText } from "./change-ending.ts";
 
 const identity = "agent-content-studio.artifact-promote";
 
-type PromotePlan = KeepPlan & { readonly step: FinalStep };
+type PromotePlan = KeepPlan & {
+  readonly step: FinalStep;
+  readonly rerun: string;
+};
 
 type AudioPlan = Parameters<typeof recordAndWait>[1] & {
   readonly preview: AudioOverviewRecord;
@@ -109,7 +112,7 @@ async function promote(
     return {
       kind: "refused",
       causeCode: "DOMAIN_STATE_UNREADABLE",
-      message: `The record of ${plan.preview.key.text} cannot be read inside its lock. Repair the record that state report names, then run artifact promote ${plan.preview.key.text} again.`,
+      message: `The record of ${plan.preview.key.text} cannot be read inside its lock. Repair the record that state report names, then run ${plan.rerun} again.`,
     };
   const { becomesFinal } = artifactKinds[plan.preview.kind];
   const waited = `${plan.preview.key.text} became final while this command waited for its lock.`;
@@ -262,7 +265,7 @@ export function artifactPromote(
           "Start a new Run: run artifact make without --run, and promote the new Preview.",
       }),
       ...studioJobStations(identity, {
-        rerun: "artifact promote <artifact>",
+        rerun: "the same artifact promote command",
         failedRepair:
           "The Preview stays as it is. Run state report to see the failed Job, then make a new Preview in a new Run with artifact make (leave out --run) and promote that one.",
       }),
@@ -318,6 +321,10 @@ export function artifactPromote(
       if (!keep.ok) return refuse(keep.causeCode, keep.message);
       const start = await inputs.start();
       if (!start.ok) return refuse(start.causeCode, start.message);
+      const rerun =
+        preview.kind === "meme-image" && input["--yes"] !== undefined
+          ? `artifact promote ${key.text} --yes ${input["--yes"]}`
+          : `artifact promote ${key.text}`;
       const work = keepEnding<PromoteEnding>(causeFrom);
       const outcome = await state.transaction(
         context.state,
@@ -335,6 +342,7 @@ export function artifactPromote(
               catalogue,
               preview,
               step: start.step,
+              rerun,
             }),
           ),
       );
@@ -343,7 +351,6 @@ export function artifactPromote(
         const refused = coordinationCause(outcome);
         return refuse(refused.causeCode, `${nothing}. ${refused.message}`);
       }
-      const rerun = `artifact promote ${key.text}`;
       const proof = outcome.proof;
       const ending = work.result();
       if (ending.kind === "image-final")
