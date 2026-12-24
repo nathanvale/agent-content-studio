@@ -1,6 +1,7 @@
 import { command, emptyInput, unchangedEffects } from "agent-cli-kernel";
 import type { commonCauses } from "agent-cli-kernel";
-import { archetypeNamesIn } from "../archetype/rules.ts";
+import type { LensCheckKind } from "../archetype/compose.ts";
+import { styleArchetypesIn } from "../archetype/rules.ts";
 import { planSha256Of, requestJson } from "../concept/rules.ts";
 import { handedInPathFor } from "../handed-in/image-studio.ts";
 import {
@@ -28,11 +29,29 @@ import type { Wiring } from "./wiring.ts";
 
 const identity = "agent-content-studio.meme-make-plan";
 
-function noStyleNote(archetypes: readonly unknown[]): string {
-  const names = archetypeNamesIn(archetypes);
+function noStyleNote(
+  archetypes: readonly unknown[],
+  packs: readonly unknown[],
+): string {
+  const names = styleArchetypesIn(archetypes, packs);
   return names.length === 0
     ? " No style was picked."
     : ` No style was picked. Available Archetypes: ${names.join(", ")}.`;
+}
+
+function lensCheckNote(kind: LensCheckKind): string {
+  switch (kind) {
+    case "none":
+      return " No Lens was picked, so the joke was not checked.";
+    case "delivery":
+      return " Checked: the joke note's parts and the caption's word count.";
+    case "delivery-and-trick":
+      return " Checked: the joke note's parts, the caption's word count and the phrase.";
+    default: {
+      const unhandled: never = kind;
+      return unhandled;
+    }
+  }
 }
 
 export function memeMakePlan(wiring: Wiring) {
@@ -108,10 +127,10 @@ export function memeMakePlan(wiring: Wiring) {
         name,
       ]);
       const styleNotice =
-        composed.style === null ? noStyleNote(wiring.archetypes) : "";
-      const lensNotice = composed.hasLens
-        ? " The Concept's joke parts were checked against the Lens rules."
-        : " No Lens was picked, so the joke was not checked.";
+        composed.style === null
+          ? noStyleNote(wiring.archetypes, wiring.packs)
+          : "";
+      const lensNotice = lensCheckNote(composed.lensCheck);
       if (
         studio.port.capabilities.kind === "hand-in" &&
         imageStudio.kind === "hand-in"

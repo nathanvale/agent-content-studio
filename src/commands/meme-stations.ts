@@ -4,7 +4,7 @@ import { handoff, repairAction, words } from "./stations.ts";
 
 export function conceptStation<const I extends string>(identity: I) {
   const repair =
-    "Pass --concept with the path of a readable JSON file that holds only a caption, a scene, a size and, if you like, why it is funny and items.";
+    "Pass --concept with the path of a readable JSON file that holds only a caption, a scene, a size and, if you like, why it is funny, items and joke (a Lens needs joke).";
   return station(causes, {
     ...words(
       identity,
@@ -26,6 +26,24 @@ export function archetypeRefusedStation<const I extends string>(identity: I) {
       identity,
       "DOMAIN_ARCHETYPE_INVALID",
       "The chosen Archetype is unknown, broken, has no style, or is a Plain Archetype.",
+      repair,
+    ),
+    commandIdentity: identity,
+    causeCode: "DOMAIN_ARCHETYPE_INVALID",
+    guidance: repairAction(repair),
+  });
+}
+
+export function briefArchetypeRefusedStation<const I extends string>(
+  identity: I,
+) {
+  const repair =
+    "Run archetype list to see available Archetypes, then pass --archetype with one or more valid Archetypes (including one with a delivery Lens).";
+  return station(causes, {
+    ...words(
+      identity,
+      "DOMAIN_ARCHETYPE_INVALID",
+      "The chosen Archetype is unknown, broken, is a Plain Archetype, or has no delivery Lens.",
       repair,
     ),
     commandIdentity: identity,

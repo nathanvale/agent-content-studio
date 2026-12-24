@@ -53,6 +53,7 @@ export const warmthRule =
   "Laugh with both people, never only at the person who receives it. Never be sarcastic at someone's expense, and never be cruel. Say who the joke is about and why it is still kind.";
 
 export const lensTextLimit = 300;
+const shortValueLimit = 40;
 const lensWordLimitMax = 12;
 const lensLineLimit = 12;
 const deliveryFields = [
@@ -107,6 +108,13 @@ function isControl(code: number): boolean {
     code === 0x2028 ||
     code === 0x2029
   );
+}
+
+export function refusedValueOf(value: unknown): string {
+  const serialized = JSON.stringify(value) ?? "undefined";
+  return serialized.length <= shortValueLimit
+    ? serialized
+    : `${serialized.slice(0, shortValueLimit)}...`;
 }
 
 export function plainTextOf(
@@ -177,7 +185,7 @@ function parseSource(raw: unknown, pack: string): LensParsed<LensSource> {
   const unknown = unknownFieldOf(raw, sourceFields);
   if (unknown !== undefined)
     return refuse(
-      `Pack ${pack} lens.source has unknown field ${JSON.stringify(unknown)}`,
+      `Pack ${pack} lens.source has unknown field ${refusedValueOf(unknown)}`,
       `Keep only ${sourceFields.join(", ")} in lens.source of Pack ${pack}.`,
     );
   const book = parseLine(fieldOf(raw, "book"), pack, "lens.source.book");
@@ -205,7 +213,7 @@ function parseExample(
   const unknown = unknownFieldOf(raw, exampleFields);
   if (unknown !== undefined)
     return refuse(
-      `Pack ${pack} ${where} has unknown field ${JSON.stringify(unknown)}`,
+      `Pack ${pack} ${where} has unknown field ${refusedValueOf(unknown)}`,
       `Keep only ${exampleFields.join(", ")} in ${where} of Pack ${pack}.`,
     );
   const caption = parseLine(fieldOf(raw, "caption"), pack, `${where}.caption`);
@@ -275,7 +283,7 @@ function parseDeliveryLens(
   const unknown = unknownFieldOf(raw, deliveryFields);
   if (unknown !== undefined)
     return refuse(
-      `Pack ${pack} delivery lens has unknown field ${JSON.stringify(unknown)}`,
+      `Pack ${pack} delivery lens has unknown field ${refusedValueOf(unknown)}`,
       `Keep only ${deliveryFields.join(", ")} in delivery lens of Pack ${pack}.`,
     );
   const wordLimit = fieldOf(raw, "wordLimit");
@@ -298,7 +306,7 @@ function parseTrickLens(raw: unknown, pack: string): LensParsed<TrickLens> {
   const unknown = unknownFieldOf(raw, trickFields);
   if (unknown !== undefined)
     return refuse(
-      `Pack ${pack} trick lens has unknown field ${JSON.stringify(unknown)}`,
+      `Pack ${pack} trick lens has unknown field ${refusedValueOf(unknown)}`,
       `Keep only ${trickFields.join(", ")} in trick lens of Pack ${pack}.`,
     );
   const rawConstraint = fieldOf(raw, "constraint");
@@ -323,7 +331,7 @@ export function parseLens(raw: unknown, pack: string): LensParsed<Lens> {
   if (slot === "delivery") return parseDeliveryLens(raw, pack);
   if (slot === "trick") return parseTrickLens(raw, pack);
   return refuse(
-    `Pack ${pack} lens.slot ${JSON.stringify(slot ?? null)} is not "delivery" or "trick"`,
+    `Pack ${pack} lens.slot ${refusedValueOf(slot ?? null)} is not "delivery" or "trick"`,
     `Set lens.slot in Pack ${pack} to "delivery" or "trick".`,
   );
 }

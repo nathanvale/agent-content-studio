@@ -24,7 +24,7 @@ const conceptFlag = {
   name: "--concept",
   aliases: [],
   summary:
-    "The Concept file: JSON with a caption, a scene (what the picture shows), a size, and optionally why it is funny, which is kept and never sent.",
+    "The Concept file: JSON with a caption, a scene (what the picture shows), a size, and optionally items, joke (a Lens needs it) and why it is funny (kept and never sent).",
   required: true,
   repeatable: false,
   value: fileText,

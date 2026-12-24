@@ -2,6 +2,7 @@ import {
   fieldOf,
   lensTextLimit,
   plainTextOf,
+  refusedValueOf,
   unknownFieldOf,
 } from "../lens/rules.ts";
 import type { ComposedLenses } from "../lens/rules.ts";
@@ -35,8 +36,9 @@ type JokeParsed<T> = { readonly ok: true; readonly value: T } | JokeRefused;
 const jokeFields = ["claims", "shows", "target", "benign", "wordplay"];
 const wordplayFields = ["phrase", "obvious", "surprise"];
 const wordCharacter = /[\p{L}\p{N}]/u;
-const apostrophePattern = /['\u2018\u2019\u02bc\u02b9\u2032]/g;
-const punctuationPattern = /\p{P}/gu;
+const apostrophePattern =
+  /['\u2018\u2019\u201b\u02bc\u02bb\u02b9\u2032\u00b4\u0060]/g;
+const separatorPattern = /[\p{P}\p{S}]/gu;
 
 function refuse(cause: string, repair: string): JokeRefused {
   return { ok: false, cause, repair };
@@ -65,12 +67,12 @@ function parseJokeTarget(
     const matched = jokeTargets.find((allowed) => allowed === entry);
     if (matched === undefined)
       return refuse(
-        `The Concept joke.target holds unknown value ${JSON.stringify(entry)}`,
+        `The Concept joke.target holds unknown value ${refusedValueOf(entry)}`,
         `Use only ${jokeTargets.join(", ")} in joke.target.`,
       );
     if (targets.includes(matched))
       return refuse(
-        `The Concept joke.target repeats ${JSON.stringify(matched)}`,
+        `The Concept joke.target repeats ${refusedValueOf(matched)}`,
         "List each target once in joke.target.",
       );
     targets.push(matched);
@@ -98,7 +100,7 @@ function parseWordplay(raw: unknown): JokeParsed<JokeWordplay> {
   const unknown = unknownFieldOf(raw, wordplayFields);
   if (unknown !== undefined)
     return refuse(
-      `The Concept joke.wordplay has unknown field ${JSON.stringify(unknown)}`,
+      `The Concept joke.wordplay has unknown field ${refusedValueOf(unknown)}`,
       `Keep only ${wordplayFields.join(", ")} in joke.wordplay.`,
     );
   const phrase = parseJokeLine(fieldOf(raw, "phrase"), "wordplay.phrase");
@@ -127,7 +129,7 @@ export function parseJoke(raw: unknown): JokeParsed<Joke | null> {
   const unknown = unknownFieldOf(raw, jokeFields);
   if (unknown !== undefined)
     return refuse(
-      `The Concept joke has unknown field ${JSON.stringify(unknown)}`,
+      `The Concept joke has unknown field ${refusedValueOf(unknown)}`,
       `Keep only ${jokeFields.join(", ")} in joke.`,
     );
   const claims = parseJokeLine(fieldOf(raw, "claims"), "claims");
@@ -166,12 +168,14 @@ function countCaptionWords(caption: string): number {
 
 function normalizedWordsOf(text: string): readonly string[] {
   const cleaned = text
+    .replace(apostrophePattern, "")
     .normalize("NFKC")
     .toLowerCase()
-    .replace(apostrophePattern, "")
-    .replace(punctuationPattern, " ")
+    .replace(separatorPattern, " ")
     .trim();
-  return cleaned === "" ? [] : cleaned.split(/\s+/);
+  return cleaned === ""
+    ? []
+    : cleaned.split(/\s+/).filter((token) => wordCharacter.test(token));
 }
 
 function hasWholePhrase(

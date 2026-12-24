@@ -27,17 +27,19 @@ type ComposedPackEntry = {
   readonly sha256: string;
 };
 
+export type LensCheckKind = "none" | "delivery" | "delivery-and-trick";
+
 export type ResolvedMeme = {
   readonly settings: ResolvedSettings;
   readonly packEntries: readonly ComposedPackEntry[];
   readonly style: ResolvedStyle | null;
-  readonly hasLens: boolean;
+  readonly lensCheck: LensCheckKind;
   readonly items: readonly MemeItem[];
   readonly finishedPrompt: string;
   readonly plannedImages: readonly PlanImage[];
 };
 
-const maxReferenceImages = 4;
+export const maxReferenceImages = 4;
 
 const listRole: Readonly<Record<MemeItemList, ReferenceRole>> = {
   characters: "character",
@@ -95,7 +97,7 @@ function resolvePlainMeme(
       },
       packEntries: [],
       style: null,
-      hasLens: false,
+      lensCheck: "none",
       items: [],
       finishedPrompt: concept.scene,
       plannedImages: [],
@@ -157,6 +159,19 @@ function collectMemeLinesAndImages(
     }
   }
   return { ok: true, lines, items: usedItems, plannedImages };
+}
+
+export function sceneLimitFor(composed: ResolvedArchetype): number {
+  const base = collectMemeLinesAndImages(composed, {
+    caption: "",
+    scene: "",
+    size: "1024x1024",
+    why: null,
+    joke: null,
+    items: { characters: [], props: [], places: [] },
+  });
+  if (!base.ok) return textLimit;
+  return Math.max(0, textLimit - base.lines.join("\n").length);
 }
 
 export function resolveMeme(
@@ -223,7 +238,12 @@ export function resolveMeme(
               rules: composed.style.rules,
               imageSha256: composed.style.image.sha256,
             },
-      hasLens: composed.lenses.delivery !== null,
+      lensCheck:
+        composed.lenses.delivery === null
+          ? "none"
+          : composed.lenses.trick === null
+            ? "delivery"
+            : "delivery-and-trick",
       items: collected.items,
       finishedPrompt,
       plannedImages: collected.plannedImages,

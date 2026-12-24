@@ -3,6 +3,7 @@ import { jokeBriefFields } from "../joke/rules.ts";
 import { warmthRule } from "../lens/rules.ts";
 import type { Lens, LensEntry } from "../lens/rules.ts";
 import type { PackReference } from "../pack/rules.ts";
+import { maxReferenceImages, sceneLimitFor } from "./compose.ts";
 import { archetypeItemsOf } from "./list.ts";
 import { lensMissingRefusal } from "./rules.ts";
 import type { ArchetypeRefused, ResolvedArchetype } from "./rules.ts";
@@ -39,6 +40,7 @@ type JokeBrief = {
 
 function conceptShapeFor(
   wordLimit: number,
+  sceneLimit: number,
   hasTrick: boolean,
 ): readonly ConceptFieldShape[] {
   return [
@@ -51,7 +53,7 @@ function conceptShapeFor(
     {
       field: "scene",
       required: true,
-      limits: `1 to ${String(textLimit)} characters`,
+      limits: `1 to ${String(sceneLimit)} characters with this set's style and no items; the finished prompt (the scene plus the style and each used item's looks like line) is at most ${textLimit.toLocaleString("en-US")} characters`,
       meaning: "What the picture shows.",
     },
     {
@@ -63,8 +65,7 @@ function conceptShapeFor(
     {
       field: "items",
       required: false,
-      limits:
-        "optional object with characters, props and places lists of Merge keys from this Joke brief",
+      limits: `optional object with characters, props and places lists of Merge keys from this Joke brief; a meme uses at most ${String(maxReferenceImages)} reference images, counting the style image`,
       meaning: "Named Pack items to include in the picture.",
     },
     ...jokeBriefFields(hasTrick),
@@ -120,7 +121,11 @@ export function buildJokeBrief(
       writeInstructions: "Write 3 Concepts, each in its own JSON file.",
       coldRead:
         "Show a fresh reader only the caption and the scene and ask what the joke is. Treat a miss as a warning, never a refusal.",
-      conceptShape: conceptShapeFor(delivery.lens.wordLimit, trick !== null),
+      conceptShape: conceptShapeFor(
+        delivery.lens.wordLimit,
+        sceneLimitFor(composed),
+        trick !== null,
+      ),
     },
   };
 }

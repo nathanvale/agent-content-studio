@@ -3,7 +3,7 @@ import type { commonCauses } from "agent-cli-kernel";
 import { buildJokeBrief } from "../archetype/brief.ts";
 import { resolveArchetypeNames } from "./meme-archetype.ts";
 import { briefArchetypeFlag } from "./meme-flags.ts";
-import { archetypeRefusedStation } from "./meme-stations.ts";
+import { briefArchetypeRefusedStation } from "./meme-stations.ts";
 import { packStation, unchangedStation } from "./stations.ts";
 import type { Wiring } from "./wiring.ts";
 
@@ -19,7 +19,7 @@ export function memeBrief(wiring: Wiring) {
     capabilities: {},
     stations: [
       unchangedStation(identity, "The Joke brief was built."),
-      archetypeRefusedStation(identity),
+      briefArchetypeRefusedStation(identity),
       packStation(identity),
     ],
     run: (input, context) => {
@@ -31,7 +31,11 @@ export function memeBrief(wiring: Wiring) {
           { commandIdentity: identity, causeCode },
           { message, data: null, effects: unchangedEffects },
         );
-      const composed = resolveArchetypeNames(wiring, input["--archetype"]);
+      const composed = resolveArchetypeNames(
+        wiring,
+        input["--archetype"],
+        "required",
+      );
       if (!composed.ok) return refuse(composed.causeCode, composed.message);
       const brief = buildJokeBrief(
         composed.composed,

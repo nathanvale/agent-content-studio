@@ -9,6 +9,7 @@ import {
 } from "../archetype/rules.ts";
 import type {
   Archetype,
+  ArchetypeFindKind,
   ArchetypeRefused,
   ResolvedArchetype,
 } from "../archetype/rules.ts";
@@ -76,13 +77,14 @@ export function archetypeNamesOf(
 export function resolveArchetypeNames(
   wiring: Pick<Wiring, "archetypes" | "packs">,
   names: readonly string[],
+  kind: ArchetypeFindKind = "optional",
 ):
   | { readonly ok: true; readonly composed: ResolvedArchetype }
   | CauseRefused<"DOMAIN_ARCHETYPE_INVALID" | "DOMAIN_PACK_UNREADABLE"> {
   const uniqueNames = archetypeNamesOf(names);
   const loaded: Archetype[] = [];
   for (const name of uniqueNames) {
-    const found = findArchetypeByName(name, wiring.archetypes);
+    const found = findArchetypeByName(name, wiring.archetypes, kind);
     if (!found.ok)
       return {
         ok: false,

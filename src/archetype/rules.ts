@@ -275,19 +275,30 @@ export function resolveArchetypes(
   };
 }
 
-function deliveryArchetypesIn(
+function matchingArchetypesIn(
   rawArchetypes: readonly unknown[],
   rawPacks: readonly unknown[],
+  keep: (resolved: ResolvedArchetype) => boolean,
 ): readonly string[] {
   const names: string[] = [];
   for (const raw of rawArchetypes) {
     const parsed = parseArchetype(raw);
     if (!parsed.ok || plainArchetypeOf(parsed.value.name)) continue;
     const resolved = resolveArchetypes([parsed.value], rawPacks);
-    if (resolved.ok && resolved.value.lenses.delivery !== null)
-      names.push(parsed.value.name);
+    if (resolved.ok && keep(resolved.value)) names.push(parsed.value.name);
   }
   return [...new Set(names)].toSorted(byText);
+}
+
+function deliveryArchetypesIn(
+  rawArchetypes: readonly unknown[],
+  rawPacks: readonly unknown[],
+): readonly string[] {
+  return matchingArchetypesIn(
+    rawArchetypes,
+    rawPacks,
+    (resolved) => resolved.lenses.delivery !== null,
+  );
 }
 
 export function lensMissingRefusal(
@@ -304,7 +315,18 @@ export function lensMissingRefusal(
   );
 }
 
-export function archetypeNamesIn(
+export function styleArchetypesIn(
+  rawArchetypes: readonly unknown[],
+  rawPacks: readonly unknown[],
+): readonly string[] {
+  return matchingArchetypesIn(
+    rawArchetypes,
+    rawPacks,
+    (resolved) => resolved.style !== null,
+  );
+}
+
+function archetypeNamesIn(
   rawArchetypes: readonly unknown[],
 ): readonly string[] {
   const names: string[] = [];
@@ -316,24 +338,31 @@ export function archetypeNamesIn(
   return [...new Set(names)].toSorted(byText);
 }
 
+export type ArchetypeFindKind = "optional" | "required";
+
 export function findArchetypeByName(
   name: string,
   rawArchetypes: readonly unknown[],
+  kind: ArchetypeFindKind = "optional",
 ): { readonly ok: true; readonly value: Archetype } | ArchetypeRefused {
+  const available = archetypeNamesIn(rawArchetypes);
+  const listText = available.length > 0 ? available.join(", ") : "none";
   if (plainArchetypeOf(name))
     return refuseAs(
       "archetype",
       `The ${name} Archetype is a Plain Archetype and cannot be passed to --archetype`,
-      "Leave --archetype out to use the Plain Archetype, or pass one of the built-in Archetypes.",
+      kind === "required"
+        ? `Pass --archetype with one of ${listText}.`
+        : "Leave --archetype out to use the Plain Archetype, or pass one of the built-in Archetypes.",
     );
   const matches = rawArchetypes.filter((raw) => fieldOf(raw, "name") === name);
   if (matches.length === 0) {
-    const available = archetypeNamesIn(rawArchetypes);
-    const listText = available.length > 0 ? available.join(", ") : "none";
     return refuseAs(
       "archetype",
       `Unknown Archetype ${JSON.stringify(name)}. Available Archetypes: ${listText}`,
-      `Pass --archetype with one of ${listText}, or leave --archetype out.`,
+      kind === "required"
+        ? `Pass --archetype with one of ${listText}.`
+        : `Pass --archetype with one of ${listText}, or leave --archetype out.`,
     );
   }
   if (matches.length > 1)
