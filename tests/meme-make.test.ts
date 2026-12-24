@@ -34,6 +34,8 @@ describe("a written Concept becomes an approved, kept picture with no terminal",
       style: null,
       items: [],
       references: [],
+      joke: null,
+      why: null,
       request: {
         run: "run-test-1",
         caption: madeUpConcept.caption,
@@ -192,6 +194,7 @@ describe("a yes starts only the request it was given for", () => {
       ...madeUpConcept,
       caption: "High tide",
       why: null,
+      joke: null,
       items: { characters: [], props: [], places: [] },
     };
     writeConcept(studio, {
@@ -345,7 +348,9 @@ test("why it is funny is kept with the Concept, and is in neither the request no
     ...madeUpConcept,
     why,
   });
-  expect(JSON.stringify(plan.data)).not.toContain(why);
+  expect(
+    JSON.stringify(Reflect.get(Object(plan.data), "request")),
+  ).not.toContain(why);
   const reworded = "A crab needs no umbrella";
   writeConcept(studio, { ...madeUpConcept, why: reworded });
   expect(await studio.run(yes)).toMatchObject({

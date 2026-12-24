@@ -2,8 +2,10 @@ import { describe, expect, test } from "bun:test";
 import { existsSync, readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import beachDayPack from "../packs/beach-day@1.json" with { type: "json" };
+import dryWitPack from "../packs/dry-wit@1.json" with { type: "json" };
 import inkStylePack from "../packs/ink-style@1.json" with { type: "json" };
 import paperStylePack from "../packs/paper-style@1.json" with { type: "json" };
+import punPack from "../packs/pun@1.json" with { type: "json" };
 import { inspectArchetypes } from "../src/archetype/list.ts";
 import { builtInArchetypes, builtInPacks } from "../src/commands/settings.ts";
 import { parsePictureBytes } from "../src/handed-in/picture-bytes.ts";
@@ -106,6 +108,7 @@ describe("archetype list", () => {
             rules: "thin black ink lines, flat pale colours, cream background",
             hasImage: true,
           },
+          lenses: [],
           items: [
             {
               list: "characters",
@@ -157,6 +160,7 @@ describe("archetype list", () => {
             rules: "cut paper shapes, soft shadows, sky blue background",
             hasImage: true,
           },
+          lenses: [],
           items: [
             {
               list: "characters",
@@ -188,6 +192,61 @@ describe("archetype list", () => {
             },
           ],
         },
+        {
+          name: "dry-pun",
+          version: 1,
+          about: "Dry wit with one phrase that has two meanings.",
+          packs: [
+            {
+              reference: "dry-wit@1",
+              version: 1,
+              sha256: packSha256Of(dryWitPack),
+            },
+            {
+              reference: "pun@1",
+              version: 1,
+              sha256: packSha256Of(punPack),
+            },
+          ],
+          style: null,
+          lenses: [
+            {
+              slot: "delivery",
+              pack: "dry-wit@1",
+              book: "Baking with Kafka",
+              author: "Tom Gauld",
+            },
+            {
+              slot: "trick",
+              pack: "pun@1",
+              book: "The Phantom Tollbooth",
+              author: "Norton Juster",
+            },
+          ],
+          items: [],
+        },
+        {
+          name: "dry-wit",
+          version: 1,
+          about: "Flat, mild words against a warm or absurd picture.",
+          packs: [
+            {
+              reference: "dry-wit@1",
+              version: 1,
+              sha256: packSha256Of(dryWitPack),
+            },
+          ],
+          style: null,
+          lenses: [
+            {
+              slot: "delivery",
+              pack: "dry-wit@1",
+              book: "Baking with Kafka",
+              author: "Tom Gauld",
+            },
+          ],
+          items: [],
+        },
       ],
       broken: [],
     });
@@ -216,7 +275,12 @@ describe("archetype list", () => {
     expect(listed).toMatchObject({
       causeCode: "SUCCESS_UNCHANGED",
       data: {
-        archetypes: [{ name: "beach-ink" }, { name: "beach-paper" }],
+        archetypes: [
+          { name: "beach-ink" },
+          { name: "beach-paper" },
+          { name: "dry-pun" },
+          { name: "dry-wit" },
+        ],
         broken: [
           {
             name: "broken-beach",
@@ -318,6 +382,8 @@ describe("finished prompt and Plan output for built-in Archetypes", () => {
           path: join(packsDir, "beach-umbrella.png"),
         },
       ],
+      joke: null,
+      why: null,
       request: {
         run,
         caption: ticketConcept.caption,
