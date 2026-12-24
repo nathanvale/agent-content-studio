@@ -212,6 +212,62 @@ describe("Lens Pack parsing and bounds", () => {
     }
   });
 
+  test("lens refusals cut long echoed values with shortValueOf", async () => {
+    const longText = "z".repeat(60);
+    const cutText = `${JSON.stringify(longText).slice(0, 40)}...`;
+    const cutCases: readonly [string, Record<string, unknown>][] = [
+      ["unknown delivery field", validDeliveryLens({ [longText]: "nope" })],
+      ["unknown trick field", validTrickLens({ [longText]: "nope" })],
+      [
+        "unknown source field",
+        validDeliveryLens({
+          source: {
+            book: "B",
+            author: "A",
+            line: "L",
+            [longText]: "nope",
+          },
+        }),
+      ],
+      [
+        "unknown example field",
+        validDeliveryLens({
+          flat: { caption: "C", scene: "S", why: "W", [longText]: "nope" },
+        }),
+      ],
+      ["unknown slot value", validDeliveryLens({ slot: longText })],
+    ];
+    for (const [label, lens] of cutCases) {
+      const studio = skeleton({
+        packs: [{ ...packHeader("cut-lens"), settings: { lens } }],
+        archetypes: [
+          {
+            name: "cut-arch",
+            version: 1,
+            about: "Long echoed field.",
+            packs: ["cut-lens@1"],
+          },
+        ],
+      });
+      const path = writeConcept(studio, {
+        ...madeUpConcept,
+        joke: validDryJoke,
+      });
+      const refused = await studio.run([
+        "meme",
+        "make",
+        "plan",
+        "--concept",
+        path,
+        "--archetype",
+        "cut-arch",
+      ]);
+      expect(refused.causeCode, label).toBe("DOMAIN_PACK_UNREADABLE");
+      expect(refused.message, label).toContain(cutText);
+      expect(refused.message, label).not.toContain(longText);
+    }
+  });
+
   test("refuses a Pack that sets warmth or any unknown Setting", async () => {
     const studio = skeleton({
       packs: [
@@ -303,6 +359,65 @@ describe("Lens Pack parsing and bounds", () => {
     expect(ab.message).toContain("delivery");
     expect(ab.message).toContain("alpha-lens@1");
     expect(ab.message).toContain("beta-lens@1");
+    expect(ba.message).toBe(ab.message);
+  });
+
+  test("refuses two Packs holding a trick Lens in the same slot, naming slot and both Packs, order-independent", async () => {
+    const identicalTrick = validTrickLens();
+    const studio = skeleton({
+      packs: [
+        {
+          ...packHeader("base-delivery"),
+          settings: { lens: validDeliveryLens() },
+        },
+        { ...packHeader("alpha-trick"), settings: { lens: identicalTrick } },
+        { ...packHeader("beta-trick"), settings: { lens: identicalTrick } },
+      ],
+      archetypes: [
+        {
+          name: "trick-a",
+          version: 1,
+          about: "Alpha trick.",
+          packs: ["base-delivery@1", "alpha-trick@1"],
+        },
+        {
+          name: "trick-b",
+          version: 1,
+          about: "Beta trick.",
+          packs: ["beta-trick@1"],
+        },
+      ],
+    });
+    const path = writeConcept(studio, {
+      ...madeUpConcept,
+      joke: validDryJoke,
+    });
+    const ab = await studio.run([
+      "meme",
+      "make",
+      "plan",
+      "--concept",
+      path,
+      "--archetype",
+      "trick-a",
+      "--archetype",
+      "trick-b",
+    ]);
+    const ba = await studio.run([
+      "meme",
+      "make",
+      "plan",
+      "--concept",
+      path,
+      "--archetype",
+      "trick-b",
+      "--archetype",
+      "trick-a",
+    ]);
+    expect(ab.causeCode).toBe("DOMAIN_PACK_UNREADABLE");
+    expect(ab.message).toContain("trick");
+    expect(ab.message).toContain("alpha-trick@1");
+    expect(ab.message).toContain("beta-trick@1");
     expect(ba.message).toBe(ab.message);
   });
 

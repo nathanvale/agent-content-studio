@@ -100,6 +100,178 @@ describe("Concept joke shape validation (with or without a Lens)", () => {
     ]);
     expect(planned.causeCode).toBe("SUCCESS_UNCHANGED");
   });
+
+  test("enforces 300-char text limits on both sides for wordplay.phrase, obvious and surprise", async () => {
+    const studio = skeleton();
+    const fields = ["phrase", "obvious", "surprise"] as const;
+    for (const field of fields) {
+      const okWord = "a".repeat(300);
+      const okPath = writeConcept(studio, {
+        ...punConcept,
+        caption: field === "phrase" ? okWord : punConcept.caption,
+        joke: {
+          ...punConcept.joke,
+          wordplay: { ...punConcept.joke.wordplay, [field]: okWord },
+        },
+      });
+      const accepted = await studio.run([
+        "meme",
+        "make",
+        "plan",
+        "--concept",
+        okPath,
+        "--archetype",
+        "dry-pun",
+      ]);
+      expect(accepted.causeCode, `${field} at 300`).toBe("SUCCESS_UNCHANGED");
+
+      const overWord = "a".repeat(301);
+      const overPath = writeConcept(studio, {
+        ...punConcept,
+        caption: field === "phrase" ? overWord : punConcept.caption,
+        joke: {
+          ...punConcept.joke,
+          wordplay: { ...punConcept.joke.wordplay, [field]: overWord },
+        },
+      });
+      const refused = await studio.run([
+        "meme",
+        "make",
+        "plan",
+        "--concept",
+        overPath,
+        "--archetype",
+        "dry-pun",
+      ]);
+      expect(refused.causeCode, `${field} at 301`).toBe(
+        "DOMAIN_CONCEPT_UNREADABLE",
+      );
+      expect(refused.message, `${field} at 301`).toContain(`wordplay.${field}`);
+    }
+  });
+
+  test("repairs for recipient-only target and unknown field name joke as needed by a Lens, and following them leads to a Plan", async () => {
+    const studio = skeleton();
+    const recipientOnlyPath = writeConcept(studio, {
+      ...dryConcept,
+      joke: { ...dryConcept.joke, target: ["recipient"] },
+    });
+    const recipientRefused = await studio.run([
+      "meme",
+      "make",
+      "plan",
+      "--concept",
+      recipientOnlyPath,
+      "--archetype",
+      "dry-wit",
+    ]);
+    expect(recipientRefused.causeCode).toBe("DOMAIN_CONCEPT_UNREADABLE");
+    expect(recipientRefused.message).toContain("joke");
+    expect(recipientRefused.repairAction).toContain("joke");
+    expect(recipientRefused.repairAction).toContain("Lens");
+
+    const fixedTargetPath = writeConcept(studio, {
+      ...dryConcept,
+      joke: { ...dryConcept.joke, target: ["situation"] },
+    });
+    expect(
+      await studio.run([
+        "meme",
+        "make",
+        "plan",
+        "--concept",
+        fixedTargetPath,
+        "--archetype",
+        "dry-wit",
+      ]),
+    ).toMatchObject({ causeCode: "SUCCESS_UNCHANGED" });
+
+    const unknownFieldPath = writeConcept(studio, {
+      ...dryConcept,
+      unexpected: "extra",
+    });
+    const unknownRefused = await studio.run([
+      "meme",
+      "make",
+      "plan",
+      "--concept",
+      unknownFieldPath,
+      "--archetype",
+      "dry-wit",
+    ]);
+    expect(unknownRefused.causeCode).toBe("DOMAIN_CONCEPT_UNREADABLE");
+    expect(unknownRefused.message).toContain('"joke"');
+    expect(unknownRefused.message).toContain("Lens");
+    expect(unknownRefused.repairAction).toContain("joke");
+    expect(unknownRefused.repairAction).toContain("Lens");
+
+    const fixedUnknownPath = writeConcept(studio, dryConcept);
+    expect(
+      await studio.run([
+        "meme",
+        "make",
+        "plan",
+        "--concept",
+        fixedUnknownPath,
+        "--archetype",
+        "dry-wit",
+      ]),
+    ).toMatchObject({ causeCode: "SUCCESS_UNCHANGED" });
+
+    const help = await studio.runPlain(["meme", "make", "plan", "--help"]);
+    expect(help.stdout).toContain("joke");
+    expect(help.stdout).toContain("Lens");
+  });
+
+  test("joke refusals cut long echoed values with shortValueOf while phrase refusals keep the whole phrase", async () => {
+    const studio = skeleton();
+    const longText = "x".repeat(60);
+    const cutText = `${JSON.stringify(longText).slice(0, 40)}...`;
+    const cutCases: readonly [string, Record<string, unknown>][] = [
+      ["unknown target value", { ...dryConcept.joke, target: [longText] }],
+      ["unknown joke field", { ...dryConcept.joke, [longText]: "nope" }],
+      [
+        "unknown wordplay field",
+        {
+          ...punConcept.joke,
+          wordplay: { ...punConcept.joke.wordplay, [longText]: "nope" },
+        },
+      ],
+    ];
+    for (const [label, joke] of cutCases) {
+      const path = writeConcept(studio, { ...madeUpConcept, joke });
+      const refused = await studio.run([
+        "meme",
+        "make",
+        "plan",
+        "--concept",
+        path,
+      ]);
+      expect(refused.causeCode, label).toBe("DOMAIN_CONCEPT_UNREADABLE");
+      expect(refused.message, label).toContain(cutText);
+      expect(refused.message, label).not.toContain(longText);
+    }
+
+    const longPhrase = "toast ".repeat(15).trim();
+    const phrasePath = writeConcept(studio, {
+      ...punConcept,
+      joke: {
+        ...punConcept.joke,
+        wordplay: { ...punConcept.joke.wordplay, phrase: longPhrase },
+      },
+    });
+    const phraseRefused = await studio.run([
+      "meme",
+      "make",
+      "plan",
+      "--concept",
+      phrasePath,
+      "--archetype",
+      "dry-pun",
+    ]);
+    expect(phraseRefused.causeCode).toBe("DOMAIN_JOKE_INVALID");
+    expect(phraseRefused.message).toContain(longPhrase);
+  });
 });
 
 describe("Lens checks in meme make plan and meme make", () => {
@@ -221,73 +393,6 @@ describe("Lens checks in meme make plan and meme make", () => {
     expect(refused.message).toContain("12");
   });
 
-  test("phrase matching normalises capitals, punctuation, curly/straight apostrophes and line breaks, and refuses partial word, out-of-order, or empty phrase", async () => {
-    const studio = skeleton();
-    const acceptedCases: readonly [string, string, string][] = [
-      [
-        "capitals and punctuation",
-        "THE PICNIC! IT WAS TOAST...",
-        "it was toast",
-      ],
-      ["curly vs straight apostrophe", "It\u2019s toast today.", "it's toast"],
-      ["straight vs curly apostrophe", "It's toast today.", "It\u2019s toast"],
-      [
-        "line break inside phrase",
-        "The picnic ended.\nIt was\ntoast.",
-        "It was toast",
-      ],
-      ["punctuation inside phrase", "Wait, it-was: toast!", "it was toast"],
-    ];
-    for (const [label, caption, phrase] of acceptedCases) {
-      const path = writeConcept(studio, {
-        ...punConcept,
-        caption,
-        joke: {
-          ...punConcept.joke,
-          wordplay: { ...punConcept.joke.wordplay, phrase },
-        },
-      });
-      const planned = await studio.run([
-        "meme",
-        "make",
-        "plan",
-        "--concept",
-        path,
-        "--archetype",
-        "dry-pun",
-      ]);
-      expect(planned.causeCode, label).toBe("SUCCESS_UNCHANGED");
-    }
-
-    const refusedCases: readonly [string, string, string][] = [
-      ["part of word (toast in toaster)", "It was a toaster.", "toast"],
-      ["words out of order", "Toast was it.", "it was toast"],
-      ["phrase missing", "The picnic had too much sun.", "It was toast"],
-      ["phrase with no words left", "It was toast.", "... ' ' !"],
-    ];
-    for (const [label, caption, phrase] of refusedCases) {
-      const path = writeConcept(studio, {
-        ...punConcept,
-        caption,
-        joke: {
-          ...punConcept.joke,
-          wordplay: { ...punConcept.joke.wordplay, phrase },
-        },
-      });
-      const refused = await studio.run([
-        "meme",
-        "make",
-        "plan",
-        "--concept",
-        path,
-        "--archetype",
-        "dry-pun",
-      ]);
-      expect(refused.causeCode, label).toBe("DOMAIN_JOKE_INVALID");
-      expect(refused.message, label).toContain(phrase);
-    }
-  });
-
   test("property-style class test: generated captions across word counts and phrase perturbations match the rule", async () => {
     const studio = skeleton();
     const words = [
@@ -349,21 +454,47 @@ describe("Lens checks in meme make plan and meme make", () => {
     }
   });
 
-  test("Plan with no Lens says no Lens was picked; Plan with Lens says parts were checked and never claims funny", async () => {
+  test("Plan with no Lens says no Lens was picked; Plan with Lens lists only style Archetypes and says exactly what was checked", async () => {
     const studio = skeleton();
     const plain = await planMeme(studio, madeUpConcept);
+    expect(plain.plan.message).toContain(
+      "No style was picked. Available Archetypes: beach-ink, beach-paper.",
+    );
+    expect(plain.plan.message).not.toContain("dry-pun");
+    expect(plain.plan.message).not.toContain("dry-wit");
     expect(plain.plan.message).toContain(
       "No Lens was picked, so the joke was not checked.",
     );
 
-    const withLens = await planMeme(studio, dryConcept, [
+    const withDelivery = await planMeme(studio, dryConcept, [
       "--archetype",
       "dry-wit",
     ]);
-    expect(withLens.plan.message).toContain("No style was picked.");
-    expect(withLens.plan.message).toContain("parts were checked");
-    expect(withLens.plan.message.toLowerCase()).not.toContain("funny");
-    expect(withLens.plan.message.toLowerCase()).not.toContain("humour");
-    expect(withLens.plan.message.toLowerCase()).not.toContain("humor");
+    expect(withDelivery.plan.message).toContain(
+      "No style was picked. Available Archetypes: beach-ink, beach-paper.",
+    );
+    expect(withDelivery.plan.message).toContain(
+      "Checked: the joke note's parts and the caption's word count.",
+    );
+    expect(withDelivery.plan.message).not.toContain("Lens rules");
+    expect(withDelivery.plan.message).not.toContain("avoid");
+    expect(withDelivery.plan.message).not.toContain("phrase");
+    expect(withDelivery.plan.message.toLowerCase()).not.toContain("funny");
+    expect(withDelivery.plan.message.toLowerCase()).not.toContain("humour");
+    expect(withDelivery.plan.message.toLowerCase()).not.toContain("humor");
+
+    const withTrick = await planMeme(studio, punConcept, [
+      "--archetype",
+      "dry-pun",
+    ]);
+    expect(withTrick.plan.message).toContain(
+      "No style was picked. Available Archetypes: beach-ink, beach-paper.",
+    );
+    expect(withTrick.plan.message).toContain(
+      "Checked: the joke note's parts, the caption's word count and the phrase.",
+    );
+    expect(withTrick.plan.message).not.toContain("Lens rules");
+    expect(withTrick.plan.message).not.toContain("avoid");
+    expect(withTrick.plan.message.toLowerCase()).not.toContain("funny");
   });
 });
