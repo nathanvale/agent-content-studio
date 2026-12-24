@@ -166,7 +166,7 @@ function countCaptionWords(caption: string): number {
     .length;
 }
 
-function normalizedWordsOf(text: string): readonly string[] {
+export function jokeWordsOf(text: string): readonly string[] {
   const cleaned = text
     .replace(apostrophePattern, "")
     .normalize("NFKC")
@@ -178,7 +178,7 @@ function normalizedWordsOf(text: string): readonly string[] {
     : cleaned.split(/\s+/).filter((token) => wordCharacter.test(token));
 }
 
-function hasWholePhrase(
+export function hasJokeWords(
   captionWords: readonly string[],
   phraseWords: readonly string[],
 ): boolean {
@@ -280,14 +280,14 @@ export function checkCaptionsWithLenses(
       );
   }
   if (trick !== null && joke.wordplay !== null) {
-    const phraseWords = normalizedWordsOf(joke.wordplay.phrase);
+    const phraseWords = jokeWordsOf(joke.wordplay.phrase);
     if (phraseWords.length === 0)
       return refuse(
         `The wordplay phrase ${JSON.stringify(joke.wordplay.phrase)} has no words left after normalisation`,
         "Set joke.wordplay.phrase to whole words copied from the caption.",
       );
     const matched = captions.some((caption) =>
-      hasWholePhrase(normalizedWordsOf(caption), phraseWords),
+      hasJokeWords(jokeWordsOf(caption), phraseWords),
     );
     if (!matched)
       return refuse(

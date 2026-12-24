@@ -6,6 +6,7 @@ import {
   unknownFieldOf,
 } from "../lens/rules.ts";
 import type { Lens } from "../lens/rules.ts";
+import { parsePackOffLimits } from "../off-limits/rules.ts";
 
 export { fieldOf, plainTextOf, unknownFieldOf };
 
@@ -50,6 +51,7 @@ export type MemePack = {
   readonly sha256: string;
   readonly style: MemePackStyle | null;
   readonly lens: Lens | null;
+  readonly offLimits: readonly string[];
   readonly characters: Readonly<Record<string, MemePackItem>>;
   readonly props: Readonly<Record<string, MemePackItem>>;
   readonly places: Readonly<Record<string, MemePackItem>>;
@@ -58,7 +60,14 @@ export type MemePack = {
 const knownPackFormat = 1;
 const packSchema = `urn:agent-content-studio:pack-format:${String(knownPackFormat)}`;
 const packNamePattern = /^[a-z][a-z0-9-]{0,63}$/;
-const memeSettingsFields = ["style", "lens", "characters", "props", "places"];
+const memeSettingsFields = [
+  "style",
+  "lens",
+  "off-limits",
+  "characters",
+  "props",
+  "places",
+];
 const styleFields = ["rules", "image"];
 const itemFields = ["looksLike", "meaning", "image"];
 const imageFields = ["file", "sha256"];
@@ -301,11 +310,22 @@ function parseItemMap(
   return { ok: true, value: items };
 }
 
+function parseOptionalSetting<T>(
+  raw: unknown,
+  fallback: T,
+  parse: (value: unknown) => Parsed<T>,
+): Parsed<T> {
+  return raw === undefined ? { ok: true, value: fallback } : parse(raw);
+}
+
 function parseMemeSettings(
   rawSettings: unknown,
   reference: PackReference,
 ): Parsed<
-  Pick<MemePack, "style" | "lens" | "characters" | "props" | "places">
+  Pick<
+    MemePack,
+    "style" | "lens" | "offLimits" | "characters" | "props" | "places"
+  >
 > {
   const unknownSetting = unknownFieldOf(rawSettings, memeSettingsFields);
   if (unknownSetting !== undefined)
@@ -313,12 +333,24 @@ function parseMemeSettings(
       `Pack ${reference} sets ${unknownSetting}, which a meme Pack does not declare`,
       `Remove ${unknownSetting} from Pack ${reference}; a meme Pack may set only ${memeSettingsFields.join(", ")}.`,
     );
-  const rawStyle = fieldOf(rawSettings, "style");
-  const style = rawStyle === undefined ? null : parseStyle(rawStyle, reference);
-  if (style !== null && !style.ok) return style;
-  const rawLens = fieldOf(rawSettings, "lens");
-  const lens = rawLens === undefined ? null : parseLens(rawLens, reference);
-  if (lens !== null && !lens.ok) return lens;
+  const style = parseOptionalSetting<MemePackStyle | null>(
+    fieldOf(rawSettings, "style"),
+    null,
+    (value) => parseStyle(value, reference),
+  );
+  if (!style.ok) return style;
+  const lens = parseOptionalSetting<Lens | null>(
+    fieldOf(rawSettings, "lens"),
+    null,
+    (value) => parseLens(value, reference),
+  );
+  if (!lens.ok) return lens;
+  const offLimits = parseOptionalSetting<readonly string[]>(
+    fieldOf(rawSettings, "off-limits"),
+    [],
+    (value) => parsePackOffLimits(value, reference),
+  );
+  if (!offLimits.ok) return offLimits;
   const characters = parseItemMap(
     fieldOf(rawSettings, "characters"),
     reference,
@@ -336,8 +368,9 @@ function parseMemeSettings(
   return {
     ok: true,
     value: {
-      style: style === null ? null : style.value,
-      lens: lens === null ? null : lens.value,
+      style: style.value,
+      lens: lens.value,
+      offLimits: offLimits.value,
       characters: characters.value,
       props: props.value,
       places: places.value,

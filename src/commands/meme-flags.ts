@@ -20,6 +20,16 @@ const fileText = {
 
 const runText = { ...fileText, maxLength: 64 } as const;
 
+const planConceptFlag = {
+  name: "--concept",
+  aliases: [],
+  summary:
+    "One to three Concept files (repeatable): JSON with a caption, a scene (what the picture shows), a size, and optionally items, joke (a Lens needs it) and why it is funny (kept and never sent).",
+  required: true,
+  repeatable: true,
+  value: fileText,
+} as const;
+
 const conceptFlag = {
   name: "--concept",
   aliases: [],
@@ -116,7 +126,7 @@ export const briefArchetypeFlag = {
 } as const;
 
 export const memePlanFlags = [
-  conceptFlag,
+  planConceptFlag,
   archetypeFlag,
   madeWithFlag,
   sourceTypeFlag,

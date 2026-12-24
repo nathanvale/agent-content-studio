@@ -2,18 +2,19 @@ import { command, emptyInput, unchangedEffects } from "agent-cli-kernel";
 import type { commonCauses } from "agent-cli-kernel";
 import type { LensCheckKind } from "../archetype/compose.ts";
 import { styleArchetypesIn } from "../archetype/rules.ts";
-import { planSha256Of, requestJson } from "../concept/rules.ts";
-import { handedInPathFor } from "../handed-in/image-studio.ts";
 import {
-  archetypeNamesOf,
-  memePlanFields,
-  resolveMemePlan,
-} from "./meme-archetype.ts";
+  checkConceptOffLimits,
+  offLimitsMessageFor,
+} from "../off-limits/rules.ts";
+import { archetypeNamesOf, resolveMemePlan } from "./meme-archetype.ts";
+import { memePlanFlags, resolveImageRunStudio } from "./meme-flags.ts";
 import {
-  conceptFrom,
-  memePlanFlags,
-  resolveImageRunStudio,
-} from "./meme-flags.ts";
+  planConceptFields,
+  planConceptMessage,
+  planConceptsMessage,
+  readPlanConcepts,
+} from "./meme-plan-concepts.ts";
+import type { MemePlanEntry } from "./meme-plan-concepts.ts";
 import {
   archetypeRefusedStation,
   conceptStation,
@@ -23,6 +24,7 @@ import {
   jokeRefusedStation,
   memeRunStation,
 } from "./meme-stations.ts";
+import { readStateOffLimits } from "./off-limits-settings.ts";
 import { adapterFor } from "./preflight.ts";
 import { packStation, unchangedStation } from "./stations.ts";
 import type { Wiring } from "./wiring.ts";
@@ -59,7 +61,7 @@ export function memeMakePlan(wiring: Wiring) {
     identity,
     route: ["meme", "make", "plan"],
     summary:
-      "Show the Plan for meme make: the Run key, finished prompt, reference images, where a handed-in picture goes or what a drawing Studio would ask for, and the fingerprint that says yes. Changes nothing.",
+      "Show the Plan for meme make (1 to 3 Concepts): each Run key, finished prompt, reference images, where a handed-in picture goes or what a drawing Studio would ask for, off-limits check, and the fingerprint that says yes. Changes nothing.",
     input: { ...emptyInput, options: memePlanFlags },
     capabilities: {},
     stations: [
@@ -90,14 +92,12 @@ export function memeMakePlan(wiring: Wiring) {
           { commandIdentity: identity, causeCode },
           { message, data: null, effects: unchangedEffects },
         );
-      const conceptPath = input["--concept"];
-      const archetypeNames = archetypeNamesOf(input["--archetype"]);
-      const found = conceptFrom(
-        wiring.mint.runKey(),
-        conceptPath,
+      const loaded = readPlanConcepts(
+        input["--concept"],
         wiring.workingFolder,
+        () => wiring.mint.runKey(),
       );
-      if (!found.ok) return refuse(found.causeCode, found.message);
+      if (!loaded.ok) return refuse(loaded.causeCode, loaded.message);
       const studio = adapterFor(wiring.ports.imageStudio, "image Studio");
       if (!studio.ok) return refuse(studio.causeCode, studio.message);
       const resolved = resolveImageRunStudio(studio.port, {
@@ -105,114 +105,119 @@ export function memeMakePlan(wiring: Wiring) {
         sourceType: input["--source-type"],
       });
       if (!resolved.ok) return refuse(resolved.causeCode, resolved.message);
-      const planned = resolveMemePlan(
-        wiring,
-        found.run,
-        found.concept,
-        archetypeNames,
-      );
-      if (!planned.ok) return refuse(planned.causeCode, planned.message);
-      const { concept } = found;
-      const { composed, request, referenceViews } = planned;
-      const { imageStudio } = resolved;
-      const fingerprint = planSha256Of(request, imageStudio, {
-        archetypes: composed.settings.archetypes,
-        packs: composed.settings.packs,
-        items: composed.items,
-        joke: concept.joke,
-      });
-      const run = request.run.text;
+      const archetypeNames = archetypeNamesOf(input["--archetype"]);
       const archetypeArgs = archetypeNames.flatMap((name) => [
         "--archetype",
         name,
       ]);
-      const styleNotice =
-        composed.style === null
-          ? noStyleNote(wiring.archetypes, wiring.packs)
-          : "";
-      const lensNotice = lensCheckNote(composed.lensCheck);
-      if (
-        studio.port.capabilities.kind === "hand-in" &&
-        imageStudio.kind === "hand-in"
-      ) {
-        const path = handedInPathFor(
-          studio.port.capabilities.folder,
-          request.run,
+      const userOffLimits = readStateOffLimits(wiring.stateRoot);
+      const multiple = loaded.concepts.length > 1;
+      const entries: MemePlanEntry[] = [];
+      let styleNotice = "";
+      let lensNotice = "";
+      for (const item of loaded.concepts) {
+        const planned = resolveMemePlan(
+          wiring,
+          item.run,
+          item.concept,
+          archetypeNames,
         );
-        const yesCommand = [
-          "meme",
-          "make",
-          "--concept",
-          conceptPath,
-          ...archetypeArgs,
-          "--run",
-          run,
-          "--yes",
-          fingerprint,
-          "--made-with",
-          imageStudio.madeWith,
-          "--source-type",
-          imageStudio.digitalSourceType,
-        ];
+        if (!planned.ok)
+          return refuse(
+            planned.causeCode,
+            planConceptMessage(
+              multiple,
+              item.number,
+              item.conceptPath,
+              planned.message,
+            ),
+          );
+        const { composed, request, referenceViews } = planned;
+        styleNotice =
+          composed.style === null
+            ? noStyleNote(wiring.archetypes, wiring.packs)
+            : "";
+        lensNotice = lensCheckNote(composed.lensCheck);
+        const offLimits = checkConceptOffLimits(
+          item.concept,
+          userOffLimits,
+          composed.offLimits,
+        );
+        const data = planConceptFields({
+          conceptPath: item.conceptPath,
+          concept: item.concept,
+          composed,
+          request,
+          referenceViews,
+          archetypeArgs,
+          studio: studio.port,
+          imageStudio: resolved.imageStudio,
+          offLimits,
+        });
+        const usCents =
+          studio.port.capabilities.kind === "draw"
+            ? studio.port.capabilities.estimateUsCents[request.size]
+            : null;
+        entries.push({
+          number: item.number,
+          conceptPath: item.conceptPath,
+          caption: item.concept.caption,
+          usCents,
+          offLimits,
+          data,
+        });
+      }
+      const first = entries[0];
+      if (first === undefined)
+        return refuse("DOMAIN_CONCEPT_UNREADABLE", "No Concept was given.");
+      if (multiple) {
         return context.result(
           {
             commandIdentity: identity,
             causeCode: "SUCCESS_UNCHANGED" satisfies keyof typeof commonCauses,
           },
           {
-            message: `Plan: Run ${run} takes a handed-in ${concept.size} picture at ${path} (made with ${imageStudio.madeWith}, source type ${imageStudio.digitalSourceType}). Nothing will be sent and there is no cost.${styleNotice}${lensNotice} If the folder is not there yet, run the yesCommand once to create it; then save the PNG at ${path} and run the yesCommand again.`,
+            message: planConceptsMessage({
+              entries,
+              studio: studio.port,
+              styleNotice,
+              lensNotice,
+            }),
             data: {
-              ...memePlanFields({
-                run,
-                concept,
-                composed,
-                referenceViews,
-                fingerprint,
-                yesCommand,
-              }),
-              path,
-              madeWith: imageStudio.madeWith,
-              digitalSourceType: imageStudio.digitalSourceType,
-              cost: null,
+              choices: entries.map((entry) => ({
+                number: entry.number,
+                concept: entry.conceptPath,
+                ...entry.data,
+              })),
             },
+            effects: unchangedEffects,
+          },
+        );
+      }
+      const offLimitsNotice = offLimitsMessageFor(first.offLimits);
+      if ("path" in first.data) {
+        return context.result(
+          {
+            commandIdentity: identity,
+            causeCode: "SUCCESS_UNCHANGED" satisfies keyof typeof commonCauses,
+          },
+          {
+            message: `Plan: Run ${first.data.run} takes a handed-in ${first.data.size} picture at ${first.data.path} (made with ${first.data.madeWith}, source type ${first.data.digitalSourceType}). Nothing will be sent and there is no cost.${styleNotice}${lensNotice}${offLimitsNotice} If the folder is not there yet, run the yesCommand once to create it; then save the PNG at ${first.data.path} and run the yesCommand again.`,
+            data: first.data,
             effects: unchangedEffects,
           },
         );
       }
       if (studio.port.capabilities.kind !== "draw")
         return refuse("DOMAIN_HAND_IN_INVALID", "Mismatched image Studio.");
-      const { capabilities } = studio.port;
-      const usCents = capabilities.estimateUsCents[request.size];
-      const yesCommand = [
-        "meme",
-        "make",
-        "--concept",
-        conceptPath,
-        ...archetypeArgs,
-        "--run",
-        run,
-        "--yes",
-        fingerprint,
-      ];
       return context.result(
         {
           commandIdentity: identity,
           causeCode: "SUCCESS_UNCHANGED" satisfies keyof typeof commonCauses,
         },
         {
-          message: `Plan: Run ${run} asks ${capabilities.studio} for one ${request.quality} ${request.size} picture. Estimated cost: ${String(usCents)} US cents; the real cost is known once it is drawn.${styleNotice}${lensNotice} Nothing is sent until you say yes with meme make.`,
-          data: {
-            ...memePlanFields({
-              run,
-              concept,
-              composed,
-              referenceViews,
-              fingerprint,
-              yesCommand,
-            }),
-            request: requestJson(request),
-            cost: { kind: "estimate", usCents },
-          },
+          message: `Plan: Run ${first.data.run} asks ${studio.port.capabilities.studio} for one ${first.data.quality} ${first.data.size} picture. Estimated cost: ${String(first.data.cost.usCents)} US cents; the real cost is known once it is drawn.${styleNotice}${lensNotice}${offLimitsNotice} Nothing is sent until you say yes with meme make.`,
+          data: first.data,
           effects: unchangedEffects,
         },
       );

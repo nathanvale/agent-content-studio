@@ -34,6 +34,7 @@ export type ResolvedMeme = {
   readonly packEntries: readonly ComposedPackEntry[];
   readonly style: ResolvedStyle | null;
   readonly lensCheck: LensCheckKind;
+  readonly offLimits: readonly string[];
   readonly items: readonly MemeItem[];
   readonly finishedPrompt: string;
   readonly plannedImages: readonly PlanImage[];
@@ -98,6 +99,7 @@ function resolvePlainMeme(
       packEntries: [],
       style: null,
       lensCheck: "none",
+      offLimits: [],
       items: [],
       finishedPrompt: concept.scene,
       plannedImages: [],
@@ -244,6 +246,7 @@ export function resolveMeme(
           : composed.lenses.trick === null
             ? "delivery"
             : "delivery-and-trick",
+      offLimits: composed.offLimits,
       items: collected.items,
       finishedPrompt,
       plannedImages: collected.plannedImages,
