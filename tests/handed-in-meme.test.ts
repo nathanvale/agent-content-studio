@@ -253,7 +253,7 @@ describe("hand-in flags are strictly checked", () => {
     const expectedPath = textIn(plan.data, "path");
     expect(existsSync(studio.stateRoot)).toBe(false);
     expect(plan.message).toBe(
-      `Plan: Run ${run} takes a handed-in ${madeUpConcept.size} picture at ${expectedPath} (made with a drawing app, source type digitalCreation). Nothing will be sent and there is no cost. No style was picked. Available Archetypes: beach-ink, beach-paper. No Lens was picked, so the joke was not checked. If the folder is not there yet, run the yesCommand once to create it; then save the PNG at ${expectedPath} and run the yesCommand again.`,
+      `Plan: Run ${run} takes a handed-in ${madeUpConcept.size} picture at ${expectedPath} (made with a drawing app, source type digitalCreation). Nothing will be sent and there is no cost. No style was picked. Available Archetypes: beach-ink, beach-paper. No Lens was picked, so the joke was not checked. No off-limits list is set, so nothing was checked against one. If the folder is not there yet, run the yesCommand once to create it; then save the PNG at ${expectedPath} and run the yesCommand again.`,
     );
     const folder = join(studio.stateRoot, "hand-in");
     mkdirSync(folder, { recursive: true });

@@ -274,12 +274,9 @@ describe("meme make plan with 1, 2, 3 and 4 Concepts", () => {
       expect(keys.indexOf("joke")).toBeLessThan(keys.indexOf("why"));
       expect(fieldIn(choice, "offLimits")).toEqual({ status: "not-set" });
     }
-    expect(threePlan.message).toContain(threeConcepts[0].caption);
-    expect(threePlan.message).toContain(threeConcepts[1].caption);
-    expect(threePlan.message).toContain(threeConcepts[2].caption);
-    expect(threePlan.message).toContain("US cents");
-    expect(threePlan.message).toContain("yesCommand");
-    expect(threePlan.message).toContain("only the picked one");
+    expect(threePlan.message).toBe(
+      `Plan: 3 choices (fake-image-studio): 1. "${threeConcepts[0].caption}" (estimated cost: 7 US cents); 2. "${threeConcepts[1].caption}" (estimated cost: 5 US cents); 3. "${threeConcepts[2].caption}" (estimated cost: 6 US cents). No Lens was picked, so the joke was not checked. No off-limits list is set, so nothing was checked against one. Pick one by running that choice's yesCommand; nothing is made or sent before that, and only the picked one is asked for.`,
+    );
 
     const pickTwo = stringListIn(choices[1], "yesCommand");
     const made = await studio.run(pickTwo);

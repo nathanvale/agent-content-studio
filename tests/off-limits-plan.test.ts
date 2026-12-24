@@ -247,7 +247,7 @@ describe("off-limits field matching, property class checks, and Pack addition", 
   test("generated class of case, punctuation, apostrophe and part-word variants matches whole words only", async () => {
     const words = ["crab", "hat"];
     const separators = [" ", ", ", "!\n", " - ", " ("];
-    const apostrophes = ["'", "\u2019", ""];
+    const apostrophes = ["'", "\u2019", "\uff07", ""];
     for (const sep of separators) {
       for (const apos of apostrophes) {
         const subject = `${words[0]}${apos}s ${words[1]}`;
@@ -296,6 +296,30 @@ describe("off-limits field matching, property class checks, and Pack addition", 
       });
       expect(fieldIn(plan.data, "offLimits"), partWord).toEqual({
         status: "no-match",
+      });
+    }
+
+    for (const [label, hiddenWord] of [
+      ["soft hyphen", "It was to\u00adast."],
+      ["zero-width space", "It was to\u200bast."],
+      ["fullwidth apostrophe", "Look at crab\uff07s hat."],
+    ] as const) {
+      const studio = skeleton();
+      writeUserSettings(
+        studio.stateRoot,
+        JSON.stringify({ "off-limits": ["crab's hat", "toast"] }),
+      );
+      const { plan } = await planMeme(studio, {
+        ...cleanConcept,
+        joke: undefined,
+        items: undefined,
+        caption: hiddenWord,
+        scene: "A quiet wide beach.",
+        why: "Simple joke.",
+      });
+      expect(fieldIn(plan.data, "offLimits"), label).toEqual({
+        status: "match",
+        fields: ["caption"],
       });
     }
   });
@@ -348,5 +372,33 @@ describe("off-limits field matching, property class checks, and Pack addition", 
       "beach-ink",
     ]);
     expect(refused.causeCode).toBe("DOMAIN_PACK_UNREADABLE");
+
+    const symbolPackStudio = skeleton({
+      packs: builtInPacks.map((pack) =>
+        pack === beachDayPack
+          ? {
+              ...beachDayPack,
+              settings: {
+                ...beachDayPack.settings,
+                "off-limits": [packSubject, "\ud83c\udf5e"],
+              },
+            }
+          : pack,
+      ),
+    });
+    const symbolPackPath = writeConcept(symbolPackStudio, cleanConcept);
+    const symbolPackRefused = await symbolPackStudio.run([
+      "meme",
+      "make",
+      "plan",
+      "--concept",
+      symbolPackPath,
+      "--archetype",
+      "beach-ink",
+    ]);
+    expect(symbolPackRefused.causeCode).toBe("DOMAIN_PACK_UNREADABLE");
+    expect(symbolPackRefused.message).toContain("letter or number");
+    expect(symbolPackRefused.message).not.toContain("\ud83c\udf5e");
+    expect(symbolPackRefused.message).not.toContain(packSubject);
   });
 });

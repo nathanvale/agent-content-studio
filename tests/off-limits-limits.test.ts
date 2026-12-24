@@ -59,6 +59,9 @@ describe("off-limits states, limits, privacy, Setup preservation, and meme brief
     expect(fieldIn(noFilePlan.plan.data, "offLimits")).toEqual({
       status: "not-set",
     });
+    expect(noFilePlan.plan.message).toContain(
+      "No off-limits list is set, so nothing was checked against one.",
+    );
 
     const noSetting = skeleton();
     writeUserSettings(
@@ -69,6 +72,9 @@ describe("off-limits states, limits, privacy, Setup preservation, and meme brief
     expect(fieldIn(noSettingPlan.plan.data, "offLimits")).toEqual({
       status: "not-set",
     });
+    expect(noSettingPlan.plan.message).toContain(
+      "No off-limits list is set, so nothing was checked against one.",
+    );
 
     const atLimits = skeleton();
     const subjects200 = Array.from({ length: 200 }, (_, index) =>
@@ -82,6 +88,9 @@ describe("off-limits states, limits, privacy, Setup preservation, and meme brief
     expect(fieldIn(atLimitsPlan.plan.data, "offLimits")).toEqual({
       status: "no-match",
     });
+    expect(atLimitsPlan.plan.message).toContain(
+      "No subject on the off-limits list was found.",
+    );
     expect(
       findSubjectLeak(secretSubject, atLimits.outputs, atLimits.stateRoot),
     ).toEqual([]);
@@ -144,6 +153,30 @@ describe("off-limits states, limits, privacy, Setup preservation, and meme brief
         },
       },
       {
+        label: "only an emoji",
+        setup: (root) => {
+          writeUserSettings(
+            root,
+            JSON.stringify({ "off-limits": ["\ud83c\udf5e"] }),
+          );
+        },
+      },
+      {
+        label: "only punctuation",
+        setup: (root) => {
+          writeUserSettings(root, JSON.stringify({ "off-limits": ["... !"] }));
+        },
+      },
+      {
+        label: "good entry beside bad entry",
+        setup: (root) => {
+          writeUserSettings(
+            root,
+            JSON.stringify({ "off-limits": [secretSubject, "!!!"] }),
+          );
+        },
+      },
+      {
         label: "symbolic link",
         setup: (root) => {
           mkdirSync(root, { recursive: true });
@@ -165,6 +198,10 @@ describe("off-limits states, limits, privacy, Setup preservation, and meme brief
       expect(fieldIn(offLimits, "status"), entry.label).toBe("not-checked");
       expect(plan.message, entry.label).toContain("settings.json");
       expect(plan.message, entry.label).not.toContain(secretSubject);
+      expect(plan.message, entry.label).not.toContain("\ud83c\udf5e");
+      expect(plan.message, entry.label).not.toContain("...");
+      expect(plan.message, entry.label).not.toContain("!!!");
+      expect(plan.message, entry.label).not.toContain("201");
       expect(
         findSubjectLeak(secretSubject, studio.outputs, studio.stateRoot),
         entry.label,
@@ -216,6 +253,25 @@ describe("off-limits states, limits, privacy, Setup preservation, and meme brief
     });
     expect(both.plan.message).toContain("not checked");
     expect(both.plan.message).toContain("scene");
+
+    const reasons: unknown[] = [];
+    for (const badList of [
+      [""],
+      [secretSubject, "!!!"],
+      Array.from({ length: 201 }, (_, i) => `${secretSubject}${String(i)}`),
+    ]) {
+      const studio = skeleton();
+      writeUserSettings(
+        studio.stateRoot,
+        JSON.stringify({ "off-limits": badList }),
+      );
+      const { plan } = await planMeme(studio, plainConcept);
+      const reason = fieldIn(fieldIn(plan.data, "offLimits"), "reason");
+      expect(reason).toContain("letter or number");
+      reasons.push(reason);
+    }
+    expect(reasons[0]).toBe(reasons[1]);
+    expect(reasons[1]).toBe(reasons[2]);
   });
 
   test("Setup preserves off-limits untouched when writing another Setting", () => {
@@ -282,5 +338,27 @@ describe("off-limits states, limits, privacy, Setup preservation, and meme brief
     expect(
       findSubjectLeak(secretSubject, broken.outputs, broken.stateRoot),
     ).toEqual([]);
+
+    const packOnlyBriefStudio = skeleton({
+      packs: builtInPacks.map((pack) =>
+        pack === beachDayPack
+          ? {
+              ...beachDayPack,
+              settings: { ...beachDayPack.settings, "off-limits": ["sunburn"] },
+            }
+          : pack,
+      ),
+    });
+    const packOnlyBrief = await packOnlyBriefStudio.run([
+      "meme",
+      "brief",
+      "--archetype",
+      "dry-wit",
+      "--archetype",
+      "beach-ink",
+    ]);
+    expect(packOnlyBrief.causeCode).toBe("SUCCESS_UNCHANGED");
+    expect(fieldIn(packOnlyBrief.data, "offLimits")).toEqual({ status: "set" });
+    expect(packOnlyBrief.message).toContain("An off-limits list is set.");
   });
 });
