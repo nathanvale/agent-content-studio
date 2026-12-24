@@ -122,6 +122,13 @@ resumes from its recorded ID instead of being created again. Only Studios that
 queue work have Jobs.
 _Avoid_: task, operation (for a job)
 
+**Joke brief**:
+What Content Studio gives the person's agent before it writes Concepts: the Lens
+rules with their examples, the Pack items it may use, the Warmth rule and the
+shape of a Concept. It holds no Concept of its own. See also Concept, Lens and
+Warmth rule.
+_Avoid_: prompt, template (for a joke brief)
+
 **Keep**:
 The Port that holds a private copy of every final Artifact, together with its
 Provenance and a copy of the inputs it records (its Sources, or its prompt and
@@ -185,6 +192,12 @@ A collection of Sources in one Account that the NotebookLM Studio generates
 Artifacts from. A Notebook is known only within its Account; image Studios have
 no Notebook.
 _Avoid_: project, workspace (for a notebook)
+
+**Off-limits list**:
+The subjects a person never wants joked about, kept in private user state. A Pack
+may add to it and never remove from it. A match is a warning, never a refusal,
+and no message shows what is on the list. See also Warmth rule.
+_Avoid_: deny list, blocklist
 
 **Overlay**:
 A kind of Pack built on one base Pack: it inherits the base's Settings and may
@@ -344,6 +357,12 @@ transparent background it supports, and refuses a Setting it cannot honour as
 unsupported. Not Content Studio, which is this tool. See also Content Studio and
 Reference role.
 _Avoid_: provider, backend, engine (for a studio)
+
+**Warmth rule**:
+The rule in every Joke brief that a meme laughs with both people and never only
+at the person who receives it. No Pack, Profile or flag can remove it. See also
+Joke brief and Off-limits list.
+_Avoid_: tone setting
 
 **Withdraw**:
 Remove a published Episode from its Feed, moving the Episode to the withdrawn

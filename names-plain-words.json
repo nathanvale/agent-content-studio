@@ -106,6 +106,11 @@
       "approved": "#26: owner approved in session, 2026-12-20"
     },
     {
+      "word": "dry",
+      "reason": "Part of the built-in names dry-wit and dry-pun that ticket #66 sets.",
+      "approved": "#66: waiting for the owner's approval"
+    },
+    {
       "word": "ending",
       "reason": "Plain English for how a Studio Job ended, as in JobEnding.",
       "approved": "PR #30: owner approved in review, 2026-12-19"
@@ -246,6 +251,11 @@
       "approved": "PR #30: owner approved in review, 2026-12-19"
     },
     {
+      "word": "pun",
+      "reason": "Plain English for wordplay on two meanings; names the pun Pack and the dry-pun Archetype.",
+      "approved": "#66: waiting for the owner's approval"
+    },
+    {
       "word": "refused",
       "reason": "agent-cli-kernel outcome word for a refusal that changed nothing.",
       "approved": "PR #30: owner approved in review, 2026-12-19"
@@ -334,6 +344,11 @@
       "word": "wiring",
       "reason": "Plain English for the composition root's injected Ports, clock and minters.",
       "approved": "PR #30: owner approved in review, 2026-12-19"
+    },
+    {
+      "word": "wit",
+      "reason": "Part of the built-in name dry-wit that ticket #66 sets.",
+      "approved": "#66: waiting for the owner's approval"
     },
     {
       "word": "withdrawn",
