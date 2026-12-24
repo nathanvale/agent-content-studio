@@ -246,7 +246,7 @@ describe("off-limits field matching, property class checks, and Pack addition", 
 
   test("generated class of case, punctuation, apostrophe and part-word variants matches whole words only", async () => {
     const words = ["crab", "hat"];
-    const separators = [" ", ", ", "!\n", " — ".replace("—", "-"), " ("];
+    const separators = [" ", ", ", "!\n", " - ", " ("];
     const apostrophes = ["'", "\u2019", ""];
     for (const sep of separators) {
       for (const apos of apostrophes) {
