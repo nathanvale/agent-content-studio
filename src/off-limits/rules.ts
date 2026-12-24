@@ -48,7 +48,7 @@ export type OffLimitsBriefState =
       readonly reason: string;
     };
 
-const userListReason = `the off-limits Setting must be a list of 1 to ${String(offLimitsMaxEntries)} one-line subjects of 1 to ${String(offLimitsTextLimit)} characters`;
+const userListReason = `the off-limits Setting must be a list of 1 to ${String(offLimitsMaxEntries)} one-line subjects of 1 to ${String(offLimitsTextLimit)} characters, each with a letter or number`;
 
 function parseSubjectList(
   raw: unknown,
@@ -62,7 +62,7 @@ function parseSubjectList(
   const subjects: string[] = [];
   for (const entry of raw) {
     const text = plainTextOf(entry, offLimitsTextLimit);
-    if (text === undefined) return undefined;
+    if (text === undefined || jokeWordsOf(text).length === 0) return undefined;
     subjects.push(text);
   }
   const [first, ...rest] = subjects;
@@ -79,8 +79,8 @@ export function parsePackOffLimits(
   if (parsed === undefined)
     return {
       ok: false,
-      cause: `Pack ${pack} off-limits must be a list of 1 to ${String(offLimitsMaxEntries)} one-line subjects of 1 to ${String(offLimitsTextLimit)} characters`,
-      repair: `Give off-limits in Pack ${pack} 1 to ${String(offLimitsMaxEntries)} one-line strings of 1 to ${String(offLimitsTextLimit)} characters.`,
+      cause: `Pack ${pack} off-limits must be a list of 1 to ${String(offLimitsMaxEntries)} one-line subjects of 1 to ${String(offLimitsTextLimit)} characters, each with a letter or number`,
+      repair: `Give off-limits in Pack ${pack} 1 to ${String(offLimitsMaxEntries)} one-line strings of 1 to ${String(offLimitsTextLimit)} characters, each with a letter or number.`,
     };
   return { ok: true, value: parsed };
 }
@@ -188,8 +188,9 @@ export function offLimitsMessageFor(
       : `choice ${String(choiceNumber)}`;
   switch (answer.status) {
     case "not-set":
+      return " No off-limits list is set, so nothing was checked against one.";
     case "no-match":
-      return "";
+      return " No subject on the off-limits list was found.";
     case "match":
       return ` Warning: ${who} touches a subject on the off-limits list (in ${answer.fields.join(", ")}); you decide whether to pick it.`;
     case "not-checked": {

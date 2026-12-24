@@ -50,7 +50,6 @@ function conceptSignatureOf(concept: Concept): string {
     caption: concept.caption,
     scene: concept.scene,
     size: concept.size,
-    why: concept.why,
     joke:
       concept.joke === null
         ? null
@@ -231,6 +230,18 @@ export function planConceptFields(input: {
 }
 
 function multiOffLimitsNotice(entries: readonly MemePlanEntry[]): string {
+  const first = entries[0];
+  if (first === undefined) return "";
+  if (
+    first.offLimits.status === "not-set" &&
+    entries.every((entry) => entry.offLimits.status === "not-set")
+  )
+    return offLimitsMessageFor(first.offLimits);
+  if (
+    first.offLimits.status === "no-match" &&
+    entries.every((entry) => entry.offLimits.status === "no-match")
+  )
+    return offLimitsMessageFor(first.offLimits);
   const parts: string[] = [];
   const firstNotChecked = entries.find(
     (entry) => entry.offLimits.status === "not-checked",

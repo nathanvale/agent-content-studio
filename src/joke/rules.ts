@@ -38,6 +38,7 @@ const wordplayFields = ["phrase", "obvious", "surprise"];
 const wordCharacter = /[\p{L}\p{N}]/u;
 const apostrophePattern =
   /['\u2018\u2019\u201b\u02bc\u02bb\u02b9\u2032\u00b4\u0060]/g;
+const formatPattern = /\p{Cf}/gu;
 const separatorPattern = /[\p{P}\p{S}]/gu;
 
 function refuse(cause: string, repair: string): JokeRefused {
@@ -170,6 +171,8 @@ export function jokeWordsOf(text: string): readonly string[] {
   const cleaned = text
     .replace(apostrophePattern, "")
     .normalize("NFKC")
+    .replace(apostrophePattern, "")
+    .replace(formatPattern, "")
     .toLowerCase()
     .replace(separatorPattern, " ")
     .trim();

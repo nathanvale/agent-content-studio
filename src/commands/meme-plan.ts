@@ -56,6 +56,27 @@ function lensCheckNote(kind: LensCheckKind): string {
   }
 }
 
+function isConceptRefusalCause(
+  causeCode:
+    | "DOMAIN_ARCHETYPE_INVALID"
+    | "DOMAIN_PACK_UNREADABLE"
+    | "DOMAIN_ITEM_INVALID"
+    | "DOMAIN_JOKE_INVALID",
+): boolean {
+  switch (causeCode) {
+    case "DOMAIN_ITEM_INVALID":
+    case "DOMAIN_JOKE_INVALID":
+      return true;
+    case "DOMAIN_ARCHETYPE_INVALID":
+    case "DOMAIN_PACK_UNREADABLE":
+      return false;
+    default: {
+      const unhandled: never = causeCode;
+      return unhandled;
+    }
+  }
+}
+
 export function memeMakePlan(wiring: Wiring) {
   return command({
     identity,
@@ -126,7 +147,7 @@ export function memeMakePlan(wiring: Wiring) {
           return refuse(
             planned.causeCode,
             planConceptMessage(
-              multiple,
+              multiple && isConceptRefusalCause(planned.causeCode),
               item.number,
               item.conceptPath,
               planned.message,
