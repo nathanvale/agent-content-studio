@@ -99,9 +99,19 @@ const archetypeFlag = {
   name: "--archetype",
   aliases: [],
   summary:
-    "The built-in Archetype name to compose style and items from (not name@version). Leave out to make a meme with no style.",
+    "Built-in Archetype name to compose Lenses, style and items from (repeatable; not name@version). Leave out to make a meme with no style or Lens.",
   required: false,
-  repeatable: false,
+  repeatable: true,
+  value: { ...fileText, maxLength: 64 },
+} as const;
+
+export const briefArchetypeFlag = {
+  name: "--archetype",
+  aliases: [],
+  summary:
+    "Built-in Archetype name to include in the Joke brief (repeatable; at least one must hold a delivery Lens).",
+  required: true,
+  repeatable: true,
   value: { ...fileText, maxLength: 64 },
 } as const;
 

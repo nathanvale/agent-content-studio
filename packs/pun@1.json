@@ -1,0 +1,51 @@
+{
+  "$schema": "urn:agent-content-studio:pack-format:1",
+  "packFormat": 1,
+  "name": "pun",
+  "version": 1,
+  "settings": {
+    "lens": {
+      "slot": "trick",
+      "source": {
+        "book": "The Phantom Tollbooth",
+        "author": "Norton Juster",
+        "line": "A world where everyday sayings are taken at their word."
+      },
+      "incongruity": "One phrase with two meanings, and the picture shows the one nobody expected.",
+      "rules": [
+        "Use one phrase that people really say, exactly as they say it.",
+        "The words suggest the obvious meaning. The picture shows the surprise meaning.",
+        "Both meanings must be true in the scene, not only sound alike.",
+        "Put the phrase at the end of the last caption."
+      ],
+      "avoid": [
+        "puns on a person's name or a place name",
+        "changing the spelling to force the pun",
+        "pointing at the pun"
+      ],
+      "constraint": "One pun in the whole meme.",
+      "good": [
+        {
+          "caption": "The picnic had too much sun. It was toast.",
+          "scene": "A slice of toast lies on a beach towel, wearing sunglasses.",
+          "why": "It was toast means it was finished, and here it is also a real slice of toast."
+        },
+        {
+          "caption": "He finally came out of his shell.",
+          "scene": "A hermit crab stands proudly beside its empty shell at a beach party, wrapped in a tiny towel.",
+          "why": "To come out of your shell is to stop being shy, and here he has really left it."
+        },
+        {
+          "caption": "We are on a roll.",
+          "scene": "Two crabs float out to sea, sitting side by side on a giant bread roll.",
+          "why": "On a roll means doing well, and here they are on a real roll, drifting away."
+        }
+      ],
+      "flat": {
+        "caption": "Shell we dance?",
+        "scene": "Two crabs stand on a beach.",
+        "why": "The spelling is forced, and nothing in the picture uses the second meaning."
+      }
+    }
+  }
+}

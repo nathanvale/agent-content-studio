@@ -1,4 +1,13 @@
 import { createHash } from "node:crypto";
+import {
+  fieldOf,
+  parseLens,
+  plainTextOf,
+  unknownFieldOf,
+} from "../lens/rules.ts";
+import type { Lens } from "../lens/rules.ts";
+
+export { fieldOf, plainTextOf, unknownFieldOf };
 
 export type Refused = {
   readonly ok: false;
@@ -40,6 +49,7 @@ export type MemePack = {
   readonly version: number;
   readonly sha256: string;
   readonly style: MemePackStyle | null;
+  readonly lens: Lens | null;
   readonly characters: Readonly<Record<string, MemePackItem>>;
   readonly props: Readonly<Record<string, MemePackItem>>;
   readonly places: Readonly<Record<string, MemePackItem>>;
@@ -48,7 +58,7 @@ export type MemePack = {
 const knownPackFormat = 1;
 const packSchema = `urn:agent-content-studio:pack-format:${String(knownPackFormat)}`;
 const packNamePattern = /^[a-z][a-z0-9-]{0,63}$/;
-const memeSettingsFields = ["style", "characters", "props", "places"];
+const memeSettingsFields = ["style", "lens", "characters", "props", "places"];
 const styleFields = ["rules", "image"];
 const itemFields = ["looksLike", "meaning", "image"];
 const imageFields = ["file", "sha256"];
@@ -75,48 +85,8 @@ function refuse(cause: string, repair: string): Refused {
   return { ok: false, cause, repair };
 }
 
-export function fieldOf(value: unknown, key: string): unknown {
-  if (typeof value !== "object" || value === null || Array.isArray(value))
-    return undefined;
-  return Object.hasOwn(value, key) ? Reflect.get(value, key) : undefined;
-}
-
-export function unknownFieldOf(
-  value: unknown,
-  known: readonly string[],
-): string | undefined {
-  if (typeof value !== "object" || value === null) return undefined;
-  return Object.keys(value).find((field) => !known.includes(field));
-}
-
-function hasControlCharacter(text: string): boolean {
-  for (let index = 0; index < text.length; index += 1) {
-    const code = text.charCodeAt(index);
-    if (
-      code <= 0x1f ||
-      (code >= 0x7f && code <= 0x9f) ||
-      code === 0x2028 ||
-      code === 0x2029
-    )
-      return true;
-  }
-  return false;
-}
-
 export function packNameOf(value: unknown): string | undefined {
   return typeof value === "string" && packNamePattern.test(value)
-    ? value
-    : undefined;
-}
-
-export function plainTextOf(
-  value: unknown,
-  maxLength: number,
-): string | undefined {
-  return typeof value === "string" &&
-    value.trim() !== "" &&
-    value.length <= maxLength &&
-    !hasControlCharacter(value)
     ? value
     : undefined;
 }
@@ -331,6 +301,50 @@ function parseItemMap(
   return { ok: true, value: items };
 }
 
+function parseMemeSettings(
+  rawSettings: unknown,
+  reference: PackReference,
+): Parsed<
+  Pick<MemePack, "style" | "lens" | "characters" | "props" | "places">
+> {
+  const unknownSetting = unknownFieldOf(rawSettings, memeSettingsFields);
+  if (unknownSetting !== undefined)
+    return refuse(
+      `Pack ${reference} sets ${unknownSetting}, which a meme Pack does not declare`,
+      `Remove ${unknownSetting} from Pack ${reference}; a meme Pack may set only ${memeSettingsFields.join(", ")}.`,
+    );
+  const rawStyle = fieldOf(rawSettings, "style");
+  const style = rawStyle === undefined ? null : parseStyle(rawStyle, reference);
+  if (style !== null && !style.ok) return style;
+  const rawLens = fieldOf(rawSettings, "lens");
+  const lens = rawLens === undefined ? null : parseLens(rawLens, reference);
+  if (lens !== null && !lens.ok) return lens;
+  const characters = parseItemMap(
+    fieldOf(rawSettings, "characters"),
+    reference,
+    "characters",
+  );
+  if (!characters.ok) return characters;
+  const props = parseItemMap(fieldOf(rawSettings, "props"), reference, "props");
+  if (!props.ok) return props;
+  const places = parseItemMap(
+    fieldOf(rawSettings, "places"),
+    reference,
+    "places",
+  );
+  if (!places.ok) return places;
+  return {
+    ok: true,
+    value: {
+      style: style === null ? null : style.value,
+      lens: lens === null ? null : lens.value,
+      characters: characters.value,
+      props: props.value,
+      places: places.value,
+    },
+  };
+}
+
 export function parseMemePack(raw: unknown): Parsed<MemePack> {
   const header = parsePackFormat(raw);
   if (!header.ok) return header;
@@ -351,29 +365,8 @@ export function parseMemePack(raw: unknown): Parsed<MemePack> {
       `Pack ${reference} has no settings object`,
       `Give Pack ${reference} a "settings" object.`,
     );
-  const unknownSetting = unknownFieldOf(rawSettings, memeSettingsFields);
-  if (unknownSetting !== undefined)
-    return refuse(
-      `Pack ${reference} sets ${unknownSetting}, which a meme Pack does not declare`,
-      `Remove ${unknownSetting} from Pack ${reference}; a meme Pack may set only ${memeSettingsFields.join(", ")}.`,
-    );
-  const rawStyle = fieldOf(rawSettings, "style");
-  const style = rawStyle === undefined ? null : parseStyle(rawStyle, reference);
-  if (style !== null && !style.ok) return style;
-  const characters = parseItemMap(
-    fieldOf(rawSettings, "characters"),
-    reference,
-    "characters",
-  );
-  if (!characters.ok) return characters;
-  const props = parseItemMap(fieldOf(rawSettings, "props"), reference, "props");
-  if (!props.ok) return props;
-  const places = parseItemMap(
-    fieldOf(rawSettings, "places"),
-    reference,
-    "places",
-  );
-  if (!places.ok) return places;
+  const settings = parseMemeSettings(rawSettings, reference);
+  if (!settings.ok) return settings;
   return {
     ok: true,
     value: {
@@ -381,10 +374,7 @@ export function parseMemePack(raw: unknown): Parsed<MemePack> {
       reference,
       version,
       sha256: packSha256Of(raw),
-      style: style === null ? null : style.value,
-      characters: characters.value,
-      props: props.value,
-      places: places.value,
+      ...settings.value,
     },
   };
 }

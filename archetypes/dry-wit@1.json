@@ -1,0 +1,6 @@
+{
+  "name": "dry-wit",
+  "version": 1,
+  "about": "Flat, mild words against a warm or absurd picture.",
+  "packs": ["dry-wit@1"]
+}

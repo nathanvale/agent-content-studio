@@ -22,6 +22,7 @@ import {
   handedInFlagsStation,
   imageStudioStation,
   itemRefusedStation,
+  jokeRefusedStation,
   memeRunStation,
   memeEndingStations,
   runLabelStation,
@@ -81,6 +82,7 @@ type ReadyToAsk =
       | "DOMAIN_CONCEPT_UNREADABLE"
       | "DOMAIN_ARCHETYPE_INVALID"
       | "DOMAIN_ITEM_INVALID"
+      | "DOMAIN_JOKE_INVALID"
       | "DOMAIN_PACK_UNREADABLE"
       | "DOMAIN_RUN_KEY_INVALID"
       | "DOMAIN_HAND_IN_INVALID"
@@ -97,7 +99,7 @@ function readyToAsk(
   given: {
     readonly run: string;
     readonly concept: string;
-    readonly archetype: string | undefined;
+    readonly archetype: readonly string[] | undefined;
     readonly yes: string;
     readonly askedBy: string | undefined;
     readonly madeWith: string | undefined;
@@ -124,6 +126,7 @@ function readyToAsk(
     archetypes: planned.composed.settings.archetypes,
     packs: planned.composed.settings.packs,
     items: planned.composed.items,
+    joke: found.concept.joke,
   });
   if (given.yes !== requestSha256)
     return {
@@ -222,6 +225,7 @@ export function memeMake(
       conceptStation(identity),
       archetypeRefusedStation(identity),
       itemRefusedStation(identity),
+      jokeRefusedStation(identity),
       packStation(identity),
       memeRunStation(identity),
       handedInFlagsStation(identity),
@@ -241,6 +245,7 @@ export function memeMake(
           | "DOMAIN_CONCEPT_UNREADABLE"
           | "DOMAIN_ARCHETYPE_INVALID"
           | "DOMAIN_ITEM_INVALID"
+          | "DOMAIN_JOKE_INVALID"
           | "DOMAIN_PACK_UNREADABLE"
           | "DOMAIN_RUN_KEY_INVALID"
           | "DOMAIN_HAND_IN_INVALID"

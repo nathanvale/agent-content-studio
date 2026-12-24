@@ -50,6 +50,22 @@ export function itemRefusedStation<const I extends string>(identity: I) {
   });
 }
 
+export function jokeRefusedStation<const I extends string>(identity: I) {
+  const repair =
+    "Run meme brief with the chosen Archetypes, update the Concept's caption and joke fields to fit the Lens rules, then run this command again.";
+  return station(causes, {
+    ...words(
+      identity,
+      "DOMAIN_JOKE_INVALID",
+      "The Concept does not meet the composed Lens rules.",
+      repair,
+    ),
+    commandIdentity: identity,
+    causeCode: "DOMAIN_JOKE_INVALID",
+    guidance: repairAction(repair),
+  });
+}
+
 export function handedInFlagsStation<const I extends string>(identity: I) {
   const repair =
     "For a handed-in picture, pass --made-with (1 to 80 characters on one line) and --source-type (one IPTC digital source type code). Leave both out for a drawing image Studio.";

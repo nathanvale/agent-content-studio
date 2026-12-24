@@ -1,0 +1,52 @@
+{
+  "$schema": "urn:agent-content-studio:pack-format:1",
+  "packFormat": 1,
+  "name": "dry-wit",
+  "version": 1,
+  "settings": {
+    "lens": {
+      "slot": "delivery",
+      "source": {
+        "book": "Baking with Kafka",
+        "author": "Tom Gauld",
+        "line": "Small calm drawings, with large troubles reported in a flat voice."
+      },
+      "incongruity": "Flat, mild words against a warm or absurd picture.",
+      "rules": [
+        "Say the smaller thing. Let the picture hold the big feeling or the absurd fact.",
+        "Write the caption as a plain report, the way a weather bulletin would.",
+        "The words and the picture must disagree. If the caption only describes the picture, start again.",
+        "Stop one line early, so the reader finishes the joke."
+      ],
+      "avoid": [
+        "exclamation marks",
+        "explaining the joke",
+        "telling the reader that something is funny",
+        "two adjectives where one will do"
+      ],
+      "wordLimit": 12,
+      "good": [
+        {
+          "caption": "Conditions were mostly favourable.",
+          "scene": "A crab sits calmly in a deckchair while its beach umbrella flies away over the sea, upside down.",
+          "why": "The report is mild and the picture is a small disaster."
+        },
+        {
+          "caption": "We have agreed to take turns.",
+          "scene": "Two people sit squashed into one deckchair, both holding the same open book.",
+          "why": "The words claim order, and neither of them has given up the seat."
+        },
+        {
+          "caption": "The sandcastle has asked for some privacy.",
+          "scene": "Four large towels hang like curtains around one tiny sandcastle, and two people wait politely outside.",
+          "why": "Good manners are applied, with complete seriousness, to a heap of sand."
+        }
+      ],
+      "flat": {
+        "caption": "What a crazy umbrella!",
+        "scene": "A beach umbrella blows inside out.",
+        "why": "The words only repeat the picture, and the exclamation mark does the laughing."
+      }
+    }
+  }
+}

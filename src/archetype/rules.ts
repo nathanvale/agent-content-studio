@@ -1,14 +1,8 @@
-import { textLimit } from "../concept/rules.ts";
-import type {
-  Concept,
-  MemeItem,
-  ReferenceRole,
-  ResolvedStyle,
-} from "../concept/rules.ts";
+import { composeLenses } from "../lens/rules.ts";
+import type { ComposedLenses } from "../lens/rules.ts";
 import {
   fieldOf,
   findRawPack,
-  memeItemLists,
   parseMemePack,
   parsePackIdentity,
   parsePackReference,
@@ -24,35 +18,20 @@ import type {
   Parsed,
   Refused,
 } from "../pack/rules.ts";
-import { memeImageSettings } from "../settings/rules.ts";
-import type { ResolvedSettings } from "../settings/rules.ts";
 
-type Archetype = {
+export type Archetype = {
   readonly name: string;
   readonly version: number;
   readonly about: string;
   readonly packs: readonly PackReference[];
 };
 
-export type PlanImage = {
-  readonly role: ReferenceRole;
-  readonly pack: PackReference;
-  readonly owner: string;
-  readonly file: string;
-  readonly sha256: string;
-};
-
-type ComposedPackEntry = {
-  readonly reference: PackReference;
-  readonly version: number;
-  readonly sha256: string;
-};
-
 export type ResolvedArchetype = {
-  readonly archetype: Archetype;
+  readonly archetypes: readonly [Archetype, ...Archetype[]];
   readonly packs: readonly MemePack[];
-  readonly style: MemePackStyle;
-  readonly stylePack: PackReference;
+  readonly style: MemePackStyle | null;
+  readonly stylePack: PackReference | null;
+  readonly lenses: ComposedLenses;
   readonly items: Readonly<
     Record<
       MemeItemList,
@@ -64,37 +43,15 @@ export type ResolvedArchetype = {
   >;
 };
 
-export type ResolvedMeme = {
-  readonly settings: ResolvedSettings;
-  readonly packEntries: readonly ComposedPackEntry[];
-  readonly style: ResolvedStyle | null;
-  readonly items: readonly MemeItem[];
-  readonly finishedPrompt: string;
-  readonly plannedImages: readonly PlanImage[];
-};
-
 export type ArchetypeRefused = Refused & {
-  readonly kind: "archetype" | "pack" | "item";
+  readonly kind: "archetype" | "pack" | "item" | "joke";
 };
 
 const archetypeFields = ["name", "version", "about", "packs"];
 const plainArchetypes = ["audio-overview", "meme-image"] as const;
 const maxAboutLength = 200;
-const maxReferenceImages = 4;
 
-const listRole: Readonly<Record<MemeItemList, ReferenceRole>> = {
-  characters: "character",
-  props: "prop",
-  places: "place",
-};
-
-const listLabel: Readonly<Record<MemeItemList, string>> = {
-  characters: "Character",
-  props: "Prop",
-  places: "Place",
-};
-
-function compareText(left: string, right: string): number {
+export function byText(left: string, right: string): number {
   return left < right ? -1 : left > right ? 1 : 0;
 }
 
@@ -167,13 +124,14 @@ function sameItem(left: MemePackItem, right: MemePackItem): boolean {
 }
 
 function composeStyle(
-  archetype: Archetype,
+  archetypes: readonly Archetype[],
   packs: readonly MemePack[],
+  lenses: ComposedLenses,
 ):
   | {
       readonly ok: true;
-      readonly style: MemePackStyle;
-      readonly pack: PackReference;
+      readonly style: MemePackStyle | null;
+      readonly pack: PackReference | null;
     }
   | ArchetypeRefused {
   const withStyle: {
@@ -185,18 +143,24 @@ function composeStyle(
       withStyle.push({ reference: pack.reference, style: pack.style });
   }
   const first = withStyle[0];
-  if (first === undefined)
+  if (first === undefined) {
+    if (lenses.delivery !== null || lenses.trick !== null)
+      return { ok: true, style: null, pack: null };
+    const names = archetypes.map((entry) => entry.name).join(", ");
     return refuseAs(
       "archetype",
-      `The ${archetype.name} Archetype has no style`,
-      `Add a style Pack to the ${archetype.name} Archetype.`,
+      archetypes.length === 1
+        ? `The ${names} Archetype has no style`
+        : `The chosen Archetypes (${names}) have no style`,
+      `Add a style Pack or a Lens Pack to ${names}.`,
     );
+  }
   for (const other of withStyle.slice(1)) {
     if (!sameStyle(first.style, other.style))
       return refuseAs(
         "pack",
         `Packs ${first.reference} and ${other.reference} disagree on style`,
-        `Keep one style Pack in the ${archetype.name} Archetype, or make both Packs give the same style.`,
+        "Keep one style Pack across the chosen Archetypes, or make both Packs give the same style.",
       );
   }
   return { ok: true, style: first.style, pack: first.reference };
@@ -220,7 +184,7 @@ function composeItemList(
   >();
   for (const pack of packs) {
     const entries = Object.entries(pack[list]).toSorted(([a], [b]) =>
-      compareText(a, b),
+      byText(a, b),
     );
     for (const [key, item] of entries) {
       const existing = merged.get(key);
@@ -238,34 +202,70 @@ function composeItemList(
   return { ok: true, map: merged };
 }
 
-export function resolveArchetype(
-  archetype: Archetype,
+function dedupeArchetypes(
+  archetypes: readonly [Archetype, ...Archetype[]],
+): readonly [Archetype, ...Archetype[]] {
+  const byName = new Map<string, Archetype>();
+  for (const entry of archetypes) {
+    if (!byName.has(entry.name)) byName.set(entry.name, entry);
+  }
+  const sorted = [...byName.values()].toSorted((a, b) =>
+    byText(a.name, b.name),
+  );
+  const [first, ...rest] = sorted;
+  return first === undefined ? archetypes : [first, ...rest];
+}
+
+function loadMemePacks(
+  uniqueArchetypes: readonly [Archetype, ...Archetype[]],
   rawPacks: readonly unknown[],
-): { readonly ok: true; readonly value: ResolvedArchetype } | ArchetypeRefused {
-  const uniqueReferences = [...new Set(archetype.packs)].toSorted(compareText);
+):
+  | { readonly ok: true; readonly packs: readonly MemePack[] }
+  | ArchetypeRefused {
+  const packOwners = new Map<PackReference, string>();
+  for (const archetype of uniqueArchetypes) {
+    for (const reference of archetype.packs) {
+      if (!packOwners.has(reference)) packOwners.set(reference, archetype.name);
+    }
+  }
+  const uniqueReferences = [...packOwners.keys()].toSorted(byText);
   const parsedPacks: MemePack[] = [];
   for (const reference of uniqueReferences) {
-    const rawPack = findRawPack(reference, rawPacks, archetype.name);
+    const owner = packOwners.get(reference) ?? uniqueArchetypes[0].name;
+    const rawPack = findRawPack(reference, rawPacks, owner);
     if (!rawPack.ok) return refuseAs("pack", rawPack.cause, rawPack.repair);
     const parsed = parseMemePack(rawPack.value);
     if (!parsed.ok) return refuseAs("pack", parsed.cause, parsed.repair);
     parsedPacks.push(parsed.value);
   }
-  const style = composeStyle(archetype, parsedPacks);
+  return { ok: true, packs: parsedPacks };
+}
+
+export function resolveArchetypes(
+  archetypes: readonly [Archetype, ...Archetype[]],
+  rawPacks: readonly unknown[],
+): { readonly ok: true; readonly value: ResolvedArchetype } | ArchetypeRefused {
+  const uniqueArchetypes = dedupeArchetypes(archetypes);
+  const loaded = loadMemePacks(uniqueArchetypes, rawPacks);
+  if (!loaded.ok) return loaded;
+  const lenses = composeLenses(loaded.packs);
+  if (!lenses.ok) return refuseAs("pack", lenses.cause, lenses.repair);
+  const style = composeStyle(uniqueArchetypes, loaded.packs, lenses.value);
   if (!style.ok) return style;
-  const characters = composeItemList(parsedPacks, "characters");
+  const characters = composeItemList(loaded.packs, "characters");
   if (!characters.ok) return characters;
-  const props = composeItemList(parsedPacks, "props");
+  const props = composeItemList(loaded.packs, "props");
   if (!props.ok) return props;
-  const places = composeItemList(parsedPacks, "places");
+  const places = composeItemList(loaded.packs, "places");
   if (!places.ok) return places;
   return {
     ok: true,
     value: {
-      archetype,
-      packs: parsedPacks,
+      archetypes: uniqueArchetypes,
+      packs: loaded.packs,
       style: style.style,
       stylePack: style.pack,
+      lenses: lenses.value,
       items: {
         characters: characters.map,
         props: props.map,
@@ -275,135 +275,33 @@ export function resolveArchetype(
   };
 }
 
-function firstNamedItem(
-  concept: Concept,
-): { readonly list: MemeItemList; readonly key: string } | undefined {
-  for (const list of memeItemLists) {
-    const first = concept.items[list][0];
-    if (first !== undefined) return { list, key: first };
+function deliveryArchetypesIn(
+  rawArchetypes: readonly unknown[],
+  rawPacks: readonly unknown[],
+): readonly string[] {
+  const names: string[] = [];
+  for (const raw of rawArchetypes) {
+    const parsed = parseArchetype(raw);
+    if (!parsed.ok || plainArchetypeOf(parsed.value.name)) continue;
+    const resolved = resolveArchetypes([parsed.value], rawPacks);
+    if (resolved.ok && resolved.value.lenses.delivery !== null)
+      names.push(parsed.value.name);
   }
-  return undefined;
+  return [...new Set(names)].toSorted(byText);
 }
 
-export function resolveMeme(
-  composed: ResolvedArchetype | null,
-  concept: Concept,
-): { readonly ok: true; readonly value: ResolvedMeme } | ArchetypeRefused {
-  if (composed === null) {
-    const named = firstNamedItem(concept);
-    if (named !== undefined)
-      return refuseAs(
-        "item",
-        `The Concept names ${named.list} item ${named.key}, and no Archetype was picked`,
-        `Pass --archetype with an Archetype that defines ${named.key}, or remove items from the Concept.`,
-      );
-    return {
-      ok: true,
-      value: {
-        settings: {
-          archetypes: [
-            {
-              name: memeImageSettings.archetype,
-              version: memeImageSettings.archetypeVersion,
-            },
-          ],
-          packs: [],
-          profile: null,
-          values: [],
-        },
-        packEntries: [],
-        style: null,
-        items: [],
-        finishedPrompt: concept.scene,
-        plannedImages: [],
-      },
-    };
-  }
-  const lines: string[] = [concept.scene];
-  const plannedImages: PlanImage[] = [
-    {
-      role: "style",
-      pack: composed.stylePack,
-      owner: "style",
-      file: composed.style.image.file,
-      sha256: composed.style.image.sha256,
-    },
-  ];
-  lines.push(`Style: ${composed.style.rules}. Image 1 shows this style.`);
-  const usedItems: MemeItem[] = [];
-  for (const list of memeItemLists) {
-    const available = composed.items[list];
-    const keys = [...new Set(concept.items[list])].toSorted(compareText);
-    for (const key of keys) {
-      const found = available.get(key);
-      if (found === undefined)
-        return refuseAs(
-          "item",
-          `The ${composed.archetype.name} Archetype has no ${list} item ${key}`,
-          `Run archetype list to see the items ${composed.archetype.name} provides, or update the Concept.`,
-        );
-      usedItems.push({ list, key, looksLike: found.item.looksLike });
-      if (found.item.image !== null) {
-        plannedImages.push({
-          role: listRole[list],
-          pack: found.pack,
-          owner: `${list} item ${key}`,
-          file: found.item.image.file,
-          sha256: found.item.image.sha256,
-        });
-        lines.push(
-          `${listLabel[list]}: ${found.item.looksLike}. Image ${String(plannedImages.length)} shows it.`,
-        );
-      } else {
-        lines.push(`${listLabel[list]}: ${found.item.looksLike}.`);
-      }
-    }
-  }
-  if (plannedImages.length > maxReferenceImages)
-    return refuseAs(
-      "item",
-      `The Plan needs ${String(plannedImages.length)} reference images, and the limit is ${String(maxReferenceImages)}`,
-      `Use fewer items with images in the Concept so at most ${String(maxReferenceImages)} reference images are needed, counting the style image.`,
-    );
-  const finishedPrompt = lines.join("\n");
-  if (finishedPrompt.length > textLimit)
-    return refuseAs(
-      "item",
-      `The finished prompt is ${String(finishedPrompt.length)} characters, over the ${String(textLimit)} character limit`,
-      `Shorten the Concept's scene or use fewer items so the finished prompt is at most ${String(textLimit)} characters.`,
-    );
-  const packEntries = composed.packs.map((pack) => ({
-    reference: pack.reference,
-    version: pack.version,
-    sha256: pack.sha256,
-  }));
-  return {
-    ok: true,
-    value: {
-      settings: {
-        archetypes: [
-          {
-            name: composed.archetype.name,
-            version: composed.archetype.version,
-          },
-        ],
-        packs: composed.packs.map((pack) => ({
-          reference: pack.reference,
-          sha256: pack.sha256,
-        })),
-        profile: null,
-        values: [],
-      },
-      packEntries,
-      style: {
-        rules: composed.style.rules,
-        imageSha256: composed.style.image.sha256,
-      },
-      items: usedItems,
-      finishedPrompt,
-      plannedImages,
-    },
-  };
+export function lensMissingRefusal(
+  reason: string,
+  rawArchetypes: readonly unknown[],
+  rawPacks: readonly unknown[],
+): ArchetypeRefused {
+  const available = deliveryArchetypesIn(rawArchetypes, rawPacks);
+  const listText = available.length > 0 ? available.join(", ") : "none";
+  return refuseAs(
+    "archetype",
+    `${reason}. Archetypes with a delivery Lens: ${listText}`,
+    `Add --archetype with one of ${listText}.`,
+  );
 }
 
 export function archetypeNamesIn(
@@ -415,7 +313,7 @@ export function archetypeNamesIn(
     if (parsed.ok && !plainArchetypeOf(parsed.value.name))
       names.push(parsed.value.name);
   }
-  return [...new Set(names)].toSorted(compareText);
+  return [...new Set(names)].toSorted(byText);
 }
 
 export function findArchetypeByName(

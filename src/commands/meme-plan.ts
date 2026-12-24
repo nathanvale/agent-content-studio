@@ -3,7 +3,11 @@ import type { commonCauses } from "agent-cli-kernel";
 import { archetypeNamesIn } from "../archetype/rules.ts";
 import { planSha256Of, requestJson } from "../concept/rules.ts";
 import { handedInPathFor } from "../handed-in/image-studio.ts";
-import { memePlanFields, resolveMemePlan } from "./meme-archetype.ts";
+import {
+  archetypeNamesOf,
+  memePlanFields,
+  resolveMemePlan,
+} from "./meme-archetype.ts";
 import {
   conceptFrom,
   memePlanFlags,
@@ -15,6 +19,7 @@ import {
   handedInFlagsStation,
   imageStudioStation,
   itemRefusedStation,
+  jokeRefusedStation,
   memeRunStation,
 } from "./meme-stations.ts";
 import { adapterFor } from "./preflight.ts";
@@ -43,6 +48,7 @@ export function memeMakePlan(wiring: Wiring) {
       conceptStation(identity),
       archetypeRefusedStation(identity),
       itemRefusedStation(identity),
+      jokeRefusedStation(identity),
       packStation(identity),
       memeRunStation(identity),
       handedInFlagsStation(identity),
@@ -54,6 +60,7 @@ export function memeMakePlan(wiring: Wiring) {
           | "DOMAIN_CONCEPT_UNREADABLE"
           | "DOMAIN_ARCHETYPE_INVALID"
           | "DOMAIN_ITEM_INVALID"
+          | "DOMAIN_JOKE_INVALID"
           | "DOMAIN_PACK_UNREADABLE"
           | "DOMAIN_RUN_KEY_INVALID"
           | "DOMAIN_HAND_IN_INVALID"
@@ -65,7 +72,7 @@ export function memeMakePlan(wiring: Wiring) {
           { message, data: null, effects: unchangedEffects },
         );
       const conceptPath = input["--concept"];
-      const archetypeName = input["--archetype"];
+      const archetypeNames = archetypeNamesOf(input["--archetype"]);
       const found = conceptFrom(
         wiring.mint.runKey(),
         conceptPath,
@@ -83,7 +90,7 @@ export function memeMakePlan(wiring: Wiring) {
         wiring,
         found.run,
         found.concept,
-        archetypeName,
+        archetypeNames,
       );
       if (!planned.ok) return refuse(planned.causeCode, planned.message);
       const { concept } = found;
@@ -93,12 +100,18 @@ export function memeMakePlan(wiring: Wiring) {
         archetypes: composed.settings.archetypes,
         packs: composed.settings.packs,
         items: composed.items,
+        joke: concept.joke,
       });
       const run = request.run.text;
-      const archetypeArgs =
-        archetypeName === undefined ? [] : ["--archetype", archetypeName];
+      const archetypeArgs = archetypeNames.flatMap((name) => [
+        "--archetype",
+        name,
+      ]);
       const styleNotice =
-        archetypeName === undefined ? noStyleNote(wiring.archetypes) : "";
+        composed.style === null ? noStyleNote(wiring.archetypes) : "";
+      const lensNotice = composed.hasLens
+        ? " The Concept's joke parts were checked against the Lens rules."
+        : " No Lens was picked, so the joke was not checked.";
       if (
         studio.port.capabilities.kind === "hand-in" &&
         imageStudio.kind === "hand-in"
@@ -128,7 +141,7 @@ export function memeMakePlan(wiring: Wiring) {
             causeCode: "SUCCESS_UNCHANGED" satisfies keyof typeof commonCauses,
           },
           {
-            message: `Plan: Run ${run} takes a handed-in ${concept.size} picture at ${path} (made with ${imageStudio.madeWith}, source type ${imageStudio.digitalSourceType}). Nothing will be sent and there is no cost.${styleNotice} If the folder is not there yet, run the yesCommand once to create it; then save the PNG at ${path} and run the yesCommand again.`,
+            message: `Plan: Run ${run} takes a handed-in ${concept.size} picture at ${path} (made with ${imageStudio.madeWith}, source type ${imageStudio.digitalSourceType}). Nothing will be sent and there is no cost.${styleNotice}${lensNotice} If the folder is not there yet, run the yesCommand once to create it; then save the PNG at ${path} and run the yesCommand again.`,
             data: {
               ...memePlanFields({
                 run,
@@ -138,7 +151,6 @@ export function memeMakePlan(wiring: Wiring) {
                 fingerprint,
                 yesCommand,
               }),
-              why: concept.why,
               path,
               madeWith: imageStudio.madeWith,
               digitalSourceType: imageStudio.digitalSourceType,
@@ -169,7 +181,7 @@ export function memeMakePlan(wiring: Wiring) {
           causeCode: "SUCCESS_UNCHANGED" satisfies keyof typeof commonCauses,
         },
         {
-          message: `Plan: Run ${run} asks ${capabilities.studio} for one ${request.quality} ${request.size} picture. Estimated cost: ${String(usCents)} US cents; the real cost is known once it is drawn.${styleNotice} Nothing is sent until you say yes with meme make.`,
+          message: `Plan: Run ${run} asks ${capabilities.studio} for one ${request.quality} ${request.size} picture. Estimated cost: ${String(usCents)} US cents; the real cost is known once it is drawn.${styleNotice}${lensNotice} Nothing is sent until you say yes with meme make.`,
           data: {
             ...memePlanFields({
               run,

@@ -1,4 +1,6 @@
 import type { RunKey } from "../artifact/rules.ts";
+import { parseJoke } from "../joke/rules.ts";
+import type { Joke } from "../joke/rules.ts";
 import { sha256Of } from "../keep/rules.ts";
 import {
   fieldOf,
@@ -79,6 +81,7 @@ export type Concept = {
   readonly scene: string;
   readonly size: ImageSize;
   readonly why: string | null;
+  readonly joke: Joke | null;
   readonly items: ConceptItems;
 };
 
@@ -105,7 +108,7 @@ export const textLimit = 2000;
 const madeWithLimit = 80;
 const shortValueLimit = 40;
 const sentFields = ["caption", "prompt", "size", "quality", "references"];
-const conceptFields = ["caption", "scene", "size", "why", "items"];
+const conceptFields = ["caption", "scene", "size", "why", "joke", "items"];
 const itemListFields: readonly string[] = [...memeItemLists];
 const storedReferenceFields = ["role", "sha256"];
 const resolvedStyleFields = ["rules", "imageSha256"];
@@ -271,6 +274,8 @@ export function parseConcept(raw: unknown): Parsed<Concept> {
     if (!parsedWhy.ok) return parsedWhy;
     why = parsedWhy.value;
   }
+  const joke = parseJoke(fieldOf(raw, "joke"));
+  if (!joke.ok) return joke;
   const items = parseConceptItems(fieldOf(raw, "items"));
   if (!items.ok) return items;
   return {
@@ -280,6 +285,7 @@ export function parseConcept(raw: unknown): Parsed<Concept> {
       scene: scene.value,
       size,
       why,
+      joke: joke.value,
       items: items.value,
     },
   };
@@ -323,6 +329,7 @@ type PlanDetails = {
   readonly archetypes: readonly ArchetypeRecord[];
   readonly packs: readonly PackRecord[];
   readonly items: readonly MemeItem[];
+  readonly joke?: Joke | null;
 };
 
 export function planSha256Of(
@@ -338,6 +345,9 @@ export function planSha256Of(
         archetypes: details.archetypes,
         packs: details.packs,
         items: details.items,
+        ...(details.joke !== undefined && details.joke !== null
+          ? { joke: details.joke }
+          : {}),
       }),
     ),
   );
