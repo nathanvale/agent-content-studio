@@ -403,6 +403,7 @@ describe("finished prompt and Plan output for built-in Archetypes", () => {
       },
       fingerprint: aSha256,
       cost: { kind: "estimate", usCents: 7 },
+      offLimits: { status: "not-set" },
       yesCommand: [
         "meme",
         "make",
