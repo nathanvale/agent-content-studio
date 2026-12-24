@@ -1,0 +1,286 @@
+import { describe, expect, test } from "bun:test";
+import {
+  chmodSync,
+  mkdirSync,
+  readFileSync,
+  symlinkSync,
+  writeFileSync,
+} from "node:fs";
+import { join } from "node:path";
+import beachDayPack from "../packs/beach-day@1.json" with { type: "json" };
+import { builtInPacks } from "../src/commands/settings.ts";
+import { writeSettings } from "../src/commands/setup-settings.ts";
+import { findSubjectLeak } from "./off-limits-plan.test.ts";
+import { planMeme } from "./support/meme.ts";
+import { skeleton } from "./support/skeleton.ts";
+
+const secretSubject = "zephyrwaltz";
+
+function fieldIn(value: unknown, key: string): unknown {
+  return Reflect.get(Object(value), key);
+}
+
+function writeUserSettings(stateRoot: string, raw: string): string {
+  mkdirSync(stateRoot, { recursive: true });
+  const path = join(stateRoot, "settings.json");
+  writeFileSync(path, raw);
+  return path;
+}
+
+const plainConcept = {
+  caption: "Low tide, high hopes.",
+  scene: "A crab watches a tiny puddle on a wide beach.",
+  size: "1024x1536",
+} as const;
+
+const cleanLensConcept = {
+  caption: "The picnic had too much sun. It was toast.",
+  scene: "A crab with sunburn on a towel.",
+  size: "1024x1536",
+  why: "Toast means finished and also a real slice of toast.",
+  items: { characters: ["crab"], props: ["beach-umbrella"] },
+  joke: {
+    claims: "The picnic ended early in the heat.",
+    shows: "A real slice of toast relaxing on a beach towel.",
+    target: ["situation"],
+    benign: "Nothing is harmed except an overheated picnic.",
+    wordplay: {
+      phrase: "It was toast",
+      obvious: "the picnic was finished",
+      surprise: "a real slice of toast",
+    },
+  },
+} as const;
+
+describe("off-limits states, limits, privacy, Setup preservation, and meme brief", () => {
+  test("handles missing file, missing setting, limits 100/101 and 200/201, unreadable/linked/invalid files, and Pack match with not-checked", async () => {
+    const noFile = skeleton();
+    const noFilePlan = await planMeme(noFile, plainConcept);
+    expect(fieldIn(noFilePlan.plan.data, "offLimits")).toEqual({
+      status: "not-set",
+    });
+
+    const noSetting = skeleton();
+    writeUserSettings(
+      noSetting.stateRoot,
+      JSON.stringify({ "keep-folder": "folder-1" }),
+    );
+    const noSettingPlan = await planMeme(noSetting, plainConcept);
+    expect(fieldIn(noSettingPlan.plan.data, "offLimits")).toEqual({
+      status: "not-set",
+    });
+
+    const atLimits = skeleton();
+    const subjects200 = Array.from({ length: 200 }, (_, index) =>
+      index === 0 ? "x".repeat(100) : `${secretSubject}${String(index)}`,
+    );
+    writeUserSettings(
+      atLimits.stateRoot,
+      JSON.stringify({ "off-limits": subjects200 }),
+    );
+    const atLimitsPlan = await planMeme(atLimits, plainConcept);
+    expect(fieldIn(atLimitsPlan.plan.data, "offLimits")).toEqual({
+      status: "no-match",
+    });
+    expect(
+      findSubjectLeak(secretSubject, atLimits.outputs, atLimits.stateRoot),
+    ).toEqual([]);
+    expect(atLimits.outputs.join("\n")).not.toContain("200");
+
+    const invalidCases: readonly {
+      readonly label: string;
+      readonly setup: (stateRoot: string) => void;
+    }[] = [
+      {
+        label: "bad JSON",
+        setup: (root) => {
+          writeUserSettings(root, `{"off-limits": ["${secretSubject}"`);
+        },
+      },
+      {
+        label: "non-object JSON",
+        setup: (root) => {
+          writeUserSettings(root, JSON.stringify([secretSubject]));
+        },
+      },
+      {
+        label: "wrong type string",
+        setup: (root) => {
+          writeUserSettings(
+            root,
+            JSON.stringify({ "off-limits": secretSubject }),
+          );
+        },
+      },
+      {
+        label: "empty list",
+        setup: (root) => {
+          writeUserSettings(root, JSON.stringify({ "off-limits": [] }));
+        },
+      },
+      {
+        label: "entry over 100 chars",
+        setup: (root) => {
+          writeUserSettings(
+            root,
+            JSON.stringify({
+              "off-limits": [`${secretSubject}${"a".repeat(90)}`],
+            }),
+          );
+        },
+      },
+      {
+        label: "201 entries",
+        setup: (root) => {
+          writeUserSettings(
+            root,
+            JSON.stringify({
+              "off-limits": Array.from(
+                { length: 201 },
+                (_, i) => `${secretSubject}${String(i)}`,
+              ),
+            }),
+          );
+        },
+      },
+      {
+        label: "symbolic link",
+        setup: (root) => {
+          mkdirSync(root, { recursive: true });
+          const target = join(root, "real-settings.json");
+          writeFileSync(
+            target,
+            JSON.stringify({ "off-limits": [secretSubject] }),
+          );
+          symlinkSync(target, join(root, "settings.json"));
+        },
+      },
+    ];
+
+    for (const entry of invalidCases) {
+      const studio = skeleton();
+      entry.setup(studio.stateRoot);
+      const { plan, yes } = await planMeme(studio, plainConcept);
+      const offLimits = fieldIn(plan.data, "offLimits");
+      expect(fieldIn(offLimits, "status"), entry.label).toBe("not-checked");
+      expect(plan.message, entry.label).toContain("settings.json");
+      expect(plan.message, entry.label).not.toContain(secretSubject);
+      expect(
+        findSubjectLeak(secretSubject, studio.outputs, studio.stateRoot),
+        entry.label,
+      ).toEqual([]);
+      expect(await studio.run(yes)).toMatchObject({
+        causeCode: "SUCCESS_COMPLETED",
+      });
+    }
+
+    const noPerm = skeleton();
+    const lockedPath = writeUserSettings(
+      noPerm.stateRoot,
+      JSON.stringify({ "off-limits": [secretSubject] }),
+    );
+    chmodSync(lockedPath, 0o000);
+    try {
+      const { plan } = await planMeme(noPerm, plainConcept);
+      expect(fieldIn(fieldIn(plan.data, "offLimits"), "status")).toBe(
+        "not-checked",
+      );
+      expect(plan.message).toContain("settings.json");
+      expect(
+        findSubjectLeak(secretSubject, noPerm.outputs, noPerm.stateRoot),
+      ).toEqual([]);
+    } finally {
+      chmodSync(lockedPath, 0o600);
+    }
+
+    const packAndBrokenUser = skeleton({
+      packs: builtInPacks.map((pack) =>
+        pack === beachDayPack
+          ? {
+              ...beachDayPack,
+              settings: { ...beachDayPack.settings, "off-limits": ["sunburn"] },
+            }
+          : pack,
+      ),
+    });
+    writeUserSettings(packAndBrokenUser.stateRoot, "{broken");
+    const both = await planMeme(packAndBrokenUser, cleanLensConcept, [
+      "--archetype",
+      "dry-pun",
+      "--archetype",
+      "beach-ink",
+    ]);
+    expect(fieldIn(both.plan.data, "offLimits")).toMatchObject({
+      status: "not-checked",
+      fields: ["scene"],
+    });
+    expect(both.plan.message).toContain("not checked");
+    expect(both.plan.message).toContain("scene");
+  });
+
+  test("Setup preserves off-limits untouched when writing another Setting", () => {
+    const studio = skeleton();
+    const subjects = [secretSubject, "another-private-topic"];
+    const settingsPath = writeUserSettings(
+      studio.stateRoot,
+      JSON.stringify({ "off-limits": subjects }),
+    );
+    const saved = writeSettings(
+      studio.stateRoot,
+      () => new Map([["keep-folder", "folder-123"]]),
+    );
+    expect(saved).toEqual({ kind: "saved" });
+    const parsed: unknown = JSON.parse(readFileSync(settingsPath, "utf8"));
+    expect(fieldIn(parsed, "off-limits")).toEqual(subjects);
+    expect(fieldIn(parsed, "keep-folder")).toBe("folder-123");
+  });
+
+  test("meme brief says to pass every file to one meme make plan and reports off-limits set, not-set, or not-readable", async () => {
+    const unset = skeleton();
+    const unsetBrief = await unset.run([
+      "meme",
+      "brief",
+      "--archetype",
+      "dry-wit",
+    ]);
+    expect(unsetBrief.causeCode).toBe("SUCCESS_UNCHANGED");
+    expect(unsetBrief.message).toContain("meme make plan");
+    expect(fieldIn(unsetBrief.data, "offLimits")).toEqual({
+      status: "not-set",
+    });
+
+    const withList = skeleton();
+    writeUserSettings(
+      withList.stateRoot,
+      JSON.stringify({ "off-limits": [secretSubject] }),
+    );
+    const setBrief = await withList.run([
+      "meme",
+      "brief",
+      "--archetype",
+      "dry-wit",
+    ]);
+    expect(setBrief.causeCode).toBe("SUCCESS_UNCHANGED");
+    expect(fieldIn(setBrief.data, "offLimits")).toEqual({ status: "set" });
+    expect(
+      findSubjectLeak(secretSubject, withList.outputs, withList.stateRoot),
+    ).toEqual([]);
+
+    const broken = skeleton();
+    writeUserSettings(broken.stateRoot, `{"off-limits": ["${secretSubject}"`);
+    const brokenBrief = await broken.run([
+      "meme",
+      "brief",
+      "--archetype",
+      "dry-wit",
+    ]);
+    expect(brokenBrief.causeCode).toBe("SUCCESS_UNCHANGED");
+    expect(fieldIn(fieldIn(brokenBrief.data, "offLimits"), "status")).toBe(
+      "not-readable",
+    );
+    expect(brokenBrief.message).toContain("settings.json");
+    expect(
+      findSubjectLeak(secretSubject, broken.outputs, broken.stateRoot),
+    ).toEqual([]);
+  });
+});
