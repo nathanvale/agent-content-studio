@@ -100,7 +100,6 @@ function triesFromNames(
   catalogue: Catalogue,
   asked: {
     readonly meme: RunKey;
-    readonly number: number;
     readonly run: RunKey;
     readonly artifact: MemeImageRecord | null;
   },
@@ -111,26 +110,14 @@ function triesFromNames(
 ): readonly TryEntry[] {
   const discovered = memeRunsFromNames(
     asked.meme,
-    listed.runs,
+    [...listed.runs, `${asked.run.text}.json`],
     listed.artifacts,
   );
-  const seenAsked = discovered.some(
-    (entry) => entry.run.text === asked.run.text,
-  );
-  const entries = discovered.map((entry) =>
+  return discovered.map((entry) =>
     entry.run.text === asked.run.text
       ? ownTryEntryFor(catalogue, entry, asked.artifact)
       : tryEntryFor(catalogue, entry),
   );
-  if (seenAsked) return entries;
-  return [
-    ...entries,
-    ownTryEntryFor(
-      catalogue,
-      { number: asked.number, run: asked.run, hasSavedPicture: false },
-      asked.artifact,
-    ),
-  ].toSorted((left, right) => left.number - right.number);
 }
 
 export function memeLook(wiring: Wiring, catalogue: Catalogue) {
@@ -186,7 +173,7 @@ export function memeLook(wiring: Wiring, catalogue: Catalogue) {
       }
       const tries = triesFromNames(
         catalogue,
-        { meme: parsedTry.meme, number: parsedTry.number, run, artifact },
+        { meme: parsedTry.meme, run, artifact },
         listed,
       );
       const looked = (
