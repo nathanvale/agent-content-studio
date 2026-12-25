@@ -196,6 +196,35 @@ type RunFound =
   | { readonly kind: "missing" }
   | { readonly kind: "unreadable"; readonly reason: string };
 
+export async function listMemeRunNames(catalogue: Catalogue): Promise<
+  | {
+      readonly ok: true;
+      readonly runs: readonly string[];
+      readonly artifacts: readonly string[];
+    }
+  | {
+      readonly ok: false;
+      readonly causeCode: "DOMAIN_STATE_UNREADABLE";
+      readonly message: string;
+    }
+> {
+  const runs = await catalogue.folderNames("runs");
+  if (runs.kind === "unlisted")
+    return {
+      ok: false,
+      causeCode: "DOMAIN_STATE_UNREADABLE",
+      message: `The catalogue folder ${runs.folder} under the state folder cannot be listed (${runs.code}).`,
+    };
+  const artifacts = await catalogue.folderNames("artifacts");
+  if (artifacts.kind === "unlisted")
+    return {
+      ok: false,
+      causeCode: "DOMAIN_STATE_UNREADABLE",
+      message: `The catalogue folder ${artifacts.folder} under the state folder cannot be listed (${artifacts.code}).`,
+    };
+  return { ok: true, runs: runs.names, artifacts: artifacts.names };
+}
+
 export function findRun(catalogue: Catalogue, run: RunKey): RunFound {
   const record = catalogue.run(run);
   if (record.kind !== "found") return record;

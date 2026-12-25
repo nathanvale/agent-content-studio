@@ -1,7 +1,10 @@
 import { expect } from "bun:test";
-import { writeFileSync } from "node:fs";
+import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import type { skeleton } from "./skeleton.ts";
+import { HandedInImageStudio } from "../../src/handed-in/image-studio.ts";
+import { readBytes } from "../../src/shared/read-bytes.ts";
+import { createPictureBytes } from "./picture-bytes.ts";
+import { skeleton } from "./skeleton.ts";
 
 type MemeStudio = ReturnType<typeof skeleton>;
 
@@ -82,6 +85,58 @@ export async function planPromoteMeme(studio: MemeStudio, artifact: string) {
     fingerprint: textIn(plan.data, "fingerprint"),
     yes: yesCommandIn(plan.data, "promote Plan"),
   };
+}
+
+export const handInFlags = [
+  "--made-with",
+  "a drawing app",
+  "--source-type",
+  "digitalCreation",
+] as const;
+
+export function fieldIn(value: unknown, key: string): unknown {
+  return Reflect.get(Object(value), key);
+}
+
+export function listIn(value: unknown, key: string): readonly unknown[] {
+  const found = fieldIn(value, key);
+  if (!Array.isArray(found)) throw new Error(`Expected array at ${key}.`);
+  return found;
+}
+
+export function stringListIn(value: unknown, key: string): readonly string[] {
+  return listIn(value, key).map(String);
+}
+
+export function makeHandInStudio() {
+  return skeleton({
+    imageStudioPort: (stateRoot) =>
+      new HandedInImageStudio(join(stateRoot, "hand-in"), readBytes),
+  });
+}
+
+export function samplePng(seed: number): Uint8Array {
+  return createPictureBytes({
+    width: 4,
+    height: 4,
+    colorType: 6,
+    bitDepth: 8,
+    interlace: 0,
+    seed,
+  });
+}
+
+export async function completeHandInRun(
+  studio: MemeStudio,
+  yes: readonly string[],
+  handInPath: string,
+  seed: number,
+) {
+  mkdirSync(join(studio.stateRoot, "hand-in"), { recursive: true });
+  writeFileSync(handInPath, samplePng(seed));
+  const done = await studio.run(yes);
+  expect(done.causeCode, done.message).toBe("SUCCESS_COMPLETED");
+  return done;
 }
 
 export async function promoteMeme(studio: MemeStudio, artifact: string) {

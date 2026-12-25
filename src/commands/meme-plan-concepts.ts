@@ -115,7 +115,7 @@ function recordDistinctChoice(input: {
 export function readPlanConcepts(
   conceptPaths: readonly string[],
   workingFolder: string,
-  mintRunKey: () => string,
+  mintRunKey: () => string | RunKey,
 ):
   | { readonly ok: true; readonly concepts: readonly LoadedPlanConcept[] }
   | CauseRefused<"DOMAIN_CONCEPT_UNREADABLE" | "DOMAIN_RUN_KEY_INVALID"> {
@@ -176,6 +176,7 @@ export function planConceptFields(input: {
   readonly studio: ImageStudioPort;
   readonly imageStudio: ImageRunStudio;
   readonly offLimits: OffLimitsAnswer;
+  readonly askedBy: string | null;
 }) {
   const {
     conceptPath,
@@ -187,6 +188,7 @@ export function planConceptFields(input: {
     studio,
     imageStudio,
     offLimits,
+    askedBy,
   } = input;
   const fingerprint = planSha256Of(request, imageStudio, {
     archetypes: composed.settings.archetypes,
@@ -195,6 +197,7 @@ export function planConceptFields(input: {
     joke: concept.joke,
   });
   const run = request.run.text;
+  const askedByArgs = askedBy === null ? [] : ["--asked-by", askedBy];
   if (
     studio.capabilities.kind === "hand-in" &&
     imageStudio.kind === "hand-in"
@@ -214,6 +217,7 @@ export function planConceptFields(input: {
       imageStudio.madeWith,
       "--source-type",
       imageStudio.digitalSourceType,
+      ...askedByArgs,
     ];
     return {
       ...memePlanFields({
@@ -244,6 +248,7 @@ export function planConceptFields(input: {
     run,
     "--yes",
     fingerprint,
+    ...askedByArgs,
   ];
   return {
     ...memePlanFields({

@@ -263,6 +263,26 @@ export class Catalogue {
     );
   }
 
+  async folderNames(folder: "runs" | "artifacts"): Promise<
+    | { readonly kind: "listed"; readonly names: readonly string[] }
+    | {
+        readonly kind: "unlisted";
+        readonly folder: string;
+        readonly code: string;
+      }
+  > {
+    const path = join(this.root, folder);
+    try {
+      return { kind: "listed", names: await readdir(path) };
+    } catch (error) {
+      const code: unknown = Reflect.get(Object(error), "code");
+      if (code === "ENOENT") return { kind: "listed", names: [] };
+      if (typeof code === "string")
+        return { kind: "unlisted", folder: `catalogue/${folder}`, code };
+      throw error;
+    }
+  }
+
   async list(): Promise<
     | {
         readonly kind: "listed";

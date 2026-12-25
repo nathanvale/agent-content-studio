@@ -3,6 +3,7 @@ import type { commonCauses } from "agent-cli-kernel";
 import type { stateAddon } from "agent-cli-kernel/addons/state";
 import { ArtifactKey } from "../artifact/rules.ts";
 import type { RunKey } from "../artifact/rules.ts";
+import { parseMemeRun } from "../artifact/run-numbers.ts";
 import type { MemeImageRecord } from "../catalogue/artifact-record.ts";
 import type { Catalogue } from "../catalogue/catalogue.ts";
 import { planSha256Of } from "../concept/rules.ts";
@@ -20,6 +21,7 @@ import {
   archetypeRefusedStation,
   conceptStation,
   handedInFlagsStation,
+  handedInImageStation,
   imageStudioStation,
   itemRefusedStation,
   jokeRefusedStation,
@@ -91,9 +93,10 @@ type ReadyToAsk =
       | "DOMAIN_RUN_USED"
       | "DOMAIN_RUN_LABEL_CHANGED"
       | "DOMAIN_STATE_UNREADABLE"
+      | "DOMAIN_IMAGE_EARLY"
     >;
 
-function readyToAsk(
+async function readyToAsk(
   wiring: Wiring,
   catalogue: Catalogue,
   given: {
@@ -105,7 +108,7 @@ function readyToAsk(
     readonly madeWith: string | undefined;
     readonly sourceType: string | undefined;
   },
-): ReadyToAsk {
+): Promise<ReadyToAsk> {
   const found = conceptFrom(given.run, given.concept, wiring.workingFolder);
   if (!found.ok) return found;
   const studio = adapterFor(wiring.ports.imageStudio, "image Studio");
@@ -142,17 +145,21 @@ function readyToAsk(
     requestSha256,
     conceptBytes: found.conceptBytes,
   };
-  const blocked = runBlock(catalogue, { ...next, askedBy: given.askedBy });
+  const blocked = await runBlock(catalogue, {
+    ...next,
+    askedBy: given.askedBy,
+  });
   return blocked === null
     ? { ok: true, ...next }
     : { ok: false, causeCode: blocked.causeCode, message: blocked.message };
 }
 
-function previewMessage(saved: MemeImageRecord): string {
+function previewMessage(saved: MemeImageRecord, number: number): string {
   const key = saved.key.text;
+  const tryTag = number >= 2 ? ` (try ${String(number)})` : "";
   return saved.provenance.kind === "drawn"
-    ? `Preview ${key} is ready. It cost ${String(saved.provenance.costUsCents)} US cents. Look at the picture, then run artifact promote plan ${key} to approve it.`
-    : `Preview ${key} is ready from the handed-in picture. Look at the picture, then run artifact promote plan ${key} to approve it.`;
+    ? `Preview ${key}${tryTag} is ready. It cost ${String(saved.provenance.costUsCents)} US cents. Look at the picture, then run artifact promote plan ${key} to approve it.`
+    : `Preview ${key}${tryTag} is ready from the handed-in picture. Look at the picture, then run artifact promote plan ${key} to approve it.`;
 }
 
 function unfinishedText(
@@ -233,6 +240,7 @@ export function memeMake(
       imageStudioStation(identity),
       runRecordStation(identity),
       runLabelStation(identity),
+      handedInImageStation(identity),
       stateUnreadableStation(identity),
       stepStation(identity),
       ...memeEndingStations(identity),
@@ -253,6 +261,7 @@ export function memeMake(
           | "DOMAIN_ADAPTER_MISSING"
           | "DOMAIN_RUN_USED"
           | "DOMAIN_RUN_LABEL_CHANGED"
+          | "DOMAIN_IMAGE_EARLY"
           | "DOMAIN_STATE_UNREADABLE"
           | "DOMAIN_STEP_FAILED"
           | "DOMAIN_CHANGE_HELD"
@@ -264,7 +273,7 @@ export function memeMake(
           { commandIdentity: identity, causeCode },
           { message, data: null, effects: unchangedEffects },
         );
-      const ready = readyToAsk(wiring, catalogue, {
+      const ready = await readyToAsk(wiring, catalogue, {
         run: input["--run"],
         concept: input["--concept"],
         archetype: input["--archetype"],
@@ -351,17 +360,20 @@ export function memeMake(
           },
         );
       const saved: MemeImageRecord = ending.artifact;
+      const parsedTry = parseMemeRun(run);
       return context.result(
         {
           commandIdentity: identity,
           causeCode: "SUCCESS_COMPLETED" satisfies keyof typeof commonCauses,
         },
         {
-          message: previewMessage(saved),
+          message: previewMessage(saved, parsedTry.number),
           data: {
             run: run.text,
             askedBy: saved.provenance.askedBy,
             ...artifactState(catalogue, saved),
+            meme: parsedTry.meme.text,
+            number: parsedTry.number,
           },
           transaction: proof,
           ...facts,
