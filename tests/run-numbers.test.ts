@@ -52,6 +52,20 @@ function assertSnapshotUnchanged(
   }
 }
 
+function assertCatalogueUnchanged(
+  root: string,
+  before: ReadonlyMap<string, Uint8Array>,
+): void {
+  const after = snapshotFiles(root);
+  expect([...after.keys()].toSorted()).toEqual([...before.keys()].toSorted());
+  for (const [path, bytes] of before) {
+    expect<Uint8Array>(
+      after.get(path) ?? new Uint8Array(),
+      `${path} bytes unchanged`,
+    ).toEqual(bytes);
+  }
+}
+
 describe("P1, P6, P8: numbered tries keep earlier files intact, preserve askedBy, and approve one exact try", () => {
   test("drawing Studio asks once per try under its own key, leaves try 1 unchanged, keeps askedBy, and approves try 2", async () => {
     const studio = skeleton();
@@ -268,7 +282,8 @@ describe("P2: one number belongs to one request", () => {
     const yesA = stringListIn(planA.data, "yesCommand");
     const yesB = stringListIn(planB.data, "yesCommand");
     await studio.run(yesA);
-    const snapshot = snapshotFiles(join(studio.stateRoot, "catalogue"));
+    const catalogueRoot = join(studio.stateRoot, "catalogue");
+    const snapshot = snapshotFiles(catalogueRoot);
 
     const second = await studio.run(yesB);
     expect(second).toMatchObject({
@@ -276,7 +291,7 @@ describe("P2: one number belongs to one request", () => {
       transactionState: "unchanged",
       message: textWith("--try-again"),
     });
-    assertSnapshotUnchanged(snapshot);
+    assertCatalogueUnchanged(catalogueRoot, snapshot);
   });
 });
 

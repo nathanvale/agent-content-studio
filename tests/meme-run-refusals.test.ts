@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 import {
   existsSync,
   mkdirSync,
+  readFileSync,
   rmSync,
   symlinkSync,
   writeFileSync,
@@ -57,6 +58,8 @@ describe("P4 and P5: early picture on try 2+ is refused before and inside the lo
       expect(refused.transactionState, kind).toBe("unchanged");
       expect(refused.message, kind).toContain(earlyPath);
       expect(refused.message, kind).toContain("Move");
+      expect(refused.repairAction, kind).toContain("Move");
+      expect(refused.repairAction, kind).toContain("folder that can be read");
       expect(
         existsSync(
           join(studio.stateRoot, "catalogue", "runs", `${p2.run}.json`),
@@ -109,16 +112,46 @@ describe("P4 and P5: early picture on try 2+ is refused before and inside the lo
     }
   });
 
-  test("an early file appearing after preflight is still caught inside the lock", async () => {
+  function makeGapHandInStudio() {
     let handInFolder = "";
-    let onLookReady: (() => void) | undefined;
+    let onAfterPreflight: (() => void) | undefined;
+    let capabilitiesReads = 0;
     const studio = skeleton({
       imageStudioPort: (stateRoot) => {
         handInFolder = join(stateRoot, "hand-in");
-        onLookReady?.();
-        return new HandedInImageStudio(handInFolder, readBytes);
+        const inner = new HandedInImageStudio(handInFolder, readBytes);
+        return {
+          get capabilities() {
+            if (onAfterPreflight !== undefined) {
+              capabilitiesReads += 1;
+              if (capabilitiesReads === 5) {
+                const fire = onAfterPreflight;
+                onAfterPreflight = undefined;
+                fire();
+              }
+            }
+            return inner.capabilities;
+          },
+          look: (run) => inner.look(run),
+          draw: (request, signal) => inner.draw(request, signal),
+        };
       },
     });
+    return {
+      studio,
+      get handInFolder() {
+        return handInFolder;
+      },
+      armAfterPreflight(action: () => void) {
+        capabilitiesReads = 0;
+        onAfterPreflight = action;
+      },
+    };
+  }
+
+  test("an early file appearing after preflight is still caught inside the lock", async () => {
+    const gap = makeGapHandInStudio();
+    const { studio } = gap;
     const p1 = await planMeme(studio, madeUpConcept, [...handInFlags]);
     await completeHandInRun(studio, p1.yes, textIn(p1.plan.data, "path"), 6);
 
@@ -128,19 +161,57 @@ describe("P4 and P5: early picture on try 2+ is refused before and inside the lo
       ["--try-again", p1.run, ...handInFlags],
     );
     const earlyPath = textIn(p2.plan.data, "path");
-    onLookReady = () => {
-      onLookReady = undefined;
-      queueMicrotask(() => {
-        mkdirSync(handInFolder, { recursive: true });
-        writeFileSync(earlyPath, samplePng(7));
-      });
-    };
+    let planted = false;
+    gap.armAfterPreflight(() => {
+      planted = true;
+      mkdirSync(gap.handInFolder, { recursive: true });
+      writeFileSync(earlyPath, samplePng(7));
+    });
     const refused = await studio.run(p2.yes);
+    expect(planted).toBe(true);
     expect(refused.causeCode).toBe("DOMAIN_IMAGE_EARLY");
     expect(refused.transactionState).toBe("unchanged");
     expect(
       existsSync(join(studio.stateRoot, "catalogue", "runs", `${p2.run}.json`)),
     ).toBe(false);
+  });
+
+  test("a saved picture of the Run appearing after preflight is still caught inside the lock", async () => {
+    const gap = makeGapHandInStudio();
+    const { studio } = gap;
+    const p1 = await planMeme(studio, madeUpConcept, [...handInFlags]);
+    await completeHandInRun(studio, p1.yes, textIn(p1.plan.data, "path"), 6);
+
+    const p2 = await planMeme(
+      studio,
+      { ...madeUpConcept, caption: "Late orphan picture" },
+      ["--try-again", p1.run, ...handInFlags],
+    );
+    const savedPicturePath = join(
+      studio.stateRoot,
+      "catalogue",
+      "artifacts",
+      `art-${p2.run}.preview.png`,
+    );
+    const savedBytes = samplePng(9);
+    let planted = false;
+    gap.armAfterPreflight(() => {
+      planted = true;
+      mkdirSync(join(studio.stateRoot, "catalogue", "artifacts"), {
+        recursive: true,
+      });
+      writeFileSync(savedPicturePath, savedBytes);
+    });
+    const refused = await studio.run(p2.yes);
+    expect(planted).toBe(true);
+    expect(refused.causeCode).toBe("DOMAIN_RUN_USED");
+    expect(refused.transactionState).toBe("unchanged");
+    expect(
+      existsSync(join(studio.stateRoot, "catalogue", "runs", `${p2.run}.json`)),
+    ).toBe(false);
+    expect<Uint8Array>(new Uint8Array(readFileSync(savedPicturePath))).toEqual(
+      savedBytes,
+    );
   });
 
   test("F3/F6: unreadable hand-in path (ENOTDIR) refuses with DOMAIN_IMAGE_EARLY naming path, code, and folder repair", async () => {
@@ -165,6 +236,8 @@ describe("P4 and P5: early picture on try 2+ is refused before and inside the lo
     expect(refused.message).toContain(handInDir);
     expect(refused.message).toContain("folder that can be read");
     expect(refused.message).not.toContain("Move that file away");
+    expect(refused.repairAction).toContain("Move");
+    expect(refused.repairAction).toContain("folder that can be read");
     expect(
       existsSync(join(studio.stateRoot, "catalogue", "runs", `${p2.run}.json`)),
     ).toBe(false);
