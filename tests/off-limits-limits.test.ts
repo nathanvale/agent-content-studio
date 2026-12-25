@@ -20,6 +20,32 @@ function fieldIn(value: unknown, key: string): unknown {
   return Reflect.get(Object(value), key);
 }
 
+function stripPaths(text: string, paths: readonly string[]): string {
+  const ordered = [...new Set(paths.filter((path) => path !== ""))].toSorted(
+    (left, right) => right.length - left.length,
+  );
+  let cleaned = text;
+  for (const path of ordered) cleaned = cleaned.replaceAll(path, "<path>");
+  return cleaned;
+}
+
+function offLimitsPrivacyText(
+  offLimits: unknown,
+  message: string,
+  paths: readonly string[],
+): string {
+  const answerPath = fieldIn(offLimits, "path");
+  const allPaths =
+    typeof answerPath === "string" ? [...paths, answerPath] : paths;
+  const answerText = stripPaths(JSON.stringify(offLimits), allPaths);
+  const sentences = stripPaths(message, allPaths)
+    .split(/(?<=\.)\s+/)
+    .filter((sentence) => /off-limits/i.test(sentence));
+  if (sentences.length === 0)
+    throw new Error(`Expected an off-limits sentence in: ${message}`);
+  return `${answerText}\n${sentences.join("\n")}`;
+}
+
 function writeUserSettings(stateRoot: string, raw: string): string {
   mkdirSync(stateRoot, { recursive: true });
   const path = join(stateRoot, "settings.json");
@@ -76,7 +102,7 @@ describe("off-limits states, limits, privacy, Setup preservation, and meme brief
       "No off-limits list is set, so nothing was checked against one.",
     );
 
-    const atLimits = skeleton();
+    const atLimits = skeleton({ stateFolder: "run-200" });
     const subjects200 = Array.from({ length: 200 }, (_, index) =>
       index === 0 ? "x".repeat(100) : `${secretSubject}${String(index)}`,
     );
@@ -84,17 +110,34 @@ describe("off-limits states, limits, privacy, Setup preservation, and meme brief
       atLimits.stateRoot,
       JSON.stringify({ "off-limits": subjects200 }),
     );
-    const atLimitsPlan = await planMeme(atLimits, plainConcept);
-    expect(fieldIn(atLimitsPlan.plan.data, "offLimits")).toEqual({
+    const run200Folder = join(atLimits.home, "run-200");
+    mkdirSync(run200Folder, { recursive: true });
+    const run200Concept = join(run200Folder, "concept.json");
+    writeFileSync(run200Concept, JSON.stringify(plainConcept));
+    const atLimitsPlanResult = await atLimits.run([
+      "meme",
+      "make",
+      "plan",
+      "--concept",
+      run200Concept,
+    ]);
+    expect(atLimitsPlanResult.causeCode).toBe("SUCCESS_UNCHANGED");
+    expect(fieldIn(atLimitsPlanResult.data, "offLimits")).toEqual({
       status: "no-match",
     });
-    expect(atLimitsPlan.plan.message).toContain(
+    expect(atLimitsPlanResult.message).toContain(
       "No subject on the off-limits list was found.",
     );
     expect(
       findSubjectLeak(secretSubject, atLimits.outputs, atLimits.stateRoot),
     ).toEqual([]);
-    expect(atLimits.outputs.join("\n")).not.toContain("200");
+    expect(
+      offLimitsPrivacyText(
+        fieldIn(atLimitsPlanResult.data, "offLimits"),
+        atLimitsPlanResult.message,
+        [atLimits.stateRoot, atLimits.home],
+      ),
+    ).not.toContain("200");
 
     const invalidCases: readonly {
       readonly label: string;
@@ -191,7 +234,7 @@ describe("off-limits states, limits, privacy, Setup preservation, and meme brief
     ];
 
     for (const entry of invalidCases) {
-      const studio = skeleton();
+      const studio = skeleton({ stateFolder: "run-201" });
       entry.setup(studio.stateRoot);
       const { plan, yes } = await planMeme(studio, plainConcept);
       const offLimits = fieldIn(plan.data, "offLimits");
@@ -201,7 +244,13 @@ describe("off-limits states, limits, privacy, Setup preservation, and meme brief
       expect(plan.message, entry.label).not.toContain("\ud83c\udf5e");
       expect(plan.message, entry.label).not.toContain("...");
       expect(plan.message, entry.label).not.toContain("!!!");
-      expect(plan.message, entry.label).not.toContain("201");
+      expect(
+        offLimitsPrivacyText(offLimits, plan.message, [
+          studio.stateRoot,
+          studio.home,
+        ]),
+        entry.label,
+      ).not.toContain("201");
       expect(
         findSubjectLeak(secretSubject, studio.outputs, studio.stateRoot),
         entry.label,
@@ -360,5 +409,22 @@ describe("off-limits states, limits, privacy, Setup preservation, and meme brief
     expect(packOnlyBrief.causeCode).toBe("SUCCESS_UNCHANGED");
     expect(fieldIn(packOnlyBrief.data, "offLimits")).toEqual({ status: "set" });
     expect(packOnlyBrief.message).toContain("An off-limits list is set.");
+  });
+
+  test("off-limits digit privacy check catches a planted count in the reason and ignores digits in paths", () => {
+    const run200Folder = join("workspace", "run-200");
+    const settingsPath = join(run200Folder, "settings.json");
+    const planted = offLimitsPrivacyText(
+      {
+        status: "not-checked",
+        path: settingsPath,
+        reason: "off-limits list has 201 entries",
+        fields: [],
+      },
+      `Plan: Run run-test-1 asks fake-image-studio. Off-limits list was not checked (off-limits list has 201 entries); repair ${settingsPath}. Nothing is sent.`,
+      [run200Folder],
+    );
+    expect(planted).toContain("201");
+    expect(planted).not.toContain("200");
   });
 });

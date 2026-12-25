@@ -1,7 +1,8 @@
 import { describe, expect, test } from "bun:test";
-import { writeFileSync } from "node:fs";
+import { mkdirSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import beachDayPack from "../packs/beach-day@1.json" with { type: "json" };
+import { conceptRealPath } from "../src/commands/meme-flags.ts";
 import { builtInPacks } from "../src/commands/settings.ts";
 import { skeleton } from "./support/skeleton.ts";
 
@@ -145,5 +146,128 @@ describe("multi-concept meme make plan refusal prefixes and why-only duplicates"
     expect(refused.message).toContain("same Concept.");
     expect(refused.message).toContain("1");
     expect(refused.message).toContain("3");
+  });
+
+  test("refuses two Concepts that differ only in item order or a repeated item, and accepts really different items", async () => {
+    const studio = skeleton();
+    const ordered = writeNamedConcept(studio, "ordered.json", {
+      ...sampleConcepts[0],
+      items: {
+        characters: ["crab"],
+        props: ["beach-umbrella", "sandcastle-bucket"],
+      },
+    });
+    const reversed = writeNamedConcept(studio, "reversed.json", {
+      ...sampleConcepts[0],
+      items: {
+        characters: ["crab"],
+        props: ["sandcastle-bucket", "beach-umbrella"],
+      },
+    });
+    const orderRefused = await studio.run([
+      "meme",
+      "make",
+      "plan",
+      "--concept",
+      ordered,
+      "--concept",
+      reversed,
+      "--archetype",
+      "beach-ink",
+    ]);
+    expect(orderRefused.causeCode).toBe("DOMAIN_CONCEPT_UNREADABLE");
+    expect(orderRefused.message).toContain("same Concept.");
+    expect(orderRefused.message).toContain("1");
+    expect(orderRefused.message).toContain("2");
+
+    const singleItem = writeNamedConcept(studio, "single-item.json", {
+      ...sampleConcepts[0],
+      items: {
+        characters: ["crab"],
+        props: ["beach-umbrella"],
+      },
+    });
+    const repeatedItem = writeNamedConcept(studio, "repeated-item.json", {
+      ...sampleConcepts[0],
+      items: {
+        characters: ["crab"],
+        props: ["beach-umbrella", "beach-umbrella"],
+      },
+    });
+    const repeatRefused = await studio.run([
+      "meme",
+      "make",
+      "plan",
+      "--concept",
+      singleItem,
+      "--concept",
+      repeatedItem,
+      "--archetype",
+      "beach-ink",
+    ]);
+    expect(repeatRefused.causeCode).toBe("DOMAIN_CONCEPT_UNREADABLE");
+    expect(repeatRefused.message).toContain("same Concept.");
+    expect(repeatRefused.message).toContain("1");
+    expect(repeatRefused.message).toContain("2");
+
+    const otherItem = writeNamedConcept(studio, "other-item.json", {
+      ...sampleConcepts[0],
+      items: {
+        characters: ["crab"],
+        props: ["sandcastle-bucket"],
+      },
+    });
+    const accepted = await studio.run([
+      "meme",
+      "make",
+      "plan",
+      "--concept",
+      singleItem,
+      "--concept",
+      otherItem,
+      "--archetype",
+      "beach-ink",
+    ]);
+    expect(accepted.causeCode).toBe("SUCCESS_UNCHANGED");
+  });
+
+  test("conceptRealPath refuses a missing Concept file without throwing and still detects symlink duplicates", async () => {
+    const studio = skeleton();
+    const missing = conceptRealPath("gone.json", studio.home, 2);
+    expect(missing.ok).toBe(false);
+    if (missing.ok) throw new Error("Expected refusal.");
+    expect(missing.causeCode).toBe("DOMAIN_CONCEPT_UNREADABLE");
+    expect(missing.message).toContain("Choice 2 (gone.json):");
+    expect(missing.message).toContain("Pass --concept");
+
+    const subDir = join(studio.home, "sub");
+    mkdirSync(subDir, { recursive: true });
+    const original = join(subDir, "orig.json");
+    writeFileSync(original, JSON.stringify(sampleConcepts[0]));
+    const linkedDir = join(studio.home, "linked-sub");
+    symlinkSync(subDir, linkedDir);
+    const linked = join(linkedDir, "orig.json");
+    const firstReal = conceptRealPath(original, studio.home, 1);
+    const secondReal = conceptRealPath(linked, studio.home, 2);
+    expect(firstReal.ok).toBe(true);
+    expect(secondReal.ok).toBe(true);
+    if (!firstReal.ok || !secondReal.ok) throw new Error("Expected real path.");
+    expect(firstReal.path).toBe(secondReal.path);
+
+    const sameViaLink = await studio.run([
+      "meme",
+      "make",
+      "plan",
+      "--concept",
+      original,
+      "--concept",
+      linked,
+      "--archetype",
+      "beach-ink",
+    ]);
+    expect(sameViaLink.causeCode).toBe("DOMAIN_CONCEPT_UNREADABLE");
+    expect(sameViaLink.message).toContain("same Concept file");
+    expect(sameViaLink.message).toContain("1");
+    expect(sameViaLink.message).toContain("2");
   });
 });
