@@ -4,7 +4,7 @@ import { handoff, repairAction, words } from "./stations.ts";
 
 export function conceptStation<const I extends string>(identity: I) {
   const repair =
-    "Pass --concept with the path of a readable JSON file that holds only a caption, a scene, a size and, if you like, why it is funny and items.";
+    "Pass --concept with the path of a readable JSON file that holds only a caption, a scene, a size and, if you like, why it is funny, items and joke (a Lens needs joke).";
   return station(causes, {
     ...words(
       identity,
@@ -34,6 +34,24 @@ export function archetypeRefusedStation<const I extends string>(identity: I) {
   });
 }
 
+export function briefArchetypeRefusedStation<const I extends string>(
+  identity: I,
+) {
+  const repair =
+    "Run archetype list to see available Archetypes, then pass --archetype with one or more valid Archetypes (including one with a delivery Lens).";
+  return station(causes, {
+    ...words(
+      identity,
+      "DOMAIN_ARCHETYPE_INVALID",
+      "The chosen Archetype is unknown, broken, is a Plain Archetype, or has no delivery Lens.",
+      repair,
+    ),
+    commandIdentity: identity,
+    causeCode: "DOMAIN_ARCHETYPE_INVALID",
+    guidance: repairAction(repair),
+  });
+}
+
 export function itemRefusedStation<const I extends string>(identity: I) {
   const repair =
     "Run archetype list to check the Archetype's items, keep at most 4 reference images, and keep the finished prompt at most 2000 characters.";
@@ -46,6 +64,22 @@ export function itemRefusedStation<const I extends string>(identity: I) {
     ),
     commandIdentity: identity,
     causeCode: "DOMAIN_ITEM_INVALID",
+    guidance: repairAction(repair),
+  });
+}
+
+export function jokeRefusedStation<const I extends string>(identity: I) {
+  const repair =
+    "Run meme brief with the chosen Archetypes, update the Concept's caption and joke fields to fit the Lens rules, then run this command again.";
+  return station(causes, {
+    ...words(
+      identity,
+      "DOMAIN_JOKE_INVALID",
+      "The Concept does not meet the composed Lens rules.",
+      repair,
+    ),
+    commandIdentity: identity,
+    causeCode: "DOMAIN_JOKE_INVALID",
     guidance: repairAction(repair),
   });
 }

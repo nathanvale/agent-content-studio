@@ -1,5 +1,5 @@
 import { ArtifactKey, requestKeyFor } from "../artifact/rules.ts";
-import type { ResolvedMeme } from "../archetype/rules.ts";
+import type { ResolvedMeme } from "../archetype/compose.ts";
 import type { MemeImageRecord } from "../catalogue/artifact-record.ts";
 import type { RunRecord } from "../catalogue/run-record.ts";
 import type { Catalogue } from "../catalogue/catalogue.ts";

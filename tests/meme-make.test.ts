@@ -34,6 +34,8 @@ describe("a written Concept becomes an approved, kept picture with no terminal",
       style: null,
       items: [],
       references: [],
+      joke: null,
+      why: null,
       request: {
         run: "run-test-1",
         caption: madeUpConcept.caption,
@@ -192,6 +194,7 @@ describe("a yes starts only the request it was given for", () => {
       ...madeUpConcept,
       caption: "High tide",
       why: null,
+      joke: null,
       items: { characters: [], props: [], places: [] },
     };
     writeConcept(studio, {
@@ -345,7 +348,9 @@ test("why it is funny is kept with the Concept, and is in neither the request no
     ...madeUpConcept,
     why,
   });
-  expect(JSON.stringify(plan.data)).not.toContain(why);
+  expect(
+    JSON.stringify(Reflect.get(Object(plan.data), "request")),
+  ).not.toContain(why);
   const reworded = "A crab needs no umbrella";
   writeConcept(studio, { ...madeUpConcept, why: reworded });
   expect(await studio.run(yes)).toMatchObject({
@@ -410,12 +415,12 @@ test("a Concept that still says picture is refused with a repair that names scen
   const path = writeConcept(studio, { ...rest, picture: scene });
   const refused = await studio.run(["meme", "make", "plan", "--concept", path]);
   expect(refused.message).toBe(
-    'The Concept has a field this release does not know. Write the Concept as one JSON object with only these fields: "caption" and "scene" (what the picture shows), each text of 1 to 2000 characters, and "size", one of 1024x1024, 1024x1536, 1536x1024. It may also hold "why" (text of the same length that is never sent) and "items" (an object with optional "characters", "props" and "places" lists of Merge keys).',
+    'The Concept has a field this release does not know. Write the Concept as one JSON object with only these fields: "caption" and "scene" (what the picture shows), each text of 1 to 2000 characters, and "size", one of 1024x1024, 1024x1536, 1536x1024. It may also hold "why" (text of the same length that is never sent), "items" (an object with optional "characters", "props" and "places" lists of Merge keys) and "joke" (a Lens needs it).',
   );
   expect(refused).toMatchObject({
     causeCode: "DOMAIN_CONCEPT_UNREADABLE",
     repairAction:
-      "Pass --concept with the path of a readable JSON file that holds only a caption, a scene, a size and, if you like, why it is funny and items.",
+      "Pass --concept with the path of a readable JSON file that holds only a caption, a scene, a size and, if you like, why it is funny, items and joke (a Lens needs joke).",
   });
 });
 

@@ -24,7 +24,7 @@ const conceptFlag = {
   name: "--concept",
   aliases: [],
   summary:
-    "The Concept file: JSON with a caption, a scene (what the picture shows), a size, and optionally why it is funny, which is kept and never sent.",
+    "The Concept file: JSON with a caption, a scene (what the picture shows), a size, and optionally items, joke (a Lens needs it) and why it is funny (kept and never sent).",
   required: true,
   repeatable: false,
   value: fileText,
@@ -99,9 +99,19 @@ const archetypeFlag = {
   name: "--archetype",
   aliases: [],
   summary:
-    "The built-in Archetype name to compose style and items from (not name@version). Leave out to make a meme with no style.",
+    "Built-in Archetype name to compose Lenses, style and items from (repeatable; not name@version). Leave out to make a meme with no style or Lens.",
   required: false,
-  repeatable: false,
+  repeatable: true,
+  value: { ...fileText, maxLength: 64 },
+} as const;
+
+export const briefArchetypeFlag = {
+  name: "--archetype",
+  aliases: [],
+  summary:
+    "Built-in Archetype name to include in the Joke brief (repeatable; at least one must hold a delivery Lens).",
+  required: true,
+  repeatable: true,
   value: { ...fileText, maxLength: 64 },
 } as const;
 

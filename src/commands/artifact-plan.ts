@@ -163,6 +163,7 @@ export function artifactPromotePlan(wiring: Wiring, catalogue: Catalogue) {
               image: meme.imagePath,
               caption: meme.concept.caption,
               scene: meme.concept.scene,
+              joke: meme.concept.joke,
               why: meme.concept.why,
               references: meme.references,
               provenance: preview.provenance,

@@ -1,5 +1,8 @@
 import type { RunKey } from "../artifact/rules.ts";
+import { parseJoke } from "../joke/rules.ts";
+import type { Joke } from "../joke/rules.ts";
 import { sha256Of } from "../keep/rules.ts";
+import { refusedValueOf } from "../lens/rules.ts";
 import {
   fieldOf,
   itemTextLimit,
@@ -79,6 +82,7 @@ export type Concept = {
   readonly scene: string;
   readonly size: ImageSize;
   readonly why: string | null;
+  readonly joke: Joke | null;
   readonly items: ConceptItems;
 };
 
@@ -103,9 +107,8 @@ export const runLabel = "^[a-z0-9][a-z0-9-]{0,31}$";
 
 export const textLimit = 2000;
 const madeWithLimit = 80;
-const shortValueLimit = 40;
 const sentFields = ["caption", "prompt", "size", "quality", "references"];
-const conceptFields = ["caption", "scene", "size", "why", "items"];
+const conceptFields = ["caption", "scene", "size", "why", "joke", "items"];
 const itemListFields: readonly string[] = [...memeItemLists];
 const storedReferenceFields = ["role", "sha256"];
 const resolvedStyleFields = ["rules", "imageSha256"];
@@ -117,7 +120,7 @@ function refuse(cause: string): Refused {
   return {
     ok: false,
     cause: `The Concept ${cause}`,
-    repair: `Write the Concept as one JSON object with only these fields: "caption" and "scene" (what the picture shows), each text of 1 to ${String(textLimit)} characters, and "size", one of ${imageSizes.join(", ")}. It may also hold "why" (text of the same length that is never sent) and "items" (an object with optional "characters", "props" and "places" lists of Merge keys).`,
+    repair: `Write the Concept as one JSON object with only these fields: "caption" and "scene" (what the picture shows), each text of 1 to ${String(textLimit)} characters, and "size", one of ${imageSizes.join(", ")}. It may also hold "why" (text of the same length that is never sent), "items" (an object with optional "characters", "props" and "places" lists of Merge keys) and "joke" (a Lens needs it).`,
   };
 }
 
@@ -188,13 +191,6 @@ export function imageRunStudioChanged(
   return true;
 }
 
-function shortValueOf(value: unknown): string {
-  const serialized = JSON.stringify(value) ?? "undefined";
-  return serialized.length <= shortValueLimit
-    ? serialized
-    : `${serialized.slice(0, shortValueLimit)}...`;
-}
-
 function parseConceptText(
   value: unknown,
   field: "caption" | "scene" | "why",
@@ -224,7 +220,7 @@ function parseItemKeys(
     const key = packNameOf(entry);
     if (key === undefined)
       return refuse(
-        `has an invalid Merge key ${shortValueOf(entry)} in items.${list}`,
+        `has an invalid Merge key ${refusedValueOf(entry)} in items.${list}`,
       );
     keys.push(key);
   }
@@ -271,6 +267,8 @@ export function parseConcept(raw: unknown): Parsed<Concept> {
     if (!parsedWhy.ok) return parsedWhy;
     why = parsedWhy.value;
   }
+  const joke = parseJoke(fieldOf(raw, "joke"));
+  if (!joke.ok) return joke;
   const items = parseConceptItems(fieldOf(raw, "items"));
   if (!items.ok) return items;
   return {
@@ -280,6 +278,7 @@ export function parseConcept(raw: unknown): Parsed<Concept> {
       scene: scene.value,
       size,
       why,
+      joke: joke.value,
       items: items.value,
     },
   };
@@ -323,6 +322,7 @@ type PlanDetails = {
   readonly archetypes: readonly ArchetypeRecord[];
   readonly packs: readonly PackRecord[];
   readonly items: readonly MemeItem[];
+  readonly joke?: Joke | null;
 };
 
 export function planSha256Of(
@@ -338,6 +338,9 @@ export function planSha256Of(
         archetypes: details.archetypes,
         packs: details.packs,
         items: details.items,
+        ...(details.joke !== undefined && details.joke !== null
+          ? { joke: details.joke }
+          : {}),
       }),
     ),
   );

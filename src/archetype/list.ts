@@ -1,12 +1,25 @@
+import type { Lens } from "../lens/rules.ts";
 import { fieldOf, memeItemLists } from "../pack/rules.ts";
 import type { MemeItemList, PackReference } from "../pack/rules.ts";
-import { parseArchetype, plainArchetypeOf, resolveArchetype } from "./rules.ts";
+import {
+  byText,
+  parseArchetype,
+  plainArchetypeOf,
+  resolveArchetypes,
+} from "./rules.ts";
 import type { ResolvedArchetype } from "./rules.ts";
 
 type ComposedPackEntry = {
   readonly reference: PackReference;
   readonly version: number;
   readonly sha256: string;
+};
+
+type ArchetypeLensSummary = {
+  readonly slot: Lens["slot"];
+  readonly pack: PackReference;
+  readonly book: string;
+  readonly author: string;
 };
 
 type ArchetypeItemSummary = {
@@ -22,7 +35,8 @@ type ArchetypeListing = {
   readonly version: number;
   readonly about: string;
   readonly packs: readonly ComposedPackEntry[];
-  readonly style: { readonly rules: string; readonly hasImage: true };
+  readonly style: { readonly rules: string; readonly hasImage: true } | null;
+  readonly lenses: readonly ArchetypeLensSummary[];
   readonly items: readonly ArchetypeItemSummary[];
 };
 
@@ -32,21 +46,17 @@ type BrokenArchetype = {
   readonly repair: string;
 };
 
-function compareText(left: string, right: string): number {
-  return left < right ? -1 : left > right ? 1 : 0;
-}
-
 function rawArchetypeNameOf(raw: unknown): string {
   const name = fieldOf(raw, "name");
   return typeof name === "string" && name.trim() !== "" ? name : "(unnamed)";
 }
 
-function summarizeArchetypeItems(
+export function archetypeItemsOf(
   composed: ResolvedArchetype,
 ): readonly ArchetypeItemSummary[] {
   const items: ArchetypeItemSummary[] = [];
   for (const list of memeItemLists) {
-    const keys = [...composed.items[list].keys()].toSorted(compareText);
+    const keys = [...composed.items[list].keys()].toSorted(byText);
     for (const key of keys) {
       const entry = composed.items[list].get(key);
       if (entry !== undefined)
@@ -60,6 +70,31 @@ function summarizeArchetypeItems(
     }
   }
   return items;
+}
+
+function summarizeLenses(
+  composed: ResolvedArchetype,
+): readonly ArchetypeLensSummary[] {
+  const lenses: ArchetypeLensSummary[] = [];
+  if (composed.lenses.delivery !== null) {
+    const { pack, lens } = composed.lenses.delivery;
+    lenses.push({
+      slot: lens.slot,
+      pack,
+      book: lens.source.book,
+      author: lens.source.author,
+    });
+  }
+  if (composed.lenses.trick !== null) {
+    const { pack, lens } = composed.lenses.trick;
+    lenses.push({
+      slot: lens.slot,
+      pack,
+      book: lens.source.book,
+      author: lens.source.author,
+    });
+  }
+  return lenses;
 }
 
 export function inspectArchetypes(
@@ -83,7 +118,7 @@ export function inspectArchetypes(
       });
       continue;
     }
-    const composed = resolveArchetype(parsed.value, rawPacks);
+    const composed = resolveArchetypes([parsed.value], rawPacks);
     if (!composed.ok) {
       broken.push({
         name: parsed.value.name,
@@ -101,16 +136,18 @@ export function inspectArchetypes(
         version: pack.version,
         sha256: pack.sha256,
       })),
-      style: { rules: composed.value.style.rules, hasImage: true },
-      items: summarizeArchetypeItems(composed.value),
+      style:
+        composed.value.style === null
+          ? null
+          : { rules: composed.value.style.rules, hasImage: true },
+      lenses: summarizeLenses(composed.value),
+      items: archetypeItemsOf(composed.value),
     });
   }
   return {
     archetypes: archetypes.toSorted((left, right) =>
-      compareText(left.name, right.name),
+      byText(left.name, right.name),
     ),
-    broken: broken.toSorted((left, right) =>
-      compareText(left.name, right.name),
-    ),
+    broken: broken.toSorted((left, right) => byText(left.name, right.name)),
   };
 }

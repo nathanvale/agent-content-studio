@@ -1,14 +1,17 @@
 import { join, resolve } from "node:path";
 import type { RunKey } from "../artifact/rules.ts";
+import { resolveMeme } from "../archetype/compose.ts";
+import type { PlanImage, ResolvedMeme } from "../archetype/compose.ts";
 import {
+  byText,
   findArchetypeByName,
-  resolveArchetype,
-  resolveMeme,
+  resolveArchetypes,
 } from "../archetype/rules.ts";
 import type {
+  Archetype,
+  ArchetypeFindKind,
   ArchetypeRefused,
-  PlanImage,
-  ResolvedMeme,
+  ResolvedArchetype,
 } from "../archetype/rules.ts";
 import { requestFor } from "../concept/rules.ts";
 import type {
@@ -42,9 +45,12 @@ type ResolvedMemePlan = {
 type MemeComposeCause =
   | "DOMAIN_ARCHETYPE_INVALID"
   | "DOMAIN_PACK_UNREADABLE"
-  | "DOMAIN_ITEM_INVALID";
+  | "DOMAIN_ITEM_INVALID"
+  | "DOMAIN_JOKE_INVALID";
 
-function causeOf(kind: ArchetypeRefused["kind"]): MemeComposeCause {
+function archetypeComposeCause(
+  kind: ArchetypeRefused["kind"],
+): MemeComposeCause {
   switch (kind) {
     case "archetype":
       return "DOMAIN_ARCHETYPE_INVALID";
@@ -52,11 +58,62 @@ function causeOf(kind: ArchetypeRefused["kind"]): MemeComposeCause {
       return "DOMAIN_PACK_UNREADABLE";
     case "item":
       return "DOMAIN_ITEM_INVALID";
+    case "joke":
+      return "DOMAIN_JOKE_INVALID";
     default: {
       const unhandled: never = kind;
       return unhandled;
     }
   }
+}
+
+export function archetypeNamesOf(
+  names: readonly string[] | undefined,
+): readonly string[] {
+  if (names === undefined || names.length === 0) return [];
+  return [...new Set(names)].toSorted(byText);
+}
+
+export function resolveArchetypeNames(
+  wiring: Pick<Wiring, "archetypes" | "packs">,
+  names: readonly string[],
+  kind: ArchetypeFindKind = "optional",
+):
+  | { readonly ok: true; readonly composed: ResolvedArchetype }
+  | CauseRefused<"DOMAIN_ARCHETYPE_INVALID" | "DOMAIN_PACK_UNREADABLE"> {
+  const uniqueNames = archetypeNamesOf(names);
+  const loaded: Archetype[] = [];
+  for (const name of uniqueNames) {
+    const found = findArchetypeByName(name, wiring.archetypes, kind);
+    if (!found.ok)
+      return {
+        ok: false,
+        causeCode:
+          found.kind === "pack"
+            ? "DOMAIN_PACK_UNREADABLE"
+            : "DOMAIN_ARCHETYPE_INVALID",
+        message: `${found.cause}. ${found.repair}`,
+      };
+    loaded.push(found.value);
+  }
+  const [first, ...rest] = loaded;
+  if (first === undefined)
+    return {
+      ok: false,
+      causeCode: "DOMAIN_ARCHETYPE_INVALID",
+      message: "No Archetype was given. Pass at least one --archetype.",
+    };
+  const built = resolveArchetypes([first, ...rest], wiring.packs);
+  if (!built.ok)
+    return {
+      ok: false,
+      causeCode:
+        built.kind === "pack"
+          ? "DOMAIN_PACK_UNREADABLE"
+          : "DOMAIN_ARCHETYPE_INVALID",
+      message: `${built.cause}. ${built.repair}`,
+    };
+  return { ok: true, composed: built.value };
 }
 
 function readOneReferenceImage(
@@ -133,31 +190,25 @@ export function resolveMemePlan(
   wiring: Pick<Wiring, "archetypes" | "packs" | "packsFolder">,
   run: RunKey,
   concept: Concept,
-  archetypeName: string | undefined,
+  archetypeNames: readonly string[] | undefined,
 ): ResolvedMemePlan | CauseRefused<MemeComposeCause> {
-  let composedArchetype = null;
-  if (archetypeName !== undefined) {
-    const found = findArchetypeByName(archetypeName, wiring.archetypes);
-    if (!found.ok)
-      return {
-        ok: false,
-        causeCode: causeOf(found.kind),
-        message: `${found.cause}. ${found.repair}`,
-      };
-    const built = resolveArchetype(found.value, wiring.packs);
-    if (!built.ok)
-      return {
-        ok: false,
-        causeCode: causeOf(built.kind),
-        message: `${built.cause}. ${built.repair}`,
-      };
-    composedArchetype = built.value;
+  const uniqueNames = archetypeNamesOf(archetypeNames);
+  let composedArchetype: ResolvedArchetype | null = null;
+  if (uniqueNames.length > 0) {
+    const built = resolveArchetypeNames(wiring, uniqueNames);
+    if (!built.ok) return built;
+    composedArchetype = built.composed;
   }
-  const composed = resolveMeme(composedArchetype, concept);
+  const composed = resolveMeme(
+    composedArchetype,
+    concept,
+    wiring.archetypes,
+    wiring.packs,
+  );
   if (!composed.ok)
     return {
       ok: false,
-      causeCode: causeOf(composed.kind),
+      causeCode: archetypeComposeCause(composed.kind),
       message: `${composed.cause}. ${composed.repair}`,
     };
   const references: ImageReference[] = [];
@@ -201,6 +252,8 @@ export function memePlanFields(input: {
     style: input.composed.style,
     items: input.composed.items,
     references: input.referenceViews,
+    joke: input.concept.joke,
+    why: input.concept.why,
     fingerprint: input.fingerprint,
     yesCommand: input.yesCommand,
   };

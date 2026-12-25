@@ -1,0 +1,6 @@
+{
+  "name": "dry-pun",
+  "version": 1,
+  "about": "Dry wit with one phrase that has two meanings.",
+  "packs": ["dry-wit@1", "pun@1"]
+}
