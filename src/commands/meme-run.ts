@@ -1,10 +1,14 @@
+import { lstatSync } from "node:fs";
 import { ArtifactKey, requestKeyFor } from "../artifact/rules.ts";
+import type { RunKey } from "../artifact/rules.ts";
+import { parseMemeRun } from "../artifact/meme-runs.ts";
 import type { ResolvedMeme } from "../archetype/compose.ts";
 import type { MemeImageRecord } from "../catalogue/artifact-record.ts";
 import type { RunRecord } from "../catalogue/run-record.ts";
 import type { Catalogue } from "../catalogue/catalogue.ts";
 import { imageRunStudioChanged, storedReferencesOf } from "../concept/rules.ts";
 import type { ImageRequest, ImageRunStudio } from "../concept/rules.ts";
+import { handedInPathFor } from "../handed-in/image-studio.ts";
 import { sha256Of } from "../keep/rules.ts";
 import type { ImageResult, ImageStudioPort } from "../shared/ports.ts";
 import { completedFrom } from "./change-ending.ts";
@@ -30,7 +34,8 @@ type RunRefused = {
   readonly causeCode:
     | "DOMAIN_RUN_USED"
     | "DOMAIN_RUN_LABEL_CHANGED"
-    | "DOMAIN_STATE_UNREADABLE";
+    | "DOMAIN_STATE_UNREADABLE"
+    | "DOMAIN_IMAGE_EARLY";
   readonly message: string;
 };
 
@@ -92,6 +97,32 @@ function blockFoundRun(
       };
 }
 
+function earlyPictureBlock(
+  folder: string,
+  run: RunKey,
+  number: number,
+): RunRefused | null {
+  const expectedPath = handedInPathFor(folder, run);
+  try {
+    lstatSync(expectedPath);
+    return {
+      kind: "refused",
+      causeCode: "DOMAIN_IMAGE_EARLY",
+      message: `A file is already at ${expectedPath} before try ${String(number)} started. Move that file away, run the same meme make command once, then save the picture.`,
+    };
+  } catch (error) {
+    const code: unknown = Reflect.get(Object(error), "code");
+    if (code === "ENOENT") return null;
+    if (typeof code === "string")
+      return {
+        kind: "refused",
+        causeCode: "DOMAIN_IMAGE_EARLY",
+        message: `The hand-in path ${expectedPath} could not be checked (${code}) before try ${String(number)} started. Move that file away, run the same meme make command once, then save the picture.`,
+      };
+    throw error;
+  }
+}
+
 export function runBlock(
   catalogue: Catalogue,
   given: Pick<
@@ -100,11 +131,16 @@ export function runBlock(
   >,
 ): RunRefused | null {
   const { run } = given.request;
+  const parsedTry = parseMemeRun(run);
   const note = commandNote(given.studio);
+  const tryAgainNote =
+    parsedTry.number >= 2
+      ? ` Run meme make plan --try-again ${parsedTry.meme.text} to plan a new try.`
+      : "";
   const used = (message: string): RunRefused => ({
     kind: "refused",
     causeCode: "DOMAIN_RUN_USED",
-    message: `${message}${note}`,
+    message: `${message}${note}${tryAgainNote}`,
   });
   const found = findRun(catalogue, run);
   switch (found.kind) {
@@ -115,11 +151,19 @@ export function runBlock(
         message: found.reason,
       };
     case "missing":
-      return catalogue.job(requestKeyFor(run.text, "preview")).kind ===
-        "missing" &&
-        catalogue.artifact(ArtifactKey.forRun(run)).kind === "missing"
-        ? null
-        : used(`Run ${run.text} belongs to another kind of Artifact.`);
+      if (
+        catalogue.job(requestKeyFor(run.text, "preview")).kind !== "missing" ||
+        catalogue.artifact(ArtifactKey.forRun(run)).kind !== "missing"
+      )
+        return used(`Run ${run.text} belongs to another kind of Artifact.`);
+      return parsedTry.number >= 2 &&
+        given.studio.capabilities.kind === "hand-in"
+        ? earlyPictureBlock(
+            given.studio.capabilities.folder,
+            run,
+            parsedTry.number,
+          )
+        : null;
     case "found":
       return blockFoundRun(found, given, used, note);
     default: {

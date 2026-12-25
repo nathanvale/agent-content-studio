@@ -127,11 +127,22 @@ export const briefArchetypeFlag = {
   value: { ...fileText, maxLength: 64 },
 } as const;
 
+const tryAgainFlag = {
+  name: "--try-again",
+  aliases: [],
+  summary:
+    "Run key of any try of an existing meme to plan a new try for (takes one --concept).",
+  required: false,
+  repeatable: false,
+  value: runText,
+} as const;
+
 export const memePlanFlags = [
   planConceptFlag,
   archetypeFlag,
   madeWithFlag,
   sourceTypeFlag,
+  tryAgainFlag,
 ] as const;
 
 export const memeMakeFlags = [

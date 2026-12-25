@@ -3,6 +3,7 @@ import type { commonCauses } from "agent-cli-kernel";
 import type { stateAddon } from "agent-cli-kernel/addons/state";
 import { ArtifactKey } from "../artifact/rules.ts";
 import type { RunKey } from "../artifact/rules.ts";
+import { parseMemeRun } from "../artifact/meme-runs.ts";
 import type { MemeImageRecord } from "../catalogue/artifact-record.ts";
 import type { Catalogue } from "../catalogue/catalogue.ts";
 import { planSha256Of } from "../concept/rules.ts";
@@ -20,6 +21,7 @@ import {
   archetypeRefusedStation,
   conceptStation,
   handedInFlagsStation,
+  handedInImageStation,
   imageStudioStation,
   itemRefusedStation,
   jokeRefusedStation,
@@ -91,6 +93,7 @@ type ReadyToAsk =
       | "DOMAIN_RUN_USED"
       | "DOMAIN_RUN_LABEL_CHANGED"
       | "DOMAIN_STATE_UNREADABLE"
+      | "DOMAIN_IMAGE_EARLY"
     >;
 
 function readyToAsk(
@@ -148,11 +151,12 @@ function readyToAsk(
     : { ok: false, causeCode: blocked.causeCode, message: blocked.message };
 }
 
-function previewMessage(saved: MemeImageRecord): string {
+function previewMessage(saved: MemeImageRecord, number: number): string {
   const key = saved.key.text;
+  const tryTag = number >= 2 ? ` (try ${String(number)})` : "";
   return saved.provenance.kind === "drawn"
-    ? `Preview ${key} is ready. It cost ${String(saved.provenance.costUsCents)} US cents. Look at the picture, then run artifact promote plan ${key} to approve it.`
-    : `Preview ${key} is ready from the handed-in picture. Look at the picture, then run artifact promote plan ${key} to approve it.`;
+    ? `Preview ${key}${tryTag} is ready. It cost ${String(saved.provenance.costUsCents)} US cents. Look at the picture, then run artifact promote plan ${key} to approve it.`
+    : `Preview ${key}${tryTag} is ready from the handed-in picture. Look at the picture, then run artifact promote plan ${key} to approve it.`;
 }
 
 function unfinishedText(
@@ -233,6 +237,7 @@ export function memeMake(
       imageStudioStation(identity),
       runRecordStation(identity),
       runLabelStation(identity),
+      handedInImageStation(identity),
       stateUnreadableStation(identity),
       stepStation(identity),
       ...memeEndingStations(identity),
@@ -253,6 +258,7 @@ export function memeMake(
           | "DOMAIN_ADAPTER_MISSING"
           | "DOMAIN_RUN_USED"
           | "DOMAIN_RUN_LABEL_CHANGED"
+          | "DOMAIN_IMAGE_EARLY"
           | "DOMAIN_STATE_UNREADABLE"
           | "DOMAIN_STEP_FAILED"
           | "DOMAIN_CHANGE_HELD"
@@ -351,17 +357,20 @@ export function memeMake(
           },
         );
       const saved: MemeImageRecord = ending.artifact;
+      const parsedTry = parseMemeRun(run);
       return context.result(
         {
           commandIdentity: identity,
           causeCode: "SUCCESS_COMPLETED" satisfies keyof typeof commonCauses,
         },
         {
-          message: previewMessage(saved),
+          message: previewMessage(saved, parsedTry.number),
           data: {
             run: run.text,
             askedBy: saved.provenance.askedBy,
             ...artifactState(catalogue, saved),
+            meme: parsedTry.meme.text,
+            number: parsedTry.number,
           },
           transaction: proof,
           ...facts,

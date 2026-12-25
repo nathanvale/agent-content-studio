@@ -3,11 +3,22 @@ import type { commonCauses } from "agent-cli-kernel";
 import type { LensCheckKind } from "../archetype/compose.ts";
 import { styleArchetypesIn } from "../archetype/rules.ts";
 import {
+  nextRunNumber,
+  parseMemeRun,
+  memeRunKeyFor,
+} from "../artifact/meme-runs.ts";
+import type { Catalogue } from "../catalogue/catalogue.ts";
+import type { ImageStudioPort } from "../shared/ports.ts";
+import {
   checkConceptOffLimits,
   offLimitsMessageFor,
 } from "../off-limits/rules.ts";
 import { archetypeNamesOf, resolveMemePlan } from "./meme-archetype.ts";
-import { memePlanFlags, resolveImageRunStudio } from "./meme-flags.ts";
+import {
+  memePlanFlags,
+  memeRunFrom,
+  resolveImageRunStudio,
+} from "./meme-flags.ts";
 import {
   planConceptFields,
   planConceptMessage,
@@ -15,6 +26,7 @@ import {
   readPlanConcepts,
 } from "./meme-plan-concepts.ts";
 import type { MemePlanEntry } from "./meme-plan-concepts.ts";
+import { listMemeRunNames } from "./meme-state.ts";
 import {
   archetypeRefusedStation,
   conceptStation,
@@ -23,13 +35,125 @@ import {
   itemRefusedStation,
   jokeRefusedStation,
   memeRunStation,
+  runUnknownStation,
 } from "./meme-stations.ts";
 import { readStateOffLimits } from "./off-limits-settings.ts";
 import { adapterFor } from "./preflight.ts";
-import { packStation, unchangedStation } from "./stations.ts";
+import type { CauseRefused } from "./preflight.ts";
+import {
+  packStation,
+  stateUnreadableStation,
+  unchangedStation,
+} from "./stations.ts";
 import type { Wiring } from "./wiring.ts";
 
 const identity = "agent-content-studio.meme-make-plan";
+
+type TryAgainPlan = {
+  readonly nextRun: string;
+  readonly askedBy: string;
+  readonly tryAgain: {
+    readonly meme: string;
+    readonly number: number;
+    readonly from: string;
+  };
+};
+
+async function resolveTryAgain(
+  catalogue: Catalogue,
+  rawFrom: string,
+  conceptCount: number,
+): Promise<
+  | { readonly ok: true; readonly value: TryAgainPlan }
+  | CauseRefused<
+      | "DOMAIN_CONCEPT_UNREADABLE"
+      | "DOMAIN_RUN_KEY_INVALID"
+      | "DOMAIN_RUN_UNKNOWN"
+      | "DOMAIN_STATE_UNREADABLE"
+    >
+> {
+  if (conceptCount !== 1)
+    return {
+      ok: false,
+      causeCode: "DOMAIN_CONCEPT_UNREADABLE",
+      message: `--try-again takes exactly one --concept (got ${String(conceptCount)}).`,
+    };
+  const parsed = memeRunFrom(rawFrom);
+  if (!parsed.ok) return parsed;
+  const fromRun = parsed.run;
+  const record = catalogue.run(fromRun);
+  if (record.kind === "missing")
+    return {
+      ok: false,
+      causeCode: "DOMAIN_RUN_UNKNOWN",
+      message: `No meme Run ${fromRun.text} is in user state.`,
+    };
+  if (record.kind === "unreadable")
+    return {
+      ok: false,
+      causeCode: "DOMAIN_STATE_UNREADABLE",
+      message: record.reason,
+    };
+  const listed = await listMemeRunNames(catalogue);
+  if (!listed.ok) return listed;
+  const fromTry = parseMemeRun(fromRun);
+  const number = nextRunNumber(
+    fromTry.meme,
+    listed.runs,
+    listed.artifacts,
+    fromTry.number,
+  );
+  const nextKey = memeRunKeyFor(fromTry.meme, number);
+  if (!nextKey.ok)
+    return {
+      ok: false,
+      causeCode: "DOMAIN_RUN_KEY_INVALID",
+      message: `${nextKey.cause}. ${nextKey.repair}`,
+    };
+  return {
+    ok: true,
+    value: {
+      nextRun: nextKey.value.text,
+      askedBy: record.value.askedBy,
+      tryAgain: {
+        meme: fromTry.meme.text,
+        number,
+        from: fromRun.text,
+      },
+    },
+  };
+}
+
+function singlePlanMessage(input: {
+  readonly data: MemePlanEntry["data"];
+  readonly studioName: string | null;
+  readonly styleNotice: string;
+  readonly lensNotice: string;
+  readonly offLimitsNotice: string;
+  readonly tryAgain: TryAgainPlan["tryAgain"] | null;
+}): string {
+  const {
+    data,
+    studioName,
+    styleNotice,
+    lensNotice,
+    offLimitsNotice,
+    tryAgain,
+  } = input;
+  const wordsNote =
+    tryAgain !== null && tryAgain.number >= 4
+      ? " After three tries, consider changing the words in the Concept."
+      : "";
+  if ("path" in data) {
+    if (tryAgain === null)
+      return `Plan: Run ${data.run} takes a handed-in ${data.size} picture at ${data.path} (made with ${data.madeWith}, source type ${data.digitalSourceType}). Nothing will be sent and there is no cost.${styleNotice}${lensNotice}${offLimitsNotice} If the folder is not there yet, run the yesCommand once to create it; then save the PNG at ${data.path} and run the yesCommand again.`;
+    return `Plan (try ${String(tryAgain.number)} of ${tryAgain.meme}): Run ${data.run} takes a handed-in ${data.size} picture at ${data.path} (made with ${data.madeWith}, source type ${data.digitalSourceType}). Earlier tries stay as they are. Nothing will be sent and there is no cost.${styleNotice}${lensNotice}${offLimitsNotice}${wordsNote} Run the yesCommand once first, and only then save the PNG at ${data.path} and run the yesCommand again.`;
+  }
+  const studioLabel = studioName ?? "the image Studio";
+  if (tryAgain === null)
+    return `Plan: Run ${data.run} asks ${studioLabel} for one ${data.quality} ${data.size} picture. Estimated cost: ${String(data.cost.usCents)} US cents; the real cost is known once it is drawn.${styleNotice}${lensNotice}${offLimitsNotice} Nothing is sent until you say yes with meme make.`;
+  return `Plan (try ${String(tryAgain.number)} of ${tryAgain.meme}): Run ${data.run} asks ${studioLabel} for one ${data.quality} ${data.size} picture. Earlier tries stay as they are. Estimated cost: ${String(data.cost.usCents)} US cents; the real cost is known once it is drawn.${styleNotice}${lensNotice}${offLimitsNotice}${wordsNote} Nothing is sent until you say yes with meme make.`;
+}
 
 function noStyleNote(
   archetypes: readonly unknown[],
@@ -77,7 +201,98 @@ function isConceptRefusalCause(
   }
 }
 
-export function memeMakePlan(wiring: Wiring) {
+function buildPlanEntries(input: {
+  readonly wiring: Wiring;
+  readonly loaded: Extract<
+    ReturnType<typeof readPlanConcepts>,
+    { readonly ok: true }
+  >["concepts"];
+  readonly archetypeNames: readonly string[];
+  readonly studio: ImageStudioPort;
+  readonly imageStudio: Extract<
+    ReturnType<typeof resolveImageRunStudio>,
+    { readonly ok: true }
+  >["imageStudio"];
+  readonly askedBy: string | undefined;
+}):
+  | {
+      readonly ok: true;
+      readonly entries: readonly MemePlanEntry[];
+      readonly styleNotice: string;
+      readonly lensNotice: string;
+    }
+  | CauseRefused<
+      | "DOMAIN_ARCHETYPE_INVALID"
+      | "DOMAIN_ITEM_INVALID"
+      | "DOMAIN_JOKE_INVALID"
+      | "DOMAIN_PACK_UNREADABLE"
+    > {
+  const { wiring, loaded, archetypeNames, studio, imageStudio, askedBy } =
+    input;
+  const archetypeArgs = archetypeNames.flatMap((name) => ["--archetype", name]);
+  const userOffLimits = readStateOffLimits(wiring.stateRoot);
+  const multiple = loaded.length > 1;
+  const entries: MemePlanEntry[] = [];
+  let styleNotice = "";
+  let lensNotice = "";
+  for (const item of loaded) {
+    const planned = resolveMemePlan(
+      wiring,
+      item.run,
+      item.concept,
+      archetypeNames,
+    );
+    if (!planned.ok)
+      return {
+        ok: false,
+        causeCode: planned.causeCode,
+        message: planConceptMessage(
+          multiple && isConceptRefusalCause(planned.causeCode),
+          item.number,
+          item.conceptPath,
+          planned.message,
+        ),
+      };
+    const { composed, request, referenceViews } = planned;
+    styleNotice =
+      composed.style === null
+        ? noStyleNote(wiring.archetypes, wiring.packs)
+        : "";
+    lensNotice = lensCheckNote(composed.lensCheck);
+    const offLimits = checkConceptOffLimits(
+      item.concept,
+      userOffLimits,
+      composed.offLimits,
+    );
+    const data = planConceptFields({
+      conceptPath: item.conceptPath,
+      concept: item.concept,
+      composed,
+      request,
+      referenceViews,
+      archetypeArgs,
+      studio,
+      imageStudio,
+      offLimits,
+      askedBy,
+    });
+    const usCents =
+      studio.capabilities.kind === "draw"
+        ? studio.capabilities.estimateUsCents[request.size]
+        : null;
+    entries.push({
+      number: item.number,
+      conceptPath: item.conceptPath,
+      caption: item.concept.caption,
+      usCents,
+      offLimits,
+      data,
+    });
+  }
+  return { ok: true, entries, styleNotice, lensNotice };
+}
+
+export function memeMakePlan(wiring: Wiring, catalogue: Catalogue) {
   return command({
     identity,
     route: ["meme", "make", "plan"],
@@ -93,10 +308,12 @@ export function memeMakePlan(wiring: Wiring) {
       jokeRefusedStation(identity),
       packStation(identity),
       memeRunStation(identity),
+      runUnknownStation(identity),
+      stateUnreadableStation(identity),
       handedInFlagsStation(identity),
       imageStudioStation(identity),
     ],
-    run: (input, context) => {
+    run: async (input, context) => {
       const refuse = (
         causeCode:
           | "DOMAIN_CONCEPT_UNREADABLE"
@@ -105,6 +322,8 @@ export function memeMakePlan(wiring: Wiring) {
           | "DOMAIN_JOKE_INVALID"
           | "DOMAIN_PACK_UNREADABLE"
           | "DOMAIN_RUN_KEY_INVALID"
+          | "DOMAIN_RUN_UNKNOWN"
+          | "DOMAIN_STATE_UNREADABLE"
           | "DOMAIN_HAND_IN_INVALID"
           | "DOMAIN_ADAPTER_MISSING",
         message: string,
@@ -113,10 +332,23 @@ export function memeMakePlan(wiring: Wiring) {
           { commandIdentity: identity, causeCode },
           { message, data: null, effects: unchangedEffects },
         );
+      let tryAgainPlan: TryAgainPlan | null = null;
+      if (input["--try-again"] !== undefined) {
+        const resolvedTry = await resolveTryAgain(
+          catalogue,
+          input["--try-again"],
+          input["--concept"].length,
+        );
+        if (!resolvedTry.ok)
+          return refuse(resolvedTry.causeCode, resolvedTry.message);
+        tryAgainPlan = resolvedTry.value;
+      }
       const loaded = readPlanConcepts(
         input["--concept"],
         wiring.workingFolder,
-        () => wiring.mint.runKey(),
+        tryAgainPlan === null
+          ? () => wiring.mint.runKey()
+          : () => tryAgainPlan.nextRun,
       );
       if (!loaded.ok) return refuse(loaded.causeCode, loaded.message);
       const studio = adapterFor(wiring.ports.imageStudio, "image Studio");
@@ -126,68 +358,17 @@ export function memeMakePlan(wiring: Wiring) {
         sourceType: input["--source-type"],
       });
       if (!resolved.ok) return refuse(resolved.causeCode, resolved.message);
-      const archetypeNames = archetypeNamesOf(input["--archetype"]);
-      const archetypeArgs = archetypeNames.flatMap((name) => [
-        "--archetype",
-        name,
-      ]);
-      const userOffLimits = readStateOffLimits(wiring.stateRoot);
-      const multiple = loaded.concepts.length > 1;
-      const entries: MemePlanEntry[] = [];
-      let styleNotice = "";
-      let lensNotice = "";
-      for (const item of loaded.concepts) {
-        const planned = resolveMemePlan(
-          wiring,
-          item.run,
-          item.concept,
-          archetypeNames,
-        );
-        if (!planned.ok)
-          return refuse(
-            planned.causeCode,
-            planConceptMessage(
-              multiple && isConceptRefusalCause(planned.causeCode),
-              item.number,
-              item.conceptPath,
-              planned.message,
-            ),
-          );
-        const { composed, request, referenceViews } = planned;
-        styleNotice =
-          composed.style === null
-            ? noStyleNote(wiring.archetypes, wiring.packs)
-            : "";
-        lensNotice = lensCheckNote(composed.lensCheck);
-        const offLimits = checkConceptOffLimits(
-          item.concept,
-          userOffLimits,
-          composed.offLimits,
-        );
-        const data = planConceptFields({
-          conceptPath: item.conceptPath,
-          concept: item.concept,
-          composed,
-          request,
-          referenceViews,
-          archetypeArgs,
-          studio: studio.port,
-          imageStudio: resolved.imageStudio,
-          offLimits,
-        });
-        const usCents =
-          studio.port.capabilities.kind === "draw"
-            ? studio.port.capabilities.estimateUsCents[request.size]
-            : null;
-        entries.push({
-          number: item.number,
-          conceptPath: item.conceptPath,
-          caption: item.concept.caption,
-          usCents,
-          offLimits,
-          data,
-        });
-      }
+      const built = buildPlanEntries({
+        wiring,
+        loaded: loaded.concepts,
+        archetypeNames: archetypeNamesOf(input["--archetype"]),
+        studio: studio.port,
+        imageStudio: resolved.imageStudio,
+        askedBy: tryAgainPlan?.askedBy,
+      });
+      if (!built.ok) return refuse(built.causeCode, built.message);
+      const { entries, styleNotice, lensNotice } = built;
+      const multiple = entries.length > 1;
       const first = entries[0];
       if (first === undefined)
         return refuse("DOMAIN_CONCEPT_UNREADABLE", "No Concept was given.");
@@ -215,30 +396,32 @@ export function memeMakePlan(wiring: Wiring) {
           },
         );
       }
-      const offLimitsNotice = offLimitsMessageFor(first.offLimits);
-      if ("path" in first.data) {
-        return context.result(
-          {
-            commandIdentity: identity,
-            causeCode: "SUCCESS_UNCHANGED" satisfies keyof typeof commonCauses,
-          },
-          {
-            message: `Plan: Run ${first.data.run} takes a handed-in ${first.data.size} picture at ${first.data.path} (made with ${first.data.madeWith}, source type ${first.data.digitalSourceType}). Nothing will be sent and there is no cost.${styleNotice}${lensNotice}${offLimitsNotice} If the folder is not there yet, run the yesCommand once to create it; then save the PNG at ${first.data.path} and run the yesCommand again.`,
-            data: first.data,
-            effects: unchangedEffects,
-          },
-        );
-      }
-      if (studio.port.capabilities.kind !== "draw")
+      if (!("path" in first.data) && studio.port.capabilities.kind !== "draw")
         return refuse("DOMAIN_HAND_IN_INVALID", "Mismatched image Studio.");
+      const offLimitsNotice = offLimitsMessageFor(first.offLimits);
+      const studioName =
+        studio.port.capabilities.kind === "draw"
+          ? studio.port.capabilities.studio
+          : null;
+      const singleData =
+        tryAgainPlan === null
+          ? first.data
+          : { ...first.data, tryAgain: tryAgainPlan.tryAgain };
       return context.result(
         {
           commandIdentity: identity,
           causeCode: "SUCCESS_UNCHANGED" satisfies keyof typeof commonCauses,
         },
         {
-          message: `Plan: Run ${first.data.run} asks ${studio.port.capabilities.studio} for one ${first.data.quality} ${first.data.size} picture. Estimated cost: ${String(first.data.cost.usCents)} US cents; the real cost is known once it is drawn.${styleNotice}${lensNotice}${offLimitsNotice} Nothing is sent until you say yes with meme make.`,
-          data: first.data,
+          message: singlePlanMessage({
+            data: first.data,
+            studioName,
+            styleNotice,
+            lensNotice,
+            offLimitsNotice,
+            tryAgain: tryAgainPlan?.tryAgain ?? null,
+          }),
+          data: singleData,
           effects: unchangedEffects,
         },
       );

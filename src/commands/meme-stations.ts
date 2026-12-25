@@ -257,6 +257,22 @@ export function memeImageFinalStation<const I extends string>(identity: I) {
   });
 }
 
+export function handedInImageStation<const I extends string>(identity: I) {
+  const repair =
+    "Move the file at the hand-in path away, run the same meme make command once, then save the picture.";
+  return station(causes, {
+    ...words(
+      identity,
+      "DOMAIN_IMAGE_EARLY",
+      "A file is already at this try's hand-in path before the try started, or the path could not be checked.",
+      repair,
+    ),
+    commandIdentity: identity,
+    causeCode: "DOMAIN_IMAGE_EARLY",
+    guidance: repairAction(repair),
+  });
+}
+
 export function memeEndingStations<const I extends string>(identity: I) {
   const notDrawn =
     "Do what the message names. Run meme look with this Run key to read the answer again.";
