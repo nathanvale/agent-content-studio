@@ -45,6 +45,7 @@ export const causes = {
   DOMAIN_RUN_UNKNOWN: nextRow,
   DOMAIN_ARTIFACT_NOT_AUDIO: nextRow,
   DOMAIN_IMAGE_FINAL: nextRow,
+  DOMAIN_IMAGE_EARLY: nextRow,
   DOMAIN_SETUP_CHECK_FAILED: {
     ...commonCauses.DOMAIN_PRECONDITION_UNMET,
     carriesData: true,

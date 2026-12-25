@@ -1,8 +1,17 @@
-import { describe, expect, test } from "bun:test";
+import { describe, expect, spyOn, test } from "bun:test";
 import { mkdirSync, rmdirSync } from "node:fs";
 import { join } from "node:path";
+import { Catalogue } from "../src/catalogue/catalogue.ts";
 import { boundedWait } from "./support/bounded-wait.ts";
-import { makePicture, planMeme, someText, textWith } from "./support/meme.ts";
+import {
+  fieldIn,
+  makePicture,
+  planMeme,
+  planPromoteMeme,
+  someText,
+  textIn,
+  textWith,
+} from "./support/meme.ts";
 import { FakeImageStudio } from "./support/fakes/image-studio.ts";
 import { skeleton } from "./support/skeleton.ts";
 
@@ -210,4 +219,38 @@ test("look refuses a Run nobody started and a Run key of the wrong shape", async
   expect(await studio.run(["meme", "look", "Not A Run"])).toMatchObject({
     causeCode: "DOMAIN_RUN_KEY_INVALID",
   });
+});
+
+test("meme look keeps one consistent stage between top-level data and tries when approval lands during listing", async () => {
+  const studio = skeleton();
+  const run = await makePicture(studio);
+  const { yes: promoteYes } = await planPromoteMeme(studio, `art-${run}`);
+  let promotedDuringList = false;
+  const spy = spyOn(Catalogue.prototype, "folderNames").mockImplementation(
+    async function (this: Catalogue, folder) {
+      if (!promotedDuringList && folder === "runs") {
+        promotedDuringList = true;
+        spy.mockRestore();
+        const promoted = await studio.run(promoteYes);
+        expect(promoted.causeCode).toBe("SUCCESS_COMPLETED");
+      }
+      return this.folderNames(folder);
+    },
+  );
+  try {
+    const look = await studio.run(["meme", "look", run]);
+    expect(promotedDuringList).toBe(true);
+    expect(look.causeCode).toBe("SUCCESS_UNCHANGED");
+    expect(textIn(look.data, "stage")).toBe("final");
+    expect(fieldIn(look.data, "tries")).toEqual([
+      {
+        number: 1,
+        run,
+        saved: "final",
+        image: textIn(look.data, "image"),
+      },
+    ]);
+  } finally {
+    spy.mockRestore();
+  }
 });

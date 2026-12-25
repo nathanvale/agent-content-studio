@@ -39,7 +39,7 @@ export function studioCli(wiring: Wiring) {
       artifactPromotePlan(wiring, catalogue),
       memeBrief(wiring),
       memeMake(state, wiring, catalogue),
-      memeMakePlan(wiring),
+      memeMakePlan(wiring, catalogue),
       memeLook(wiring, catalogue),
       episodePublish(state, wiring, catalogue),
       episodePublishPlan(catalogue),

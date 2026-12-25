@@ -1,5 +1,10 @@
 import { command, emptyInput, unchangedEffects } from "agent-cli-kernel";
 import type { commonCauses } from "agent-cli-kernel";
+import { ArtifactKey } from "../artifact/rules.ts";
+import type { RunKey } from "../artifact/rules.ts";
+import { memeRunsFromNames, parseMemeRun } from "../artifact/run-numbers.ts";
+import type { FoundMemeRun } from "../artifact/run-numbers.ts";
+import type { MemeImageRecord } from "../catalogue/artifact-record.ts";
 import type { Catalogue } from "../catalogue/catalogue.ts";
 import type { ImageLook } from "../shared/ports.ts";
 import { memeImageBytes } from "./meme-final.ts";
@@ -7,6 +12,7 @@ import { memeRunFrom, runArgument } from "./meme-flags.ts";
 import {
   artifactState,
   findRun,
+  listMemeRunNames,
   runMatchesStudio,
   stateWords,
   studioState,
@@ -26,6 +32,93 @@ import {
 import type { Wiring } from "./wiring.ts";
 
 const identity = "agent-content-studio.meme-look";
+
+type TryEntry =
+  | {
+      readonly number: number;
+      readonly run: string;
+      readonly saved: "preview" | "final";
+      readonly image: string;
+    }
+  | {
+      readonly number: number;
+      readonly run: string;
+      readonly saved: "none" | "unreadable";
+      readonly image: null;
+    };
+
+function tryEntryFor(catalogue: Catalogue, entry: FoundMemeRun): TryEntry {
+  const { number, run, hasSavedPicture } = entry;
+  const unreadable: TryEntry = {
+    number,
+    run: run.text,
+    saved: "unreadable",
+    image: null,
+  };
+  const foundRun = catalogue.run(run);
+  if (foundRun.kind !== "found") return unreadable;
+  const artKey = ArtifactKey.forRun(run);
+  const foundArtifact = catalogue.artifact(artKey);
+  if (foundArtifact.kind === "unreadable") return unreadable;
+  if (foundArtifact.kind === "missing")
+    return hasSavedPicture
+      ? unreadable
+      : { number, run: run.text, saved: "none", image: null };
+  if (foundArtifact.value.kind !== "meme-image") return unreadable;
+  const bytes = memeImageBytes(catalogue, foundArtifact.value);
+  if (!bytes.ok) return unreadable;
+  return {
+    number,
+    run: run.text,
+    saved: foundArtifact.value.stage,
+    image: catalogue.imagePath(artKey, foundArtifact.value.stage),
+  };
+}
+
+function ownTryEntryFor(
+  catalogue: Catalogue,
+  entry: FoundMemeRun,
+  artifact: MemeImageRecord | null,
+): TryEntry {
+  const { number, run, hasSavedPicture } = entry;
+  if (artifact !== null)
+    return {
+      number,
+      run: run.text,
+      saved: artifact.stage,
+      image: catalogue.imagePath(artifact.key, artifact.stage),
+    };
+  return {
+    number,
+    run: run.text,
+    saved: hasSavedPicture ? "unreadable" : "none",
+    image: null,
+  };
+}
+
+function triesFromNames(
+  catalogue: Catalogue,
+  asked: {
+    readonly meme: RunKey;
+    readonly run: RunKey;
+    readonly artifact: MemeImageRecord | null;
+  },
+  listed: {
+    readonly runs: readonly string[];
+    readonly artifacts: readonly string[];
+  },
+): readonly TryEntry[] {
+  const discovered = memeRunsFromNames(
+    asked.meme,
+    [...listed.runs, `${asked.run.text}.json`],
+    listed.artifacts,
+  );
+  return discovered.map((entry) =>
+    entry.run.text === asked.run.text
+      ? ownTryEntryFor(catalogue, entry, asked.artifact)
+      : tryEntryFor(catalogue, entry),
+  );
+}
 
 export function memeLook(wiring: Wiring, catalogue: Catalogue) {
   return command({
@@ -59,6 +152,30 @@ export function memeLook(wiring: Wiring, catalogue: Catalogue) {
           { commandIdentity: identity, causeCode },
           { message, data: null, effects: unchangedEffects },
         );
+      const parsed = memeRunFrom(input.run);
+      if (!parsed.ok) return refuse(parsed.causeCode, parsed.message);
+      const { run } = parsed;
+      const parsedTry = parseMemeRun(run);
+      const listed = await listMemeRunNames(catalogue);
+      if (!listed.ok) return refuse(listed.causeCode, listed.message);
+      const found = findRun(catalogue, run);
+      if (found.kind === "unreadable")
+        return refuse("DOMAIN_STATE_UNREADABLE", found.reason);
+      if (found.kind === "missing")
+        return refuse(
+          "DOMAIN_RUN_UNKNOWN",
+          `No meme Run ${run.text} is in user state.`,
+        );
+      const { record, artifact } = found;
+      if (artifact !== null) {
+        const bytes = memeImageBytes(catalogue, artifact);
+        if (!bytes.ok) return refuse(bytes.causeCode, bytes.message);
+      }
+      const tries = triesFromNames(
+        catalogue,
+        { meme: parsedTry.meme, run, artifact },
+        listed,
+      );
       const looked = (
         message: string,
         askedBy: string,
@@ -73,25 +190,18 @@ export function memeLook(wiring: Wiring, catalogue: Catalogue) {
           },
           {
             message,
-            data: { run: input.run, askedBy, ...state },
+            data: {
+              run: input.run,
+              askedBy,
+              ...state,
+              meme: parsedTry.meme.text,
+              number: parsedTry.number,
+              tries,
+            },
             effects: unchangedEffects,
           },
         );
-      const parsed = memeRunFrom(input.run);
-      if (!parsed.ok) return refuse(parsed.causeCode, parsed.message);
-      const { run } = parsed;
-      const found = findRun(catalogue, run);
-      if (found.kind === "unreadable")
-        return refuse("DOMAIN_STATE_UNREADABLE", found.reason);
-      if (found.kind === "missing")
-        return refuse(
-          "DOMAIN_RUN_UNKNOWN",
-          `No meme Run ${run.text} is in user state.`,
-        );
-      const { record, artifact } = found;
       if (artifact !== null) {
-        const bytes = memeImageBytes(catalogue, artifact);
-        if (!bytes.ok) return refuse(bytes.causeCode, bytes.message);
         const saved = artifactState(catalogue, artifact);
         return looked(
           `Run ${run.text} is done, and its picture is ${saved.stage}.`,

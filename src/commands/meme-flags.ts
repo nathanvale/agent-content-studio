@@ -127,11 +127,22 @@ export const briefArchetypeFlag = {
   value: { ...fileText, maxLength: 64 },
 } as const;
 
+const tryAgainFlag = {
+  name: "--try-again",
+  aliases: [],
+  summary:
+    "Run key of any try of an existing meme to plan a new try for (takes one --concept).",
+  required: false,
+  repeatable: false,
+  value: runText,
+} as const;
+
 export const memePlanFlags = [
   planConceptFlag,
   archetypeFlag,
   madeWithFlag,
   sourceTypeFlag,
+  tryAgainFlag,
 ] as const;
 
 export const memeMakeFlags = [
@@ -204,11 +215,14 @@ export function conceptRealPath(
 }
 
 export function conceptFrom(
-  rawRun: string,
+  rawRun: string | RunKey,
   conceptPath: string,
   folder: string,
 ): ConceptFound {
-  const run = memeRunFrom(rawRun);
+  const run =
+    typeof rawRun === "string"
+      ? memeRunFrom(rawRun)
+      : { ok: true as const, run: rawRun };
   if (!run.ok) return run;
   const read = readConcept(conceptPath, folder);
   if (!read.ok)

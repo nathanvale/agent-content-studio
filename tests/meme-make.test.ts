@@ -77,6 +77,8 @@ describe("a written Concept becomes an approved, kept picture with no terminal",
       ),
       cost: { kind: "real", usCents: 6.4 },
       cause: null,
+      meme: run,
+      number: 1,
     };
     expect(made).toMatchObject({ causeCode: "SUCCESS_COMPLETED" });
     expect<unknown>(made.data).toEqual(preview);
