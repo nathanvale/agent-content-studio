@@ -259,7 +259,7 @@ export function memeImageFinalStation<const I extends string>(identity: I) {
 
 export function handedInImageStation<const I extends string>(identity: I) {
   const repair =
-    "Move the file at the hand-in path away, run the same meme make command once, then save the picture.";
+    "Move any file already at the hand-in path away, or make the hand-in folder a folder that can be read, as the message names, then run the same meme make command again.";
   return station(causes, {
     ...words(
       identity,

@@ -4,6 +4,7 @@ import { ArtifactKey } from "../artifact/rules.ts";
 import type { RunKey } from "../artifact/rules.ts";
 import { memeRunsFromNames, parseMemeRun } from "../artifact/run-numbers.ts";
 import type { FoundMemeRun } from "../artifact/run-numbers.ts";
+import type { MemeImageRecord } from "../catalogue/artifact-record.ts";
 import type { Catalogue } from "../catalogue/catalogue.ts";
 import type { ImageLook } from "../shared/ports.ts";
 import { memeImageBytes } from "./meme-final.ts";
@@ -23,7 +24,6 @@ import {
   runUnknownStation,
 } from "./meme-stations.ts";
 import { adapterFor, stepResult } from "./preflight.ts";
-import type { CauseRefused } from "./preflight.ts";
 import {
   stateUnreadableStation,
   stepStation,
@@ -75,20 +75,62 @@ function tryEntryFor(catalogue: Catalogue, entry: FoundMemeRun): TryEntry {
   };
 }
 
-async function listTriesFor(
+function ownTryEntryFor(
   catalogue: Catalogue,
-  meme: RunKey,
-): Promise<
-  | { readonly ok: true; readonly tries: readonly TryEntry[] }
-  | CauseRefused<"DOMAIN_STATE_UNREADABLE">
-> {
-  const listed = await listMemeRunNames(catalogue);
-  if (!listed.ok) return listed;
-  const discovered = memeRunsFromNames(meme, listed.runs, listed.artifacts);
+  entry: FoundMemeRun,
+  artifact: MemeImageRecord | null,
+): TryEntry {
+  const { number, run, hasSavedPicture } = entry;
+  if (artifact !== null)
+    return {
+      number,
+      run: run.text,
+      saved: artifact.stage,
+      image: catalogue.imagePath(artifact.key, artifact.stage),
+    };
   return {
-    ok: true,
-    tries: discovered.map((entry) => tryEntryFor(catalogue, entry)),
+    number,
+    run: run.text,
+    saved: hasSavedPicture ? "unreadable" : "none",
+    image: null,
   };
+}
+
+function triesFromNames(
+  catalogue: Catalogue,
+  asked: {
+    readonly meme: RunKey;
+    readonly number: number;
+    readonly run: RunKey;
+    readonly artifact: MemeImageRecord | null;
+  },
+  listed: {
+    readonly runs: readonly string[];
+    readonly artifacts: readonly string[];
+  },
+): readonly TryEntry[] {
+  const discovered = memeRunsFromNames(
+    asked.meme,
+    listed.runs,
+    listed.artifacts,
+  );
+  const seenAsked = discovered.some(
+    (entry) => entry.run.text === asked.run.text,
+  );
+  const entries = discovered.map((entry) =>
+    entry.run.text === asked.run.text
+      ? ownTryEntryFor(catalogue, entry, asked.artifact)
+      : tryEntryFor(catalogue, entry),
+  );
+  if (seenAsked) return entries;
+  return [
+    ...entries,
+    ownTryEntryFor(
+      catalogue,
+      { number: asked.number, run: asked.run, hasSavedPicture: false },
+      asked.artifact,
+    ),
+  ].toSorted((left, right) => left.number - right.number);
 }
 
 export function memeLook(wiring: Wiring, catalogue: Catalogue) {
@@ -126,6 +168,9 @@ export function memeLook(wiring: Wiring, catalogue: Catalogue) {
       const parsed = memeRunFrom(input.run);
       if (!parsed.ok) return refuse(parsed.causeCode, parsed.message);
       const { run } = parsed;
+      const parsedTry = parseMemeRun(run);
+      const listed = await listMemeRunNames(catalogue);
+      if (!listed.ok) return refuse(listed.causeCode, listed.message);
       const found = findRun(catalogue, run);
       if (found.kind === "unreadable")
         return refuse("DOMAIN_STATE_UNREADABLE", found.reason);
@@ -134,10 +179,16 @@ export function memeLook(wiring: Wiring, catalogue: Catalogue) {
           "DOMAIN_RUN_UNKNOWN",
           `No meme Run ${run.text} is in user state.`,
         );
-      const parsedTry = parseMemeRun(run);
-      const listedTries = await listTriesFor(catalogue, parsedTry.meme);
-      if (!listedTries.ok)
-        return refuse(listedTries.causeCode, listedTries.message);
+      const { record, artifact } = found;
+      if (artifact !== null) {
+        const bytes = memeImageBytes(catalogue, artifact);
+        if (!bytes.ok) return refuse(bytes.causeCode, bytes.message);
+      }
+      const tries = triesFromNames(
+        catalogue,
+        { meme: parsedTry.meme, number: parsedTry.number, run, artifact },
+        listed,
+      );
       const looked = (
         message: string,
         askedBy: string,
@@ -158,15 +209,12 @@ export function memeLook(wiring: Wiring, catalogue: Catalogue) {
               ...state,
               meme: parsedTry.meme.text,
               number: parsedTry.number,
-              tries: listedTries.tries,
+              tries,
             },
             effects: unchangedEffects,
           },
         );
-      const { record, artifact } = found;
       if (artifact !== null) {
-        const bytes = memeImageBytes(catalogue, artifact);
-        if (!bytes.ok) return refuse(bytes.causeCode, bytes.message);
         const saved = artifactState(catalogue, artifact);
         return looked(
           `Run ${run.text} is done, and its picture is ${saved.stage}.`,
