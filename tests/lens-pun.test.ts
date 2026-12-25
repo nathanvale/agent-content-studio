@@ -101,6 +101,7 @@ describe("Phrase matching and normalisation", () => {
       ["U+2032", "\u2032"],
       ["U+00B4", "\u00b4"],
       ["U+0060", "\u0060"],
+      ["U+FF07", "\uff07"],
     ];
     for (const [label, mark] of apostrophes) {
       const path = writeConcept(studio, {
@@ -137,6 +138,13 @@ describe("Phrase matching and normalisation", () => {
         "It was toast",
       ],
       ["caption with plus symbol", "It+was+toast", "It was toast"],
+      ["soft hyphen inside word", "It was to\u00adast.", "It was toast"],
+      ["zero-width space inside word", "It was to\u200bast.", "It was toast"],
+      [
+        "emoji with zero-width joiner",
+        "It was toast\ud83d\udc69\u200d\ud83d\ude80",
+        "It was toast",
+      ],
     ];
     for (const [label, caption, phrase] of nfkcAndSymbolAccepted) {
       const path = writeConcept(studio, {
@@ -163,6 +171,7 @@ describe("Phrase matching and normalisation", () => {
       ["punctuation and apostrophes", "... ' ' !"],
       ["emoji only", "\ud83c\udf5e"],
       ["emoji with variation selector", "\u2600\ufe0f"],
+      ["emoji with zero-width joiner", "\ud83d\udc69\u200d\ud83d\ude80"],
       ["plus symbol only", "+"],
     ];
     for (const [label, phrase] of emptyPhrases) {

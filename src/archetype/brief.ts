@@ -2,6 +2,7 @@ import { textLimit } from "../concept/rules.ts";
 import { jokeBriefFields } from "../joke/rules.ts";
 import { warmthRule } from "../lens/rules.ts";
 import type { Lens, LensEntry } from "../lens/rules.ts";
+import type { OffLimitsBriefState } from "../off-limits/rules.ts";
 import type { PackReference } from "../pack/rules.ts";
 import { maxReferenceImages, sceneLimitFor } from "./compose.ts";
 import { archetypeItemsOf } from "./list.ts";
@@ -32,8 +33,10 @@ type JokeBrief = {
   readonly constraint: string | null;
   readonly items: ReturnType<typeof archetypeItemsOf>;
   readonly warmthRule: string;
+  readonly offLimits: OffLimitsBriefState;
   readonly conceptCount: 3;
   readonly writeInstructions: string;
+  readonly planInstructions: string;
   readonly coldRead: string;
   readonly conceptShape: readonly ConceptFieldShape[];
 };
@@ -82,6 +85,7 @@ export function buildJokeBrief(
   composed: ResolvedArchetype,
   rawArchetypes: readonly unknown[],
   rawPacks: readonly unknown[],
+  offLimits: OffLimitsBriefState,
 ): { readonly ok: true; readonly value: JokeBrief } | ArchetypeRefused {
   const { delivery, trick } = composed.lenses;
   if (delivery === null)
@@ -117,8 +121,11 @@ export function buildJokeBrief(
       constraint: trick?.lens.constraint ?? null,
       items: archetypeItemsOf(composed),
       warmthRule,
+      offLimits,
       conceptCount: 3,
       writeInstructions: "Write 3 Concepts, each in its own JSON file.",
+      planInstructions:
+        "Pass every Concept file to one meme make plan command (repeat --concept for each file, up to 3).",
       coldRead:
         "Show a fresh reader only the caption and the scene and ask what the joke is. Treat a miss as a warning, never a refusal.",
       conceptShape: conceptShapeFor(

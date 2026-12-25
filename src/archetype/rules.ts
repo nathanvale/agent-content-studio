@@ -32,6 +32,7 @@ export type ResolvedArchetype = {
   readonly style: MemePackStyle | null;
   readonly stylePack: PackReference | null;
   readonly lenses: ComposedLenses;
+  readonly offLimits: readonly string[];
   readonly items: Readonly<
     Record<
       MemeItemList,
@@ -266,6 +267,7 @@ export function resolveArchetypes(
       style: style.style,
       stylePack: style.pack,
       lenses: lenses.value,
+      offLimits: loaded.packs.flatMap((pack) => pack.offLimits),
       items: {
         characters: characters.map,
         props: props.map,

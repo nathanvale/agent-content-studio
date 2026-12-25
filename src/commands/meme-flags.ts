@@ -1,3 +1,5 @@
+import { realpathSync } from "node:fs";
+import { resolve } from "node:path";
 import { RunKey } from "../artifact/rules.ts";
 import { readConcept } from "../catalogue/source.ts";
 import {
@@ -19,6 +21,16 @@ const fileText = {
 } as const;
 
 const runText = { ...fileText, maxLength: 64 } as const;
+
+const planConceptFlag = {
+  name: "--concept",
+  aliases: [],
+  summary:
+    "One to three Concept files (repeatable): JSON with a caption, a scene (what the picture shows), a size, and optionally items, joke (a Lens needs it) and why it is funny (kept and never sent).",
+  required: true,
+  repeatable: true,
+  value: fileText,
+} as const;
 
 const conceptFlag = {
   name: "--concept",
@@ -116,7 +128,7 @@ export const briefArchetypeFlag = {
 } as const;
 
 export const memePlanFlags = [
-  conceptFlag,
+  planConceptFlag,
   archetypeFlag,
   madeWithFlag,
   sourceTypeFlag,
@@ -161,6 +173,34 @@ export function memeRunFrom(
         causeCode: "DOMAIN_RUN_KEY_INVALID",
         message: `${run.cause}. Use the Run key that meme make plan gave.`,
       };
+}
+
+export function conceptRealPath(
+  conceptPath: string,
+  workingFolder: string,
+  number: number,
+):
+  | { readonly ok: true; readonly path: string }
+  | CauseRefused<"DOMAIN_CONCEPT_UNREADABLE"> {
+  try {
+    return {
+      ok: true,
+      path: realpathSync(resolve(workingFolder, conceptPath)),
+    };
+  } catch (error) {
+    const code: unknown = Reflect.get(Object(error), "code");
+    const detail =
+      code === "ENOENT" || code === "ENOTDIR"
+        ? `No Concept file at ${conceptPath}. Pass --concept with the path of an existing JSON file.`
+        : typeof code === "string"
+          ? `The Concept ${conceptPath} cannot be read (${code}). Check the path and its disk, or pass --concept with another file.`
+          : `The Concept ${conceptPath} cannot be read. Check the path and its disk, or pass --concept with another file.`;
+    return {
+      ok: false,
+      causeCode: "DOMAIN_CONCEPT_UNREADABLE",
+      message: `Choice ${String(number)} (${conceptPath}): ${detail}`,
+    };
+  }
 }
 
 export function conceptFrom(

@@ -121,6 +121,7 @@ test("the released CLI takes a handed-in PNG from plan through waiting, cleaning
       digitalSourceType: "digitalCreation",
       fingerprint: aSha256,
       cost: null,
+      offLimits: { status: "not-set" },
       yesCommand,
     });
     expect(planned.envelope.message).toContain("Nothing will be sent");

@@ -38,6 +38,7 @@ const wordplayFields = ["phrase", "obvious", "surprise"];
 const wordCharacter = /[\p{L}\p{N}]/u;
 const apostrophePattern =
   /['\u2018\u2019\u201b\u02bc\u02bb\u02b9\u2032\u00b4\u0060]/g;
+const formatPattern = /\p{Cf}/gu;
 const separatorPattern = /[\p{P}\p{S}]/gu;
 
 function refuse(cause: string, repair: string): JokeRefused {
@@ -166,10 +167,12 @@ function countCaptionWords(caption: string): number {
     .length;
 }
 
-function normalizedWordsOf(text: string): readonly string[] {
+export function jokeWordsOf(text: string): readonly string[] {
   const cleaned = text
     .replace(apostrophePattern, "")
     .normalize("NFKC")
+    .replace(apostrophePattern, "")
+    .replace(formatPattern, "")
     .toLowerCase()
     .replace(separatorPattern, " ")
     .trim();
@@ -178,7 +181,7 @@ function normalizedWordsOf(text: string): readonly string[] {
     : cleaned.split(/\s+/).filter((token) => wordCharacter.test(token));
 }
 
-function hasWholePhrase(
+export function hasJokeWords(
   captionWords: readonly string[],
   phraseWords: readonly string[],
 ): boolean {
@@ -280,14 +283,14 @@ export function checkCaptionsWithLenses(
       );
   }
   if (trick !== null && joke.wordplay !== null) {
-    const phraseWords = normalizedWordsOf(joke.wordplay.phrase);
+    const phraseWords = jokeWordsOf(joke.wordplay.phrase);
     if (phraseWords.length === 0)
       return refuse(
         `The wordplay phrase ${JSON.stringify(joke.wordplay.phrase)} has no words left after normalisation`,
         "Set joke.wordplay.phrase to whole words copied from the caption.",
       );
     const matched = captions.some((caption) =>
-      hasWholePhrase(normalizedWordsOf(caption), phraseWords),
+      hasJokeWords(jokeWordsOf(caption), phraseWords),
     );
     if (!matched)
       return refuse(

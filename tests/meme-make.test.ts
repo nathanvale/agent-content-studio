@@ -46,6 +46,7 @@ describe("a written Concept becomes an approved, kept picture with no terminal",
       },
       fingerprint: aSha256,
       cost: { kind: "estimate", usCents: 7 },
+      offLimits: { status: "not-set" },
       yesCommand: [
         "meme",
         "make",
