@@ -14,65 +14,22 @@ import { planSha256Of, requestFor } from "../src/concept/rules.ts";
 import { HandedInImageStudio } from "../src/handed-in/image-studio.ts";
 import { readBytes } from "../src/shared/read-bytes.ts";
 import {
+  completeHandInRun,
+  fieldIn,
+  handInFlags,
+  listIn,
   madeUpConcept,
+  makeHandInStudio,
   planMeme,
+  samplePng,
   textIn,
   textWith,
   writeConcept,
 } from "./support/meme.ts";
-import { createPictureBytes } from "./support/picture-bytes.ts";
 import { makePreview, skeleton } from "./support/skeleton.ts";
-
-const handInFlags = [
-  "--made-with",
-  "a drawing app",
-  "--source-type",
-  "digitalCreation",
-] as const;
-
-function fieldIn(value: unknown, key: string): unknown {
-  return Reflect.get(Object(value), key);
-}
 
 function keysOf(value: unknown): readonly string[] {
   return typeof value === "object" && value !== null ? Object.keys(value) : [];
-}
-
-function listIn(value: unknown, key: string): readonly unknown[] {
-  const found = fieldIn(value, key);
-  if (!Array.isArray(found)) throw new Error(`Expected array at ${key}.`);
-  return found;
-}
-
-function makeHandInStudio() {
-  return skeleton({
-    imageStudioPort: (stateRoot) =>
-      new HandedInImageStudio(join(stateRoot, "hand-in"), readBytes),
-  });
-}
-
-function samplePng(seed: number): Uint8Array {
-  return createPictureBytes({
-    width: 4,
-    height: 4,
-    colorType: 6,
-    bitDepth: 8,
-    interlace: 0,
-    seed,
-  });
-}
-
-async function completeHandInTry1(
-  studio: ReturnType<typeof skeleton>,
-  yes: readonly string[],
-  handInPath: string,
-  seed: number,
-) {
-  mkdirSync(join(studio.stateRoot, "hand-in"), { recursive: true });
-  writeFileSync(handInPath, samplePng(seed));
-  const done = await studio.run(yes);
-  expect(done.causeCode, done.message).toBe("SUCCESS_COMPLETED");
-  return done;
 }
 
 describe("P4 and P5: early picture on try 2+ is refused before and inside the lock, while resumed try 2+ finishes", () => {
@@ -80,7 +37,7 @@ describe("P4 and P5: early picture on try 2+ is refused before and inside the lo
     for (const kind of ["file", "broken-link", "folder"] as const) {
       const studio = makeHandInStudio();
       const p1 = await planMeme(studio, madeUpConcept, [...handInFlags]);
-      await completeHandInTry1(studio, p1.yes, textIn(p1.plan.data, "path"), 3);
+      await completeHandInRun(studio, p1.yes, textIn(p1.plan.data, "path"), 3);
 
       const p2Concept = { ...madeUpConcept, caption: `Early ${kind}` };
       const p2 = await planMeme(studio, p2Concept, [
@@ -135,7 +92,7 @@ describe("P4 and P5: early picture on try 2+ is refused before and inside the lo
         packs: [],
         items: [],
       });
-      const blocked = runBlock(
+      const blocked = await runBlock(
         new Catalogue(join(studio.stateRoot, "catalogue")),
         {
           studio: new HandedInImageStudio(
@@ -163,7 +120,7 @@ describe("P4 and P5: early picture on try 2+ is refused before and inside the lo
       },
     });
     const p1 = await planMeme(studio, madeUpConcept, [...handInFlags]);
-    await completeHandInTry1(studio, p1.yes, textIn(p1.plan.data, "path"), 6);
+    await completeHandInRun(studio, p1.yes, textIn(p1.plan.data, "path"), 6);
 
     const p2 = await planMeme(
       studio,
@@ -181,6 +138,33 @@ describe("P4 and P5: early picture on try 2+ is refused before and inside the lo
     const refused = await studio.run(p2.yes);
     expect(refused.causeCode).toBe("DOMAIN_IMAGE_EARLY");
     expect(refused.transactionState).toBe("unchanged");
+    expect(
+      existsSync(join(studio.stateRoot, "catalogue", "runs", `${p2.run}.json`)),
+    ).toBe(false);
+  });
+
+  test("F3/F6: unreadable hand-in path (ENOTDIR) refuses with DOMAIN_IMAGE_EARLY naming path, code, and folder repair", async () => {
+    const studio = makeHandInStudio();
+    const p1 = await planMeme(studio, madeUpConcept, [...handInFlags]);
+    await completeHandInRun(studio, p1.yes, textIn(p1.plan.data, "path"), 8);
+
+    const p2 = await planMeme(
+      studio,
+      { ...madeUpConcept, caption: "Hand-in is file" },
+      ["--try-again", p1.run, ...handInFlags],
+    );
+    const handInDir = join(studio.stateRoot, "hand-in");
+    rmSync(handInDir, { recursive: true, force: true });
+    writeFileSync(handInDir, "not a folder");
+
+    const refused = await studio.run(p2.yes);
+    expect(refused.causeCode).toBe("DOMAIN_IMAGE_EARLY");
+    expect(refused.transactionState).toBe("unchanged");
+    expect(refused.message).toContain(textIn(p2.plan.data, "path"));
+    expect(refused.message).toContain("ENOTDIR");
+    expect(refused.message).toContain(handInDir);
+    expect(refused.message).toContain("folder that can be read");
+    expect(refused.message).not.toContain("Move that file away");
     expect(
       existsSync(join(studio.stateRoot, "catalogue", "runs", `${p2.run}.json`)),
     ).toBe(false);

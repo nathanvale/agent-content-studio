@@ -3,30 +3,20 @@ import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { HandedInImageStudio } from "../src/handed-in/image-studio.ts";
 import { readBytes } from "../src/shared/read-bytes.ts";
-import { madeUpConcept, promoteMeme, textIn } from "./support/meme.ts";
-import { createPictureBytes } from "./support/picture-bytes.ts";
+import {
+  fieldIn,
+  handInFlags,
+  madeUpConcept,
+  promoteMeme,
+  samplePng,
+  stringListIn,
+  textIn,
+} from "./support/meme.ts";
 import { skeleton } from "./support/skeleton.ts";
 import { testFolder } from "./support/test-folder.ts";
 
 const sourceCli = resolve(import.meta.dir, "../src/cli.ts");
 const bundleCli = resolve(import.meta.dir, "../dist/agent-content-studio.mjs");
-
-const handInFlags = [
-  "--made-with",
-  "a drawing app",
-  "--source-type",
-  "digitalCreation",
-] as const;
-
-function fieldIn(value: unknown, key: string): unknown {
-  return Reflect.get(Object(value), key);
-}
-
-function stringListIn(value: unknown, key: string): readonly string[] {
-  const found = fieldIn(value, key);
-  if (!Array.isArray(found)) throw new Error(`Expected array at ${key}.`);
-  return found.map(String);
-}
 
 function envFor(home: string): Record<string, string | undefined> {
   return {
@@ -60,17 +50,6 @@ function invokeJson(entry: string, home: string, ...argv: readonly string[]) {
     transactionState: textIn(result, "transactionState"),
     data: fieldIn(result, "data"),
   };
-}
-
-function samplePng(seed: number): Uint8Array {
-  return createPictureBytes({
-    width: 4,
-    height: 4,
-    colorType: 6,
-    bitDepth: 8,
-    interlace: 0,
-    seed,
-  });
 }
 
 async function runSubprocessJourney(entry: string, prefix: string) {

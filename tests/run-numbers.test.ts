@@ -2,64 +2,28 @@ import { describe, expect, test } from "bun:test";
 import {
   chmodSync,
   existsSync,
-  mkdirSync,
   readdirSync,
   readFileSync,
+  rmSync,
   writeFileSync,
 } from "node:fs";
 import { join } from "node:path";
-import { HandedInImageStudio } from "../src/handed-in/image-studio.ts";
-import { readBytes } from "../src/shared/read-bytes.ts";
 import { FakeImageStudio } from "./support/fakes/image-studio.ts";
 import {
+  completeHandInRun,
+  fieldIn,
+  handInFlags,
   madeUpConcept,
+  makeHandInStudio,
   planMeme,
   promoteMeme,
+  samplePng,
+  stringListIn,
   textIn,
   textWith,
   writeConcept,
 } from "./support/meme.ts";
-import { createPictureBytes } from "./support/picture-bytes.ts";
 import { skeleton } from "./support/skeleton.ts";
-
-const handInFlags = [
-  "--made-with",
-  "a drawing app",
-  "--source-type",
-  "digitalCreation",
-] as const;
-
-function fieldIn(value: unknown, key: string): unknown {
-  return Reflect.get(Object(value), key);
-}
-
-function listIn(value: unknown, key: string): readonly unknown[] {
-  const found = fieldIn(value, key);
-  if (!Array.isArray(found)) throw new Error(`Expected array at ${key}.`);
-  return found;
-}
-
-function stringListIn(value: unknown, key: string): readonly string[] {
-  return listIn(value, key).map(String);
-}
-
-function makeHandInStudio() {
-  return skeleton({
-    imageStudioPort: (stateRoot) =>
-      new HandedInImageStudio(join(stateRoot, "hand-in"), readBytes),
-  });
-}
-
-function samplePng(seed: number): Uint8Array {
-  return createPictureBytes({
-    width: 4,
-    height: 4,
-    colorType: 6,
-    bitDepth: 8,
-    interlace: 0,
-    seed,
-  });
-}
 
 function snapshotFiles(root: string): ReadonlyMap<string, Uint8Array> {
   const result = new Map<string, Uint8Array>();
@@ -86,19 +50,6 @@ function assertSnapshotUnchanged(
       `${path} bytes unchanged`,
     ).toEqual(bytes);
   }
-}
-
-async function completeHandInTry1(
-  studio: ReturnType<typeof skeleton>,
-  yes: readonly string[],
-  handInPath: string,
-  seed: number,
-) {
-  mkdirSync(join(studio.stateRoot, "hand-in"), { recursive: true });
-  writeFileSync(handInPath, samplePng(seed));
-  const done = await studio.run(yes);
-  expect(done.causeCode, done.message).toBe("SUCCESS_COMPLETED");
-  return done;
 }
 
 describe("P1, P6, P8: numbered tries keep earlier files intact, preserve askedBy, and approve one exact try", () => {
@@ -156,6 +107,7 @@ describe("P1, P6, P8: numbered tries keep earlier files intact, preserve askedBy
       try2Plan.run,
     ]);
     expect(try3Plan.run).toBe(`${firstPlan.run}-try-3`);
+    expect(try3Plan.plan.message).not.toContain("changing the words");
     expect(fieldIn(try3Plan.plan.data, "tryAgain")).toEqual({
       meme: firstPlan.run,
       number: 3,
@@ -233,7 +185,7 @@ describe("P1, P6, P8: numbered tries keep earlier files intact, preserve askedBy
   test("try 1 can be approved while try 2 still waits, and try 2 finishes after that", async () => {
     const studio = makeHandInStudio();
     const p1 = await planMeme(studio, madeUpConcept, [...handInFlags]);
-    await completeHandInTry1(studio, p1.yes, textIn(p1.plan.data, "path"), 11);
+    await completeHandInRun(studio, p1.yes, textIn(p1.plan.data, "path"), 11);
 
     const p2 = await planMeme(
       studio,
@@ -412,5 +364,122 @@ describe("P3 and P7: numbering and meme look count unreadable records and orphan
       chmodSync(artifactsDir, 0o700);
       chmodSync(runsDir, 0o700);
     }
+  });
+
+  test("F4: meme look reports none when a Run record exists without an Artifact record and only a reference image is in artifacts/, and unreadable when preview or final png is present", async () => {
+    const studio = makeHandInStudio();
+    const p1 = await planMeme(studio, madeUpConcept, [...handInFlags]);
+    await completeHandInRun(studio, p1.yes, textIn(p1.plan.data, "path"), 71);
+
+    const p2 = await planMeme(
+      studio,
+      { ...madeUpConcept, caption: "Ref only" },
+      ["--try-again", p1.run, ...handInFlags],
+    );
+    expect((await studio.run(p2.yes)).causeCode).toBe("DOMAIN_IMAGE_WAITING");
+
+    const p3 = await planMeme(
+      studio,
+      { ...madeUpConcept, caption: "Preview png only" },
+      ["--try-again", p1.run, ...handInFlags],
+    );
+    expect((await studio.run(p3.yes)).causeCode).toBe("DOMAIN_IMAGE_WAITING");
+
+    const artifactsDir = join(studio.stateRoot, "catalogue", "artifacts");
+    writeFileSync(
+      join(artifactsDir, `art-${p2.run}.reference.1.png`),
+      samplePng(72),
+    );
+    writeFileSync(
+      join(artifactsDir, `art-${p3.run}.preview.png`),
+      samplePng(73),
+    );
+
+    const looked = await studio.run(["meme", "look", p1.run]);
+    expect(looked.causeCode).toBe("SUCCESS_UNCHANGED");
+    expect(fieldIn(looked.data, "tries")).toEqual([
+      {
+        number: 1,
+        run: p1.run,
+        saved: "preview",
+        image: join(artifactsDir, `art-${p1.run}.preview.png`),
+      },
+      {
+        number: 2,
+        run: p2.run,
+        saved: "none",
+        image: null,
+      },
+      {
+        number: 3,
+        run: p3.run,
+        saved: "unreadable",
+        image: null,
+      },
+    ]);
+  });
+
+  test("F6: numbering counts a recorded try with no artifact file, and meme look marks a try unreadable when its picture file is missing or altered", async () => {
+    const handIn = makeHandInStudio();
+    const h1 = await planMeme(handIn, madeUpConcept, [...handInFlags]);
+    await completeHandInRun(handIn, h1.yes, textIn(h1.plan.data, "path"), 81);
+    const h2 = await planMeme(
+      handIn,
+      { ...madeUpConcept, caption: "Waiting in runs only" },
+      ["--try-again", h1.run, ...handInFlags],
+    );
+    expect((await handIn.run(h2.yes)).causeCode).toBe("DOMAIN_IMAGE_WAITING");
+    const h3 = await planMeme(
+      handIn,
+      { ...madeUpConcept, caption: "Next after runs-only try 2" },
+      ["--try-again", h1.run, ...handInFlags],
+    );
+    expect(h3.run).toBe(`${h1.run}-try-3`);
+
+    const studio = skeleton();
+    const p1 = await planMeme(studio, madeUpConcept);
+    expect((await studio.run(p1.yes)).causeCode).toBe("SUCCESS_COMPLETED");
+    const p2 = await planMeme(
+      studio,
+      { ...madeUpConcept, caption: "Missing png" },
+      ["--try-again", p1.run],
+    );
+    expect((await studio.run(p2.yes)).causeCode).toBe("SUCCESS_COMPLETED");
+    const p3 = await planMeme(
+      studio,
+      { ...madeUpConcept, caption: "Altered png" },
+      ["--try-again", p1.run],
+    );
+    expect((await studio.run(p3.yes)).causeCode).toBe("SUCCESS_COMPLETED");
+
+    const artifactsDir = join(studio.stateRoot, "catalogue", "artifacts");
+    rmSync(join(artifactsDir, `art-${p2.run}.preview.png`));
+    writeFileSync(
+      join(artifactsDir, `art-${p3.run}.preview.png`),
+      samplePng(84),
+    );
+
+    const looked = await studio.run(["meme", "look", p1.run]);
+    expect(looked.causeCode).toBe("SUCCESS_UNCHANGED");
+    expect(fieldIn(looked.data, "tries")).toEqual([
+      {
+        number: 1,
+        run: p1.run,
+        saved: "preview",
+        image: join(artifactsDir, `art-${p1.run}.preview.png`),
+      },
+      {
+        number: 2,
+        run: p2.run,
+        saved: "unreadable",
+        image: null,
+      },
+      {
+        number: 3,
+        run: p3.run,
+        saved: "unreadable",
+        image: null,
+      },
+    ]);
   });
 });
