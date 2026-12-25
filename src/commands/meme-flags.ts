@@ -1,3 +1,5 @@
+import { realpathSync } from "node:fs";
+import { resolve } from "node:path";
 import { RunKey } from "../artifact/rules.ts";
 import { readConcept } from "../catalogue/source.ts";
 import {
@@ -171,6 +173,34 @@ export function memeRunFrom(
         causeCode: "DOMAIN_RUN_KEY_INVALID",
         message: `${run.cause}. Use the Run key that meme make plan gave.`,
       };
+}
+
+export function conceptRealPath(
+  conceptPath: string,
+  workingFolder: string,
+  number: number,
+):
+  | { readonly ok: true; readonly path: string }
+  | CauseRefused<"DOMAIN_CONCEPT_UNREADABLE"> {
+  try {
+    return {
+      ok: true,
+      path: realpathSync(resolve(workingFolder, conceptPath)),
+    };
+  } catch (error) {
+    const code: unknown = Reflect.get(Object(error), "code");
+    const detail =
+      code === "ENOENT" || code === "ENOTDIR"
+        ? `No Concept file at ${conceptPath}. Pass --concept with the path of an existing JSON file.`
+        : typeof code === "string"
+          ? `The Concept ${conceptPath} cannot be read (${code}). Check the path and its disk, or pass --concept with another file.`
+          : `The Concept ${conceptPath} cannot be read. Check the path and its disk, or pass --concept with another file.`;
+    return {
+      ok: false,
+      causeCode: "DOMAIN_CONCEPT_UNREADABLE",
+      message: `Choice ${String(number)} (${conceptPath}): ${detail}`,
+    };
+  }
 }
 
 export function conceptFrom(

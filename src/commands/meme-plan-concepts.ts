@@ -1,5 +1,3 @@
-import { realpathSync } from "node:fs";
-import { resolve } from "node:path";
 import type { ResolvedMeme } from "../archetype/compose.ts";
 import type { RunKey } from "../artifact/rules.ts";
 import { planSha256Of, requestJson } from "../concept/rules.ts";
@@ -14,7 +12,7 @@ import { offLimitsMessageFor } from "../off-limits/rules.ts";
 import type { OffLimitsAnswer } from "../off-limits/rules.ts";
 import type { ImageStudioPort } from "../shared/ports.ts";
 import { memePlanFields } from "./meme-archetype.ts";
-import { conceptFrom } from "./meme-flags.ts";
+import { conceptFrom, conceptRealPath } from "./meme-flags.ts";
 import type { CauseRefused } from "./preflight.ts";
 
 const maxPlanConcepts = 3;
@@ -41,8 +39,8 @@ export type MemePlanEntry = {
   readonly data: ReturnType<typeof planConceptFields>;
 };
 
-function resolvedPathOf(conceptPath: string, workingFolder: string): string {
-  return realpathSync(resolve(workingFolder, conceptPath));
+function sortedUnique(values: readonly string[]): readonly string[] {
+  return [...new Set(values)].toSorted();
 }
 
 function conceptSignatureOf(concept: Concept): string {
@@ -55,9 +53,13 @@ function conceptSignatureOf(concept: Concept): string {
         ? null
         : {
             ...concept.joke,
-            target: [...concept.joke.target].toSorted(),
+            target: sortedUnique(concept.joke.target),
           },
-    items: concept.items,
+    items: {
+      characters: sortedUnique(concept.items.characters),
+      props: sortedUnique(concept.items.props),
+      places: sortedUnique(concept.items.places),
+    },
   });
 }
 
@@ -70,6 +72,44 @@ export function planConceptMessage(
   return multiple
     ? `Choice ${String(number)} (${conceptPath}): ${message}`
     : message;
+}
+
+function recordDistinctChoice(input: {
+  readonly conceptPath: string;
+  readonly workingFolder: string;
+  readonly number: number;
+  readonly concept: Concept;
+  readonly seenPaths: Map<string, number>;
+  readonly seenConcepts: Map<string, number>;
+}): CauseRefused<"DOMAIN_CONCEPT_UNREADABLE"> | undefined {
+  const {
+    conceptPath,
+    workingFolder,
+    number,
+    concept,
+    seenPaths,
+    seenConcepts,
+  } = input;
+  const canonicalPath = conceptRealPath(conceptPath, workingFolder, number);
+  if (!canonicalPath.ok) return canonicalPath;
+  const priorPath = seenPaths.get(canonicalPath.path);
+  if (priorPath !== undefined)
+    return {
+      ok: false,
+      causeCode: "DOMAIN_CONCEPT_UNREADABLE",
+      message: `Choices ${String(priorPath)} and ${String(number)} use the same Concept file (${conceptPath}). Pass distinct Concept files.`,
+    };
+  seenPaths.set(canonicalPath.path, number);
+  const signature = conceptSignatureOf(concept);
+  const priorConcept = seenConcepts.get(signature);
+  if (priorConcept !== undefined)
+    return {
+      ok: false,
+      causeCode: "DOMAIN_CONCEPT_UNREADABLE",
+      message: `Choices ${String(priorConcept)} and ${String(number)} have the same Concept. Pass distinct Concepts for each choice.`,
+    };
+  seenConcepts.set(signature, number);
+  return undefined;
 }
 
 export function readPlanConcepts(
@@ -106,24 +146,15 @@ export function readPlanConcepts(
         ),
       };
     if (multiple) {
-      const canonicalPath = resolvedPathOf(conceptPath, workingFolder);
-      const priorPath = seenPaths.get(canonicalPath);
-      if (priorPath !== undefined)
-        return {
-          ok: false,
-          causeCode: "DOMAIN_CONCEPT_UNREADABLE",
-          message: `Choices ${String(priorPath)} and ${String(number)} use the same Concept file (${conceptPath}). Pass distinct Concept files.`,
-        };
-      seenPaths.set(canonicalPath, number);
-      const signature = conceptSignatureOf(found.concept);
-      const priorConcept = seenConcepts.get(signature);
-      if (priorConcept !== undefined)
-        return {
-          ok: false,
-          causeCode: "DOMAIN_CONCEPT_UNREADABLE",
-          message: `Choices ${String(priorConcept)} and ${String(number)} have the same Concept. Pass distinct Concepts for each choice.`,
-        };
-      seenConcepts.set(signature, number);
+      const duplicate = recordDistinctChoice({
+        conceptPath,
+        workingFolder,
+        number,
+        concept: found.concept,
+        seenPaths,
+        seenConcepts,
+      });
+      if (duplicate !== undefined) return duplicate;
     }
     loaded.push({
       number,
