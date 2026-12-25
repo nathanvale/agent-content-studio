@@ -2,11 +2,12 @@ import { command, emptyInput, unchangedEffects } from "agent-cli-kernel";
 import type { commonCauses } from "agent-cli-kernel";
 import type { LensCheckKind } from "../archetype/compose.ts";
 import { styleArchetypesIn } from "../archetype/rules.ts";
+import type { RunKey } from "../artifact/rules.ts";
 import {
   nextRunNumber,
   parseMemeRun,
   memeRunKeyFor,
-} from "../artifact/meme-runs.ts";
+} from "../artifact/run-numbers.ts";
 import type { Catalogue } from "../catalogue/catalogue.ts";
 import type { ImageStudioPort } from "../shared/ports.ts";
 import {
@@ -50,7 +51,7 @@ import type { Wiring } from "./wiring.ts";
 const identity = "agent-content-studio.meme-make-plan";
 
 type TryAgainPlan = {
-  readonly nextRun: string;
+  readonly nextRun: RunKey;
   readonly askedBy: string;
   readonly tryAgain: {
     readonly meme: string;
@@ -97,12 +98,12 @@ async function resolveTryAgain(
   const listed = await listMemeRunNames(catalogue);
   if (!listed.ok) return listed;
   const fromTry = parseMemeRun(fromRun);
-  const number = nextRunNumber(
-    fromTry.meme,
-    listed.runs,
-    listed.artifacts,
-    fromTry.number,
-  );
+  const number = nextRunNumber({
+    meme: fromTry.meme,
+    runNames: listed.runs,
+    artifactNames: listed.artifacts,
+    floor: fromTry.number,
+  });
   const nextKey = memeRunKeyFor(fromTry.meme, number);
   if (!nextKey.ok)
     return {
@@ -113,7 +114,7 @@ async function resolveTryAgain(
   return {
     ok: true,
     value: {
-      nextRun: nextKey.value.text,
+      nextRun: nextKey.value,
       askedBy: record.value.askedBy,
       tryAgain: {
         meme: fromTry.meme.text,
@@ -213,7 +214,7 @@ function buildPlanEntries(input: {
     ReturnType<typeof resolveImageRunStudio>,
     { readonly ok: true }
   >["imageStudio"];
-  readonly askedBy: string | undefined;
+  readonly askedBy: string | null;
 }):
   | {
       readonly ok: true;
@@ -292,6 +293,47 @@ function buildPlanEntries(input: {
   return { ok: true, entries, styleNotice, lensNotice };
 }
 
+function singlePlanPayload(input: {
+  readonly first: MemePlanEntry;
+  readonly studio: ImageStudioPort;
+  readonly styleNotice: string;
+  readonly lensNotice: string;
+  readonly tryAgain: TryAgainPlan["tryAgain"] | null;
+}):
+  | {
+      readonly ok: true;
+      readonly message: string;
+      readonly data:
+        | MemePlanEntry["data"]
+        | (MemePlanEntry["data"] & {
+            readonly tryAgain: TryAgainPlan["tryAgain"];
+          });
+    }
+  | CauseRefused<"DOMAIN_HAND_IN_INVALID"> {
+  const { first, studio, styleNotice, lensNotice, tryAgain } = input;
+  if (!("path" in first.data) && studio.capabilities.kind !== "draw")
+    return {
+      ok: false,
+      causeCode: "DOMAIN_HAND_IN_INVALID",
+      message: "Mismatched image Studio.",
+    };
+  const studioName =
+    studio.capabilities.kind === "draw" ? studio.capabilities.studio : null;
+  const data = tryAgain === null ? first.data : { ...first.data, tryAgain };
+  return {
+    ok: true,
+    message: singlePlanMessage({
+      data: first.data,
+      studioName,
+      styleNotice,
+      lensNotice,
+      offLimitsNotice: offLimitsMessageFor(first.offLimits),
+      tryAgain,
+    }),
+    data,
+  };
+}
+
 export function memeMakePlan(wiring: Wiring, catalogue: Catalogue) {
   return command({
     identity,
@@ -364,7 +406,7 @@ export function memeMakePlan(wiring: Wiring, catalogue: Catalogue) {
         archetypeNames: archetypeNamesOf(input["--archetype"]),
         studio: studio.port,
         imageStudio: resolved.imageStudio,
-        askedBy: tryAgainPlan?.askedBy,
+        askedBy: tryAgainPlan?.askedBy ?? null,
       });
       if (!built.ok) return refuse(built.causeCode, built.message);
       const { entries, styleNotice, lensNotice } = built;
@@ -396,32 +438,22 @@ export function memeMakePlan(wiring: Wiring, catalogue: Catalogue) {
           },
         );
       }
-      if (!("path" in first.data) && studio.port.capabilities.kind !== "draw")
-        return refuse("DOMAIN_HAND_IN_INVALID", "Mismatched image Studio.");
-      const offLimitsNotice = offLimitsMessageFor(first.offLimits);
-      const studioName =
-        studio.port.capabilities.kind === "draw"
-          ? studio.port.capabilities.studio
-          : null;
-      const singleData =
-        tryAgainPlan === null
-          ? first.data
-          : { ...first.data, tryAgain: tryAgainPlan.tryAgain };
+      const single = singlePlanPayload({
+        first,
+        studio: studio.port,
+        styleNotice,
+        lensNotice,
+        tryAgain: tryAgainPlan?.tryAgain ?? null,
+      });
+      if (!single.ok) return refuse(single.causeCode, single.message);
       return context.result(
         {
           commandIdentity: identity,
           causeCode: "SUCCESS_UNCHANGED" satisfies keyof typeof commonCauses,
         },
         {
-          message: singlePlanMessage({
-            data: first.data,
-            studioName,
-            styleNotice,
-            lensNotice,
-            offLimitsNotice,
-            tryAgain: tryAgainPlan?.tryAgain ?? null,
-          }),
-          data: singleData,
+          message: single.message,
+          data: single.data,
           effects: unchangedEffects,
         },
       );

@@ -12,7 +12,7 @@ type MemeRun = {
 export type FoundMemeRun = {
   readonly number: number;
   readonly run: RunKey;
-  readonly hasArtifactFile: boolean;
+  readonly hasSavedPicture: boolean;
 };
 
 export function parseMemeRun(run: RunKey): MemeRun {
@@ -61,6 +61,13 @@ function runKeyFromArtifactFile(name: string): RunKey | null {
   return parsed.ok ? parsed.value : null;
 }
 
+function isSavedPictureFile(name: string, key: RunKey): boolean {
+  return (
+    name === `art-${key.text}.preview.png` ||
+    name === `art-${key.text}.final.png`
+  );
+}
+
 export function memeRunsFromNames(
   meme: RunKey,
   runNames: readonly string[],
@@ -68,38 +75,59 @@ export function memeRunsFromNames(
 ): readonly FoundMemeRun[] {
   const byNumber = new Map<
     number,
-    { readonly run: RunKey; hasArtifactFile: boolean }
+    { readonly run: RunKey; hasSavedPicture: boolean }
   >();
-  const record = (key: RunKey | null, fromArtifact: boolean) => {
+  const record = (key: RunKey | null, savedPicture: boolean) => {
     if (key === null) return;
     const parsed = parseMemeRun(key);
     if (parsed.meme.text !== meme.text) return;
     const existing = byNumber.get(parsed.number);
     if (existing === undefined) {
-      byNumber.set(parsed.number, { run: key, hasArtifactFile: fromArtifact });
-    } else if (fromArtifact) {
-      existing.hasArtifactFile = true;
+      byNumber.set(parsed.number, {
+        run: key,
+        hasSavedPicture: savedPicture,
+      });
+    } else if (savedPicture) {
+      existing.hasSavedPicture = true;
     }
   };
   for (const name of runNames) record(runKeyFromRunFile(name), false);
-  for (const name of artifactNames) record(runKeyFromArtifactFile(name), true);
+  for (const name of artifactNames) {
+    const key = runKeyFromArtifactFile(name);
+    record(key, key !== null && isSavedPictureFile(name, key));
+  }
   return [...byNumber.entries()]
     .toSorted(([left], [right]) => left - right)
     .map(([number, entry]) => ({
       number,
       run: entry.run,
-      hasArtifactFile: entry.hasArtifactFile,
+      hasSavedPicture: entry.hasSavedPicture,
     }));
 }
 
-export function nextRunNumber(
-  meme: RunKey,
-  runNames: readonly string[],
-  artifactNames: readonly string[],
-  floor: number,
-): number {
-  let highest = floor;
-  for (const entry of memeRunsFromNames(meme, runNames, artifactNames)) {
+export function hasRunNumber(input: {
+  readonly run: RunKey;
+  readonly runNames: readonly string[];
+  readonly artifactNames: readonly string[];
+}): boolean {
+  const { meme, number } = parseMemeRun(input.run);
+  return memeRunsFromNames(meme, input.runNames, input.artifactNames).some(
+    (entry) => entry.number === number,
+  );
+}
+
+export function nextRunNumber(input: {
+  readonly meme: RunKey;
+  readonly runNames: readonly string[];
+  readonly artifactNames: readonly string[];
+  readonly floor: number;
+}): number {
+  let highest = input.floor;
+  for (const entry of memeRunsFromNames(
+    input.meme,
+    input.runNames,
+    input.artifactNames,
+  )) {
     if (entry.number > highest) highest = entry.number;
   }
   return highest + 1;

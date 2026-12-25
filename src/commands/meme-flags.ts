@@ -215,11 +215,14 @@ export function conceptRealPath(
 }
 
 export function conceptFrom(
-  rawRun: string,
+  rawRun: string | RunKey,
   conceptPath: string,
   folder: string,
 ): ConceptFound {
-  const run = memeRunFrom(rawRun);
+  const run =
+    typeof rawRun === "string"
+      ? memeRunFrom(rawRun)
+      : { ok: true as const, run: rawRun };
   if (!run.ok) return run;
   const read = readConcept(conceptPath, folder);
   if (!read.ok)

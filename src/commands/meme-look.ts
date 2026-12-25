@@ -2,8 +2,8 @@ import { command, emptyInput, unchangedEffects } from "agent-cli-kernel";
 import type { commonCauses } from "agent-cli-kernel";
 import { ArtifactKey } from "../artifact/rules.ts";
 import type { RunKey } from "../artifact/rules.ts";
-import { memeRunsFromNames, parseMemeRun } from "../artifact/meme-runs.ts";
-import type { FoundMemeRun } from "../artifact/meme-runs.ts";
+import { memeRunsFromNames, parseMemeRun } from "../artifact/run-numbers.ts";
+import type { FoundMemeRun } from "../artifact/run-numbers.ts";
 import type { Catalogue } from "../catalogue/catalogue.ts";
 import type { ImageLook } from "../shared/ports.ts";
 import { memeImageBytes } from "./meme-final.ts";
@@ -48,7 +48,7 @@ type TryEntry =
     };
 
 function tryEntryFor(catalogue: Catalogue, entry: FoundMemeRun): TryEntry {
-  const { number, run, hasArtifactFile } = entry;
+  const { number, run, hasSavedPicture } = entry;
   const unreadable: TryEntry = {
     number,
     run: run.text,
@@ -61,7 +61,7 @@ function tryEntryFor(catalogue: Catalogue, entry: FoundMemeRun): TryEntry {
   const foundArtifact = catalogue.artifact(artKey);
   if (foundArtifact.kind === "unreadable") return unreadable;
   if (foundArtifact.kind === "missing")
-    return hasArtifactFile
+    return hasSavedPicture
       ? unreadable
       : { number, run: run.text, saved: "none", image: null };
   if (foundArtifact.value.kind !== "meme-image") return unreadable;

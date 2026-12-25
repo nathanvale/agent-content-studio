@@ -3,7 +3,7 @@ import type { commonCauses } from "agent-cli-kernel";
 import type { stateAddon } from "agent-cli-kernel/addons/state";
 import { ArtifactKey } from "../artifact/rules.ts";
 import type { RunKey } from "../artifact/rules.ts";
-import { parseMemeRun } from "../artifact/meme-runs.ts";
+import { parseMemeRun } from "../artifact/run-numbers.ts";
 import type { MemeImageRecord } from "../catalogue/artifact-record.ts";
 import type { Catalogue } from "../catalogue/catalogue.ts";
 import { planSha256Of } from "../concept/rules.ts";
@@ -96,7 +96,7 @@ type ReadyToAsk =
       | "DOMAIN_IMAGE_EARLY"
     >;
 
-function readyToAsk(
+async function readyToAsk(
   wiring: Wiring,
   catalogue: Catalogue,
   given: {
@@ -108,7 +108,7 @@ function readyToAsk(
     readonly madeWith: string | undefined;
     readonly sourceType: string | undefined;
   },
-): ReadyToAsk {
+): Promise<ReadyToAsk> {
   const found = conceptFrom(given.run, given.concept, wiring.workingFolder);
   if (!found.ok) return found;
   const studio = adapterFor(wiring.ports.imageStudio, "image Studio");
@@ -145,7 +145,10 @@ function readyToAsk(
     requestSha256,
     conceptBytes: found.conceptBytes,
   };
-  const blocked = runBlock(catalogue, { ...next, askedBy: given.askedBy });
+  const blocked = await runBlock(catalogue, {
+    ...next,
+    askedBy: given.askedBy,
+  });
   return blocked === null
     ? { ok: true, ...next }
     : { ok: false, causeCode: blocked.causeCode, message: blocked.message };
@@ -270,7 +273,7 @@ export function memeMake(
           { commandIdentity: identity, causeCode },
           { message, data: null, effects: unchangedEffects },
         );
-      const ready = readyToAsk(wiring, catalogue, {
+      const ready = await readyToAsk(wiring, catalogue, {
         run: input["--run"],
         concept: input["--concept"],
         archetype: input["--archetype"],
