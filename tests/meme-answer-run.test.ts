@@ -188,17 +188,15 @@ describe("A7 & A8: whole answer journeys never keep or send the original", () =>
     const sentRequest = fake.sent[0];
     if (sentRequest === undefined)
       throw new Error("Expected one sent request.");
-    const serialized = JSON.stringify({
-      run: sentRequest.run.text,
-      caption: sentRequest.caption,
-      prompt: sentRequest.prompt,
-      size: sentRequest.size,
-      quality: sentRequest.quality,
-      references: sentRequest.references.map((ref) => ({
-        role: ref.role,
-        sha256: ref.sha256,
-      })),
-    });
+    expect(Object.keys(sentRequest).toSorted()).toEqual([
+      "caption",
+      "prompt",
+      "quality",
+      "references",
+      "run",
+      "size",
+    ]);
+    const serialized = JSON.stringify(sentRequest);
     expect(serialized).not.toContain(originalName);
     expect(serialized).not.toContain(originalSha);
     expect(serialized).not.toContain("topper");
