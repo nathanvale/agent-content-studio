@@ -4,7 +4,7 @@ import type { Concept } from "../concept/rules.ts";
 import { sha256Of } from "../keep/rules.ts";
 import type { Parsed } from "../pack/rules.ts";
 import { readBytes } from "../shared/read-bytes.ts";
-import { decodeStrict, parseStrictJson } from "./strict-text.ts";
+import { decodeStrict, parseStrictJson } from "../shared/strict-text.ts";
 
 export type Source = {
   readonly name: string;

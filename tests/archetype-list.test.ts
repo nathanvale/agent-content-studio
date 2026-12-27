@@ -8,7 +8,7 @@ import paperStylePack from "../packs/paper-style@1.json" with { type: "json" };
 import punPack from "../packs/pun@1.json" with { type: "json" };
 import { inspectArchetypes } from "../src/archetype/list.ts";
 import { builtInArchetypes, builtInPacks } from "../src/commands/settings.ts";
-import { parsePictureBytes } from "../src/handed-in/picture-bytes.ts";
+import { parsePictureBytes } from "../src/shared/picture-bytes.ts";
 import { keepCopyFor, sha256Of } from "../src/keep/rules.ts";
 import { packSha256Of } from "../src/pack/rules.ts";
 import { aSha256, planMeme } from "./support/meme.ts";

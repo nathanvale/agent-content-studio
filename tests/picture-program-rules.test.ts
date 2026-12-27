@@ -1,0 +1,202 @@
+import { describe, expect, test } from "bun:test";
+import {
+  existsSync,
+  mkdirSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  statSync,
+} from "node:fs";
+import { join, resolve } from "node:path";
+import { RunKey } from "../src/artifact/rules.ts";
+import type { ImageRequest, ImageSize } from "../src/concept/rules.ts";
+import { PictureProgramStudio } from "../src/image-studio/image-studio.ts";
+import { sha256Of } from "../src/keep/rules.ts";
+import { FakeCredentials } from "./support/fakes/credentials.ts";
+import { createPictureBytes } from "./support/picture-bytes.ts";
+import {
+  readRecordedRequests,
+  writeNetworkPlan,
+  type FakeNetworkStep,
+} from "./support/picture-program-plan.ts";
+import { testFolder } from "./support/test-folder.ts";
+
+const testEntryPath = resolve(
+  import.meta.dir,
+  "./support/picture-program-test-entry.ts",
+);
+const madeUpKey = "made-up-key-0001";
+const never = new AbortController().signal;
+
+const samplePng = createPictureBytes({
+  width: 8,
+  height: 8,
+  colorType: 6,
+  bitDepth: 8,
+  interlace: 0,
+});
+
+function makeRunKey(label: string): RunKey {
+  const parsed = RunKey.parse(label);
+  if (!parsed.ok) throw new Error(parsed.cause);
+  return parsed.value;
+}
+
+function allFilesUnder(folder: string): string[] {
+  const out: string[] = [];
+  for (const name of readdirSync(folder)) {
+    const full = join(folder, name);
+    if (statSync(full).isDirectory()) out.push(...allFilesUnder(full));
+    else out.push(full);
+  }
+  return out;
+}
+
+describe("picture program generated property test", () => {
+  test("random requests and answers keep invariants across the class (seed 20261227)", async () => {
+    const seed = 20261227;
+    let state = seed >>> 0;
+    const nextInt = (max: number) => {
+      state = (Math.imul(state, 1664525) + 1013904223) >>> 0;
+      return state % max;
+    };
+    const sizes: readonly ImageSize[] = ["1024x1024", "1024x1536", "1536x1024"];
+    const roles = ["style", "character", "prop", "place"] as const;
+    const answerPool: readonly FakeNetworkStep[] = [
+      {
+        kind: "response",
+        status: 200,
+        requestId: "req_prop_ok",
+        bodyText: JSON.stringify({
+          created: 1735286400,
+          model: "gpt-image-2.6-sunburst",
+          data: [{ b64_json: Buffer.from(samplePng).toString("base64") }],
+          usage: {
+            input_tokens: 100,
+            input_tokens_details: { text_tokens: 50, image_tokens: 50 },
+            output_tokens: 1000,
+            total_tokens: 1100,
+          },
+        }),
+      },
+      {
+        kind: "response",
+        status: 400,
+        bodyText: JSON.stringify({
+          error: {
+            code: "moderation_blocked",
+            moderation_details: {
+              moderation_stage: "input",
+              categories: ["hate"],
+            },
+          },
+        }),
+      },
+      {
+        kind: "response",
+        status: 429,
+        bodyText: JSON.stringify({ error: { code: "rate_limit_exceeded" } }),
+      },
+      {
+        kind: "response",
+        status: 500,
+        bodyText: JSON.stringify({ error: { type: "server_error" } }),
+      },
+      { kind: "drop-before" },
+    ];
+
+    const root = testFolder("pic-prop-");
+    const picturesFolder = join(root, "pictures");
+    const planFolder = join(root, "plan");
+    const home = join(root, "home");
+    mkdirSync(picturesFolder, { mode: 0o700, recursive: true });
+    mkdirSync(home, { mode: 0o700, recursive: true });
+
+    const trials = 10;
+    const steps: FakeNetworkStep[] = [];
+    for (let i = 0; i < trials; i += 1) {
+      const picked = answerPool[nextInt(answerPool.length)];
+      if (picked !== undefined) steps.push(picked);
+    }
+    writeNetworkPlan(planFolder, { expectedKey: madeUpKey, steps });
+
+    const credentials = new FakeCredentials(
+      new Map([["openai-api-key", madeUpKey]]),
+      {
+        programs: new Map([
+          [
+            "picture-program",
+            {
+              command: [process.execPath, testEntryPath, planFolder],
+              workingFolder: picturesFolder,
+              home,
+              envKey: "OPENAI_API_KEY",
+              limitMilliseconds: 4500,
+              graceMilliseconds: 300,
+            },
+          ],
+        ]),
+      },
+    );
+    const studio = new PictureProgramStudio({
+      picturesFolder,
+      credentials,
+      program: "picture-program",
+      credential: "openai-api-key",
+      limits: { programMilliseconds: 4000, studioMilliseconds: 4800 },
+    });
+
+    try {
+      const base64Key = Buffer.from(madeUpKey).toString("base64");
+      for (let i = 0; i < trials; i += 1) {
+        const refCount = nextInt(5);
+        const references = Array.from({ length: refCount }, (_, r) => {
+          const bytes = createPictureBytes({
+            width: 4 + r,
+            height: 4 + r,
+            colorType: 6,
+            bitDepth: 8,
+            interlace: 0,
+            seed: i * 10 + r + 1,
+          });
+          return {
+            role: roles[r % roles.length] ?? "style",
+            sha256: sha256Of(bytes),
+            bytes,
+          };
+        });
+        const request: ImageRequest = {
+          run: makeRunKey(`run-prop-${String(seed)}-${String(i)}`),
+          caption: `Generated caption ${String(i)}`,
+          prompt: `Generated prompt ${String(i)}`,
+          size: sizes[nextInt(sizes.length)] ?? "1024x1024",
+          quality: "medium",
+          references,
+        };
+        const before = readRecordedRequests(planFolder).length;
+        const first = await studio.draw(request, never);
+        const afterFirst = readRecordedRequests(planFolder).length;
+        expect(afterFirst - before).toBeLessThanOrEqual(1);
+        expect(["done", "blocked", "failed", "in-doubt"]).toContain(first.kind);
+        const looked = await studio.look(request.run);
+        expect<unknown>(looked).toEqual(first);
+        const second = await studio.draw(request, never);
+        expect(second).toEqual(first);
+        expect(readRecordedRequests(planFolder).length).toBe(afterFirst);
+        expect(existsSync(join(picturesFolder, request.run.text, "sent"))).toBe(
+          true,
+        );
+        expect(
+          existsSync(join(picturesFolder, request.run.text, "result.json")),
+        ).toBe(true);
+      }
+      for (const file of allFilesUnder(picturesFolder)) {
+        const text = readFileSync(file, "utf8");
+        expect(text).not.toContain(madeUpKey);
+        expect(text).not.toContain(base64Key);
+      }
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+});

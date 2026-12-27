@@ -9,7 +9,10 @@ import type {
   ImageStudioPort,
 } from "../shared/ports.ts";
 import type { readBytes } from "../shared/read-bytes.ts";
-import { parsePictureBytes, pictureByteLimit } from "./picture-bytes.ts";
+import {
+  parsePictureBytes,
+  pictureByteLimit,
+} from "../shared/picture-bytes.ts";
 
 export function handedInPathFor(folder: string, run: RunKey): string {
   return join(folder, `${run.text}.png`);

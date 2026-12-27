@@ -3,7 +3,7 @@ import { deflateSync } from "node:zlib";
 import {
   parsePictureBytes,
   pictureByteLimit,
-} from "../src/handed-in/picture-bytes.ts";
+} from "../src/shared/picture-bytes.ts";
 import {
   createPictureBytes,
   decodePictureBytes,

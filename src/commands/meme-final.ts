@@ -1,7 +1,7 @@
 import type { ArtifactKey } from "../artifact/rules.ts";
 import type { MemeImageRecord } from "../catalogue/artifact-record.ts";
 import type { Catalogue } from "../catalogue/catalogue.ts";
-import { decodeStrict, parseStrictJson } from "../catalogue/strict-text.ts";
+import { decodeStrict, parseStrictJson } from "../shared/strict-text.ts";
 import { parseConcept } from "../concept/rules.ts";
 import type { Concept, ReferenceRole } from "../concept/rules.ts";
 import { keepCopyFor, sha256Of } from "../keep/rules.ts";
