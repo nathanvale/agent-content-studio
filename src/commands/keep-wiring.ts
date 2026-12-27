@@ -7,7 +7,7 @@ import { writeRootedFile } from "agent-cli-kernel/rooted-file";
 import type { ProgramRequest, ProgramResult } from "agent-cli-kernel";
 import { DriveKeep } from "../drive/keep.ts";
 import { driveKeepChecks } from "../drive/keep-checks.ts";
-import { parseStrictJson } from "../catalogue/strict-text.ts";
+import { parseStrictJson } from "../shared/strict-text.ts";
 import type { BytesQuestion, FoundProgramExit } from "../doctor/rules.ts";
 import { googleClientCause } from "../drive/google-client.ts";
 import { keepFixes } from "../drive/keep-fixes.ts";

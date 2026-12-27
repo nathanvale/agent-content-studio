@@ -7,7 +7,7 @@ import {
   type RootedWriteResult,
   writeRootedFile,
 } from "agent-cli-kernel/rooted-file";
-import { parseStrictJson } from "./strict-text.ts";
+import { parseStrictJson } from "../shared/strict-text.ts";
 
 export type BytesRead =
   | { readonly kind: "read"; readonly bytes: Uint8Array }

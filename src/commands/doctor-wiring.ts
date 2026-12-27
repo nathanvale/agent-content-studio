@@ -3,7 +3,7 @@ import { join } from "node:path";
 import { boundary } from "agent-cli-kernel";
 import type { ProgramRequest, ProgramResult } from "agent-cli-kernel";
 import { readRootedFile } from "agent-cli-kernel/rooted-file";
-import { decodeStrict } from "../catalogue/strict-text.ts";
+import { decodeStrict } from "../shared/strict-text.ts";
 import { localChecks } from "../doctor/local.ts";
 import type { Checkout, ToolList } from "../doctor/local.ts";
 import { setupChecks } from "../doctor/rules.ts";

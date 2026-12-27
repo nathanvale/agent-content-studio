@@ -3,7 +3,7 @@ import { homedir } from "node:os";
 import { join } from "node:path";
 import { readRootedFile, writeRootedFile } from "agent-cli-kernel/rooted-file";
 import { xdgBaseFolder } from "agent-cli-kernel/xdg-base";
-import { parseStrictJson } from "../src/catalogue/strict-text.ts";
+import { parseStrictJson } from "../src/shared/strict-text.ts";
 import { keepSettingsFromState } from "../src/commands/keep-settings.ts";
 import { runChildAndWait } from "./process-runner.ts";
 import { refusalDocsUrl, refusalLine, runEntry } from "./refusal-entry.ts";

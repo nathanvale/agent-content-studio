@@ -1,6 +1,6 @@
 import { join } from "node:path";
 import type { RootedRefusal } from "agent-cli-kernel/rooted-file";
-import { parseStrictJson } from "../catalogue/strict-text.ts";
+import { parseStrictJson } from "../shared/strict-text.ts";
 import { setupCommand } from "../doctor/rules.ts";
 import { fieldOf } from "../pack/rules.ts";
 import type { Parsed } from "../pack/rules.ts";

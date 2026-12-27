@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { deflateSync } from "node:zlib";
-import { parsePictureBytes } from "../src/handed-in/picture-bytes.ts";
+import { parsePictureBytes } from "../src/shared/picture-bytes.ts";
 import {
   decodePictureBytes,
   pictureChunk,

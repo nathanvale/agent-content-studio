@@ -1,6 +1,6 @@
 import { join } from "node:path";
 import { readRootedFile, writeRootedFile } from "agent-cli-kernel/rooted-file";
-import { parseStrictJson } from "../src/catalogue/strict-text.ts";
+import { parseStrictJson } from "../src/shared/strict-text.ts";
 import { runChildAndWait } from "./process-runner.ts";
 import { refusalDocsUrl, refusalLine, runEntry } from "./refusal-entry.ts";
 
