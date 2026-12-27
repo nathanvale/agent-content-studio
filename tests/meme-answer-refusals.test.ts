@@ -150,6 +150,46 @@ describe("A2, A3, A4, A10: yes covers with and original fingerprint, checked at 
   });
 });
 
+describe("SPEC check 5: a started Run waits for its original", () => {
+  test("a missing or changed original stops a started Run, and putting it back finishes it with the same yes", async () => {
+    const studio = makeHandInStudio();
+    const originalPath = join(studio.home, "umbrella.png");
+    const originalBytes = pictureFixture("png", 21);
+    writeFileSync(originalPath, originalBytes);
+    const planned = await planMeme(
+      studio,
+      topperConcept("umbrella.png"),
+      handInFlags,
+    );
+    const waiting = await studio.run(planned.yes);
+    expect(waiting.causeCode, waiting.message).toBe("DOMAIN_IMAGE_WAITING");
+    writeFileSync(textIn(planned.plan.data, "path"), samplePng(22));
+    const recordPath = join(
+      studio.stateRoot,
+      "catalogue",
+      "artifacts",
+      `art-${planned.run}.json`,
+    );
+
+    rmSync(originalPath);
+    const missing = await studio.run(planned.yes);
+    expect(missing.causeCode, missing.message).toBe(
+      "DOMAIN_ORIGINAL_UNREADABLE",
+    );
+    expect(existsSync(recordPath)).toBe(false);
+
+    writeFileSync(originalPath, pictureFixture("png", 23));
+    const changed = await studio.run(planned.yes);
+    expect(changed.causeCode, changed.message).toBe("DOMAIN_YES_MISMATCH");
+    expect(existsSync(recordPath)).toBe(false);
+
+    writeFileSync(originalPath, originalBytes);
+    const saved = await studio.run(planned.yes);
+    expect(saved.causeCode, saved.message).toBe("SUCCESS_COMPLETED");
+    expect(existsSync(recordPath)).toBe(true);
+  });
+});
+
 describe("A5, A6, A11 & SPEC check 4: Concept validation and original file refusals", () => {
   test("A11: topper without why is refused with repair; cover without why is accepted", async () => {
     const studio = skeleton();
