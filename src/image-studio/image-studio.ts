@@ -158,6 +158,20 @@ function lookFromResult(
   }
 }
 
+function wasForAnotherRequest(
+  runFolder: string,
+  requestSha256: string,
+): boolean {
+  const resultRead = readRunJson(runFolder, "result.json", jsonByteLimit);
+  const result =
+    resultRead.kind === "read"
+      ? parseResultRecord(resultRead.value)
+      : undefined;
+  if (result !== undefined) return result.requestSha256 !== requestSha256;
+  const stored = readRunBytes(runFolder, "request.json", jsonByteLimit);
+  return stored.kind === "read" && sha256Of(stored.bytes) !== requestSha256;
+}
+
 function inspectRunFolder(picturesFolder: string, run: RunKey): DrawImageLook {
   const rootState = checkRunFolder(picturesFolder);
   if (rootState === "missing") return { kind: "not-sent" };
@@ -282,14 +296,17 @@ export class PictureProgramStudio implements ImageStudioPort {
     requestSha256: string,
   ): DrawImageResult | null {
     const runFolder = join(this.picturesFolder, run.text);
-    if (checkRunFolder(runFolder) !== "ok") return null;
+    const folderState = checkRunFolder(runFolder);
     if (
-      !entryExists(runFolder, "sent") &&
-      !entryExists(runFolder, "result.json")
+      folderState === "missing" ||
+      (!entryExists(runFolder, "sent") &&
+        !entryExists(runFolder, "result.json"))
     )
       return null;
-    const stored = readRunBytes(runFolder, "request.json", jsonByteLimit);
-    if (stored.kind === "read" && sha256Of(stored.bytes) === requestSha256)
+    if (
+      folderState === "refused" ||
+      !wasForAnotherRequest(runFolder, requestSha256)
+    )
       return inspectRunFolder(this.picturesFolder, run);
     return refused(
       `Run ${run.text} was already used for a different request.`,
@@ -370,6 +387,13 @@ export class PictureProgramStudio implements ImageStudioPort {
         longerThanMilliseconds: this.limits.programMilliseconds,
         signal: controller.signal,
       });
+    } catch (error) {
+      if (!(error instanceof Error)) throw error;
+      return {
+        kind: "refused",
+        cause: "The Credentials step broke before the picture program ended.",
+        repair: "Check the Credentials setup, then run the same command again.",
+      };
     } finally {
       clearTimeout(timer);
       signal.removeEventListener("abort", onAbort);
