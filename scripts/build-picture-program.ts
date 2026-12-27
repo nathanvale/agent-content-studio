@@ -1,4 +1,4 @@
-import { resolve, sep } from "node:path";
+import { dirname, resolve, sep } from "node:path";
 import { decodeStrict } from "../src/shared/strict-text.ts";
 import { refusalDocsUrl, runEntry } from "./refusal-entry.ts";
 
@@ -49,7 +49,7 @@ export function buildPictureProgram(input: {
       resolvedOutput,
     ],
     {
-      cwd: input.root,
+      cwd: dirname(resolvedOutput),
       env: { ...process.env },
       stdin: "ignore",
       stdout: "pipe",
@@ -69,16 +69,23 @@ export function buildPictureProgram(input: {
 }
 
 export function runPictureProgramBuild(
-  args: readonly string[],
+  args: readonly string[] = process.argv.slice(2),
   root: string = process.cwd(),
-): { readonly code: number; readonly stderr: string } {
+  say: Pick<NodeJS.WriteStream, "write"> = process.stderr,
+): number {
   const [entryPath, outputPath] = args;
-  if (args.length !== 2 || entryPath === undefined || outputPath === undefined)
-    return { code: 2, stderr: usage };
+  if (
+    args.length !== 2 ||
+    entryPath === undefined ||
+    outputPath === undefined
+  ) {
+    say.write(usage);
+    return 2;
+  }
   const built = buildPictureProgram({ root, entryPath, outputPath });
-  return built.ok
-    ? { code: 0, stderr: "" }
-    : { code: 1, stderr: `${built.cause}\n` };
+  if (built.ok) return 0;
+  say.write(`${built.cause}\n`);
+  return 1;
 }
 
 if (import.meta.main)
@@ -90,9 +97,5 @@ if (import.meta.main)
       docs: refusalDocsUrl({ page: "build-picture-program" }),
       exitCode: 2,
     },
-    () => {
-      const { code, stderr } = runPictureProgramBuild(process.argv.slice(2));
-      if (stderr !== "") process.stderr.write(stderr);
-      return code;
-    },
+    runPictureProgramBuild,
   );
