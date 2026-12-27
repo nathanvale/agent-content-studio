@@ -186,5 +186,6 @@ function makeFakeCall(planFolder: string): ProgramRequestAnswer {
 if (import.meta.main) {
   const planFolder = process.argv[2];
   if (planFolder === undefined) process.exitCode = 3;
-  else await runPictureProgramEntry(makeFakeCall(planFolder));
+  else
+    process.exitCode = await runPictureProgramEntry(makeFakeCall(planFolder));
 }

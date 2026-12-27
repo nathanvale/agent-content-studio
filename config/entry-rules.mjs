@@ -83,11 +83,6 @@ export const signalEntries = [
     reason:
       "Its exit 1 is a signal that tells bun run check to run the branch gates, not a refusal, so it prints nothing on that path.",
   },
-  {
-    path: "src/image-studio/program-entry.ts",
-    reason:
-      "The Credentials tool withholds everything the picture program prints, so it answers through its Run folder and its exit code, and prints nothing.",
-  },
 ];
 
 const isImportMetaMain = (node) =>

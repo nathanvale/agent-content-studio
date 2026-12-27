@@ -54,23 +54,28 @@ describe("a refusal before sending leaves the Run able to be asked again", () =>
   });
 });
 
-test("a program that cannot write its result ends with 1, and the Run stays in doubt", async () => {
+test("a program that cannot write its result says so without naming a path or the key, and the Run stays in doubt", async () => {
   const h = pictureProgramSetup();
   const request = pictureRequestFor("run-no-result-1");
   const runFolder = join(h.picturesFolder, request.run.text);
   try {
     h.useKey("");
     await h.studio.draw(request, never);
-    const code = await runPictureProgramEntry(
+    const failure = await runPictureProgramEntry(
       () => {
         chmodSync(runFolder, 0o500);
         return Promise.resolve(new Response("{}", { status: 500 }));
       },
       h.picturesFolder,
       { OPENAI_API_KEY: madeUpKey },
+    ).then(
+      () => "no failure",
+      (error: unknown) => String(error),
     );
     chmodSync(runFolder, 0o700);
-    expect(code).toBe(1);
+    expect(failure).toBe(
+      "Error: The picture program stopped before it could save its result (Error)",
+    );
     expect(await h.studio.look(request.run)).toMatchObject({
       kind: "in-doubt",
       causeCode: "no-result",

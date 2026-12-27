@@ -28,7 +28,6 @@ import {
 const jsonByteLimit = 1024 * 1024;
 const exitWroteResult = 0;
 const exitSentNothing = 3;
-const exitUnexpected = 1;
 
 type ProgramRequestAnswer = (
   url: string,
@@ -250,18 +249,17 @@ export async function runPictureProgramEntry(
   process.on("SIGTERM", stop);
   process.on("SIGINT", stop);
   try {
-    const code = await runPictureProgram({
+    return await runPictureProgram({
       folder: folder ?? process.cwd(),
       env: env ?? process.env,
       signal: controller.signal,
       call,
     });
-    if (folder === undefined) process.exitCode = code;
-    return code;
   } catch (error) {
-    if (!(error instanceof Error)) throw error;
-    if (folder === undefined) process.exitCode = exitUnexpected;
-    return exitUnexpected;
+    throw new Error(
+      `The picture program stopped before it could save its result (${error instanceof Error ? error.name : "unknown"})`,
+      { cause: error },
+    );
   } finally {
     process.off("SIGTERM", stop);
     process.off("SIGINT", stop);

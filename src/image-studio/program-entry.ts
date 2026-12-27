@@ -1,3 +1,4 @@
+import { refusalDocsUrl, runEntry } from "../../scripts/refusal-entry.ts";
 import {
   runPictureProgramEntry,
   runPictureProgram,
@@ -16,4 +17,13 @@ export async function runProgramEntry(
   });
 }
 
-if (import.meta.main) await runPictureProgramEntry(fetch);
+if (import.meta.main)
+  await runEntry(
+    {
+      check: "picture-program",
+      repair:
+        "open the Run's folder; if it holds a file named sent, the picture may already be paid for, so do not ask for it again.",
+      docs: refusalDocsUrl({ page: "picture-program" }),
+    },
+    () => runPictureProgramEntry(fetch),
+  );
