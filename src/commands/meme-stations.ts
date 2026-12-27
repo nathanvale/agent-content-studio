@@ -4,7 +4,7 @@ import { handoff, repairAction, words } from "./stations.ts";
 
 export function conceptStation<const I extends string>(identity: I) {
   const repair =
-    "Pass --concept with the path of a readable JSON file that holds only a caption, a scene, a size and, if you like, why it is funny, items and joke (a Lens needs joke).";
+    "Pass --concept with the path of a readable JSON file that holds only a caption, a scene, a size and, if you like, why it is funny (a topper needs it), items, joke (a Lens needs it) and answers (a cover or topper needs it).";
   return station(causes, {
     ...words(
       identity,
