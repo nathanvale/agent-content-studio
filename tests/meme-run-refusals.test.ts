@@ -85,6 +85,7 @@ describe("P4 and P5: early picture on try 2+ is refused before and inside the lo
           ...p2Concept,
           why: null,
           joke: null,
+          answers: null,
           items: { characters: [], props: [], places: [] },
         },
         p2Concept.scene,

@@ -7,6 +7,8 @@ import type {
   ImageRunStudio,
   ReferenceRole,
 } from "../concept/rules.ts";
+import { storedMemeAnswerOf } from "../handed-in/answer-picture.ts";
+import type { AnswerPicture } from "../handed-in/answer-picture.ts";
 import { handedInPathFor } from "../handed-in/image-studio.ts";
 import { offLimitsMessageFor } from "../off-limits/rules.ts";
 import type { OffLimitsAnswer } from "../off-limits/rules.ts";
@@ -55,6 +57,7 @@ function conceptSignatureOf(concept: Concept): string {
             ...concept.joke,
             target: sortedUnique(concept.joke.target),
           },
+    answers: concept.answers,
     items: {
       characters: sortedUnique(concept.items.characters),
       props: sortedUnique(concept.items.props),
@@ -177,6 +180,7 @@ export function planConceptFields(input: {
   readonly imageStudio: ImageRunStudio;
   readonly offLimits: OffLimitsAnswer;
   readonly askedBy: string | null;
+  readonly answerPicture: AnswerPicture | null;
 }) {
   const {
     conceptPath,
@@ -189,13 +193,25 @@ export function planConceptFields(input: {
     imageStudio,
     offLimits,
     askedBy,
+    answerPicture,
   } = input;
   const fingerprint = planSha256Of(request, imageStudio, {
     archetypes: composed.settings.archetypes,
     packs: composed.settings.packs,
     items: composed.items,
     joke: concept.joke,
+    answers: answerPicture === null ? null : storedMemeAnswerOf(answerPicture),
   });
+  const answerField =
+    answerPicture === null
+      ? {}
+      : {
+          answers: {
+            with: answerPicture.with,
+            original: answerPicture.original,
+            originalSha256: answerPicture.originalSha256,
+          },
+        };
   const run = request.run.text;
   const askedByArgs = askedBy === null ? [] : ["--asked-by", askedBy];
   if (
@@ -228,6 +244,7 @@ export function planConceptFields(input: {
         fingerprint,
         yesCommand,
       }),
+      ...answerField,
       path,
       madeWith: imageStudio.madeWith,
       digitalSourceType: imageStudio.digitalSourceType,
@@ -259,6 +276,7 @@ export function planConceptFields(input: {
       fingerprint,
       yesCommand,
     }),
+    ...answerField,
     request: requestJson(request),
     cost: { kind: "estimate" as const, usCents },
     offLimits,

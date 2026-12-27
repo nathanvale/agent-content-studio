@@ -170,6 +170,7 @@ export function sceneLimitFor(composed: ResolvedArchetype): number {
     size: "1024x1024",
     why: null,
     joke: null,
+    answers: null,
     items: { characters: [], props: [], places: [] },
   });
   if (!base.ok) return textLimit;

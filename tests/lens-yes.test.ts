@@ -50,6 +50,7 @@ describe("Yes fingerprints, mutation refusals, explanation-last order, and legac
           ...madeUpConcept,
           why: null,
           joke: null,
+          answers: null,
           items: { characters: [], props: [], places: [] },
         },
         madeUpConcept.scene,
@@ -74,6 +75,7 @@ describe("Yes fingerprints, mutation refusals, explanation-last order, and legac
       size: "1024x1536" as const,
       why: null,
       joke: null,
+      answers: null,
       items: {
         characters: ["crab"],
         props: ["beach-umbrella"],

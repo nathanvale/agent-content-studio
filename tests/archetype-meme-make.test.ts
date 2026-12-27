@@ -299,6 +299,7 @@ describe("changing any one input after the Plan invalidates --yes before any Run
       ...beachConcept,
       why: null,
       joke: null,
+      answers: null,
     };
     const request = requestFor(run.value, concept, beachConcept.scene, []);
     const studio = { kind: "studio" as const, studio: "fake-image-studio" };

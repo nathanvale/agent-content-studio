@@ -208,7 +208,7 @@ describe("a yes starts only the request it was given for", () => {
     const key = RunKey.parse(run);
     if (!key.ok) throw new Error(key.cause);
     const fingerprint = planSha256Of(
-      requestFor(key.value, changed, changed.scene, []),
+      requestFor(key.value, { ...changed, answers: null }, changed.scene, []),
       {
         kind: "studio",
         studio: "fake-image-studio",
@@ -423,7 +423,7 @@ test("a Concept that still says picture is refused with a repair that names scen
   expect(refused).toMatchObject({
     causeCode: "DOMAIN_CONCEPT_UNREADABLE",
     repairAction:
-      "Pass --concept with the path of a readable JSON file that holds only a caption, a scene, a size and, if you like, why it is funny, items and joke (a Lens needs joke).",
+      "Pass --concept with the path of a readable JSON file that holds only a caption, a scene, a size and, if you like, why it is funny (a topper needs it), items, joke (a Lens needs it) and answers (a cover or topper needs it).",
   });
 });
 

@@ -8,6 +8,11 @@ import type { RunRecord } from "../catalogue/run-record.ts";
 import type { Catalogue } from "../catalogue/catalogue.ts";
 import { imageRunStudioChanged, storedReferencesOf } from "../concept/rules.ts";
 import type { ImageRequest, ImageRunStudio } from "../concept/rules.ts";
+import {
+  answerMatchesBytes,
+  storedMemeAnswerOf,
+} from "../handed-in/answer-picture.ts";
+import type { AnswerPicture } from "../handed-in/answer-picture.ts";
 import { handedInPathFor } from "../handed-in/image-studio.ts";
 import { sha256Of } from "../keep/rules.ts";
 import type { ImageResult, ImageStudioPort } from "../shared/ports.ts";
@@ -55,6 +60,7 @@ type MemePlan = {
   readonly request: ImageRequest;
   readonly requestSha256: string;
   readonly conceptBytes: Uint8Array;
+  readonly answerPicture: AnswerPicture | null;
   readonly askedBy: string | undefined;
   readonly signal: AbortSignal;
 };
@@ -255,6 +261,10 @@ function provenanceFor(
   const conceptSha256 = sha256Of(plan.conceptBytes);
   const { settings, style, items, finishedPrompt } = plan.composed;
   const references = storedReferencesOf(plan.request.references);
+  const answerField =
+    plan.answerPicture === null
+      ? {}
+      : { answers: storedMemeAnswerOf(plan.answerPicture) };
   switch (answer.form) {
     case "drawn": {
       if (plan.studio.capabilities.kind !== "draw")
@@ -271,6 +281,7 @@ function provenanceFor(
         style,
         items,
         references,
+        ...answerField,
       };
     }
     case "handed-in": {
@@ -287,6 +298,7 @@ function provenanceFor(
         style,
         items,
         references,
+        ...answerField,
       };
     }
     default: {
@@ -372,11 +384,32 @@ export async function runMeme(
   );
   if (!seen.stands || answer.kind === "drawing" || answer.kind === "waiting")
     return { kind: "answered", answer };
-  if (answer.kind === "done")
+  if (answer.kind === "done") {
+    if (
+      plan.answerPicture !== null &&
+      answerMatchesBytes(plan.answerPicture, answer.image)
+    ) {
+      await transaction.notNeeded({
+        effect: "record.preview",
+        reason: "The returned picture matches the original meme.",
+      });
+      return {
+        kind: "answered",
+        answer: {
+          kind: "refused",
+          cause: `The picture matches the original ${JSON.stringify(plan.answerPicture.original)}, so it cannot be saved as the answer`,
+          repair:
+            plan.studio.capabilities.kind === "hand-in"
+              ? `Save your own answer picture at ${handedInPathFor(plan.studio.capabilities.folder, request.run)}, then run the same meme make command again`
+              : "Run meme make plan for a new Run to draw a different picture",
+        },
+      };
+    }
     return {
       kind: "saved",
       artifact: await savePreview(transaction, plan, record.askedBy, answer),
     };
+  }
   await transaction.notNeeded({
     effect: "record.preview",
     reason: "The image Studio gave no picture to save.",

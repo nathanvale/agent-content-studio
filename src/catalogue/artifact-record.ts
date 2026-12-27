@@ -5,6 +5,8 @@ import {
   artifactKinds,
 } from "../artifact/rules.ts";
 import type { ArtifactKind, Stage } from "../artifact/rules.ts";
+import { parseStoredMemeAnswer } from "../concept/answer/rules.ts";
+import type { StoredMemeAnswer } from "../concept/answer/rules.ts";
 import {
   imageSourceTypeOf,
   parseMadeFrom,
@@ -55,6 +57,7 @@ type DrawnMemeProvenance = {
   readonly style: ResolvedStyle | null;
   readonly items: readonly MemeItem[];
   readonly references: readonly StoredReference[];
+  readonly answers?: StoredMemeAnswer;
 };
 
 type HandedInMemeProvenance = {
@@ -68,6 +71,7 @@ type HandedInMemeProvenance = {
   readonly style: ResolvedStyle | null;
   readonly items: readonly MemeItem[];
   readonly references: readonly StoredReference[];
+  readonly answers?: StoredMemeAnswer;
 };
 
 type MemeImageProvenance = DrawnMemeProvenance | HandedInMemeProvenance;
@@ -270,6 +274,7 @@ const drawnProvenanceFields = [
   "style",
   "items",
   "references",
+  "answers",
 ];
 
 const handedInProvenanceFields = [
@@ -283,6 +288,7 @@ const handedInProvenanceFields = [
   "style",
   "items",
   "references",
+  "answers",
 ];
 
 function parseCompositionFields(raw: unknown):
@@ -290,6 +296,7 @@ function parseCompositionFields(raw: unknown):
       readonly style: ResolvedStyle | null;
       readonly items: readonly MemeItem[];
       readonly references: readonly StoredReference[];
+      readonly answers?: StoredMemeAnswer;
     }
   | undefined {
   const rawStyle = fieldOf(raw, "style");
@@ -299,9 +306,19 @@ function parseCompositionFields(raw: unknown):
   const rawReferences = fieldOf(raw, "references");
   const references =
     rawReferences === undefined ? [] : parseStoredReferences(rawReferences);
-  if (style === undefined || items === undefined || references === undefined)
+  const rawAnswers = fieldOf(raw, "answers");
+  const answers =
+    rawAnswers === undefined ? null : parseStoredMemeAnswer(rawAnswers);
+  if (
+    style === undefined ||
+    items === undefined ||
+    references === undefined ||
+    answers === undefined
+  )
     return undefined;
-  return { style, items, references };
+  return answers === null
+    ? { style, items, references }
+    : { style, items, references, answers };
 }
 
 function parseDrawnProvenance(
