@@ -23,6 +23,7 @@
     "check:static": "bun run check:standards-block && bun run check:file-size && bun run check:toolchain && bun run check:bundles && bun run lint && bun run lint:md && bun run format:check && bun run typecheck && turbo boundaries && bun run --silent quality:fallow:check && bun run --silent quality:fallow:test-only-exports && bun run --silent quality:fallow:prune-check && bun run --silent quality:fallow:gate",
     "build": "bun scripts/build-bundles.ts",
     "build:bundles": "bun scripts/build-bundles.ts",
+    "build:picture-program": "bun scripts/build-picture-program.ts",
     "check:bundles": "bun scripts/build-bundles.ts --check",
     "regenerate": "bun run build:bundles",
     "record:drive": "bun scripts/record-drive.ts",

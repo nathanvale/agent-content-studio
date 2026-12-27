@@ -33,8 +33,31 @@ studioContract({
 signInContract("fake", () => new FakeSignIn());
 credentialsContract(
   "fake",
-  () => new FakeCredentials(new Map([["publish-origin", secret]])),
-  { credential: "publish-origin", secret },
+  () =>
+    new FakeCredentials(new Map([["publish-origin", secret]]), {
+      programs: new Map([
+        [
+          "noop-program",
+          {
+            command: [
+              process.execPath,
+              "-e",
+              "process.stdout.write(process.env.TEST_SECRET ?? '')",
+            ],
+            workingFolder: process.cwd(),
+            home: process.cwd(),
+            envKey: "TEST_SECRET",
+            limitMilliseconds: 2000,
+          },
+        ],
+      ]),
+    }),
+  {
+    credential: "publish-origin",
+    secret,
+    program: "noop-program",
+    ruleLimitMilliseconds: 2000,
+  },
 );
 publishContract(
   "fake",

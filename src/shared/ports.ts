@@ -123,8 +123,26 @@ type CredentialLease =
   | { readonly kind: "granted"; readonly grant: CredentialGrant }
   | { readonly kind: "missing"; readonly credential: string };
 
+type ProgramRunRequest = {
+  readonly program: string;
+  readonly credential: string;
+  readonly longerThanMilliseconds: number;
+  readonly signal: AbortSignal;
+};
+
+export type ProgramRunResult =
+  | { readonly kind: "ended" }
+  | { readonly kind: "stopped"; readonly by: "limit" | "signal" }
+  | { readonly kind: "missing"; readonly credential: string }
+  | {
+      readonly kind: "refused";
+      readonly cause: string;
+      readonly repair: string;
+    };
+
 export interface CredentialsPort {
   lease(credential: string): Promise<CredentialLease>;
+  runProgram(request: ProgramRunRequest): Promise<ProgramRunResult>;
 }
 
 type EpisodeAudio = {
