@@ -36,6 +36,7 @@ type DrawingImageStudioRunner = {
       readonly reached: Promise<void>;
       readonly release: () => void;
     };
+    readonly cleanup?: () => void;
   };
 };
 
@@ -106,26 +107,30 @@ export function drawingImageStudioContract(
   const { adapter, make } = runner;
   describe(`Studio Port contract, drawing image shape: ${adapter}`, () => {
     test("a drawn picture carries what was sent and its cost, and is never sent twice", async () => {
-      const { port, sentCount } = make("image");
-      const request = requestFor();
-      const drawn = await port.draw(request, never);
-      if (drawn.kind !== "done" || drawn.form !== "drawn")
-        throw new Error(`Got ${drawn.kind}.`);
-      expect([...drawn.image.slice(0, 8)]).toEqual(pngSignature);
-      expect(drawn.sent).toEqual({
-        caption: request.caption,
-        prompt: request.prompt,
-        size: request.size,
-        quality: request.quality,
-        references: [],
-      });
-      expect(drawn.usage.usCents).toBeGreaterThan(0);
-      expect(port.capabilities.estimateUsCents[request.size]).toBeGreaterThan(
-        0,
-      );
-      expect(await port.look(request.run)).toEqual(drawn);
-      expect(await port.draw(request, never)).toEqual(drawn);
-      expect(sentCount()).toBe(1);
+      const { port, sentCount, cleanup } = make("image");
+      try {
+        const request = requestFor();
+        const drawn = await port.draw(request, never);
+        if (drawn.kind !== "done" || drawn.form !== "drawn")
+          throw new Error(`Got ${drawn.kind}.`);
+        expect([...drawn.image.slice(0, 8)]).toEqual(pngSignature);
+        expect(drawn.sent).toEqual({
+          caption: request.caption,
+          prompt: request.prompt,
+          size: request.size,
+          quality: request.quality,
+          references: [],
+        });
+        expect(drawn.usage.usCents).toBeGreaterThan(0);
+        expect(port.capabilities.estimateUsCents[request.size]).toBeGreaterThan(
+          0,
+        );
+        expect(await port.look(request.run)).toEqual(drawn);
+        expect(await port.draw(request, never)).toEqual(drawn);
+        expect(sentCount()).toBe(1);
+      } finally {
+        cleanup?.();
+      }
     });
 
     const unhappy: readonly (readonly [ProviderReply, object])[] = [
@@ -136,67 +141,87 @@ export function drawingImageStudioContract(
     test.each(unhappy)(
       "a provider reply of %s stands on every later look, and is never sent again",
       async (reply, expected) => {
-        const { port, sentCount } = make(reply);
-        const request = requestFor();
-        const answer = await port.draw(request, never);
-        expect(answer).toMatchObject(expected);
-        expect<unknown>(await port.look(request.run)).toEqual(answer);
-        expect(await port.draw(request, never)).toEqual(answer);
-        expect(sentCount()).toBe(1);
+        const { port, sentCount, cleanup } = make(reply);
+        try {
+          const request = requestFor();
+          const answer = await port.draw(request, never);
+          expect(answer).toMatchObject(expected);
+          expect<unknown>(await port.look(request.run)).toEqual(answer);
+          expect(await port.draw(request, never)).toEqual(answer);
+          expect(sentCount()).toBe(1);
+        } finally {
+          cleanup?.();
+        }
       },
     );
 
     test.each(["image", ...unhappy.map(([reply]) => reply)] as const)(
       "a Run answered with %s is remembered by an Adapter opened anew over the same storage, and is never sent again",
       async (reply) => {
-        const { port, reopen, sentCount } = make(reply);
-        const request = requestFor();
-        const answer = await port.draw(request, never);
-        const later = reopen();
-        expect(later).not.toBe(port);
-        expect<unknown>(await later.look(request.run)).toEqual(answer);
-        expect(await later.draw(request, never)).toEqual(answer);
-        expect(sentCount()).toBe(1);
+        const { port, reopen, sentCount, cleanup } = make(reply);
+        try {
+          const request = requestFor();
+          const answer = await port.draw(request, never);
+          const later = reopen();
+          expect(later).not.toBe(port);
+          expect<unknown>(await later.look(request.run)).toEqual(answer);
+          expect(await later.draw(request, never)).toEqual(answer);
+          expect(sentCount()).toBe(1);
+        } finally {
+          cleanup?.();
+        }
       },
     );
 
     test("looking at a run while it is drawn says drawing", async () => {
-      const { port, holdNextDraw } = make("image");
-      const request = requestFor();
-      const held = holdNextDraw();
-      const drawing = port.draw(request, never);
-      await boundedWait([held.reached], {
-        limitMilliseconds: 5000,
-        what: "the picture to be sent",
-      });
-      const during: DrawingImageLook = await port.look(request.run);
-      held.release();
-      expect(during).toEqual({ kind: "drawing" });
-      expect((await drawing).kind).toBe("done");
+      const { port, holdNextDraw, cleanup } = make("image");
+      try {
+        const request = requestFor();
+        const held = holdNextDraw();
+        const drawing = port.draw(request, never);
+        await boundedWait([held.reached], {
+          limitMilliseconds: 5000,
+          what: "the picture to be sent",
+        });
+        const during: DrawingImageLook = await port.look(request.run);
+        held.release();
+        expect(during).toEqual({ kind: "drawing" });
+        expect((await drawing).kind).toBe("done");
+      } finally {
+        cleanup?.();
+      }
     });
 
     test("a used run given a different request is refused with a repair, sends nothing and keeps its picture", async () => {
-      const { port, sentCount } = make("image");
-      const request = requestFor();
-      const drawn = await port.draw(request, never);
-      expect<unknown>(
-        await port.draw({ ...request, caption: "High tide" }, never),
-      ).toEqual({
-        kind: "refused",
-        cause: someText,
-        repair: someText,
-      });
-      expect<unknown>(await port.look(request.run)).toEqual(drawn);
-      expect(sentCount()).toBe(1);
+      const { port, sentCount, cleanup } = make("image");
+      try {
+        const request = requestFor();
+        const drawn = await port.draw(request, never);
+        expect<unknown>(
+          await port.draw({ ...request, caption: "High tide" }, never),
+        ).toEqual({
+          kind: "refused",
+          cause: someText,
+          repair: someText,
+        });
+        expect<unknown>(await port.look(request.run)).toEqual(drawn);
+        expect(sentCount()).toBe(1);
+      } finally {
+        cleanup?.();
+      }
     });
 
     test("a stop before sending sends nothing", async () => {
-      const { port, sentCount } = make("image");
-      const request = requestFor();
-      expect(await port.draw(request, AbortSignal.abort())).toEqual({
-        kind: "not-sent",
-      });
-      expect(sentCount()).toBe(0);
+      const { port, sentCount, cleanup } = make("image");
+      try {
+        const request = requestFor();
+        expect(await port.draw(request, AbortSignal.abort())).toEqual({
+          kind: "not-sent",
+        });
+        expect(sentCount()).toBe(0);
+      } finally {
+        cleanup?.();
+      }
     });
   });
 }

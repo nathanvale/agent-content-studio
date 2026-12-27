@@ -30,7 +30,12 @@ export function signInContract(adapter: string, make: () => SignInPort): void {
 export function credentialsContract(
   adapter: string,
   make: () => CredentialsPort,
-  known: { readonly credential: string; readonly secret: string },
+  known: {
+    readonly credential: string;
+    readonly secret: string;
+    readonly program?: string;
+    readonly ruleLimitMilliseconds?: number;
+  },
 ): void {
   describe(`Credentials Port contract: ${adapter}`, () => {
     test("a known Credential is granted without exposing its secret, and an unknown one is missing", async () => {
@@ -50,6 +55,56 @@ export function credentialsContract(
         credential: "never-stored",
       });
     });
+
+    if (
+      known.program !== undefined &&
+      known.ruleLimitMilliseconds !== undefined
+    ) {
+      const program = known.program;
+      const ruleLimit = known.ruleLimitMilliseconds;
+      test("runProgram runs a known program without returning output or secret, refuses short limits, and reports missing credentials", async () => {
+        const port = make();
+        const never = new AbortController().signal;
+        const ran = await port.runProgram({
+          program,
+          credential: known.credential,
+          longerThanMilliseconds: ruleLimit - 1,
+          signal: never,
+        });
+        expect(ran).toEqual({ kind: "ended" });
+        expect(JSON.stringify(ran)).not.toContain(known.secret);
+        expect(Object.keys(ran)).toEqual(["kind"]);
+
+        const shortLimit = await port.runProgram({
+          program,
+          credential: known.credential,
+          longerThanMilliseconds: ruleLimit,
+          signal: never,
+        });
+        expect(shortLimit.kind).toBe("refused");
+        if (shortLimit.kind === "refused") {
+          expect(shortLimit.cause).toContain(String(ruleLimit));
+        }
+
+        expect(
+          await port.runProgram({
+            program,
+            credential: "never-stored",
+            longerThanMilliseconds: ruleLimit - 1,
+            signal: never,
+          }),
+        ).toEqual({ kind: "missing", credential: "never-stored" });
+
+        expect(
+          await port.runProgram({
+            program,
+            credential: known.credential,
+            longerThanMilliseconds: ruleLimit - 1,
+            signal: AbortSignal.abort(),
+          }),
+        ).toEqual({ kind: "stopped", by: "signal" });
+      });
+    }
   });
 }
 

@@ -28,7 +28,7 @@ import type { AnswerPicture } from "../handed-in/answer-picture.ts";
 import {
   parsePictureBytes,
   pictureByteLimit,
-} from "../handed-in/picture-bytes.ts";
+} from "../shared/picture-bytes.ts";
 import { sha256Of } from "../keep/rules.ts";
 import { readBytes } from "../shared/read-bytes.ts";
 import type { CauseRefused } from "./preflight.ts";

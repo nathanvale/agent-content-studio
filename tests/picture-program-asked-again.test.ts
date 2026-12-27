@@ -1,0 +1,93 @@
+import { expect, test } from "bun:test";
+import { chmodSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { PictureProgramStudio } from "../src/image-studio/image-studio.ts";
+import {
+  madeUpKey,
+  never,
+  pictureProgramSetup,
+  pictureRequestFor,
+} from "./support/picture-program-setup.ts";
+
+const damages: readonly [string, (runFolder: string) => void][] = [
+  ["its request is gone", (at) => rmSync(join(at, "request.json"))],
+  [
+    "its request was changed",
+    (at) =>
+      writeFileSync(
+        join(at, "request.json"),
+        readFileSync(join(at, "request.json"), "utf8").replace("crab", "gull"),
+      ),
+  ],
+  ["its folder is open to others", (at) => chmodSync(at, 0o755)],
+  ["its result is gone", (at) => rmSync(join(at, "result.json"))],
+  [
+    "only its sent mark is left",
+    (at) => {
+      rmSync(join(at, "result.json"));
+      rmSync(join(at, "request.json"));
+    },
+  ],
+];
+
+test.each(damages)(
+  "a sent Run is never called unsent or unpaid when %s: asking again says what looking says",
+  async (_name, damage) => {
+    const h = pictureProgramSetup();
+    try {
+      const request = pictureRequestFor("run-asked-again");
+      await h.studio.draw(request, never);
+      damage(join(h.picturesFolder, request.run.text));
+      const again = await h.studio.draw(request, never);
+      expect(again).toEqual(await h.studio.look(request.run));
+      expect(again).toMatchObject({ sent: true, paid: "unknown" });
+      expect(h.requests()).toBe(1);
+    } finally {
+      h.cleanup();
+    }
+  },
+);
+
+test("a different request under a used Run key is refused, and nothing more is sent", async () => {
+  const h = pictureProgramSetup();
+  try {
+    const request = pictureRequestFor("run-other-words");
+    await h.studio.draw(request, never);
+    expect(
+      await h.studio.draw({ ...request, caption: "High tide" }, never),
+    ).toMatchObject({ kind: "refused" });
+    expect(h.requests()).toBe(1);
+  } finally {
+    h.cleanup();
+  }
+});
+
+test("a Credentials step that breaks never passes its own words on, and a sent Run stays in doubt", async () => {
+  const h = pictureProgramSetup();
+  try {
+    const request = pictureRequestFor("run-broken-step");
+    const runFolder = join(h.picturesFolder, request.run.text);
+    let markSent = false;
+    const studio = new PictureProgramStudio({
+      picturesFolder: h.picturesFolder,
+      credentials: {
+        lease: (credential) => Promise.resolve({ kind: "missing", credential }),
+        runProgram: () => {
+          if (markSent) writeFileSync(join(runFolder, "sent"), "");
+          return Promise.reject(new Error(`could not start with ${madeUpKey}`));
+        },
+      },
+      program: "picture-program",
+      credential: "openai-api-key",
+    });
+    const unsent = await studio.draw(request, never);
+    expect(unsent.kind).toBe("refused");
+    expect(JSON.stringify(unsent)).not.toContain(madeUpKey);
+    markSent = true;
+    const sent = await studio.draw(request, never);
+    expect(sent).toMatchObject({ kind: "in-doubt", causeCode: "no-result" });
+    expect(JSON.stringify(sent)).not.toContain(madeUpKey);
+  } finally {
+    h.cleanup();
+  }
+});
