@@ -208,7 +208,7 @@ describe("a yes starts only the request it was given for", () => {
     const key = RunKey.parse(run);
     if (!key.ok) throw new Error(key.cause);
     const fingerprint = planSha256Of(
-      requestFor(key.value, changed, changed.scene, []),
+      requestFor(key.value, { ...changed, answers: null }, changed.scene, []),
       {
         kind: "studio",
         studio: "fake-image-studio",
