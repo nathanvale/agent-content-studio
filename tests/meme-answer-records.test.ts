@@ -90,7 +90,11 @@ describe("A1: an ordinary meme with no answers is byte-for-byte unchanged", () =
 });
 
 describe("A12, 3 Concepts, --try-again and prompt-injection filename", () => {
-  test("A12: damaged answers field in saved Artifact record is refused as DOMAIN_STATE_UNREADABLE", async () => {
+  test.each([
+    ["an extra field", '"originalSha256":', '"extra":1,"originalSha256":'],
+    ["another kind of answer", '"with": "cover"', '"with": "sequel"'],
+    ["a damaged fingerprint", '"originalSha256": "', '"originalSha256": "x'],
+  ])("A12: a saved answer with %s is unreadable", async (_, from, to) => {
     const studio = skeleton();
     writeFileSync(join(studio.home, "orig.jpg"), pictureFixture("jpeg", 12));
     const planned = await planMeme(studio, {
@@ -106,11 +110,8 @@ describe("A12, 3 Concepts, --try-again and prompt-injection filename", () => {
       `art-${planned.run}.json`,
     );
     const before = readFileSync(recordPath, "utf8");
-    expect(before).toContain('"answers"');
-    writeFileSync(
-      recordPath,
-      before.replace('"originalSha256":', '"extra":1,"originalSha256":'),
-    );
+    expect(before.split(from)).toHaveLength(2);
+    writeFileSync(recordPath, before.replace(from, to));
     expect(await studio.run(["meme", "look", planned.run])).toMatchObject({
       causeCode: "DOMAIN_STATE_UNREADABLE",
       data: null,

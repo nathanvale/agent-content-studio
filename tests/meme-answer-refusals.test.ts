@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 import {
   chmodSync,
   existsSync,
+  mkdirSync,
   rmSync,
   symlinkSync,
   writeFileSync,
@@ -127,6 +128,33 @@ describe("A2, A3, A4, A10: yes covers with and original fingerprint, checked at 
 
     const promoted = await promoteMeme(studio, `art-${planned.run}`);
     expect(promoted.causeCode, promoted.message).toBe("SUCCESS_COMPLETED");
+  });
+});
+
+describe("the original sits beside the Concept file", () => {
+  test("it is read from the Concept file's folder, not the folder the command runs in", async () => {
+    const studio = skeleton();
+    const folder = join(studio.home, "answers");
+    mkdirSync(folder);
+    const beside = pictureFixture("jpeg", 41);
+    writeFileSync(join(folder, "umbrella.jpg"), beside);
+    writeFileSync(
+      join(studio.home, "umbrella.jpg"),
+      pictureFixture("jpeg", 42),
+    );
+    const path = join(folder, "concept.json");
+    writeFileSync(path, JSON.stringify(coverConcept("umbrella.jpg")));
+    const planned = await studio.run([
+      "meme",
+      "make",
+      "plan",
+      "--concept",
+      path,
+    ]);
+    expect(planned.causeCode, planned.message).toBe("SUCCESS_UNCHANGED");
+    expect(fieldIn(planned.data, "answers")).toMatchObject({
+      originalSha256: sha256Of(beside),
+    });
   });
 });
 
