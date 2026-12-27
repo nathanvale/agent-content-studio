@@ -132,13 +132,18 @@ function makeFakeCall(planFolder: string): ProgramRequestAnswer {
         bodyText: "{}",
       };
     const auth = headerValue(init.headers, "authorization");
-    const contentType = headerValue(init.headers, "content-type");
+    const headers = Object.fromEntries(
+      [...new Headers(init.headers)].map(([name, value]) => [
+        name,
+        value.replaceAll(plan.expectedKey, "<key>"),
+      ]),
+    );
     const bodyText = typeof init.body === "string" ? init.body : "";
     const record: RecordedRequest = {
       url,
       method: init.method ?? "GET",
       redirect: init.redirect,
-      contentType,
+      headers,
       keyMatched: auth === `Bearer ${plan.expectedKey}`,
       bodyText,
       sentExistsAtCall: sentExistsInWorkingFolder(),

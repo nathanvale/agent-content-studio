@@ -16,7 +16,6 @@ import {
 } from "../src/image-studio/picture-program.ts";
 import { parseResultRecord } from "../src/image-studio/result-rules.ts";
 import { sha256Of } from "../src/keep/rules.ts";
-import { fieldOf } from "../src/pack/rules.ts";
 import { FakeCredentials } from "./support/fakes/credentials.ts";
 import { createPictureBytes } from "./support/picture-bytes.ts";
 import {
@@ -211,7 +210,6 @@ describe(`picture program requests and cost (${fixtureProvenance})`, () => {
       expect(r0.url).toBe("https://api.openai.com/v1/images/generations");
       expect(r0.method).toBe("POST");
       expect(r0.redirect).toBe("error");
-      expect(r0.contentType).toBe("application/json");
       expect(r0.keyMatched).toBe(true);
       expect(r0.sentExistsAtCall).toBe(true);
       expect(r0.envKeys).toEqual(["HOME", "LANG", "OPENAI_API_KEY", "PATH"]);
@@ -224,39 +222,43 @@ describe(`picture program requests and cost (${fixtureProvenance})`, () => {
         output_format: "png",
         moderation: "auto",
       });
+      for (const { headers, method, redirect, keyMatched } of recorded)
+        expect({ headers, method, redirect, keyMatched }).toEqual({
+          headers: {
+            authorization: "Bearer <key>",
+            "content-type": "application/json",
+          },
+          method: "POST",
+          redirect: "error",
+          keyMatched: true,
+        });
       expect(r0.bodyText).not.toContain("run-zero-001");
       expect(r0Changed.bodyText).not.toBe(r0.bodyText);
 
       expect(r1.url).toBe("https://api.openai.com/v1/images/edits");
       expect(r1.redirect).toBe("error");
-      const body1: unknown = JSON.parse(r1.bodyText);
-      expect(fieldOf(body1, "store")).toBe(false);
-      const images1 = fieldOf(body1, "images");
-      expect(Array.isArray(images1)).toBe(true);
-      if (Array.isArray(images1)) expect(images1).toHaveLength(1);
+      const editsBodyFor = (run: string, count: number) => ({
+        model: "gpt-image-2.6-sunburst",
+        prompt: `${zeroReq.prompt}\nLetter this caption in the picture, exactly as written: "${zeroReq.caption}"`,
+        size: "1024x1536",
+        quality: "medium",
+        n: 1,
+        output_format: "png",
+        moderation: "auto",
+        images: Array.from({ length: count }, (_, index) => ({
+          image_url: `data:image/png;base64,${readFileSync(
+            join(h.picturesFolder, run, `ref-${String(index + 1)}.png`),
+          ).toString("base64")}`,
+        })),
+        store: false,
+      });
+      expect(JSON.parse(r1.bodyText)).toEqual(editsBodyFor("run-one-001", 1));
       expect(r1.bodyText).not.toContain("run-one-001");
       expect(r1.bodyText).not.toContain("given-1");
       expect(r1.bodyText).not.toContain("style");
 
       expect(r4.url).toBe("https://api.openai.com/v1/images/edits");
-      const body4: unknown = JSON.parse(r4.bodyText);
-      expect(fieldOf(body4, "store")).toBe(false);
-      const images4 = fieldOf(body4, "images");
-      expect(Array.isArray(images4)).toBe(true);
-      if (!Array.isArray(images4)) throw new Error("Expected images array.");
-      expect(images4).toHaveLength(4);
-      const ref1Disk = readFileSync(
-        join(h.picturesFolder, "run-four-001", "ref-1.png"),
-      );
-      const ref4Disk = readFileSync(
-        join(h.picturesFolder, "run-four-001", "ref-4.png"),
-      );
-      expect(fieldOf(images4[0], "image_url")).toBe(
-        `data:image/png;base64,${Buffer.from(ref1Disk).toString("base64")}`,
-      );
-      expect(fieldOf(images4[3], "image_url")).toBe(
-        `data:image/png;base64,${Buffer.from(ref4Disk).toString("base64")}`,
-      );
+      expect(JSON.parse(r4.bodyText)).toEqual(editsBodyFor("run-four-001", 4));
 
       const base64Key = Buffer.from(madeUpKey).toString("base64");
       for (const file of allFilesUnder(h.root)) {

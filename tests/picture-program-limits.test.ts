@@ -45,17 +45,16 @@ test("a picture that cannot be saved leaves no result behind, because the pictur
     }),
   );
   try {
-    const failure = await h.studio.draw(request, never).then(
-      () => "no failure",
-      (error: unknown) => String(error),
-    );
-    expect(failure).toContain("picture.png");
-    expect(existsSync(join(runFolder, "sent"))).toBe(true);
-    expect(existsSync(join(runFolder, "result.json"))).toBe(false);
-    expect(await h.studio.look(request.run)).toMatchObject({
+    const answer = await h.studio.draw(request, never);
+    expect(answer).toMatchObject({
       kind: "in-doubt",
       causeCode: "no-result",
+      sent: true,
+      paid: "unknown",
     });
+    expect(existsSync(join(runFolder, "sent"))).toBe(true);
+    expect(existsSync(join(runFolder, "result.json"))).toBe(false);
+    expect(answer).toEqual(await h.studio.look(request.run));
   } finally {
     h.cleanup();
   }

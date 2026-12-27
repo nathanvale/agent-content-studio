@@ -188,11 +188,15 @@ test("a termination signal after sending ends the request and leaves the Run in 
     const request = pictureRequestFor("run-signal-001");
     h.useKey("");
     await h.studio.draw(request, never);
-    const listenersBefore = process.listenerCount("SIGTERM");
+    const listenersBefore = process.listeners("SIGTERM");
     const code = await runPictureProgramEntry(
       (_url, init) => {
         const waiting = untilAborted(init);
-        process.emit("SIGTERM");
+        const added = process
+          .listeners("SIGTERM")
+          .filter((listener) => !listenersBefore.includes(listener));
+        expect(added).toHaveLength(1);
+        for (const listener of added) listener("SIGTERM");
         return waiting;
       },
       h.picturesFolder,
@@ -203,7 +207,7 @@ test("a termination signal after sending ends the request and leaves the Run in 
       kind: "in-doubt",
       causeCode: "stopped",
     });
-    expect(process.listenerCount("SIGTERM")).toBe(listenersBefore);
+    expect(process.listeners("SIGTERM")).toEqual(listenersBefore);
   } finally {
     h.cleanup();
   }

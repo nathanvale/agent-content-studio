@@ -44,7 +44,7 @@ export type RecordedRequest = {
   readonly url: string;
   readonly method: string;
   readonly redirect: string | undefined;
-  readonly contentType: string | null;
+  readonly headers: Readonly<Record<string, string>>;
   readonly keyMatched: boolean;
   readonly bodyText: string;
   readonly sentExistsAtCall: boolean;
@@ -85,7 +85,11 @@ function stringField(raw: unknown, key: string): string {
 
 function parseRecordedRequest(raw: unknown): RecordedRequest {
   const redirect = fieldOf(raw, "redirect");
-  const contentType = fieldOf(raw, "contentType");
+  const headers: Record<string, string> = {};
+  const rawHeaders: unknown = fieldOf(raw, "headers");
+  if (typeof rawHeaders === "object" && rawHeaders !== null)
+    for (const name of Object.keys(rawHeaders))
+      headers[name] = stringField(rawHeaders, name);
   const rawEnv = fieldOf(raw, "envKeys");
   const envKeys: string[] = [];
   if (Array.isArray(rawEnv))
@@ -95,7 +99,7 @@ function parseRecordedRequest(raw: unknown): RecordedRequest {
     url: stringField(raw, "url"),
     method: stringField(raw, "method"),
     redirect: typeof redirect === "string" ? redirect : undefined,
-    contentType: typeof contentType === "string" ? contentType : null,
+    headers,
     keyMatched: fieldOf(raw, "keyMatched") === true,
     bodyText: stringField(raw, "bodyText"),
     sentExistsAtCall: fieldOf(raw, "sentExistsAtCall") === true,
