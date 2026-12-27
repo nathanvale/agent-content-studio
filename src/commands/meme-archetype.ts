@@ -256,7 +256,7 @@ export function resolveAnswerPicture(
     };
   if (
     references.some((reference) =>
-      answerMatchesReference(loaded.value, reference),
+      answerMatchesReference(loaded.value, reference.bytes),
     )
   )
     return {

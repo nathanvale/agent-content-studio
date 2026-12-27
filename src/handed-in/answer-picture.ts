@@ -143,13 +143,10 @@ export function answerMatchesBytes(
 
 export function answerMatchesReference(
   picture: AnswerPicture,
-  reference: { readonly sha256: string; readonly bytes: Uint8Array },
+  referenceBytes: Uint8Array,
 ): boolean {
-  if (reference.sha256 === picture.originalSha256) return true;
-  if (picture.cleanedSha256 === null) return false;
-  if (reference.sha256 === picture.cleanedSha256) return true;
-  const cleaned = parsePictureBytes(reference.bytes);
-  return cleaned.ok && sha256Of(cleaned.value) === picture.cleanedSha256;
+  const cleaned = parsePictureBytes(referenceBytes);
+  return cleaned.ok && answerMatchesBytes(picture, cleaned.value);
 }
 
 export function readAnswerPicture(
