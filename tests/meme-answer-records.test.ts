@@ -160,6 +160,30 @@ describe("A12, 3 Concepts, --try-again and prompt-injection filename", () => {
     expect(refused.message).toContain('"gone.jpg"');
   });
 
+  test("a cover and a topper with the same words are two different choices", async () => {
+    const studio = skeleton();
+    writeFileSync(join(studio.home, "orig.jpg"), pictureFixture("jpeg", 31));
+    const paths = ["cover", "topper"].map((kind) => {
+      const path = join(studio.home, `${kind}.json`);
+      writeFileSync(
+        path,
+        JSON.stringify({
+          ...madeUpConcept,
+          why: "Shorter and punchier.",
+          answers: { with: kind, original: "orig.jpg" },
+        }),
+      );
+      return path;
+    });
+    const planned = await studio.run([
+      "meme",
+      "make",
+      "plan",
+      ...paths.flatMap((path) => ["--concept", path]),
+    ]);
+    expect(planned.causeCode, planned.message).toBe("SUCCESS_UNCHANGED");
+  });
+
   test("--try-again works from an answer and from an ordinary meme to an answer", async () => {
     const studio = skeleton();
     writeFileSync(join(studio.home, "orig.jpg"), pictureFixture("jpeg", 30));

@@ -2,8 +2,6 @@ import { describe, expect, test } from "bun:test";
 import {
   chmodSync,
   existsSync,
-  mkdirSync,
-  readFileSync,
   rmSync,
   symlinkSync,
   writeFileSync,
@@ -11,11 +9,11 @@ import {
 import { join } from "node:path";
 import { pictureByteLimit } from "../src/handed-in/picture-bytes.ts";
 import { sha256Of } from "../src/keep/rules.ts";
+import { coverConcept, topperConcept } from "./support/answer-concepts.ts";
 import {
   pictureFixture,
   samplePictureKinds,
 } from "./support/answer-pictures.ts";
-import { FakeImageStudio } from "./support/fakes/image-studio.ts";
 import {
   completeHandInRun,
   fieldIn,
@@ -30,24 +28,6 @@ import {
   writeConcept,
 } from "./support/meme.ts";
 import { skeleton } from "./support/skeleton.ts";
-
-function topperConcept(
-  original: string,
-  why: string | null = "Shorter and punchier.",
-) {
-  return {
-    ...madeUpConcept,
-    ...(why === null ? {} : { why }),
-    answers: { with: "topper", original },
-  };
-}
-
-function coverConcept(original: string) {
-  return {
-    ...madeUpConcept,
-    answers: { with: "cover", original },
-  };
-}
 
 describe("A2, A3, A4, A10: yes covers with and original fingerprint, checked at plan and make, not after save", () => {
   test("A2 & A3: changing the original bytes or cover/topper invalidates the yes with the expected message", async () => {
@@ -238,6 +218,46 @@ describe("A5, A6, A11 & SPEC check 4: Concept validation and original file refus
     },
   );
 
+  test.each([
+    [
+      "an unknown field",
+      { with: "cover", original: "a.png", from: "x" },
+      "unknown field",
+    ],
+    [
+      "another kind of answer",
+      { with: "sequel", original: "a.png" },
+      "answers.with",
+    ],
+    ["no kind of answer", { original: "a.png" }, "answers.with"],
+    ["a list", [], "not an object"],
+    ["null", null, "not an object"],
+  ])("answers with %s is refused", async (_, answers, words) => {
+    const studio = skeleton();
+    writeFileSync(join(studio.home, "a.png"), pictureFixture("png", 8));
+    const path = writeConcept(studio, { ...madeUpConcept, answers });
+    expect(
+      await studio.run(["meme", "make", "plan", "--concept", path]),
+    ).toMatchObject({
+      causeCode: "DOMAIN_CONCEPT_UNREADABLE",
+      message: textWith(words),
+    });
+  });
+
+  test("an empty original is called empty", async () => {
+    const studio = skeleton();
+    writeFileSync(join(studio.home, "a.png"), "");
+    const path = writeConcept(studio, coverConcept("a.png"));
+    const refused = await studio.run([
+      "meme",
+      "make",
+      "plan",
+      "--concept",
+      path,
+    ]);
+    expect(refused.message).toContain('"a.png" is empty');
+  });
+
   test("A6: all seven picture formats are accepted", async () => {
     const studio = skeleton();
     for (let index = 0; index < samplePictureKinds.length; index += 1) {
@@ -339,124 +359,4 @@ describe("A5, A6, A11 & SPEC check 4: Concept validation and original file refus
       }
     },
   );
-});
-
-describe("A9: original is never accepted as the answer or as a Pack reference", () => {
-  test("refuses handing in the original raw PNG and cleaned PNG, then allows a new picture with the same yes", async () => {
-    const studio = makeHandInStudio();
-    const originalBytes = pictureFixture("png", 42, "hidden camera tag");
-    writeFileSync(join(studio.home, "sent.png"), originalBytes);
-
-    const planned = await planMeme(
-      studio,
-      topperConcept("sent.png"),
-      handInFlags,
-    );
-    const handInPath = textIn(planned.plan.data, "path");
-    mkdirSync(join(studio.stateRoot, "hand-in"), { recursive: true });
-
-    writeFileSync(handInPath, originalBytes);
-    const sameRaw = await studio.run(planned.yes);
-    expect(sameRaw.causeCode, sameRaw.message).toBe("DOMAIN_IMAGE_NOT_DRAWN");
-    expect(
-      existsSync(
-        join(
-          studio.stateRoot,
-          "catalogue",
-          "artifacts",
-          `art-${planned.run}.json`,
-        ),
-      ),
-    ).toBe(false);
-
-    writeFileSync(handInPath, pictureFixture("png", 42));
-    const sameCleaned = await studio.run(planned.yes);
-    expect(sameCleaned.causeCode, sameCleaned.message).toBe(
-      "DOMAIN_IMAGE_NOT_DRAWN",
-    );
-    expect(
-      existsSync(
-        join(
-          studio.stateRoot,
-          "catalogue",
-          "artifacts",
-          `art-${planned.run}.json`,
-        ),
-      ),
-    ).toBe(false);
-
-    writeFileSync(handInPath, samplePng(77));
-    const different = await studio.run(planned.yes);
-    expect(different.causeCode, different.message).toBe("SUCCESS_COMPLETED");
-  });
-
-  test("refuses when a Pack reference image equals the original at plan and at make", async () => {
-    const studio = skeleton();
-    const packPngPath = join(import.meta.dir, "../packs/ink-style.png");
-    const packPngBytes = new Uint8Array(readFileSync(packPngPath));
-    writeFileSync(join(studio.home, "ref.png"), packPngBytes);
-
-    const path = writeConcept(studio, coverConcept("ref.png"));
-    const atPlan = await studio.run([
-      "meme",
-      "make",
-      "plan",
-      "--concept",
-      path,
-      "--archetype",
-      "beach-ink",
-    ]);
-    expect(atPlan).toMatchObject({
-      causeCode: "DOMAIN_ORIGINAL_UNREADABLE",
-      message: textWith('"ref.png"'),
-    });
-
-    writeFileSync(join(studio.home, "ref.png"), pictureFixture("png", 55));
-    const validPlan = await planMeme(studio, coverConcept("ref.png"), [
-      "--archetype",
-      "beach-ink",
-    ]);
-    writeFileSync(join(studio.home, "ref.png"), packPngBytes);
-    const atMake = await studio.run(validPlan.yes);
-    expect(atMake).toMatchObject({
-      causeCode: "DOMAIN_ORIGINAL_UNREADABLE",
-      message: textWith('"ref.png"'),
-    });
-  });
-
-  test("refuses when a drawing Studio returns the original raw PNG bytes", async () => {
-    const originalBytes = pictureFixture("png", 61, "raw-only-chunk");
-    const fake = new FakeImageStudio();
-    const returned = {
-      kind: "done" as const,
-      form: "drawn" as const,
-      image: originalBytes,
-      sent: {
-        caption: madeUpConcept.caption,
-        prompt: madeUpConcept.scene,
-        size: madeUpConcept.size,
-        quality: "medium" as const,
-        references: [],
-      },
-      usage: { usCents: 5 },
-    };
-    fake.draw = () => Promise.resolve(returned);
-    fake.look = () => Promise.resolve(returned);
-    const studio = skeleton({ imageStudio: fake });
-    writeFileSync(join(studio.home, "raw.png"), originalBytes);
-    const planned = await planMeme(studio, topperConcept("raw.png"));
-    const refused = await studio.run(planned.yes);
-    expect(refused.causeCode, refused.message).toBe("DOMAIN_IMAGE_NOT_DRAWN");
-    expect(refused.message).toContain('"raw.png"');
-    expect(
-      existsSync(
-        join(
-          studio.stateRoot,
-          "catalogue",
-          "artifacts",
-          `art-${planned.run}.json`,
-        ),
-      ),
-    ).toBe(false);
-  });
 });
