@@ -9,7 +9,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import { join, resolve } from "node:path";
-import { parsePictureBytes } from "../src/handed-in/picture-bytes.ts";
+import { parsePictureBytes } from "../src/shared/picture-bytes.ts";
 import { sha256Of } from "../src/keep/rules.ts";
 import {
   containsBytes,

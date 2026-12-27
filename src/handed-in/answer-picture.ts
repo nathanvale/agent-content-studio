@@ -2,7 +2,10 @@ import type { MemeAnswer, StoredMemeAnswer } from "../concept/answer/rules.ts";
 import { sha256Of } from "../keep/rules.ts";
 import type { Parsed, Refused } from "../pack/rules.ts";
 import { readBytes } from "../shared/read-bytes.ts";
-import { parsePictureBytes, pictureByteLimit } from "./picture-bytes.ts";
+import {
+  parsePictureBytes,
+  pictureByteLimit,
+} from "../shared/picture-bytes.ts";
 
 export type AnswerPicture = {
   readonly with: MemeAnswer["with"];

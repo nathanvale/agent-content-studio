@@ -8,7 +8,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import { join } from "node:path";
-import { pictureByteLimit } from "../src/handed-in/picture-bytes.ts";
+import { pictureByteLimit } from "../src/shared/picture-bytes.ts";
 import { sha256Of } from "../src/keep/rules.ts";
 import { coverConcept, topperConcept } from "./support/answer-concepts.ts";
 import {
