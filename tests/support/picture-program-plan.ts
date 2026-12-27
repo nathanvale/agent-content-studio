@@ -1,11 +1,5 @@
-import {
-  existsSync,
-  mkdirSync,
-  readFileSync,
-  watch,
-  writeFileSync,
-} from "node:fs";
-import { dirname, join, sep } from "node:path";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { join, sep } from "node:path";
 import { fieldOf } from "../../src/pack/rules.ts";
 
 export const minimalSystemPath = `${sep}usr${sep}bin:${sep}bin`;
@@ -58,6 +52,8 @@ export type RecordedRequest = {
   readonly cwd: string;
 };
 
+const pathCheckMilliseconds = 10;
+
 export function waitForPath(
   filePath: string,
   signal?: AbortSignal | null,
@@ -65,25 +61,20 @@ export function waitForPath(
   if (existsSync(filePath)) return Promise.resolve();
   if (signal?.aborted) return Promise.reject(new Error("aborted"));
   return new Promise<void>((resolve, reject) => {
-    const folder = dirname(filePath);
-    const watcher = watch(folder, () => {
-      if (!existsSync(filePath)) return;
-      cleanup();
-      resolve();
-    });
-    const onAbort = () => {
-      cleanup();
-      reject(new Error("aborted"));
-    };
-    const cleanup = () => {
-      watcher.close();
+    const finish = () => {
+      clearInterval(timer);
       signal?.removeEventListener("abort", onAbort);
     };
-    signal?.addEventListener("abort", onAbort, { once: true });
-    if (existsSync(filePath)) {
-      cleanup();
+    const onAbort = () => {
+      finish();
+      reject(new Error("aborted"));
+    };
+    const timer = setInterval(() => {
+      if (!existsSync(filePath)) return;
+      finish();
       resolve();
-    }
+    }, pathCheckMilliseconds);
+    signal?.addEventListener("abort", onAbort, { once: true });
   });
 }
 

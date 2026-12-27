@@ -4,8 +4,11 @@ import { RunKey } from "../../src/artifact/rules.ts";
 import type { ImageRequest } from "../../src/concept/rules.ts";
 import { PictureProgramStudio } from "../../src/image-studio/image-studio.ts";
 import { runPictureProgram } from "../../src/image-studio/picture-program.ts";
+import type { StudioLimits } from "../../src/image-studio/rules.ts";
 import type { CredentialsPort } from "../../src/shared/ports.ts";
 import { testFolder } from "./test-folder.ts";
+
+type PretendAnswer = (init: RequestInit) => Response | Promise<Response>;
 
 export const never = new AbortController().signal;
 export const madeUpKey = "made-up-key-0001";
@@ -23,13 +26,13 @@ export function pictureRequestFor(label: string): ImageRequest {
   };
 }
 
-export function pictureProgramSetup() {
+export function pictureProgramSetup(limits?: StudioLimits) {
   const root = testFolder("pic-refusal-");
   const picturesFolder = join(root, "pictures");
   mkdirSync(picturesFolder, { mode: 0o700, recursive: true });
   let key = madeUpKey;
   let requests = 0;
-  let answer = () => new Response("{}", { status: 500 });
+  let answer: PretendAnswer = () => new Response("{}", { status: 500 });
   let beforeProgram = () => {};
   const credentials: CredentialsPort = {
     lease: (credential) => Promise.resolve({ kind: "missing", credential }),
@@ -39,10 +42,10 @@ export function pictureProgramSetup() {
         folder: picturesFolder,
         env: { OPENAI_API_KEY: key },
         signal,
-        call: (url, init) => {
+        call: async (url, init) => {
           new Request(url, { method: "POST", headers: init.headers ?? {} });
           requests += 1;
-          return Promise.resolve(answer());
+          return await answer(init);
         },
       });
       return { kind: "ended" };
@@ -54,7 +57,7 @@ export function pictureProgramSetup() {
     useKey: (next: string) => {
       key = next;
     },
-    answerWith: (next: () => Response) => {
+    answerWith: (next: PretendAnswer) => {
       answer = next;
     },
     changeBeforeProgram: (next: () => void) => {
@@ -65,6 +68,7 @@ export function pictureProgramSetup() {
       credentials,
       program: "picture-program",
       credential: "openai-api-key",
+      ...(limits === undefined ? {} : { limits }),
     }),
     cleanup: () => rmSync(root, { recursive: true, force: true }),
   };

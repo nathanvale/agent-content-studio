@@ -42,14 +42,18 @@ describe("compiled picture program, CLI isolation and fixed address", () => {
     mkdirSync(planDir, { mode: 0o700, recursive: true });
 
     try {
-      const badArgs = runPictureProgramBuild([], repoRoot);
-      expect(badArgs.code, badArgs.stderr).toBe(2);
-      const distRefused = runPictureProgramBuild(
-        [testEntryPath, "dist/picture-program"],
-        repoRoot,
-      );
-      expect(distRefused.code, distRefused.stderr).toBe(1);
-      expect(distRefused.stderr).toContain("dist/");
+      const said: string[] = [];
+      const say = { write: (text: string) => said.push(text) > 0 };
+      expect(runPictureProgramBuild([], repoRoot, say)).toBe(2);
+      expect(said.pop()).toStartWith("Usage: ");
+      expect(
+        runPictureProgramBuild(
+          [testEntryPath, "dist/picture-program"],
+          repoRoot,
+          say,
+        ),
+      ).toBe(1);
+      expect(said.pop()).toContain("dist/");
 
       const probeEntry = join(root, "probe.ts");
       writeFileSync(
@@ -95,8 +99,10 @@ writeFileSync("preload-ran.txt", "yes");
       rmSync(join(workDir, "preload-ran.txt"));
 
       const safeBin = join(root, "probe-safe");
-      const safeBuilt = runPictureProgramBuild([probeEntry, safeBin], repoRoot);
-      expect(safeBuilt.code, safeBuilt.stderr).toBe(0);
+      expect(runPictureProgramBuild([probeEntry, safeBin], repoRoot, say)).toBe(
+        0,
+      );
+      expect(said).toEqual([]);
       const safeRun = Bun.spawnSync([safeBin], {
         cwd: workDir,
         env: { HOME: workDir, LANG: "C", PATH: minimalSystemPath },
@@ -138,11 +144,7 @@ writeFileSync("preload-ran.txt", "yes");
     const emptyFolder = join(root, "empty");
     mkdirSync(emptyFolder, { mode: 0o700, recursive: true });
     try {
-      const inProcCode = await runProgramEntry(
-        emptyFolder,
-        {},
-        new AbortController().signal,
-      );
+      const inProcCode = await runProgramEntry(emptyFolder, {});
       expect(inProcCode).toBe(3);
 
       const releaseBin = join(root, "picture-program-release");
