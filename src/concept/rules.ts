@@ -1,4 +1,6 @@
 import type { RunKey } from "../artifact/rules.ts";
+import { parseMemeAnswer } from "./answer/rules.ts";
+import type { MemeAnswer, StoredMemeAnswer } from "./answer/rules.ts";
 import { parseJoke } from "../joke/rules.ts";
 import type { Joke } from "../joke/rules.ts";
 import { sha256Of } from "../keep/rules.ts";
@@ -83,6 +85,7 @@ export type Concept = {
   readonly size: ImageSize;
   readonly why: string | null;
   readonly joke: Joke | null;
+  readonly answers: MemeAnswer | null;
   readonly items: ConceptItems;
 };
 
@@ -108,7 +111,15 @@ export const runLabel = "^[a-z0-9][a-z0-9-]{0,31}$";
 export const textLimit = 2000;
 const madeWithLimit = 80;
 const sentFields = ["caption", "prompt", "size", "quality", "references"];
-const conceptFields = ["caption", "scene", "size", "why", "joke", "items"];
+const conceptFields = [
+  "caption",
+  "scene",
+  "size",
+  "why",
+  "joke",
+  "answers",
+  "items",
+];
 const itemListFields: readonly string[] = [...memeItemLists];
 const storedReferenceFields = ["role", "sha256"];
 const resolvedStyleFields = ["rules", "imageSha256"];
@@ -269,6 +280,14 @@ export function parseConcept(raw: unknown): Parsed<Concept> {
   }
   const joke = parseJoke(fieldOf(raw, "joke"));
   if (!joke.ok) return joke;
+  const answers = parseMemeAnswer(fieldOf(raw, "answers"));
+  if (!answers.ok) return answers;
+  if (answers.value !== null && answers.value.with === "topper" && why === null)
+    return {
+      ok: false,
+      cause: "The Concept topper has no why field",
+      repair: 'Add a "why" field with one line on why it beats the original.',
+    };
   const items = parseConceptItems(fieldOf(raw, "items"));
   if (!items.ok) return items;
   return {
@@ -279,6 +298,7 @@ export function parseConcept(raw: unknown): Parsed<Concept> {
       size,
       why,
       joke: joke.value,
+      answers: answers.value,
       items: items.value,
     },
   };
@@ -323,6 +343,7 @@ type PlanDetails = {
   readonly packs: readonly PackRecord[];
   readonly items: readonly MemeItem[];
   readonly joke?: Joke | null;
+  readonly answers?: StoredMemeAnswer | null;
 };
 
 export function planSha256Of(
@@ -340,6 +361,9 @@ export function planSha256Of(
         items: details.items,
         ...(details.joke !== undefined && details.joke !== null
           ? { joke: details.joke }
+          : {}),
+        ...(details.answers !== undefined && details.answers !== null
+          ? { answers: details.answers }
           : {}),
       }),
     ),

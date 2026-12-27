@@ -7,8 +7,9 @@ import { parseMemeRun } from "../artifact/run-numbers.ts";
 import type { MemeImageRecord } from "../catalogue/artifact-record.ts";
 import type { Catalogue } from "../catalogue/catalogue.ts";
 import { planSha256Of } from "../concept/rules.ts";
+import { storedMemeAnswerOf } from "../handed-in/answer-picture.ts";
 import { keepEnding, causeFrom, stateText } from "./change-ending.ts";
-import { resolveMemePlan } from "./meme-archetype.ts";
+import { resolveAnswerPicture, resolveMemePlan } from "./meme-archetype.ts";
 import {
   conceptFrom,
   memeMakeFlags,
@@ -18,6 +19,7 @@ import { runMeme, runBlock } from "./meme-run.ts";
 import type { MemeEnding } from "./meme-run.ts";
 import { artifactState, stateWords } from "./meme-state.ts";
 import {
+  answerPictureStation,
   archetypeRefusedStation,
   conceptStation,
   handedInFlagsStation,
@@ -79,9 +81,11 @@ type ReadyToAsk =
       | "request"
       | "requestSha256"
       | "conceptBytes"
+      | "answerPicture"
     > & { readonly ok: true })
   | CauseRefused<
       | "DOMAIN_CONCEPT_UNREADABLE"
+      | "DOMAIN_ORIGINAL_UNREADABLE"
       | "DOMAIN_ARCHETYPE_INVALID"
       | "DOMAIN_ITEM_INVALID"
       | "DOMAIN_JOKE_INVALID"
@@ -125,17 +129,26 @@ async function readyToAsk(
     given.archetype,
   );
   if (!planned.ok) return planned;
+  const answer = resolveAnswerPicture(
+    wiring.workingFolder,
+    given.concept,
+    found.concept,
+    planned.request.references,
+  );
+  if (!answer.ok) return answer;
+  const { answerPicture } = answer;
   const requestSha256 = planSha256Of(planned.request, resolved.imageStudio, {
     archetypes: planned.composed.settings.archetypes,
     packs: planned.composed.settings.packs,
     items: planned.composed.items,
     joke: found.concept.joke,
+    answers: answerPicture === null ? null : storedMemeAnswerOf(answerPicture),
   });
   if (given.yes !== requestSha256)
     return {
       ok: false,
       causeCode: "DOMAIN_YES_MISMATCH",
-      message: `${nothingByCommand(studio.port.capabilities.kind)}: the yes is for a different request. The Concept, Archetype, Packs, reference images, Run key or picture details are not the ones that were shown.`,
+      message: `${nothingByCommand(studio.port.capabilities.kind)}: the yes is for a different request. The Concept,${answerPicture === null ? "" : " the original it answers,"} Archetype, Packs, reference images, Run key or picture details are not the ones that were shown.`,
     };
   const next = {
     studio: studio.port,
@@ -144,6 +157,7 @@ async function readyToAsk(
     request: planned.request,
     requestSha256,
     conceptBytes: found.conceptBytes,
+    answerPicture,
   };
   const blocked = await runBlock(catalogue, {
     ...next,
@@ -230,6 +244,7 @@ export function memeMake(
     stations: [
       successStation(identity, "The Preview picture is saved."),
       conceptStation(identity),
+      answerPictureStation(identity),
       archetypeRefusedStation(identity),
       itemRefusedStation(identity),
       jokeRefusedStation(identity),
@@ -251,6 +266,7 @@ export function memeMake(
       const refuse = (
         causeCode:
           | "DOMAIN_CONCEPT_UNREADABLE"
+          | "DOMAIN_ORIGINAL_UNREADABLE"
           | "DOMAIN_ARCHETYPE_INVALID"
           | "DOMAIN_ITEM_INVALID"
           | "DOMAIN_JOKE_INVALID"

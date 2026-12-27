@@ -26,7 +26,7 @@ const planConceptFlag = {
   name: "--concept",
   aliases: [],
   summary:
-    "One to three Concept files (repeatable): JSON with a caption, a scene (what the picture shows), a size, and optionally items, joke (a Lens needs it) and why it is funny (kept and never sent).",
+    "One to three Concept files (repeatable): JSON with a caption, a scene (what the picture shows), a size, and optionally items, joke (a Lens needs it), answers (cover or topper of a picture) and why it is funny (kept and never sent).",
   required: true,
   repeatable: true,
   value: fileText,
@@ -36,7 +36,7 @@ const conceptFlag = {
   name: "--concept",
   aliases: [],
   summary:
-    "The Concept file: JSON with a caption, a scene (what the picture shows), a size, and optionally items, joke (a Lens needs it) and why it is funny (kept and never sent).",
+    "The Concept file: JSON with a caption, a scene (what the picture shows), a size, and optionally items, joke (a Lens needs it), answers (cover or topper of a picture) and why it is funny (kept and never sent).",
   required: true,
   repeatable: false,
   value: fileText,

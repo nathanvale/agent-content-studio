@@ -4,7 +4,7 @@ import { handoff, repairAction, words } from "./stations.ts";
 
 export function conceptStation<const I extends string>(identity: I) {
   const repair =
-    "Pass --concept with the path of a readable JSON file that holds only a caption, a scene, a size and, if you like, why it is funny, items and joke (a Lens needs joke).";
+    "Pass --concept with the path of a readable JSON file that holds only a caption, a scene, a size and, if you like, why it is funny, items, joke (a Lens needs joke) and answers.";
   return station(causes, {
     ...words(
       identity,
@@ -14,6 +14,22 @@ export function conceptStation<const I extends string>(identity: I) {
     ),
     commandIdentity: identity,
     causeCode: "DOMAIN_CONCEPT_UNREADABLE",
+    guidance: repairAction(repair),
+  });
+}
+
+export function answerPictureStation<const I extends string>(identity: I) {
+  const repair =
+    "Place a readable regular picture file (not a symbolic link or Pack reference) of at most 20 MiB in the Concept file's folder, then run this command again.";
+  return station(causes, {
+    ...words(
+      identity,
+      "DOMAIN_ORIGINAL_UNREADABLE",
+      "The picture named in answers.original cannot be read or used.",
+      repair,
+    ),
+    commandIdentity: identity,
+    causeCode: "DOMAIN_ORIGINAL_UNREADABLE",
     guidance: repairAction(repair),
   });
 }

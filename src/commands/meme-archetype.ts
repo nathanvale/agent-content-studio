@@ -1,4 +1,4 @@
-import { join, resolve } from "node:path";
+import { dirname, join, resolve } from "node:path";
 import type { RunKey } from "../artifact/rules.ts";
 import { resolveMeme } from "../archetype/compose.ts";
 import type { PlanImage, ResolvedMeme } from "../archetype/compose.ts";
@@ -20,6 +20,11 @@ import type {
   ImageRequest,
   ReferenceRole,
 } from "../concept/rules.ts";
+import {
+  answerMatchesReference,
+  readAnswerPicture,
+} from "../handed-in/answer-picture.ts";
+import type { AnswerPicture } from "../handed-in/answer-picture.ts";
 import {
   parsePictureBytes,
   pictureByteLimit,
@@ -230,6 +235,36 @@ export function resolveMemePlan(
     ),
     referenceViews,
   };
+}
+
+export function resolveAnswerPicture(
+  workingFolder: string,
+  conceptPath: string,
+  concept: Concept,
+  references: readonly ImageReference[],
+):
+  | { readonly ok: true; readonly answerPicture: AnswerPicture | null }
+  | CauseRefused<"DOMAIN_ORIGINAL_UNREADABLE"> {
+  if (concept.answers === null) return { ok: true, answerPicture: null };
+  const conceptFolder = dirname(resolve(workingFolder, conceptPath));
+  const loaded = readAnswerPicture(conceptFolder, concept.answers);
+  if (!loaded.ok)
+    return {
+      ok: false,
+      causeCode: "DOMAIN_ORIGINAL_UNREADABLE",
+      message: `${loaded.cause}. ${loaded.repair}`,
+    };
+  if (
+    references.some((reference) =>
+      answerMatchesReference(loaded.value, reference),
+    )
+  )
+    return {
+      ok: false,
+      causeCode: "DOMAIN_ORIGINAL_UNREADABLE",
+      message: `The original picture ${JSON.stringify(loaded.value.original)} matches a Pack reference image. Choose a different Pack or remove the matching reference image.`,
+    };
+  return { ok: true, answerPicture: loaded.value };
 }
 
 export function memePlanFields(input: {

@@ -161,6 +161,9 @@ export function artifactState(catalogue: Catalogue, artifact: MemeImageRecord) {
     image: catalogue.imagePath(key, stage),
     cost: provenance.kind === "drawn" ? costOf(provenance.costUsCents) : null,
     cause: null,
+    ...(provenance.answers === undefined
+      ? {}
+      : { answers: provenance.answers }),
   } as const;
 }
 
