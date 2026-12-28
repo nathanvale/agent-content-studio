@@ -6,6 +6,7 @@ import type {
   ImageLook,
   ImageResult,
   ImageStudioPort,
+  ImageYes,
 } from "../../../src/shared/ports.ts";
 
 type DrawingImageLook = Exclude<
@@ -44,6 +45,8 @@ export class FakeImageStudio implements ImageStudioPort {
   readonly sent: ImageRequest[];
   readonly calls: string[] = [];
   answer: Script | undefined;
+  costFrom: "usage" | "estimate" = "usage";
+  lastYes: ImageYes | undefined;
   onSend: ((request: ImageRequest) => void) | undefined;
   onReady: (() => void) | undefined;
   private readonly runs: Map<string, Held>;
@@ -86,8 +89,10 @@ export class FakeImageStudio implements ImageStudioPort {
 
   async draw(
     request: ImageRequest,
+    yes: ImageYes,
     signal: AbortSignal,
   ): Promise<DrawingImageResult> {
+    this.lastYes = yes;
     this.calls.push(`draw ${request.run.text}`);
     const requestSha256 = sha256Of(
       new TextEncoder().encode(
@@ -124,7 +129,7 @@ export class FakeImageStudio implements ImageStudioPort {
       form: "drawn",
       image: this.imageFor(run),
       sent,
-      usage: { usCents: 6.4 },
+      usage: { usCents: 6.4, costFrom: this.costFrom },
     };
     return held.look;
   }

@@ -39,7 +39,12 @@ const answers: readonly (readonly [Answer, string, object])[] = [
     },
   ],
   [
-    { kind: "failed", ...trouble, paid: "yes", usage: { usCents: 2.5 } },
+    {
+      kind: "failed",
+      ...trouble,
+      paid: "yes",
+      usage: { usCents: 2.5, costFrom: "usage" },
+    },
     "DOMAIN_IMAGE_NOT_DRAWN",
     {
       message:

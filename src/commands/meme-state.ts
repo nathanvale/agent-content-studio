@@ -8,6 +8,7 @@ import type {
   ImageLook,
   ImageResult,
   ImageStudioPort,
+  ImageUsage,
 } from "../shared/ports.ts";
 import { messageText } from "./change-ending.ts";
 
@@ -22,7 +23,7 @@ type StateCause =
 type StateWords = {
   readonly message: string;
   readonly cause: StateCause | null;
-  readonly costUsCents: number | null;
+  readonly usage: ImageUsage | null;
 };
 
 const paidWords: Readonly<Record<ImageCause["paid"], string>> = {
@@ -35,14 +36,14 @@ function troubled(
   opening: string,
   trouble: ImageCause,
   repair: string,
-  costUsCents: number | null = null,
+  usage: ImageUsage | null = null,
 ): StateWords {
   const { causeCode, sent, paid } = trouble;
   const message = messageText(trouble.message);
   return {
     message: `${opening}: ${message}. The request was ${sent ? "sent" : "not sent"}. ${paidWords[paid]}. ${repair}`,
     cause: { causeCode, message, sent, paid, repair },
-    costUsCents,
+    usage,
   };
 }
 
@@ -78,14 +79,14 @@ export function stateWords(run: RunKey, answer: ImageResult): StateWords {
       return {
         message: `${message}. ${repair}.`,
         cause: { causeCode: "waiting", message, repair },
-        costUsCents: null,
+        usage: null,
       };
     }
     case "drawing":
       return {
         message: `Run ${run.text} is being drawn. Run meme look ${run.text} again in a moment.`,
         cause: null,
-        costUsCents: null,
+        usage: null,
       };
     case "in-doubt":
       return troubled(
@@ -109,7 +110,7 @@ export function stateWords(run: RunKey, answer: ImageResult): StateWords {
         `Run ${run.text} failed`,
         answer,
         "Put that right, then run meme make plan for a new Run.",
-        answer.usage?.usCents ?? null,
+        answer.usage,
       );
     case "refused":
       return troubled(
@@ -127,19 +128,22 @@ export function stateWords(run: RunKey, answer: ImageResult): StateWords {
             message: "its picture is not saved in user state yet",
             repair,
           },
-          costUsCents: null,
+          usage: null,
         };
       }
       return troubled(
         `Run ${run.text} is drawn`,
         {
           causeCode: "not-saved",
-          message: "its picture is not saved in user state yet",
+          message:
+            answer.usage.costFrom === "estimate"
+              ? `its picture is not saved in user state yet (it cost about ${String(answer.usage.usCents)} US cents)`
+              : "its picture is not saved in user state yet",
           sent: true,
           paid: "yes",
         },
         "Run the same meme make command again to save it; the request is not sent twice.",
-        answer.usage.usCents,
+        answer.usage,
       );
     default: {
       const unhandled: never = answer;
@@ -148,8 +152,16 @@ export function stateWords(run: RunKey, answer: ImageResult): StateWords {
   }
 }
 
-function costOf(usCents: number | null) {
-  return usCents === null ? null : { kind: "real", usCents };
+function costOf(usage: ImageUsage | null) {
+  return usage === null
+    ? null
+    : {
+        kind:
+          usage.costFrom === "estimate"
+            ? ("estimate" as const)
+            : ("real" as const),
+        usCents: usage.usCents,
+      };
 }
 
 export function artifactState(catalogue: Catalogue, artifact: MemeImageRecord) {
@@ -159,7 +171,13 @@ export function artifactState(catalogue: Catalogue, artifact: MemeImageRecord) {
     artifact: key.text,
     stage,
     image: catalogue.imagePath(key, stage),
-    cost: provenance.kind === "drawn" ? costOf(provenance.costUsCents) : null,
+    cost:
+      provenance.kind === "drawn"
+        ? costOf({
+            usCents: provenance.costUsCents,
+            costFrom: provenance.costFrom ?? "usage",
+          })
+        : null,
     cause: null,
     ...(provenance.answers === undefined
       ? {}
@@ -173,7 +191,7 @@ export function studioState(answer: ImageLook, words: StateWords) {
     artifact: null,
     stage: null,
     image: null,
-    cost: costOf(words.costUsCents),
+    cost: costOf(words.usage),
     cause: words.cause,
   };
 }

@@ -5,10 +5,12 @@ import { resultFromAnswer } from "../src/image-studio/answer-rules.ts";
 import { runPictureProgramEntry } from "../src/image-studio/picture-program.ts";
 import { createPictureBytes } from "./support/picture-bytes.ts";
 import {
+  baseNowMilliseconds,
   madeUpKey,
   never,
   pictureProgramSetup,
   pictureRequestFor,
+  yesForRequest,
 } from "./support/picture-program-setup.ts";
 
 describe("a refusal before sending leaves the Run able to be asked again", () => {
@@ -18,14 +20,15 @@ describe("a refusal before sending leaves the Run able to be asked again", () =>
       const h = pictureProgramSetup();
       try {
         const request = pictureRequestFor("run-bad-key-1");
+        const yes = yesForRequest(request);
         h.useKey(badKey);
-        expect((await h.studio.draw(request, never)).kind).toBe("refused");
+        expect((await h.studio.draw(request, yes, never)).kind).toBe("refused");
         expect(
           existsSync(join(h.picturesFolder, request.run.text, "sent")),
         ).toBe(false);
         expect(h.requests()).toBe(0);
         h.useKey(madeUpKey);
-        expect(await h.studio.draw(request, never)).toMatchObject({
+        expect(await h.studio.draw(request, yes, never)).toMatchObject({
           kind: "failed",
           causeCode: "server-error",
         });
@@ -43,7 +46,11 @@ describe("a refusal before sending leaves the Run able to be asked again", () =>
     mkdirSync(runFolder, { mode: 0o700 });
     chmodSync(runFolder, 0o500);
     try {
-      const answer = await h.studio.draw(request, never);
+      const answer = await h.studio.draw(
+        request,
+        yesForRequest(request),
+        never,
+      );
       expect(answer.kind).toBe("refused");
       if (answer.kind === "refused") expect(answer.repair).toContain(runFolder);
       expect(h.requests()).toBe(0);
@@ -60,7 +67,7 @@ test("a program that cannot write its result says so without naming a path or th
   const runFolder = join(h.picturesFolder, request.run.text);
   try {
     h.useKey("");
-    await h.studio.draw(request, never);
+    await h.studio.draw(request, yesForRequest(request), never);
     const failure = await runPictureProgramEntry(
       () => {
         chmodSync(runFolder, 0o500);
@@ -68,6 +75,7 @@ test("a program that cannot write its result says so without naming a path or th
       },
       h.picturesFolder,
       { OPENAI_API_KEY: madeUpKey },
+      () => baseNowMilliseconds,
     ).then(
       () => "no failure",
       (error: unknown) => String(error),

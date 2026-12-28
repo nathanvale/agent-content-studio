@@ -82,6 +82,10 @@ async function runChildProgram(
       [rule.envKey]: secret,
     },
   });
+  const exited = new Promise<void>((resolve) => {
+    child.once("exit", () => resolve());
+    child.once("error", () => resolve());
+  });
   const pid = child.pid;
   if (pid === undefined)
     return {
@@ -109,11 +113,6 @@ async function runChildProgram(
   );
   const onAbort = () => stopGroup("signal");
   signal.addEventListener("abort", onAbort, { once: true });
-
-  const exited = new Promise<void>((resolve) => {
-    child.once("exit", () => resolve());
-    child.once("error", () => resolve());
-  });
 
   try {
     if (signal.aborted) stopGroup("signal");

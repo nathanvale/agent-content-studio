@@ -120,6 +120,19 @@ function triesFromNames(
   );
 }
 
+function savedLookMessage(
+  run: RunKey,
+  stage: MemeImageRecord["stage"],
+  artifact: MemeImageRecord,
+): string {
+  const estimateNote =
+    artifact.provenance.kind === "drawn" &&
+    artifact.provenance.costFrom === "estimate"
+      ? ` It cost about ${String(artifact.provenance.costUsCents)} US cents.`
+      : "";
+  return `Run ${run.text} is done, and its picture is ${stage}.${estimateNote}`;
+}
+
 export function memeLook(wiring: Wiring, catalogue: Catalogue) {
   return command({
     identity,
@@ -204,7 +217,7 @@ export function memeLook(wiring: Wiring, catalogue: Catalogue) {
       if (artifact !== null) {
         const saved = artifactState(catalogue, artifact);
         return looked(
-          `Run ${run.text} is done, and its picture is ${saved.stage}.`,
+          savedLookMessage(run, saved.stage, artifact),
           record.askedBy,
           saved,
         );

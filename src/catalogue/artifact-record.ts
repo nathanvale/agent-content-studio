@@ -53,6 +53,7 @@ type DrawnMemeProvenance = {
   readonly studio: string;
   readonly askedBy: string;
   readonly costUsCents: number;
+  readonly costFrom?: "estimate";
   readonly settings: ResolvedSettings;
   readonly style: ResolvedStyle | null;
   readonly items: readonly MemeItem[];
@@ -270,6 +271,7 @@ const drawnProvenanceFields = [
   "studio",
   "askedBy",
   "costUsCents",
+  "costFrom",
   "settings",
   "style",
   "items",
@@ -331,6 +333,7 @@ function parseDrawnProvenance(
   const sent = parseRequestContent(fieldOf(raw, "sent"));
   const studio = textOf(raw, "studio");
   const costUsCents = fieldOf(raw, "costUsCents");
+  const costFrom = fieldOf(raw, "costFrom");
   const composition = parseCompositionFields(raw);
   if (
     !requestSha256 ||
@@ -338,6 +341,7 @@ function parseDrawnProvenance(
     !studio ||
     typeof costUsCents !== "number" ||
     !Number.isFinite(costUsCents) ||
+    (costFrom !== undefined && costFrom !== "estimate") ||
     composition === undefined ||
     unknownFieldOf(raw, drawnProvenanceFields) !== undefined
   )
@@ -350,6 +354,7 @@ function parseDrawnProvenance(
     studio,
     askedBy,
     costUsCents,
+    ...(costFrom === "estimate" ? { costFrom } : {}),
     settings,
     ...composition,
   };

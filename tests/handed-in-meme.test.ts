@@ -334,7 +334,10 @@ describe("HandedInImageStudio handles unreadable or blocked hand-in folders", ()
         madeUpConcept.scene,
         [],
       );
-      expect(await port.draw(request, new AbortController().signal)).toEqual({
+      const emptyYes = { sha256: "0".repeat(64), planText: "{}" };
+      expect(
+        await port.draw(request, emptyYes, new AbortController().signal),
+      ).toEqual({
         kind: "waiting",
         message: `The hand-in folder ${folder} could not be created (EEXIST)`,
         repair: `Remove or move the file blocking ${folder}, then run the same meme make command again.`,
@@ -366,7 +369,10 @@ describe("HandedInImageStudio handles unreadable or blocked hand-in folders", ()
         madeUpConcept.scene,
         [],
       );
-      expect(await port.draw(request, new AbortController().signal)).toEqual({
+      const emptyYes = { sha256: "0".repeat(64), planText: "{}" };
+      expect(
+        await port.draw(request, emptyYes, new AbortController().signal),
+      ).toEqual({
         kind: "waiting",
         message: `The hand-in folder ${folder} could not be created (EACCES)`,
         repair: `Give your user write permission to create ${folder}, then run the same meme make command again.`,
@@ -398,8 +404,9 @@ describe("HandedInImageStudio handles unreadable or blocked hand-in folders", ()
       const plainErrorPort = new HandedInImageStudio(folder, readBytes, () => {
         throw new Error("unexpected bug");
       });
+      const emptyYes = { sha256: "0".repeat(64), planText: "{}" };
       expect(() =>
-        plainErrorPort.draw(request, new AbortController().signal),
+        plainErrorPort.draw(request, emptyYes, new AbortController().signal),
       ).toThrow("unexpected bug");
 
       const nodeCodeError = new (class extends Error {
@@ -409,7 +416,7 @@ describe("HandedInImageStudio handles unreadable or blocked hand-in folders", ()
         throw nodeCodeError;
       });
       expect(() =>
-        nodeCodePort.draw(request, new AbortController().signal),
+        nodeCodePort.draw(request, emptyYes, new AbortController().signal),
       ).toThrow("bad arg");
     } finally {
       rmSync(root, { recursive: true, force: true });

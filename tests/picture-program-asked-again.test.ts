@@ -7,6 +7,7 @@ import {
   never,
   pictureProgramSetup,
   pictureRequestFor,
+  yesForRequest,
 } from "./support/picture-program-setup.ts";
 
 const damages: readonly [string, (runFolder: string) => void][] = [
@@ -36,9 +37,10 @@ test.each(damages)(
     const h = pictureProgramSetup();
     try {
       const request = pictureRequestFor("run-asked-again");
-      await h.studio.draw(request, never);
+      const yes = yesForRequest(request);
+      await h.studio.draw(request, yes, never);
       damage(join(h.picturesFolder, request.run.text));
-      const again = await h.studio.draw(request, never);
+      const again = await h.studio.draw(request, yes, never);
       expect(again).toEqual(await h.studio.look(request.run));
       expect(again).toMatchObject({ sent: true, paid: "unknown" });
       expect(h.requests()).toBe(1);
@@ -52,9 +54,10 @@ test("a different request under a used Run key is refused, and nothing more is s
   const h = pictureProgramSetup();
   try {
     const request = pictureRequestFor("run-other-words");
-    await h.studio.draw(request, never);
+    await h.studio.draw(request, yesForRequest(request), never);
+    const other = { ...request, caption: "High tide" };
     expect(
-      await h.studio.draw({ ...request, caption: "High tide" }, never),
+      await h.studio.draw(other, yesForRequest(other), never),
     ).toMatchObject({ kind: "refused" });
     expect(h.requests()).toBe(1);
   } finally {
@@ -80,11 +83,12 @@ test("a Credentials step that breaks never passes its own words on, and a sent R
       program: "picture-program",
       credential: "openai-api-key",
     });
-    const unsent = await studio.draw(request, never);
+    const yes = yesForRequest(request);
+    const unsent = await studio.draw(request, yes, never);
     expect(unsent.kind).toBe("refused");
     expect(JSON.stringify(unsent)).not.toContain(madeUpKey);
     markSent = true;
-    const sent = await studio.draw(request, never);
+    const sent = await studio.draw(request, yes, never);
     expect(sent).toMatchObject({ kind: "in-doubt", causeCode: "no-result" });
     expect(JSON.stringify(sent)).not.toContain(madeUpKey);
   } finally {

@@ -6,8 +6,9 @@ import type { RunKey } from "../artifact/rules.ts";
 import { parseMemeRun } from "../artifact/run-numbers.ts";
 import type { MemeImageRecord } from "../catalogue/artifact-record.ts";
 import type { Catalogue } from "../catalogue/catalogue.ts";
-import { planSha256Of } from "../concept/rules.ts";
+import { planTextOf } from "../concept/rules.ts";
 import { storedMemeAnswerOf } from "../handed-in/answer-picture.ts";
+import { sha256Of } from "../keep/rules.ts";
 import { keepEnding, causeFrom, stateText } from "./change-ending.ts";
 import { resolveAnswerPicture, resolveMemePlan } from "./meme-archetype.ts";
 import {
@@ -80,6 +81,7 @@ type ReadyToAsk =
       | "composed"
       | "request"
       | "requestSha256"
+      | "yes"
       | "conceptBytes"
       | "answerPicture"
     > & { readonly ok: true })
@@ -137,13 +139,14 @@ async function readyToAsk(
   );
   if (!answer.ok) return answer;
   const { answerPicture } = answer;
-  const requestSha256 = planSha256Of(planned.request, resolved.imageStudio, {
+  const planText = planTextOf(planned.request, resolved.imageStudio, {
     archetypes: planned.composed.settings.archetypes,
     packs: planned.composed.settings.packs,
     items: planned.composed.items,
     joke: found.concept.joke,
     answers: answerPicture === null ? null : storedMemeAnswerOf(answerPicture),
   });
+  const requestSha256 = sha256Of(new TextEncoder().encode(planText));
   if (given.yes !== requestSha256)
     return {
       ok: false,
@@ -156,6 +159,7 @@ async function readyToAsk(
     composed: planned.composed,
     request: planned.request,
     requestSha256,
+    yes: { sha256: given.yes, planText },
     conceptBytes: found.conceptBytes,
     answerPicture,
   };
@@ -171,9 +175,10 @@ async function readyToAsk(
 function previewMessage(saved: MemeImageRecord, number: number): string {
   const key = saved.key.text;
   const tryTag = number >= 2 ? ` (try ${String(number)})` : "";
-  return saved.provenance.kind === "drawn"
-    ? `Preview ${key}${tryTag} is ready. It cost ${String(saved.provenance.costUsCents)} US cents. Look at the picture, then run artifact promote plan ${key} to approve it.`
-    : `Preview ${key}${tryTag} is ready from the handed-in picture. Look at the picture, then run artifact promote plan ${key} to approve it.`;
+  if (saved.provenance.kind !== "drawn")
+    return `Preview ${key}${tryTag} is ready from the handed-in picture. Look at the picture, then run artifact promote plan ${key} to approve it.`;
+  const about = saved.provenance.costFrom === "estimate" ? "about " : "";
+  return `Preview ${key}${tryTag} is ready. It cost ${about}${String(saved.provenance.costUsCents)} US cents. Look at the picture, then run artifact promote plan ${key} to approve it.`;
 }
 
 function unfinishedText(

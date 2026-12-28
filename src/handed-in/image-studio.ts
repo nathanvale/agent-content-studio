@@ -7,6 +7,7 @@ import type {
   HandedInImageResult,
   HandedInStudioCapabilities,
   ImageStudioPort,
+  ImageYes,
 } from "../shared/ports.ts";
 import type { readBytes } from "../shared/read-bytes.ts";
 import {
@@ -74,6 +75,7 @@ export class HandedInImageStudio implements ImageStudioPort {
 
   draw(
     request: ImageRequest,
+    _yes: ImageYes,
     signal: AbortSignal,
   ): Promise<HandedInImageResult> {
     const expectedPath = handedInPathFor(this.capabilities.folder, request.run);

@@ -9,7 +9,7 @@ import { runPictureProgramEntry } from "../../src/image-studio/picture-program.t
 
 export const pictureProgramTestEntryPath = import.meta.path;
 
-type ProgramRequestAnswer = Parameters<typeof runPictureProgramEntry>[0];
+type ProgramCall = Parameters<typeof runPictureProgramEntry>[0];
 import { fieldOf } from "../../src/pack/rules.ts";
 import {
   waitForPath,
@@ -88,9 +88,14 @@ function sentExistsInWorkingFolder(): boolean {
 
 function makeDropDuringResponse(status: number, partialBody: string): Response {
   const encoded = new TextEncoder().encode(partialBody);
+  let sent = false;
   const stream = new ReadableStream<Uint8Array>({
-    start(controller) {
-      controller.enqueue(encoded);
+    pull(controller) {
+      if (!sent) {
+        sent = true;
+        controller.enqueue(encoded);
+        return;
+      }
       controller.error(new Error("connection dropped mid-body"));
     },
   });
@@ -121,7 +126,7 @@ function headerValue(
   return headers === undefined ? null : new Headers(headers).get(name);
 }
 
-function makeFakeCall(planFolder: string): ProgramRequestAnswer {
+function makeFakeCall(planFolder: string): ProgramCall {
   return async (url, init) => {
     const plan = loadPlan(planFolder);
     const index = nextStepIndex(planFolder);

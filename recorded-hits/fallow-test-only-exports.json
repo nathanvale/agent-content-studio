@@ -12,8 +12,48 @@
       "approved": "https://github.com/nathanvale/agent-content-studio/issues/64: the picture program is built but stays out of the released command until its later safety slices are done"
     },
     {
+      "path": "src/image-studio/not-sent-rules.ts",
+      "export": "NotSentCauseCode",
+      "approved": "https://github.com/nathanvale/agent-content-studio/issues/64: the picture program is built but stays out of the released command until its later safety slices are done"
+    },
+    {
+      "path": "src/image-studio/not-sent-rules.ts",
+      "export": "notSentRecordJson",
+      "approved": "https://github.com/nathanvale/agent-content-studio/issues/64: the picture program is built but stays out of the released command until its later safety slices are done"
+    },
+    {
+      "path": "src/image-studio/not-sent-rules.ts",
+      "export": "parseNotSentRecord",
+      "approved": "https://github.com/nathanvale/agent-content-studio/issues/64: the picture program is built but stays out of the released command until its later safety slices are done"
+    },
+    {
+      "path": "src/image-studio/not-sent-rules.ts",
+      "export": "refusalFromNotSent",
+      "approved": "https://github.com/nathanvale/agent-content-studio/issues/64: the picture program is built but stays out of the released command until its later safety slices are done"
+    },
+    {
       "path": "src/image-studio/picture-program.ts",
       "export": "runPictureProgram",
+      "approved": "https://github.com/nathanvale/agent-content-studio/issues/64: the picture program is built but stays out of the released command until its later safety slices are done"
+    },
+    {
+      "path": "src/image-studio/not-sent-rules.ts",
+      "export": "NotSentCauseCode",
+      "approved": "https://github.com/nathanvale/agent-content-studio/issues/64: the picture program is built but stays out of the released command until its later safety slices are done"
+    },
+    {
+      "path": "src/image-studio/not-sent-rules.ts",
+      "export": "notSentRecordJson",
+      "approved": "https://github.com/nathanvale/agent-content-studio/issues/64: the picture program is built but stays out of the released command until its later safety slices are done"
+    },
+    {
+      "path": "src/image-studio/not-sent-rules.ts",
+      "export": "parseNotSentRecord",
+      "approved": "https://github.com/nathanvale/agent-content-studio/issues/64: the picture program is built but stays out of the released command until its later safety slices are done"
+    },
+    {
+      "path": "src/image-studio/not-sent-rules.ts",
+      "export": "refusalFromNotSent",
       "approved": "https://github.com/nathanvale/agent-content-studio/issues/64: the picture program is built but stays out of the released command until its later safety slices are done"
     },
     {
@@ -34,11 +74,6 @@
     {
       "path": "src/image-studio/result-rules.ts",
       "export": "resultRecordJson",
-      "approved": "https://github.com/nathanvale/agent-content-studio/issues/64: the picture program is built but stays out of the released command until its later safety slices are done"
-    },
-    {
-      "path": "src/image-studio/rules.ts",
-      "export": "AnswerCounts",
       "approved": "https://github.com/nathanvale/agent-content-studio/issues/64: the picture program is built but stays out of the released command until its later safety slices are done"
     },
     {
@@ -73,7 +108,17 @@
     },
     {
       "path": "src/image-studio/rules.ts",
+      "export": "UsageCounts",
+      "approved": "https://github.com/nathanvale/agent-content-studio/issues/64: the picture program is built but stays out of the released command until its later safety slices are done"
+    },
+    {
+      "path": "src/image-studio/rules.ts",
       "export": "answerByteLimit",
+      "approved": "https://github.com/nathanvale/agent-content-studio/issues/64: the picture program is built but stays out of the released command until its later safety slices are done"
+    },
+    {
+      "path": "src/image-studio/rules.ts",
+      "export": "answerRequestKeyOf",
       "approved": "https://github.com/nathanvale/agent-content-studio/issues/64: the picture program is built but stays out of the released command until its later safety slices are done"
     },
     {
@@ -93,6 +138,26 @@
     },
     {
       "path": "src/image-studio/rules.ts",
+      "export": "credentialKeyOf",
+      "approved": "https://github.com/nathanvale/agent-content-studio/issues/64: the picture program is built but stays out of the released command until its later safety slices are done"
+    },
+    {
+      "path": "src/image-studio/rules.ts",
+      "export": "modelNameOf",
+      "approved": "https://github.com/nathanvale/agent-content-studio/issues/64: the picture program is built but stays out of the released command until its later safety slices are done"
+    },
+    {
+      "path": "src/image-studio/rules.ts",
+      "export": "nextGoodAt",
+      "approved": "https://github.com/nathanvale/agent-content-studio/issues/64: the picture program is built but stays out of the released command until its later safety slices are done"
+    },
+    {
+      "path": "src/image-studio/rules.ts",
+      "export": "nextGoodForLimit",
+      "approved": "https://github.com/nathanvale/agent-content-studio/issues/64: the picture program is built but stays out of the released command until its later safety slices are done"
+    },
+    {
+      "path": "src/image-studio/rules.ts",
       "export": "nextRecordJson",
       "approved": "https://github.com/nathanvale/agent-content-studio/issues/64: the picture program is built but stays out of the released command until its later safety slices are done"
     },
@@ -104,11 +169,6 @@
     {
       "path": "src/image-studio/rules.ts",
       "export": "parseRequestRecord",
-      "approved": "https://github.com/nathanvale/agent-content-studio/issues/64: the picture program is built but stays out of the released command until its later safety slices are done"
-    },
-    {
-      "path": "src/image-studio/rules.ts",
-      "export": "programKeyOf",
       "approved": "https://github.com/nathanvale/agent-content-studio/issues/64: the picture program is built but stays out of the released command until its later safety slices are done"
     },
     {
@@ -157,16 +217,6 @@
       "approved": "https://github.com/nathanvale/agent-content-studio/issues/64: the picture program is built but stays out of the released command until its later safety slices are done"
     },
     {
-      "path": "src/image-studio/rules.ts",
-      "export": "studioNameOf",
-      "approved": "https://github.com/nathanvale/agent-content-studio/issues/64: the picture program is built but stays out of the released command until its later safety slices are done"
-    },
-    {
-      "path": "src/image-studio/rules.ts",
-      "export": "studioRequestKeyOf",
-      "approved": "https://github.com/nathanvale/agent-content-studio/issues/64: the picture program is built but stays out of the released command until its later safety slices are done"
-    },
-    {
       "path": "src/image-studio/run-folder.ts",
       "export": "checkRunFolder",
       "approved": "https://github.com/nathanvale/agent-content-studio/issues/64: the picture program is built but stays out of the released command until its later safety slices are done"
@@ -203,7 +253,42 @@
     },
     {
       "path": "src/image-studio/run-folder.ts",
+      "export": "tryWriteRunBytes",
+      "approved": "https://github.com/nathanvale/agent-content-studio/issues/64: the picture program is built but stays out of the released command until its later safety slices are done"
+    },
+    {
+      "path": "src/image-studio/run-folder.ts",
       "export": "writeRunBytes",
+      "approved": "https://github.com/nathanvale/agent-content-studio/issues/64: the picture program is built but stays out of the released command until its later safety slices are done"
+    },
+    {
+      "path": "src/image-studio/run-look.ts",
+      "export": "DrawImageLook",
+      "approved": "https://github.com/nathanvale/agent-content-studio/issues/64: the picture program is built but stays out of the released command until its later safety slices are done"
+    },
+    {
+      "path": "src/image-studio/run-look.ts",
+      "export": "DrawImageResult",
+      "approved": "https://github.com/nathanvale/agent-content-studio/issues/64: the picture program is built but stays out of the released command until its later safety slices are done"
+    },
+    {
+      "path": "src/image-studio/run-look.ts",
+      "export": "inspectRunFolder",
+      "approved": "https://github.com/nathanvale/agent-content-studio/issues/64: the picture program is built but stays out of the released command until its later safety slices are done"
+    },
+    {
+      "path": "src/image-studio/run-look.ts",
+      "export": "otherRequestInRun",
+      "approved": "https://github.com/nathanvale/agent-content-studio/issues/64: the picture program is built but stays out of the released command until its later safety slices are done"
+    },
+    {
+      "path": "src/image-studio/run-look.ts",
+      "export": "readNotSentRefusal",
+      "approved": "https://github.com/nathanvale/agent-content-studio/issues/64: the picture program is built but stays out of the released command until its later safety slices are done"
+    },
+    {
+      "path": "src/image-studio/yes-rules.ts",
+      "export": "yesMatchesRequest",
       "approved": "https://github.com/nathanvale/agent-content-studio/issues/64: the picture program is built but stays out of the released command until its later safety slices are done"
     }
   ]

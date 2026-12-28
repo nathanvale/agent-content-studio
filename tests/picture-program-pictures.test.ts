@@ -38,6 +38,10 @@ import {
   readRecordedRequests,
   writeNetworkPlan,
 } from "./support/picture-program-plan.ts";
+import {
+  baseNowMilliseconds,
+  yesForRequest,
+} from "./support/picture-program-setup.ts";
 import { testFolder } from "./support/test-folder.ts";
 
 const testEntryPath = resolve(
@@ -213,29 +217,35 @@ describe("reference picture cleaning and limits", () => {
         });
         return { role: "prop" as const, sha256: sha256Of(bytes), bytes };
       });
+      const fiveReq = makeRequest("run-five-001", fiveRefs);
       const fiveAns = await h.studio.draw(
-        makeRequest("run-five-001", fiveRefs),
+        fiveReq,
+        yesForRequest(fiveReq),
         never,
       );
       expect(fiveAns.kind).toBe("refused");
 
       const justOverTenMib = new Uint8Array(10 * 1024 * 1024 + 1);
+      const overReq = makeRequest("run-over-001", [
+        {
+          role: "style",
+          sha256: sha256Of(justOverTenMib),
+          bytes: justOverTenMib,
+        },
+      ]);
       const overAns = await h.studio.draw(
-        makeRequest("run-over-001", [
-          {
-            role: "style",
-            sha256: sha256Of(justOverTenMib),
-            bytes: justOverTenMib,
-          },
-        ]),
+        overReq,
+        yesForRequest(overReq),
         never,
       );
       expect(overAns.kind).toBe("refused");
 
+      const wrongDigestReq = makeRequest("run-bad-digest-001", [
+        { role: "style", sha256: "0".repeat(64), bytes: smallPng },
+      ]);
       const wrongDigestAns = await h.studio.draw(
-        makeRequest("run-bad-digest-001", [
-          { role: "style", sha256: "0".repeat(64), bytes: smallPng },
-        ]),
+        wrongDigestReq,
+        yesForRequest(wrongDigestReq),
         never,
       );
       expect(wrongDigestAns.kind).toBe("refused");
@@ -250,14 +260,16 @@ describe("reference picture cleaning and limits", () => {
       });
       expect(justUnderTenMibPng.byteLength).toBeLessThan(10 * 1024 * 1024);
       expect(justUnderTenMibPng.byteLength).toBeGreaterThan(9 * 1024 * 1024);
+      const underReq = makeRequest("run-under-001", [
+        {
+          role: "style",
+          sha256: sha256Of(justUnderTenMibPng),
+          bytes: justUnderTenMibPng,
+        },
+      ]);
       const underAns = await h.studio.draw(
-        makeRequest("run-under-001", [
-          {
-            role: "style",
-            sha256: sha256Of(justUnderTenMibPng),
-            bytes: justUnderTenMibPng,
-          },
-        ]),
+        underReq,
+        yesForRequest(underReq),
         never,
       );
       expect(underAns.kind).toBe("done");
@@ -278,10 +290,12 @@ describe("reference picture cleaning and limits", () => {
       );
       expect(bombPng.byteLength).toBeLessThan(100 * 1024);
       expect((await referencePictureFrom(bombPng)).ok).toBe(false);
+      const bombReq = makeRequest("run-bomb-001", [
+        { role: "style", sha256: sha256Of(bombPng), bytes: bombPng },
+      ]);
       const bombAns = await h.studio.draw(
-        makeRequest("run-bomb-001", [
-          { role: "style", sha256: sha256Of(bombPng), bytes: bombPng },
-        ]),
+        bombReq,
+        yesForRequest(bombReq),
         never,
       );
       expect(bombAns.kind).toBe("refused");
@@ -292,22 +306,29 @@ describe("reference picture cleaning and limits", () => {
       const targetFile = join(h.root, "outside.png");
       writeFileSync(targetFile, smallPng);
       symlinkSync(targetFile, join(linkRunFolder, "given-1"));
-      const reqRec = requestRecordFrom(
-        makeRequest(linkRun.text, [
-          { role: "style", sha256: sha256Of(smallPng), bytes: smallPng },
-        ]),
-      );
+      const linkRequest = makeRequest(linkRun.text, [
+        { role: "style", sha256: sha256Of(smallPng), bytes: smallPng },
+      ]);
+      const linkYes = yesForRequest(linkRequest);
+      const reqRec = requestRecordFrom(linkRequest);
       const reqBytes = jsonRecordBytes(requestRecordJson(reqRec));
       writeRunBytes(linkRunFolder, "request.json", reqBytes);
+      writeRunBytes(
+        linkRunFolder,
+        "yes.json",
+        new TextEncoder().encode(linkYes.planText),
+      );
       writeRunBytes(
         h.picturesFolder,
         "next.json",
         jsonRecordBytes(
           nextRecordJson({
-            version: 1,
+            version: 2,
             run: linkRun,
             requestSha256: sha256Of(reqBytes),
+            yesSha256: linkYes.sha256,
             deadlineMilliseconds: 1000,
+            goodUntilMilliseconds: baseNowMilliseconds + 60_000,
           }),
         ),
       );
@@ -316,6 +337,7 @@ describe("reference picture cleaning and limits", () => {
         folder: h.picturesFolder,
         env: { OPENAI_API_KEY: madeUpKey },
         signal: never,
+        now: () => baseNowMilliseconds,
         call: () => {
           called = true;
           return Promise.reject(new Error("should not call"));
@@ -331,12 +353,15 @@ describe("reference picture cleaning and limits", () => {
 
   test("refuses damaged, extra-field, wrong-run and open-permission folders and JSON files", async () => {
     const validNext = {
-      version: 1,
+      version: 2,
       run: "run-json-001",
       requestSha256: "a".repeat(64),
+      yesSha256: "b".repeat(64),
       deadlineMilliseconds: 1000,
+      goodUntilMilliseconds: baseNowMilliseconds + 60_000,
     };
     expect(parseNextRecord(validNext)).toBeDefined();
+    expect(parseNextRecord({ ...validNext, version: 1 })).toBeUndefined();
     expect(parseNextRecord({ ...validNext, extra: true })).toBeUndefined();
     expect(
       parseNextRecord({ ...validNext, deadlineMilliseconds: 0 }),
@@ -389,7 +414,12 @@ describe("reference picture cleaning and limits", () => {
 
     const h = setupStudio();
     try {
-      const doneAns = await h.studio.draw(makeRequest("run-tamper-001"), never);
+      const tamperReq = makeRequest("run-tamper-001");
+      const doneAns = await h.studio.draw(
+        tamperReq,
+        yesForRequest(tamperReq),
+        never,
+      );
       expect(doneAns.kind).toBe("done");
 
       const runFolder = join(h.picturesFolder, "run-tamper-001");

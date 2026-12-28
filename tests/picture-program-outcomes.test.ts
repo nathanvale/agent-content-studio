@@ -10,6 +10,7 @@ import {
   never,
   pictureProgramSetup,
   pictureRequestFor,
+  yesForRequest,
 } from "./support/picture-program-setup.ts";
 
 const picture = createPictureBytes({
@@ -59,10 +60,11 @@ test.each(failures)(
     const h = pictureProgramSetup();
     try {
       const request = pictureRequestFor("run-failure-01");
+      const yes = yesForRequest(request);
       h.answerWith(() => new Response(JSON.stringify(body), { status }));
-      const first = await h.studio.draw(request, never);
+      const first = await h.studio.draw(request, yes, never);
       expect(first).toMatchObject({ kind: "failed", causeCode, paid });
-      expect(await h.studio.draw(request, never)).toEqual(first);
+      expect(await h.studio.draw(request, yes, never)).toEqual(first);
       expect(h.requests()).toBe(1);
     } finally {
       h.cleanup();
@@ -80,11 +82,11 @@ test("a picture with a reference is drawn, priced from its usage, and looks the 
       ],
     } as const;
     h.answerWith(() => Response.json(goodAnswer));
-    const drawn = await h.studio.draw(request, never);
+    const drawn = await h.studio.draw(request, yesForRequest(request), never);
     expect(drawn).toMatchObject({
       kind: "done",
       form: "drawn",
-      usage: { usCents: 3.3 },
+      usage: { usCents: 3.3, costFrom: "usage" },
     });
     expect(drawn).toEqual(await h.studio.look(request.run));
     expect(h.requests()).toBe(1);
@@ -97,8 +99,9 @@ test("a blocked answer keeps its stage and plain categories, and none of its own
   const h = pictureProgramSetup();
   try {
     h.answerWith(() => Response.json(blockedAnswer, { status: 400 }));
+    const blockedReq = pictureRequestFor("run-blocked-01");
     expect(
-      await h.studio.draw(pictureRequestFor("run-blocked-01"), never),
+      await h.studio.draw(blockedReq, yesForRequest(blockedReq), never),
     ).toEqual({ kind: "blocked", stage: "input", categories: ["violence"] });
   } finally {
     h.cleanup();
@@ -138,14 +141,15 @@ test("a lost connection, a silent Studio and a stop after sending each leave the
     });
     try {
       const request = pictureRequestFor("run-in-doubt-1");
+      const yes = yesForRequest(request);
       h.answerWith(answer);
-      const first = await h.studio.draw(request, signal);
+      const first = await h.studio.draw(request, yes, signal);
       expect(first).toMatchObject({
         kind: "in-doubt",
         causeCode,
         paid: "unknown",
       });
-      expect(await h.studio.draw(request, never)).toEqual(first);
+      expect(await h.studio.draw(request, yes, never)).toEqual(first);
       expect(h.requests()).toBe(1);
       expect(existsSync(join(h.picturesFolder, request.run.text, "sent"))).toBe(
         true,
@@ -175,7 +179,9 @@ test("a program that never ends is told to stop at the Studio's own limit, and t
       limits: { programMilliseconds: 50, studioMilliseconds: 100 },
     });
     const request = pictureRequestFor("run-never-ends");
-    expect((await studio.draw(request, never)).kind).toBe("refused");
+    expect(
+      (await studio.draw(request, yesForRequest(request), never)).kind,
+    ).toBe("refused");
     expect((await studio.look(request.run)).kind).toBe("not-sent");
   } finally {
     h.cleanup();
@@ -187,7 +193,7 @@ test("a termination signal after sending ends the request and leaves the Run in 
   try {
     const request = pictureRequestFor("run-signal-001");
     h.useKey("");
-    await h.studio.draw(request, never);
+    await h.studio.draw(request, yesForRequest(request), never);
     const listenersBefore = process.listeners("SIGTERM");
     const code = await runPictureProgramEntry(
       (_url, init) => {
@@ -201,6 +207,7 @@ test("a termination signal after sending ends the request and leaves the Run in 
       },
       h.picturesFolder,
       { OPENAI_API_KEY: madeUpKey },
+      () => 1_735_286_400_000,
     );
     expect(code).toBe(0);
     expect(await h.studio.look(request.run)).toMatchObject({
