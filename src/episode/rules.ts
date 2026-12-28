@@ -40,14 +40,55 @@ export class EpisodeGuid {
 
 export type EpisodeStage = "published" | "withdrawn";
 
-type GuidDecision =
-  | { readonly kind: "keep"; readonly guid: EpisodeGuid }
-  | { readonly kind: "mint" };
+type StoredGuid =
+  | { readonly kind: "found"; readonly value: EpisodeGuid }
+  | { readonly kind: "missing" }
+  | { readonly kind: "unreadable"; readonly reason: string };
 
-export function decideGuid(existing: EpisodeGuid | null): GuidDecision {
-  return existing === null
-    ? { kind: "mint" }
-    : { kind: "keep", guid: existing };
+type GuidDecision =
+  | {
+      readonly kind: "keep";
+      readonly guid: EpisodeGuid;
+      readonly from: "guid-record" | "episode-record";
+    }
+  | { readonly kind: "mint" }
+  | { readonly kind: "unreadable"; readonly reason: string }
+  | {
+      readonly kind: "conflict";
+      readonly guidRecord: EpisodeGuid;
+      readonly episodeRecord: EpisodeGuid;
+      readonly cause: string;
+      readonly repair: string;
+    };
+
+export function decideGuid(
+  guidRecord: StoredGuid,
+  episodeGuid: EpisodeGuid | null,
+): GuidDecision {
+  switch (guidRecord.kind) {
+    case "unreadable":
+      return { kind: "unreadable", reason: guidRecord.reason };
+    case "found":
+      if (episodeGuid === null || guidRecord.value.text === episodeGuid.text)
+        return { kind: "keep", guid: guidRecord.value, from: "guid-record" };
+      return {
+        kind: "conflict",
+        guidRecord: guidRecord.value,
+        episodeRecord: episodeGuid,
+        ...refuse(
+          `The guid record holds ${guidRecord.value.text} and the Episode record holds ${episodeGuid.text}; publish never chooses between them`,
+          "Run state report, check which guid is in the Feed, and repair the wrong record in user state by hand.",
+        ),
+      };
+    case "missing":
+      return episodeGuid === null
+        ? { kind: "mint" }
+        : { kind: "keep", guid: episodeGuid, from: "episode-record" };
+    default: {
+      const unhandled: never = guidRecord;
+      return unhandled;
+    }
+  }
 }
 
 export function decideEpisodePublish(

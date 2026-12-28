@@ -2,13 +2,8 @@ import { changing, emptyInput, unchangedEffects } from "agent-cli-kernel";
 import type { commonCauses } from "agent-cli-kernel";
 import type { stateAddon } from "agent-cli-kernel/addons/state";
 import type { ArtifactKey } from "../artifact/rules.ts";
-import { sha256Of } from "../keep/rules.ts";
 import type { Catalogue } from "../catalogue/catalogue.ts";
-import {
-  EpisodeGuid,
-  decideAudioAddress,
-  decideGuid,
-} from "../episode/rules.ts";
+import { EpisodeGuid, decideAudioAddress } from "../episode/rules.ts";
 import type { FeedName } from "../episode/rules.ts";
 import type {
   CredentialGrant,
@@ -53,10 +48,18 @@ type EpisodePlan = {
   readonly credentials: CredentialsPort;
   readonly feed: FeedName;
   readonly key: ArtifactKey;
-  readonly title: string;
-  readonly audio: Uint8Array;
   readonly mint: () => string;
 };
+
+type Publishable = Extract<
+  ReturnType<typeof findPublishable>,
+  { readonly ok: true }
+>;
+
+type PublishRefused = Extract<
+  ReturnType<typeof findPublishable>,
+  { readonly ok: false }
+>;
 
 async function grantFor(
   credentials: CredentialsPort,
@@ -75,21 +78,30 @@ async function grantFor(
   return { ok: true, grant: lease.grant };
 }
 
-async function guidOnce(
-  plan: EpisodePlan,
-  stored: EpisodeGuid | null,
-): Promise<EpisodeGuid> {
-  const { catalogue, feed, key } = plan;
-  const decision = decideGuid(stored);
-  if (decision.kind === "keep") return decision.guid;
-  const minted = EpisodeGuid.parse(plan.mint());
+function mintGuid(mint: () => string): EpisodeGuid {
+  const minted = EpisodeGuid.parse(mint());
   if (!minted.ok)
     throw new Error(`The guid minter broke its contract: ${minted.cause}`);
-  if ((await catalogue.createGuid(feed, key, minted.value)) === "created")
-    return minted.value;
+  return minted.value;
+}
+
+async function guidOnce(
+  plan: EpisodePlan,
+  decision: Publishable["guid"],
+): Promise<EpisodeGuid> {
+  const { catalogue, feed, key } = plan;
+  if (decision.kind === "keep" && decision.from === "guid-record")
+    return decision.guid;
+  const target = decision.kind === "keep" ? decision.guid : mintGuid(plan.mint);
+  if ((await catalogue.createGuid(feed, key, target)) === "created")
+    return target;
   const adopted = catalogue.guid(feed, key);
   if (adopted.kind !== "found")
     throw new Error(`The guid of ${key.text} in ${feed.text} cannot be read.`);
+  if (decision.kind === "keep" && adopted.value.text !== decision.guid.text)
+    throw new Error(
+      `The guid record of ${feed.text}/${key.text} holds ${adopted.value.text}, which differs from the Episode record ${decision.guid.text}.`,
+    );
   return adopted.value;
 }
 
@@ -97,7 +109,11 @@ type PublishResult =
   | NotRun
   | EndingCause
   | { readonly kind: "withheld" }
-  | { readonly kind: "guid-unreadable"; readonly reason: string }
+  | {
+      readonly kind: "refused";
+      readonly causeCode: PublishRefused["causeCode"];
+      readonly message: string;
+    }
   | { readonly kind: "credential-missing"; readonly message: string }
   | { readonly kind: "address-refused"; readonly message: string }
   | { readonly kind: "published"; readonly guid: EpisodeGuid };
@@ -126,9 +142,9 @@ function stopReason(result: PublishResult): string {
       return "a step failed, and its error text is not shown because it can hold a Credential.";
     case "credential-missing":
     case "address-refused":
+    case "refused":
       return result.message;
     case "not-run":
-    case "guid-unreadable":
     case "published":
       return "a step did not confirm.";
     default: {
@@ -143,13 +159,19 @@ async function publishEpisode(
   plan: EpisodePlan,
 ): Promise<PublishResult> {
   const { catalogue, publish, feed, key } = plan;
-  const stored = catalogue.guid(feed, key);
-  if (stored.kind === "unreadable")
-    return { kind: "guid-unreadable", reason: stored.reason };
+  const checked = findPublishable(catalogue, key.text, feed.text);
+  if (!checked.ok)
+    return {
+      kind: "refused",
+      causeCode: checked.causeCode,
+      message: checked.message,
+    };
+  const title =
+    checked.artifact.provenance.sourceName.replace(/\.[^.]*$/, "") || key.text;
   const guid = await catalogueStep(() =>
     transaction.record(
       "episode.guid",
-      () => guidOnce(plan, stored.kind === "found" ? stored.value : null),
+      () => guidOnce(plan, checked.guid),
       (kept) => {
         const back = catalogue.guid(feed, key);
         return Promise.resolve(
@@ -167,7 +189,7 @@ async function publishEpisode(
       const published =
         (await publish.find(feed, guid)) ??
         (await publish.publish(
-          { feed, guid, title: plan.title, audio: plan.audio },
+          { feed, guid, title, audio: checked.audio },
           granted.grant,
         ));
       const address = decideAudioAddress(published.audioAddress);
@@ -204,26 +226,18 @@ async function publishEpisode(
   );
 }
 
-type Publishable = Extract<
-  ReturnType<typeof findPublishable>,
-  { readonly ok: true }
->;
-
 async function readyToPublish(
   wiring: Wiring,
-  catalogue: Catalogue,
-  { artifact, feed }: Publishable,
+  feed: FeedName,
 ): Promise<
   | {
       readonly ok: true;
       readonly publish: PublishPort;
       readonly credentials: CredentialsPort;
-      readonly audio: Uint8Array;
     }
   | CauseRefused<
       | "DOMAIN_ADAPTER_MISSING"
       | "DOMAIN_FEED_UNKNOWN"
-      | "DOMAIN_STATE_UNREADABLE"
       | "DOMAIN_CREDENTIAL_MISSING"
     >
 > {
@@ -237,26 +251,12 @@ async function readyToPublish(
       causeCode: "DOMAIN_FEED_UNKNOWN",
       message: `The Publish Port knows no Feed named ${feed.text}.`,
     };
-  const audio = catalogue.readBytes(catalogue.audioPath(artifact.key, "final"));
-  if (audio.kind === "unreadable")
-    return {
-      ok: false,
-      causeCode: "DOMAIN_STATE_UNREADABLE",
-      message: `The final audio of ${artifact.key.text} is unreadable: ${audio.reason}`,
-    };
-  if (audio.kind !== "read" || sha256Of(audio.bytes) !== artifact.audioSha256)
-    return {
-      ok: false,
-      causeCode: "DOMAIN_STATE_UNREADABLE",
-      message: `The final audio of ${artifact.key.text} cannot be read from user state, or its SHA-256 differs from the one recorded with the final Artifact. Restore the audio, or promote a new Preview.`,
-    };
   const granted = await grantFor(credentials.port, publish.port);
   if (!granted.ok) return granted;
   return {
     ok: true,
     publish: publish.port,
     credentials: credentials.port,
-    audio: audio.bytes,
   };
 }
 
@@ -321,7 +321,7 @@ export function episodePublish(
       );
       if (!checked.ok) return refuse(checked.causeCode, checked.message);
       const { artifact, feed } = checked;
-      const ready = await readyToPublish(wiring, catalogue, checked);
+      const ready = await readyToPublish(wiring, feed);
       if (!ready.ok) return refuse(ready.causeCode, ready.message);
       const episodeKey = `${feed.text}/${artifact.key.text}`;
       const work = keepEnding<PublishResult>(publishThrew);
@@ -341,10 +341,6 @@ export function episodePublish(
               credentials: ready.credentials,
               feed,
               key: artifact.key,
-              title:
-                artifact.provenance.sourceName.replace(/\.[^.]*$/, "") ||
-                artifact.key.text,
-              audio: ready.audio,
               mint: () => wiring.mint.episodeGuid(),
             }),
           ),
@@ -358,11 +354,8 @@ export function episodePublish(
       const proof = outcome.proof;
       const facts = { idempotencyKey: episodeKey };
       if (proof.transactionState === "unchanged")
-        return done.kind === "guid-unreadable"
-          ? refuse(
-              "DOMAIN_STATE_UNREADABLE",
-              `${done.reason}. The guid record of ${episodeKey} cannot be read, so nothing was published.`,
-            )
+        return done.kind === "refused"
+          ? refuse(done.causeCode, done.message)
           : refuse(
               "DOMAIN_STATE_UNAVAILABLE",
               `${nothing}: ${stopReason(done)}`,

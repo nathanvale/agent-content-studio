@@ -8,6 +8,7 @@ import {
 import type { commonCauses } from "agent-cli-kernel";
 import type { stateAddon } from "agent-cli-kernel/addons/state";
 import { loadedState } from "../shared/loaded-state.ts";
+import { decideGuid } from "../episode/rules.ts";
 import type { Catalogue, Loaded } from "../catalogue/catalogue.ts";
 import { causes } from "./causes.ts";
 import { reportIdentity, stateUnreadableStation } from "./stations.ts";
@@ -23,6 +24,44 @@ function foundOnly<T, R>(
     if (item.kind === "unreadable") unreadable.push(item.reason);
   }
   return { found, unreadable };
+}
+
+type ListedCatalogue = Extract<
+  Awaited<ReturnType<Catalogue["list"]>>,
+  { readonly kind: "listed" }
+>;
+
+function guidFaults(catalogue: Catalogue, listed: ListedCatalogue): string[] {
+  const issues: string[] = [];
+  for (const item of listed.guids) {
+    if (item.kind === "unreadable")
+      issues.push(
+        `${item.reason}. Check the Feed and repair or remove this guid record in user state by hand.`,
+      );
+  }
+  for (const item of listed.episodes) {
+    if (item.kind !== "found") continue;
+    const episode = item.value;
+    const decision = decideGuid(
+      catalogue.guid(episode.feed, episode.artifactKey),
+      episode.guid,
+    );
+    const recordPath = `episodes/${episode.feed.text}/${episode.artifactKey.text}.guid.json`;
+    if (decision.kind === "keep" && decision.from === "episode-record") {
+      const advice =
+        episode.stage === "withdrawn"
+          ? "nothing needs doing because a withdrawn Episode is never published again."
+          : `run episode publish ${episode.artifactKey.text} --feed ${episode.feed.text} again to restore it.`;
+      issues.push(
+        `${recordPath} is missing for Episode ${episode.guid.text}; ${advice}`,
+      );
+    }
+    if (decision.kind === "conflict")
+      issues.push(
+        `${recordPath} disagrees with episodes/${episode.feed.text}/${episode.artifactKey.text}.json: ${decision.cause}. ${decision.repair}`,
+      );
+  }
+  return issues;
 }
 
 export function stateReport(
@@ -109,6 +148,7 @@ export function stateReport(
         stage: episode.stage,
         audioAddress: episode.audioAddress,
       }));
+      const guidIssues = guidFaults(catalogue, listed);
       return context.result(
         {
           commandIdentity: reportIdentity,
@@ -125,6 +165,7 @@ export function stateReport(
               ...jobs.unreadable,
               ...artifacts.unreadable,
               ...episodes.unreadable,
+              ...guidIssues,
             ],
           },
           effects: unchangedEffects,

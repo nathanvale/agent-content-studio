@@ -1,5 +1,5 @@
 import type { ScopeDeclaration } from "agent-cli-kernel/addons/state";
-import type { ArtifactKey } from "../artifact/rules.ts";
+import type { ArtifactKey, JobKey } from "../artifact/rules.ts";
 import type { Catalogue } from "../catalogue/catalogue.ts";
 import type { Source } from "../catalogue/source.ts";
 import type { ResolvedSettings } from "../settings/rules.ts";
@@ -63,30 +63,60 @@ export function jobCoordination(
   };
 }
 
-export async function admitJob(
-  studio: StudioPort,
+type BindingRefused = {
+  readonly kind: "refused";
+  readonly causeCode: "DOMAIN_SOURCE_CHANGED" | "DOMAIN_SETTINGS_CHANGED";
+  readonly message: string;
+};
+
+type RecordedJobRefused =
+  | BindingRefused
+  | {
+      readonly kind: "refused";
+      readonly causeCode: "DOMAIN_STATE_UNREADABLE";
+      readonly message: string;
+    };
+
+type RecordedJobRead =
+  | {
+      readonly kind: "ok";
+      readonly record:
+        | Extract<
+            ReturnType<Catalogue["job"]>,
+            { readonly kind: "found" }
+          >["value"]
+        | null;
+    }
+  | {
+      readonly kind: "refused";
+      readonly causeCode: "DOMAIN_STATE_UNREADABLE";
+      readonly message: string;
+    };
+
+function readRecordedJob(
   catalogue: Catalogue,
-  request: Binding,
-): Promise<
-  { readonly kind: "admitted"; readonly existing: Job | undefined } | JobRefused
-> {
-  const recorded = catalogue.job(request.requestKey);
+  requestKey: string,
+): RecordedJobRead {
+  const recorded = catalogue.job(requestKey);
   if (recorded.kind === "unreadable")
     return {
       kind: "refused",
       causeCode: "DOMAIN_STATE_UNREADABLE",
       message: `${recorded.reason}. The Job record of this Run cannot be read, so its Source cannot be checked.`,
     };
-  const found = recorded.kind === "found" ? recorded.value : null;
-  const existing = await studio.findJob(request.requestKey);
-  const bound = decideJobRecorded({ recorded: found, listed: existing });
-  if (!bound.ok)
-    return {
-      kind: "refused",
-      causeCode: bound.causeCode,
-      message: `${bound.cause}. ${bound.repair}`,
-    };
-  const binding = bound.value === "stale" ? null : found;
+  return {
+    kind: "ok",
+    record: recorded.kind === "found" ? recorded.value : null,
+  };
+}
+
+function checkJobBinding(
+  binding: {
+    readonly sourceSha256: string;
+    readonly studioSettings: ReturnType<typeof studioSettingsOf>;
+  } | null,
+  request: Pick<Binding, "sourceSha256" | "settings">,
+): BindingRefused | null {
   const match = decideSourceMatch(
     binding?.sourceSha256 ?? null,
     request.sourceSha256,
@@ -107,6 +137,51 @@ export async function admitJob(
       causeCode: "DOMAIN_SETTINGS_CHANGED",
       message: `${settingsMatch.cause}. ${settingsMatch.repair}`,
     };
+  return null;
+}
+
+type JobPlanDecision =
+  | { readonly kind: "create" }
+  | { readonly kind: "resume"; readonly jobKey: JobKey }
+  | { readonly kind: "uncertain" }
+  | RecordedJobRefused;
+
+export function planRecordedJob(
+  catalogue: Catalogue,
+  request: Binding,
+): JobPlanDecision {
+  const read = readRecordedJob(catalogue, request.requestKey);
+  if (read.kind === "refused") return read;
+  const found = read.record;
+  if (found === null) return { kind: "create" };
+  if (found.jobKey === null) return { kind: "uncertain" };
+  const refused = checkJobBinding(found, request);
+  return refused ?? { kind: "resume", jobKey: found.jobKey };
+}
+
+export async function admitJob(
+  studio: StudioPort,
+  catalogue: Catalogue,
+  request: Binding,
+): Promise<
+  { readonly kind: "admitted"; readonly existing: Job | undefined } | JobRefused
+> {
+  const read = readRecordedJob(catalogue, request.requestKey);
+  if (read.kind === "refused") return read;
+  const found = read.record;
+  const existing = await studio.findJob(request.requestKey);
+  const bound = decideJobRecorded({ recorded: found, listed: existing });
+  if (!bound.ok)
+    return {
+      kind: "refused",
+      causeCode: bound.causeCode,
+      message: `${bound.cause}. ${bound.repair}`,
+    };
+  const refused = checkJobBinding(
+    bound.value === "stale" ? null : found,
+    request,
+  );
+  if (refused !== null) return refused;
   const active = existing ? [] : await studio.activeJobs();
   const decision = decideJobStart({
     existing: existing !== undefined,

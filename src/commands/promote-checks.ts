@@ -2,8 +2,11 @@ import type { ArtifactKey } from "../artifact/rules.ts";
 import { artifactKinds, decidePromote } from "../artifact/rules.ts";
 import type { KindEntry } from "../artifact/rules.ts";
 import type { ResolvedSettings } from "../settings/rules.ts";
+import type { AudioOverviewRecord } from "../catalogue/artifact-record.ts";
 import { artifactIn } from "../catalogue/catalogue.ts";
 import type { ArtifactRecord, Catalogue } from "../catalogue/catalogue.ts";
+import type { Source } from "../catalogue/source.ts";
+import { sourceFromBytes } from "../catalogue/source.ts";
 import type { CauseRefused } from "./preflight.ts";
 import { settingsFor } from "./settings.ts";
 
@@ -60,4 +63,28 @@ export function findPreview(
     preview: found.artifact,
     settings: settings.value,
   };
+}
+
+export function sourceOf(
+  catalogue: Catalogue,
+  preview: AudioOverviewRecord,
+):
+  | { readonly ok: true; readonly source: Source }
+  | CauseRefused<"DOMAIN_STATE_UNREADABLE"> {
+  const refused = (message: string) =>
+    ({ ok: false, causeCode: "DOMAIN_STATE_UNREADABLE", message }) as const;
+  const { key, provenance } = preview;
+  const snapshot = catalogue.readBytes(catalogue.sourcePath(key));
+  if (snapshot.kind === "unreadable")
+    return refused(
+      `The Source snapshot of ${key.text} is unreadable: ${snapshot.reason}`,
+    );
+  if (snapshot.kind === "read") {
+    const source = sourceFromBytes(provenance.sourceName, snapshot.bytes);
+    if (source.ok && source.value.sha256 === provenance.sourceSha256)
+      return { ok: true, source: source.value };
+  }
+  return refused(
+    `The Source snapshot of ${key.text} cannot be read from user state, or its SHA-256 differs from the one recorded with the Preview. Restore the snapshot, or make a new Preview in a new Run with artifact make (leave out --run).`,
+  );
 }

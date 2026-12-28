@@ -4,8 +4,6 @@ import type { stateAddon } from "agent-cli-kernel/addons/state";
 import { artifactKinds, requestKeyFor } from "../artifact/rules.ts";
 import type { AudioOverviewRecord } from "../catalogue/artifact-record.ts";
 import type { ArtifactRecord, Catalogue } from "../catalogue/catalogue.ts";
-import type { Source } from "../catalogue/source.ts";
-import { sourceFromBytes } from "../catalogue/source.ts";
 import { keepCopyFor, sha256Of } from "../keep/rules.ts";
 import { keepAndRecord } from "./artifact-final.ts";
 import type {
@@ -31,9 +29,8 @@ import {
   startStudio,
   unchangedRefusal,
 } from "./preflight.ts";
-import type { CauseRefused } from "./preflight.ts";
 
-import { findPreview } from "./promote-checks.ts";
+import { findPreview, sourceOf } from "./promote-checks.ts";
 import { jobRecordStations } from "./job-record-stations.ts";
 import {
   adapterStation,
@@ -127,30 +124,6 @@ async function promote(
   const { ending, made } = await plan.step(transaction, again.value);
   if (made !== null) await keepAndRecord(transaction, plan, made);
   return ending;
-}
-
-function sourceOf(
-  catalogue: Catalogue,
-  preview: AudioOverviewRecord,
-):
-  | { readonly ok: true; readonly source: Source }
-  | CauseRefused<"DOMAIN_STATE_UNREADABLE"> {
-  const refused = (message: string) =>
-    ({ ok: false, causeCode: "DOMAIN_STATE_UNREADABLE", message }) as const;
-  const { key, provenance } = preview;
-  const snapshot = catalogue.readBytes(catalogue.sourcePath(key));
-  if (snapshot.kind === "unreadable")
-    return refused(
-      `The Source snapshot of ${key.text} is unreadable: ${snapshot.reason}`,
-    );
-  if (snapshot.kind === "read") {
-    const source = sourceFromBytes(provenance.sourceName, snapshot.bytes);
-    if (source.ok && source.value.sha256 === provenance.sourceSha256)
-      return { ok: true, source: source.value };
-  }
-  return refused(
-    `The Source snapshot of ${key.text} cannot be read from user state, or its SHA-256 differs from the one recorded with the Preview. Restore the snapshot, or make a new Preview in a new Run with artifact make (leave out --run).`,
-  );
 }
 
 function audioFinal(
