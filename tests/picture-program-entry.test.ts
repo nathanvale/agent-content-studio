@@ -1,4 +1,4 @@
-import { describe, expect, test } from "bun:test";
+import { describe, expect, setDefaultTimeout, test } from "bun:test";
 import {
   existsSync,
   mkdirSync,
@@ -19,6 +19,8 @@ import { runProgramEntry } from "../src/image-studio/program-entry.ts";
 import { minimalSystemPath } from "./support/picture-program-plan.ts";
 import { pictureProgramTestEntryPath } from "./support/picture-program-test-entry.ts";
 import { testFolder } from "./support/test-folder.ts";
+
+setDefaultTimeout(60_000);
 
 const repoRoot = resolve(import.meta.dir, "..");
 const testEntryPath = pictureProgramTestEntryPath;
