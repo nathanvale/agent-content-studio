@@ -289,6 +289,38 @@ export function handedInImageStation<const I extends string>(identity: I) {
   });
 }
 
+export function reactionFolderStation<const I extends string>(identity: I) {
+  const repair =
+    "Use a release with a readable private folder, or repair the named Reaction file, then run this command again.";
+  return station(causes, {
+    ...words(
+      identity,
+      "DOMAIN_REACTION_FOLDER",
+      "The private folder is unavailable, missing, or cannot be read, or the Reaction file cannot be read or written.",
+      repair,
+    ),
+    commandIdentity: identity,
+    causeCode: "DOMAIN_REACTION_FOLDER",
+    guidance: repairAction(repair),
+  });
+}
+
+export function reactionRefusedStation<const I extends string>(identity: I) {
+  const repair =
+    "Pass either --from <sender|recipient> --as <loved|liked|fell-flat> [--words <text>] or --running-gag <on|off> for a final meme image.";
+  return station(causes, {
+    ...words(
+      identity,
+      "DOMAIN_REACTION_INVALID",
+      "The Reaction flags or target Artifact cannot be used.",
+      repair,
+    ),
+    commandIdentity: identity,
+    causeCode: "DOMAIN_REACTION_INVALID",
+    guidance: repairAction(repair),
+  });
+}
+
 export function memeEndingStations<const I extends string>(identity: I) {
   const notDrawn =
     "Do what the message names. Run meme look with this Run key to read the answer again.";
