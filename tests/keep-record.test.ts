@@ -169,8 +169,9 @@ describe("keep record promises E1 and E2", () => {
       () =>
         Promise.resolve({
           kind: "not-started",
-          reason: "not-found",
-          detail: "test",
+          program: "/made-up/gog",
+          code: "ENOENT",
+          message: "test",
         }),
     );
     await Promise.resolve();
