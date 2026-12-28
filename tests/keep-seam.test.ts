@@ -57,6 +57,7 @@ describe("the Keep seam stays tool-neutral outside the drive Keep Adapter", () =
       ready: () => Promise.resolve({ kind: "refused", cause, repair }),
       put: () => Promise.reject(new Error("put must not run when refused")),
       find: () => Promise.reject(new Error("find must not run when refused")),
+      check: () => Promise.reject(new Error("check must not run when refused")),
     };
     const studio = skeleton({ keepPort: secondKeep });
     try {

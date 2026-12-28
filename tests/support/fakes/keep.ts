@@ -1,6 +1,10 @@
 import type { CheckReport, KeepSetupCheck } from "../../../src/doctor/rules.ts";
-import { keepChecks } from "../../../src/keep/rules.ts";
-import type { KeepCopy } from "../../../src/keep/rules.ts";
+import { keepCheckEntriesOf, keepChecks } from "../../../src/keep/rules.ts";
+import type {
+  KeepCheckAnswer,
+  KeepCheckTarget,
+  KeepCopy,
+} from "../../../src/keep/rules.ts";
 import type { KeepPort } from "../../../src/shared/ports.ts";
 import type { KeptCopy } from "./ports.ts";
 
@@ -16,9 +20,11 @@ export class FakeKeep implements KeepPort {
     checksum: "none",
     bagIt: true,
   } as const;
+  readonly keepFolder = "fake-keep-folder";
   readonly calls: string[] = [];
   readonly puts: KeepCopy[] = [];
   private readonly kept = new Map<string, KeptCopy>();
+  private readonly copies = new Map<string, KeepCopy>();
   private rateLimited: number;
   private readonly findsBeforeError: number;
   private finds = 0;
@@ -54,15 +60,51 @@ export class FakeKeep implements KeepPort {
     const found = this.kept.get(copy.contentHash) ?? {
       name: copy.name,
       contentHash: copy.contentHash,
+      place: `fake-place-${copy.contentHash.slice(0, 12)}`,
     };
     this.kept.set(copy.contentHash, found);
+    this.copies.set(copy.contentHash, copy);
     return Promise.resolve(found);
   }
-  find(contentHash: string): Promise<KeptCopy | undefined> {
-    this.calls.push(`find ${contentHash}`);
+  find(copy: KeepCopy): Promise<KeptCopy | undefined> {
+    this.calls.push(`find ${copy.contentHash}`);
     this.finds += 1;
     if (this.finds > this.findsBeforeError)
       return Promise.reject(new Error("The Keep Port lost its connection."));
-    return Promise.resolve(this.kept.get(contentHash));
+    return Promise.resolve(this.kept.get(copy.contentHash));
+  }
+  check(target: KeepCheckTarget): Promise<KeepCheckAnswer> {
+    this.calls.push(`check ${target.contentHash}`);
+    const found = this.kept.get(target.contentHash);
+    const stored = this.copies.get(target.contentHash);
+    if (found === undefined || stored === undefined)
+      return Promise.resolve({
+        kind: "missing",
+        place: target.place ?? null,
+        paths: [],
+      });
+    const actual = new Map(
+      keepCheckEntriesOf(stored).map((entry) => [entry.path, entry]),
+    );
+    const missing: string[] = [];
+    const changed: string[] = [];
+    for (const expected of target.entries) {
+      const match = actual.get(expected.path);
+      if (match === undefined) missing.push(expected.path);
+      else if (match.sha256 !== expected.sha256) changed.push(expected.path);
+    }
+    if (changed.length > 0)
+      return Promise.resolve({
+        kind: "changed",
+        place: found.place,
+        paths: changed.toSorted(),
+      });
+    if (missing.length > 0)
+      return Promise.resolve({
+        kind: "missing",
+        place: found.place,
+        paths: missing.toSorted(),
+      });
+    return Promise.resolve({ kind: "valid", place: found.place });
   }
 }

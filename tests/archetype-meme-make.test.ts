@@ -462,7 +462,7 @@ describe("drawing Studio receives the exact Plan request, and promote uses saved
     });
     const kept = await keep.put(copy);
     expect(kept.contentHash).toBe(copy.contentHash);
-    expect(await keep.find(copy.contentHash)).toEqual(kept);
+    expect(await keep.find(copy)).toEqual(kept);
     const entries = [...drive.entries.values()];
     const bag = entries.find(
       (entry) => entry.folder && entry.name === copy.contentHash,
