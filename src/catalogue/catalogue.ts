@@ -126,7 +126,7 @@ export class Catalogue {
   private load<T>(
     path: string,
     parse: (raw: unknown) => T | undefined,
-    belongs: (value: T) => boolean = () => true,
+    belongs: (value: T) => boolean,
   ): Loaded<T> {
     const read = readCatalogueJson(this.root, path);
     if (read.kind !== "read") return read;
