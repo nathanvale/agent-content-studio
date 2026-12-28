@@ -1,12 +1,12 @@
 import { fieldOf, sha256TextOf, unknownFieldOf } from "../pack/rules.ts";
 import {
+  answerRequestKeyOf,
+  modelNameOf,
   referenceLimit,
   runKeyOf,
-  studioNameOf,
-  studioRequestKeyOf,
-  type AnswerCounts,
   type ResultOutcome,
   type ResultRecord,
+  type UsageCounts,
 } from "./rules.ts";
 
 const resultFields = [
@@ -52,7 +52,7 @@ function nonNegativeNumberOf(value: unknown): number | undefined {
     : undefined;
 }
 
-function parseTokens(raw: unknown): AnswerCounts | null | undefined {
+function parseTokens(raw: unknown): UsageCounts | null | undefined {
   if (raw === null) return null;
   if (unknownFieldOf(raw, tokenFields) !== undefined) return undefined;
   const input = nonNegativeIntOf(fieldOf(raw, "input"));
@@ -180,9 +180,9 @@ export function parseResultRecord(raw: unknown): ResultRecord | undefined {
     captionSha256 === undefined ||
     referenceSha256s === undefined ||
     (rawId !== null &&
-      (typeof rawId !== "string" || studioRequestKeyOf(rawId) === null)) ||
+      (typeof rawId !== "string" || answerRequestKeyOf(rawId) === null)) ||
     (rawModel !== null &&
-      (typeof rawModel !== "string" || studioNameOf(rawModel) === null)) ||
+      (typeof rawModel !== "string" || modelNameOf(rawModel) === null)) ||
     outcome === undefined
   )
     return undefined;

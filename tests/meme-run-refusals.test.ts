@@ -134,7 +134,7 @@ describe("P4 and P5: early picture on try 2+ is refused before and inside the lo
             return inner.capabilities;
           },
           look: (run) => inner.look(run),
-          draw: (request, signal) => inner.draw(request, signal),
+          draw: (request, yes, signal) => inner.draw(request, yes, signal),
         };
       },
     });

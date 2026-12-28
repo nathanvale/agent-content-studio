@@ -5,9 +5,10 @@ import { referencePictureFrom } from "./reference-pictures.ts";
 import { resultRecordJson } from "./result-rules.ts";
 import {
   answerByteLimit,
+  credentialKeyOf,
+  nextGoodAt,
   parseNextRecord,
   parseRequestRecord,
-  programKeyOf,
   programRequestFor,
   referenceByteLimit,
   type NextRecord,
@@ -22,23 +23,24 @@ import {
   jsonRecordBytes,
   readRunBytes,
   readRunJson,
+  tryWriteRunBytes,
   writeRunBytes,
 } from "./run-folder.ts";
+import { notSentRecordJson, type NotSentCauseCode } from "./not-sent-rules.ts";
+import { yesMatchesRequest } from "./yes-rules.ts";
 
 const jsonByteLimit = 1024 * 1024;
 const exitWroteResult = 0;
 const exitSentNothing = 3;
 
-type ProgramRequestAnswer = (
-  url: string,
-  init: RequestInit,
-) => Promise<Response>;
+type ProgramCall = (url: string, init: RequestInit) => Promise<Response>;
 
 type PictureProgramRequest = {
   readonly folder: string;
   readonly env: Readonly<Record<string, string | undefined>>;
   readonly signal: AbortSignal;
-  readonly call: ProgramRequestAnswer;
+  readonly call: ProgramCall;
+  readonly now: () => number;
 };
 
 type PreparedRun = {
@@ -48,6 +50,30 @@ type PreparedRun = {
   readonly key: string;
   readonly referencePngs: readonly Uint8Array[];
 };
+
+function recordNotSent(
+  runFolder: string,
+  next: NextRecord,
+  causeCode: NotSentCauseCode,
+  reference: number | null,
+): void {
+  if (entryExists(runFolder, "sent") || entryExists(runFolder, "result.json"))
+    return;
+  tryWriteRunBytes(
+    runFolder,
+    "unsent.json",
+    jsonRecordBytes(
+      notSentRecordJson({
+        version: 1,
+        run: next.run,
+        requestSha256: next.requestSha256,
+        goodUntilMilliseconds: next.goodUntilMilliseconds,
+        causeCode,
+        reference,
+      }),
+    ),
+  );
+}
 
 function concatChunks(
   chunks: readonly Uint8Array[],
@@ -93,20 +119,50 @@ async function readBoundedBody(
 async function prepareReferences(
   runFolder: string,
   request: RequestRecord,
-): Promise<readonly Uint8Array[] | null> {
+): Promise<
+  | { readonly ok: true; readonly referencePngs: readonly Uint8Array[] }
+  | { readonly ok: false; readonly reference: number }
+> {
   const referencePngs: Uint8Array[] = [];
   for (let index = 0; index < request.references.length; index += 1) {
+    const place = index + 1;
     const reference = request.references[index];
-    if (reference === undefined) return null;
+    if (reference === undefined) return { ok: false, reference: place };
     const raw = readRunBytes(runFolder, reference.file, referenceByteLimit);
-    if (raw.kind !== "read") return null;
-    if (sha256Of(raw.bytes) !== reference.sha256) return null;
+    if (raw.kind !== "read") return { ok: false, reference: place };
+    if (sha256Of(raw.bytes) !== reference.sha256)
+      return { ok: false, reference: place };
     const prepared = await referencePictureFrom(raw.bytes);
-    if (!prepared.ok) return null;
-    writeRunBytes(runFolder, `ref-${String(index + 1)}.png`, prepared.bytes);
+    if (!prepared.ok) return { ok: false, reference: place };
+    writeRunBytes(runFolder, `ref-${String(place)}.png`, prepared.bytes);
     referencePngs.push(prepared.bytes);
   }
-  return referencePngs;
+  return { ok: true, referencePngs };
+}
+
+function loadVerifiedRequest(
+  runFolder: string,
+  next: NextRecord,
+): RequestRecord | null {
+  const requestRead = readRunJson(runFolder, "request.json", jsonByteLimit);
+  const request =
+    requestRead.kind === "read" &&
+    sha256Of(requestRead.bytes) === next.requestSha256
+      ? parseRequestRecord(requestRead.value)
+      : undefined;
+  if (request === undefined || request.run.text !== next.run.text) {
+    recordNotSent(runFolder, next, "request-unusable", null);
+    return null;
+  }
+  const yesRead = readRunBytes(runFolder, "yes.json", jsonByteLimit);
+  if (
+    yesRead.kind !== "read" ||
+    !yesMatchesRequest(yesRead.bytes, next.yesSha256, request)
+  ) {
+    recordNotSent(runFolder, next, "yes-unusable", null);
+    return null;
+  }
+  return request;
 }
 
 async function prepareRun(
@@ -119,26 +175,44 @@ async function prepareRun(
   if (next === undefined) return null;
   const runFolder = join(input.folder, next.run.text);
   if (checkRunFolder(runFolder) !== "ok") return null;
-  const requestRead = readRunJson(runFolder, "request.json", jsonByteLimit);
-  if (requestRead.kind !== "read") return null;
-  if (sha256Of(requestRead.bytes) !== next.requestSha256) return null;
-  const request = parseRequestRecord(requestRead.value);
-  if (request === undefined || request.run.text !== next.run.text) return null;
-  const key = programKeyOf(input.env.OPENAI_API_KEY);
-  if (key === undefined) return null;
-  if (
-    entryExists(runFolder, "sent") ||
-    entryExists(runFolder, "result.json") ||
-    input.signal.aborted
-  )
+  if (entryExists(runFolder, "sent") || entryExists(runFolder, "result.json"))
     return null;
-  const referencePngs = await prepareReferences(runFolder, request);
-  if (referencePngs === null) return null;
-  return { next, request, runFolder, key, referencePngs };
+  if (input.signal.aborted) {
+    recordNotSent(runFolder, next, "stopped-before-sending", null);
+    return null;
+  }
+  if (!nextGoodAt(next.goodUntilMilliseconds, input.now())) {
+    recordNotSent(runFolder, next, "too-old", null);
+    return null;
+  }
+  const request = loadVerifiedRequest(runFolder, next);
+  if (request === null) return null;
+  const key = credentialKeyOf(input.env.OPENAI_API_KEY);
+  if (key === undefined) {
+    recordNotSent(runFolder, next, "key-unusable", null);
+    return null;
+  }
+  const preparedRefs = await prepareReferences(runFolder, request);
+  if (!preparedRefs.ok) {
+    recordNotSent(
+      runFolder,
+      next,
+      "reference-unusable",
+      preparedRefs.reference,
+    );
+    return null;
+  }
+  return {
+    next,
+    request,
+    runFolder,
+    key,
+    referencePngs: preparedRefs.referencePngs,
+  };
 }
 
 async function executeRequest(
-  call: ProgramRequestAnswer,
+  call: ProgramCall,
   outgoing: ProgramRequestSent,
   limitMilliseconds: number,
   externalSignal: AbortSignal,
@@ -203,12 +277,16 @@ export async function runPictureProgram(
   const prepared = await prepareRun(input);
   if (prepared === null) return exitSentNothing;
   const { next, request, runFolder, key, referencePngs } = prepared;
-  if (
-    entryExists(runFolder, "sent") ||
-    entryExists(runFolder, "result.json") ||
-    input.signal.aborted
-  )
+  if (entryExists(runFolder, "sent") || entryExists(runFolder, "result.json"))
     return exitSentNothing;
+  if (input.signal.aborted) {
+    recordNotSent(runFolder, next, "stopped-before-sending", null);
+    return exitSentNothing;
+  }
+  if (!nextGoodAt(next.goodUntilMilliseconds, input.now())) {
+    recordNotSent(runFolder, next, "too-old", null);
+    return exitSentNothing;
+  }
   if (createSentBytes(runFolder) !== "created") return exitSentNothing;
   const outgoing = programRequestFor(request, referencePngs, key);
   const answer = await executeRequest(
@@ -240,9 +318,10 @@ export async function runPictureProgram(
 }
 
 export async function runPictureProgramEntry(
-  call: ProgramRequestAnswer,
+  call: ProgramCall,
   folder?: string,
   env?: Readonly<Record<string, string | undefined>>,
+  now: () => number = Date.now,
 ): Promise<number> {
   const controller = new AbortController();
   const stop = () => controller.abort();
@@ -254,6 +333,7 @@ export async function runPictureProgramEntry(
       env: env ?? process.env,
       signal: controller.signal,
       call,
+      now,
     });
   } catch (error) {
     throw new Error(

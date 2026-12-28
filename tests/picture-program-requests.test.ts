@@ -23,6 +23,10 @@ import {
   writeNetworkPlan,
   type FakeNetworkStep,
 } from "./support/picture-program-plan.ts";
+import {
+  baseNowMilliseconds,
+  yesForRequest,
+} from "./support/picture-program-setup.ts";
 import { testFolder } from "./support/test-folder.ts";
 
 const fixtureProvenance =
@@ -167,39 +171,32 @@ describe(`picture program requests and cost (${fixtureProvenance})`, () => {
     ]);
     try {
       const zeroReq = makeRequest("run-zero-001");
-      expect((await h.studio.draw(zeroReq, never)).kind).toBe("done");
       expect(
-        (
-          await h.studio.draw(
-            makeRequest("run-zero-002", { prompt: "A different beach scene." }),
-            never,
-          )
-        ).kind,
+        (await h.studio.draw(zeroReq, yesForRequest(zeroReq), never)).kind,
       ).toBe("done");
+      const changedReq = makeRequest("run-zero-002", {
+        prompt: "A different beach scene.",
+      });
       expect(
-        (
-          await h.studio.draw(
-            makeRequest("run-one-001", {
-              references: [makeReference(11, "style")],
-            }),
-            never,
-          )
-        ).kind,
+        (await h.studio.draw(changedReq, yesForRequest(changedReq), never))
+          .kind,
       ).toBe("done");
+      const oneReq = makeRequest("run-one-001", {
+        references: [makeReference(11, "style")],
+      });
       expect(
-        (
-          await h.studio.draw(
-            makeRequest("run-four-001", {
-              references: [
-                makeReference(21, "style"),
-                makeReference(22, "character"),
-                makeReference(23, "prop"),
-                makeReference(24, "place"),
-              ],
-            }),
-            never,
-          )
-        ).kind,
+        (await h.studio.draw(oneReq, yesForRequest(oneReq), never)).kind,
+      ).toBe("done");
+      const fourReq = makeRequest("run-four-001", {
+        references: [
+          makeReference(21, "style"),
+          makeReference(22, "character"),
+          makeReference(23, "prop"),
+          makeReference(24, "place"),
+        ],
+      });
+      expect(
+        (await h.studio.draw(fourReq, yesForRequest(fourReq), never)).kind,
       ).toBe("done");
 
       const recorded = readRecordedRequests(h.planFolder);
@@ -275,10 +272,17 @@ describe(`picture program requests and cost (${fixtureProvenance})`, () => {
   test("cost rounds up to a tenth of a cent from usage, and falls back to estimate when usage is absent", async () => {
     const h = setupHarness([okFixture(true), okFixture(false)]);
     try {
-      const withUsage = await h.studio.draw(makeRequest("run-cost-001"), never);
+      const costReq1 = makeRequest("run-cost-001");
+      const withUsage = await h.studio.draw(
+        costReq1,
+        yesForRequest(costReq1),
+        never,
+      );
       expect(withUsage.kind).toBe("done");
-      if (withUsage.kind === "done" && withUsage.form === "drawn")
+      if (withUsage.kind === "done" && withUsage.form === "drawn") {
         expect(withUsage.usage.usCents).toBe(10.1);
+        expect(withUsage.usage.costFrom).toBe("usage");
+      }
       const res1 = parseResultRecord(
         JSON.parse(
           readFileSync(
@@ -293,10 +297,17 @@ describe(`picture program requests and cost (${fixtureProvenance})`, () => {
         expect(res1.outcome.costUsCents).toBe(10.1);
       }
 
-      const noUsage = await h.studio.draw(makeRequest("run-cost-002"), never);
+      const costReq2 = makeRequest("run-cost-002");
+      const noUsage = await h.studio.draw(
+        costReq2,
+        yesForRequest(costReq2),
+        never,
+      );
       expect(noUsage.kind).toBe("done");
-      if (noUsage.kind === "done" && noUsage.form === "drawn")
+      if (noUsage.kind === "done" && noUsage.form === "drawn") {
         expect(noUsage.usage.usCents).toBe(10);
+        expect(noUsage.usage.costFrom).toBe("estimate");
+      }
       const res2 = parseResultRecord(
         JSON.parse(
           readFileSync(
@@ -332,6 +343,7 @@ describe(`picture program requests and cost (${fixtureProvenance})`, () => {
           folder: empty,
           env: {},
           signal: never,
+          now: () => baseNowMilliseconds,
           call: () => Promise.reject(new Error("never called")),
         }),
       ).toBe(3);

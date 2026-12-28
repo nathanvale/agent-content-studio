@@ -346,27 +346,33 @@ type PlanDetails = {
   readonly answers?: StoredMemeAnswer | null;
 };
 
+export function planTextOf(
+  request: ImageRequest,
+  imageStudio: ImageRunStudio,
+  details: PlanDetails,
+): string {
+  return JSON.stringify({
+    ...requestJson(request),
+    imageStudio,
+    archetypes: details.archetypes,
+    packs: details.packs,
+    items: details.items,
+    ...(details.joke !== undefined && details.joke !== null
+      ? { joke: details.joke }
+      : {}),
+    ...(details.answers !== undefined && details.answers !== null
+      ? { answers: details.answers }
+      : {}),
+  });
+}
+
 export function planSha256Of(
   request: ImageRequest,
   imageStudio: ImageRunStudio,
   details: PlanDetails,
 ): string {
   return sha256Of(
-    new TextEncoder().encode(
-      JSON.stringify({
-        ...requestJson(request),
-        imageStudio,
-        archetypes: details.archetypes,
-        packs: details.packs,
-        items: details.items,
-        ...(details.joke !== undefined && details.joke !== null
-          ? { joke: details.joke }
-          : {}),
-        ...(details.answers !== undefined && details.answers !== null
-          ? { answers: details.answers }
-          : {}),
-      }),
-    ),
+    new TextEncoder().encode(planTextOf(request, imageStudio, details)),
   );
 }
 

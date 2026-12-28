@@ -51,6 +51,23 @@ export function writeRunBytes(
     throw new Error(`Could not write ${join(folder, name)} (${result.kind}).`);
 }
 
+export function tryWriteRunBytes(
+  folder: string,
+  name: string,
+  bytes: Uint8Array,
+): boolean {
+  try {
+    const result = writeRootedFile(folder, name, bytes, {
+      mode: privateFileMode,
+      createOnly: false,
+    });
+    return result.kind === "written";
+  } catch (error) {
+    if (typeof errorCodeOf(error) === "string") return false;
+    throw error;
+  }
+}
+
 export function createSentBytes(
   runFolder: string,
 ): "created" | "exists" | "failed" {

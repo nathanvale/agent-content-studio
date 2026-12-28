@@ -7,12 +7,14 @@ import {
   writeFileSync,
 } from "node:fs";
 import { join, sep } from "node:path";
+import { boundedWait } from "./support/bounded-wait.ts";
 import { FakeCredentials } from "./support/fakes/credentials.ts";
 import { createPictureBytes } from "./support/picture-bytes.ts";
 import {
   never,
   pictureProgramSetup,
   pictureRequestFor,
+  yesForRequest,
 } from "./support/picture-program-setup.ts";
 import { waitForPath } from "./support/picture-program-plan.ts";
 import { testFolder } from "./support/test-folder.ts";
@@ -45,7 +47,7 @@ test("a picture that cannot be saved leaves no result behind, because the pictur
     }),
   );
   try {
-    const answer = await h.studio.draw(request, never);
+    const answer = await h.studio.draw(request, yesForRequest(request), never);
     expect(answer).toMatchObject({
       kind: "in-doubt",
       causeCode: "no-result",
@@ -71,7 +73,9 @@ test("a request file changed after it was asked for is never sent", async () => 
     ),
   );
   try {
-    expect((await h.studio.draw(request, never)).kind).toBe("refused");
+    expect(
+      (await h.studio.draw(request, yesForRequest(request), never)).kind,
+    ).toBe("refused");
     expect(h.requests()).toBe(0);
   } finally {
     h.cleanup();
@@ -89,7 +93,8 @@ test("a good picture inside an answer over 32 MiB is not used, and one just unde
       h.answerWith(
         () => new Response(pictureAnswer.padEnd(bytes, " "), { status: 200 }),
       );
-      expect((await h.studio.draw(pictureRequestFor(label), never)).kind).toBe(
+      const req = pictureRequestFor(label);
+      expect((await h.studio.draw(req, yesForRequest(req), never)).kind).toBe(
         kind,
       );
     }
@@ -128,7 +133,10 @@ test("a stop ends every process the program started, even one that ignores the f
       longerThanMilliseconds: 100,
       signal: stop.signal,
     });
-    await waitForPath(groupFile);
+    await boundedWait([waitForPath(groupFile)], {
+      limitMilliseconds: 5000,
+      what: groupFile,
+    });
     stop.abort();
     expect(await ran).toEqual({ kind: "stopped", by: "signal" });
     const group = Number(readFileSync(groupFile, "utf8"));

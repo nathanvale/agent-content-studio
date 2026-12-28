@@ -6,16 +6,18 @@ import {
 } from "../shared/picture-bytes.ts";
 import { parseStrictJson } from "../shared/strict-text.ts";
 import {
+  answerRequestKeyOf,
   categoriesOf,
   costUsCentsFrom,
+  modelNameOf,
   studioCostUsCents,
-  studioNameOf,
-  studioRequestKeyOf,
-  type AnswerCounts,
   type ResultOutcome,
+  type UsageCounts,
 } from "./rules.ts";
 
 const picturePixelLimit = 4_000_000;
+const pngSignature = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a] as const;
+const ihdrType = [0x49, 0x48, 0x44, 0x52] as const;
 
 const spendingLimitCodes = new Set([
   "credit_balance_exhausted",
@@ -43,7 +45,7 @@ function parseJsonBytes(bytes: Uint8Array): unknown {
   return parsed.kind === "ok" ? parsed.value : undefined;
 }
 
-function parseApiUsage(raw: unknown): AnswerCounts | null {
+function parseApiUsage(raw: unknown): UsageCounts | null {
   const usage = fieldOf(raw, "usage");
   const details = fieldOf(usage, "input_tokens_details");
   const input = nonNegativeIntOf(fieldOf(usage, "input_tokens"));
@@ -62,40 +64,53 @@ function parseApiUsage(raw: unknown): AnswerCounts | null {
   return { input, textInput, imageInput, output, total };
 }
 
-function pngDimensions(
+function pngHeaderDimensions(
   bytes: Uint8Array,
 ): { readonly width: number; readonly height: number } | undefined {
   if (bytes.length < 24) return undefined;
+  for (let index = 0; index < pngSignature.length; index += 1)
+    if (bytes[index] !== pngSignature[index]) return undefined;
+  for (let index = 0; index < ihdrType.length; index += 1)
+    if (bytes[12 + index] !== ihdrType[index]) return undefined;
   const view = new DataView(bytes.buffer, bytes.byteOffset + 16, 8);
   return { width: view.getUint32(0, false), height: view.getUint32(4, false) };
 }
 
-function decodeUsablePicture(raw: unknown): Uint8Array | null {
+function decodeUsablePicture(
+  raw: unknown,
+  parsePicture: typeof parsePictureBytes,
+): Uint8Array | null {
   const data = fieldOf(raw, "data");
   if (!Array.isArray(data) || data.length === 0) return null;
   const b64 = fieldOf(data[0], "b64_json");
   if (typeof b64 !== "string" || b64.length === 0) return null;
   const decoded = new Uint8Array(Buffer.from(b64, "base64"));
   if (decoded.length === 0 || decoded.length > pictureByteLimit) return null;
-  const checked = parsePictureBytes(decoded);
-  if (!checked.ok) return null;
-  const dims = pngDimensions(checked.value);
-  if (dims === undefined || dims.width * dims.height > picturePixelLimit)
+  const dims = pngHeaderDimensions(decoded);
+  if (
+    dims === undefined ||
+    dims.width === 0 ||
+    dims.height === 0 ||
+    dims.width * dims.height > picturePixelLimit
+  )
     return null;
+  const checked = parsePicture(decoded);
+  if (!checked.ok) return null;
   return checked.value;
 }
 
 function classifyOkAnswer(
   body: unknown,
   truncated: boolean,
+  parsePicture: typeof parsePictureBytes,
 ): {
   readonly model: string | null;
   readonly outcome: ResultOutcome;
   readonly pictureBytes: Uint8Array | null;
 } {
-  const model = studioNameOf(fieldOf(body, "model"));
+  const model = modelNameOf(fieldOf(body, "model"));
   const tokens = parseApiUsage(body);
-  const picture = truncated ? null : decodeUsablePicture(body);
+  const picture = truncated ? null : decodeUsablePicture(body, parsePicture);
   if (picture === null)
     return {
       model,
@@ -209,11 +224,16 @@ export function resultFromAnswer(input: {
   readonly requestIdHeader: string | null;
   readonly bodyBytes: Uint8Array;
   readonly truncated: boolean;
+  readonly parsePicture?: typeof parsePictureBytes;
 }): AnswerResult {
-  const openAiRequestId = studioRequestKeyOf(input.requestIdHeader);
+  const openAiRequestId = answerRequestKeyOf(input.requestIdHeader);
   const body = parseJsonBytes(input.bodyBytes);
   if (input.status === 200) {
-    const ok = classifyOkAnswer(body, input.truncated);
+    const ok = classifyOkAnswer(
+      body,
+      input.truncated,
+      input.parsePicture ?? parsePictureBytes,
+    );
     return { openAiRequestId, ...ok };
   }
   return {

@@ -15,7 +15,11 @@ import {
 import type { AnswerPicture } from "../handed-in/answer-picture.ts";
 import { handedInPathFor } from "../handed-in/image-studio.ts";
 import { sha256Of } from "../keep/rules.ts";
-import type { ImageResult, ImageStudioPort } from "../shared/ports.ts";
+import type {
+  ImageResult,
+  ImageStudioPort,
+  ImageYes,
+} from "../shared/ports.ts";
 import { completedFrom } from "./change-ending.ts";
 import type { EndingCause, NotRun } from "./change-ending.ts";
 import { findRun, listMemeRunNames, runMatchesStudio } from "./meme-state.ts";
@@ -59,6 +63,7 @@ type MemePlan = {
   readonly composed: ResolvedMeme;
   readonly request: ImageRequest;
   readonly requestSha256: string;
+  readonly yes: ImageYes;
   readonly conceptBytes: Uint8Array;
   readonly answerPicture: AnswerPicture | null;
   readonly askedBy: string | undefined;
@@ -277,6 +282,9 @@ function provenanceFor(
         studio: plan.studio.capabilities.studio,
         askedBy,
         costUsCents: answer.usage.usCents,
+        ...(answer.usage.costFrom === "estimate"
+          ? { costFrom: "estimate" as const }
+          : {}),
         settings,
         style,
         items,
@@ -364,6 +372,32 @@ async function savePreview(
   return artifact;
 }
 
+function originalReturnedAnswer(
+  plan: MemePlan,
+  original: string,
+  answer: Extract<ImageResult, { readonly kind: "done" }>,
+): ImageResult {
+  if (answer.form === "drawn") {
+    const about = answer.usage.costFrom === "estimate" ? "about " : "";
+    return {
+      kind: "failed",
+      causeCode: "original-returned",
+      message: `The picture matches the original ${JSON.stringify(original)}, so it cannot be saved as the answer. It cost ${about}${String(answer.usage.usCents)} US cents`,
+      sent: true,
+      paid: "yes",
+      usage: answer.usage,
+    };
+  }
+  return {
+    kind: "refused",
+    cause: `The picture matches the original ${JSON.stringify(original)}, so it cannot be saved as the answer`,
+    repair:
+      plan.studio.capabilities.kind === "hand-in"
+        ? `Save your own answer picture at ${handedInPathFor(plan.studio.capabilities.folder, plan.request.run)}, then run the same meme make command again`
+        : "Run meme make plan for a new Run to draw a different picture",
+  };
+}
+
 export async function runMeme(
   transaction: MemeRecorder,
   plan: MemePlan,
@@ -376,7 +410,7 @@ export async function runMeme(
   const seen = { stands: false };
   const answer = await transaction.record<ImageResult>(
     "image.ask",
-    async () => studio.draw(request, signal),
+    async () => studio.draw(request, plan.yes, signal),
     async (given) => {
       seen.stands = await answerStands(plan, given);
       return seen.stands;
@@ -395,14 +429,11 @@ export async function runMeme(
       });
       return {
         kind: "answered",
-        answer: {
-          kind: "refused",
-          cause: `The picture matches the original ${JSON.stringify(plan.answerPicture.original)}, so it cannot be saved as the answer`,
-          repair:
-            plan.studio.capabilities.kind === "hand-in"
-              ? `Save your own answer picture at ${handedInPathFor(plan.studio.capabilities.folder, request.run)}, then run the same meme make command again`
-              : "Run meme make plan for a new Run to draw a different picture",
-        },
+        answer: originalReturnedAnswer(
+          plan,
+          plan.answerPicture.original,
+          answer,
+        ),
       };
     }
     return {

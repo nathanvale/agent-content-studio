@@ -11,6 +11,7 @@ import {
   writeNetworkPlan,
   type FakeNetworkStep,
 } from "./support/picture-program-plan.ts";
+import { yesForRequest } from "./support/picture-program-setup.ts";
 import { testFolder } from "./support/test-folder.ts";
 
 const fixtureProvenance =
@@ -305,7 +306,8 @@ describe(`picture program answer classification (${fixtureProvenance})`, () => {
 
     try {
       for (const entry of cases) {
-        const answer = await studio.draw(makeRequest(entry.run), never);
+        const req = makeRequest(entry.run);
+        const answer = await studio.draw(req, yesForRequest(req), never);
         expect(answer).toMatchObject(entry.expected);
         expect(JSON.stringify(answer)).not.toContain(sentinel);
         const resultText = readFileSync(

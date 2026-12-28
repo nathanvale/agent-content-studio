@@ -6,11 +6,23 @@ import {
   readFileSync,
   rmSync,
   statSync,
+  writeFileSync,
 } from "node:fs";
 import { join, resolve } from "node:path";
 import { RunKey } from "../src/artifact/rules.ts";
 import type { ImageRequest, ImageSize } from "../src/concept/rules.ts";
 import { PictureProgramStudio } from "../src/image-studio/image-studio.ts";
+import { runPictureProgram } from "../src/image-studio/picture-program.ts";
+import {
+  nextRecordJson,
+  requestRecordFrom,
+  requestRecordJson,
+} from "../src/image-studio/rules.ts";
+import {
+  createSentBytes,
+  jsonRecordBytes,
+  writeRunBytes,
+} from "../src/image-studio/run-folder.ts";
 import { sha256Of } from "../src/keep/rules.ts";
 import { FakeCredentials } from "./support/fakes/credentials.ts";
 import { createPictureBytes } from "./support/picture-bytes.ts";
@@ -19,6 +31,10 @@ import {
   writeNetworkPlan,
   type FakeNetworkStep,
 } from "./support/picture-program-plan.ts";
+import {
+  baseNowMilliseconds,
+  yesForRequest,
+} from "./support/picture-program-setup.ts";
 import { testFolder } from "./support/test-folder.ts";
 
 const testEntryPath = resolve(
@@ -50,6 +66,15 @@ function allFilesUnder(folder: string): string[] {
     else out.push(full);
   }
   return out;
+}
+
+function tamper(
+  path: string,
+  action: "damage" | "remove" | "swap",
+  otherBytes: Uint8Array,
+): void {
+  if (action === "remove") rmSync(path);
+  else writeFileSync(path, action === "damage" ? "{damaged" : otherBytes);
 }
 
 describe("picture program generated property test", () => {
@@ -173,14 +198,15 @@ describe("picture program generated property test", () => {
           quality: "medium",
           references,
         };
+        const yes = yesForRequest(request);
         const before = readRecordedRequests(planFolder).length;
-        const first = await studio.draw(request, never);
+        const first = await studio.draw(request, yes, never);
         const afterFirst = readRecordedRequests(planFolder).length;
         expect(afterFirst - before).toBeLessThanOrEqual(1);
         expect(["done", "blocked", "failed", "in-doubt"]).toContain(first.kind);
         const looked = await studio.look(request.run);
         expect<unknown>(looked).toEqual(first);
-        const second = await studio.draw(request, never);
+        const second = await studio.draw(request, yes, never);
         expect(second).toEqual(first);
         expect(readRecordedRequests(planFolder).length).toBe(afterFirst);
         expect(existsSync(join(picturesFolder, request.run.text, "sent"))).toBe(
@@ -194,6 +220,156 @@ describe("picture program generated property test", () => {
         const text = readFileSync(file, "utf8");
         expect(text).not.toContain(madeUpKey);
         expect(text).not.toContain(base64Key);
+      }
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  test("each staged file damaged, removed or swapped, before or after sent, sends nothing and never says unsent after sent", async () => {
+    const root = testFolder("pic-prop-tamper-");
+    const picturesFolder = join(root, "pictures");
+    mkdirSync(picturesFolder, { mode: 0o700, recursive: true });
+    const otherRun = makeRunKey("run-prop-other");
+    const otherFolder = join(picturesFolder, otherRun.text);
+    mkdirSync(otherFolder, { mode: 0o700, recursive: true });
+    const otherReq: ImageRequest = {
+      run: otherRun,
+      caption: "Other caption",
+      prompt: "Other prompt",
+      size: "1024x1024",
+      quality: "medium",
+      references: [
+        { role: "style", sha256: sha256Of(samplePng), bytes: samplePng },
+      ],
+    };
+    const otherReqBytes = jsonRecordBytes(
+      requestRecordJson(requestRecordFrom(otherReq)),
+    );
+    const otherYesBytes = new TextEncoder().encode(
+      yesForRequest(otherReq).planText,
+    );
+    writeRunBytes(otherFolder, "given-1", samplePng);
+    writeRunBytes(otherFolder, "request.json", otherReqBytes);
+    writeRunBytes(otherFolder, "yes.json", otherYesBytes);
+    createSentBytes(otherFolder);
+    const otherNextBytes = jsonRecordBytes(
+      nextRecordJson({
+        version: 2,
+        run: otherRun,
+        requestSha256: sha256Of(otherReqBytes),
+        yesSha256: sha256Of(otherYesBytes),
+        deadlineMilliseconds: 1000,
+        goodUntilMilliseconds: baseNowMilliseconds + 60_000,
+      }),
+    );
+    const otherBytes = {
+      "next.json": otherNextBytes,
+      "request.json": otherReqBytes,
+      "yes.json": otherYesBytes,
+      "given-1": samplePng,
+    };
+    const files = ["next.json", "request.json", "yes.json", "given-1"] as const;
+    const actions = ["damage", "remove", "swap"] as const;
+    const cases = files.flatMap((target) =>
+      actions.flatMap((action) =>
+        [false, true].map((sentBefore) => ({ target, action, sentBefore })),
+      ),
+    );
+    try {
+      for (const [i, { target, action, sentBefore }] of cases.entries()) {
+        const label = `${target} ${action}${sentBefore ? " after sent" : ""}`;
+        const run = makeRunKey(`run-tamper-${String(i)}`);
+        const runFolder = join(picturesFolder, run.text);
+        mkdirSync(runFolder, { mode: 0o700, recursive: true });
+        const refBytes = createPictureBytes({
+          width: 6,
+          height: 6,
+          colorType: 6,
+          bitDepth: 8,
+          interlace: 0,
+          seed: i + 1,
+        });
+        const request: ImageRequest = {
+          run,
+          caption: `Caption ${String(i)}`,
+          prompt: `Prompt ${String(i)}`,
+          size: "1024x1024",
+          quality: "medium",
+          references: [
+            { role: "style", sha256: sha256Of(refBytes), bytes: refBytes },
+          ],
+        };
+        const reqBytes = jsonRecordBytes(
+          requestRecordJson(requestRecordFrom(request)),
+        );
+        const yes = yesForRequest(request);
+        writeRunBytes(runFolder, "given-1", refBytes);
+        writeRunBytes(runFolder, "request.json", reqBytes);
+        writeRunBytes(
+          runFolder,
+          "yes.json",
+          new TextEncoder().encode(yes.planText),
+        );
+        writeRunBytes(
+          picturesFolder,
+          "next.json",
+          jsonRecordBytes(
+            nextRecordJson({
+              version: 2,
+              run,
+              requestSha256: sha256Of(reqBytes),
+              yesSha256: yes.sha256,
+              deadlineMilliseconds: 1000,
+              goodUntilMilliseconds: baseNowMilliseconds + 60_000,
+            }),
+          ),
+        );
+        const targetPath =
+          target === "next.json"
+            ? join(picturesFolder, "next.json")
+            : join(runFolder, target);
+        if (sentBefore) createSentBytes(runFolder);
+        tamper(targetPath, action, otherBytes[target]);
+
+        let sentRequests = 0;
+        const code = await runPictureProgram({
+          folder: picturesFolder,
+          env: { OPENAI_API_KEY: madeUpKey },
+          signal: never,
+          now: () => baseNowMilliseconds,
+          call: () => {
+            sentRequests += 1;
+            return Promise.resolve(
+              Response.json({
+                model: "gpt-image-2.6-sunburst",
+                data: [{ b64_json: Buffer.from(samplePng).toString("base64") }],
+              }),
+            );
+          },
+        });
+        expect(sentRequests, label).toBe(0);
+        expect(code, label).toBe(3);
+        const studio = new PictureProgramStudio({
+          picturesFolder,
+          credentials: {
+            lease: (credential) =>
+              Promise.resolve({ kind: "missing", credential }),
+            runProgram: () => Promise.resolve({ kind: "ended" }),
+          },
+          program: "picture-program",
+          credential: "openai-api-key",
+          now: () => baseNowMilliseconds,
+        });
+        expect((await studio.look(run)).kind, label).toBe(
+          sentBefore ? "in-doubt" : "not-sent",
+        );
+        if (sentBefore) {
+          expect((await studio.draw(request, yes, never)).kind, label).toBe(
+            "in-doubt",
+          );
+          expect(existsSync(join(runFolder, "unsent.json")), label).toBe(false);
+        }
       }
     } finally {
       rmSync(root, { recursive: true, force: true });

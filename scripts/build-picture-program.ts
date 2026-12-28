@@ -1,8 +1,11 @@
-import { dirname, resolve, sep } from "node:path";
+import { existsSync, lstatSync, readlinkSync, realpathSync } from "node:fs";
+import { basename, dirname, join, resolve, sep } from "node:path";
 import { decodeStrict } from "../src/shared/strict-text.ts";
 import { refusalDocsUrl, runEntry } from "./refusal-entry.ts";
 
-const usage = "Usage: bun scripts/build-picture-program.ts <entry> <outfile>\n";
+const usage =
+  "Usage: bun scripts/build-picture-program.ts <entry> <outfile>. Pass an entry path and an output path outside dist/.\n";
+const maxLinkHops = 40;
 
 export const pictureProgramBuildFlags = [
   "--compile",
@@ -16,9 +19,47 @@ export type PictureProgramBuildResult =
   | { readonly ok: true; readonly outputPath: string }
   | { readonly ok: false; readonly cause: string };
 
+function isSymlink(targetPath: string): boolean {
+  try {
+    return lstatSync(targetPath).isSymbolicLink();
+  } catch (error) {
+    const code: unknown = Reflect.get(Object(error), "code");
+    if (code === "ENOENT" || code === "ENOTDIR") return false;
+    throw error;
+  }
+}
+
+function realPathThroughLinks(targetPath: string): string {
+  let current = resolve(targetPath);
+  for (let hop = 0; hop < maxLinkHops; hop += 1) {
+    if (existsSync(current)) return realpathSync(current);
+    if (isSymlink(current)) {
+      current = resolve(dirname(current), readlinkSync(current));
+      continue;
+    }
+    const segments: string[] = [];
+    let walk = current;
+    let followed = false;
+    while (!existsSync(walk)) {
+      if (isSymlink(walk)) {
+        const target = resolve(dirname(walk), readlinkSync(walk));
+        current = join(target, ...segments);
+        followed = true;
+        break;
+      }
+      const parent = dirname(walk);
+      if (parent === walk) return current;
+      segments.unshift(basename(walk));
+      walk = parent;
+    }
+    if (!followed) return join(realpathSync(walk), ...segments);
+  }
+  return current;
+}
+
 function isInsideDist(root: string, outputPath: string): boolean {
-  const distFolder = resolve(root, "dist");
-  const resolvedOutput = resolve(root, outputPath);
+  const distFolder = realPathThroughLinks(resolve(root, "dist"));
+  const resolvedOutput = realPathThroughLinks(resolve(root, outputPath));
   return (
     resolvedOutput === distFolder ||
     resolvedOutput.startsWith(`${distFolder}${sep}`)
@@ -34,7 +75,7 @@ export function buildPictureProgram(input: {
   if (isInsideDist(input.root, input.outputPath))
     return {
       ok: false,
-      cause: `Refused to write a compiled picture program into dist/: ${input.outputPath}.`,
+      cause: `Refused to write a compiled picture program into dist/: ${input.outputPath}. Choose an output path outside dist/, then run the build again.`,
     };
   const resolvedEntry = resolve(input.root, input.entryPath);
   const resolvedOutput = resolve(input.root, input.outputPath);
@@ -62,7 +103,7 @@ export function buildPictureProgram(input: {
       decoded.kind === "ok" ? decoded.text.trim() : "unreadable stderr";
     return {
       ok: false,
-      cause: `bun build --compile failed (${String(result.exitCode)}): ${detail}`,
+      cause: `bun build --compile failed (${String(result.exitCode)}): ${detail}. Check the entry path and Bun version, then run the build again.`,
     };
   }
   return { ok: true, outputPath: resolvedOutput };

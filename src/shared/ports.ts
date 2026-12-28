@@ -48,7 +48,15 @@ type ImageStudioCapabilities =
   | DrawingStudioCapabilities
   | HandedInStudioCapabilities;
 
-type ImageUsage = { readonly usCents: number };
+export type ImageUsage = {
+  readonly usCents: number;
+  readonly costFrom: "usage" | "estimate";
+};
+
+export type ImageYes = {
+  readonly sha256: string;
+  readonly planText: string;
+};
 
 export type ImageCause = {
   readonly causeCode: string;
@@ -111,7 +119,11 @@ export type ImageResult = DrawingImageResult | HandedInImageResult;
 export interface ImageStudioPort {
   readonly capabilities: ImageStudioCapabilities;
   look(run: RunKey): Promise<ImageLook>;
-  draw(request: ImageRequest, signal: AbortSignal): Promise<ImageResult>;
+  draw(
+    request: ImageRequest,
+    yes: ImageYes,
+    signal: AbortSignal,
+  ): Promise<ImageResult>;
 }
 
 export interface CredentialGrant {

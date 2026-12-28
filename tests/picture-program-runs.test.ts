@@ -26,6 +26,7 @@ import {
   waitForPath,
   writeNetworkPlan,
 } from "./support/picture-program-plan.ts";
+import { yesForRequest } from "./support/picture-program-setup.ts";
 import { testFolder } from "./support/test-folder.ts";
 
 const testEntryPath = resolve(
@@ -82,18 +83,28 @@ function writeRunStage(
   );
   const reqSha = sha256Of(reqBytes);
   const refBytes = request.references[0]?.bytes ?? samplePng;
+  const yes = yesForRequest(request);
   if (stage >= 1) writeRunBytes(runFolder, "given-1", refBytes);
-  if (stage >= 2) writeRunBytes(runFolder, "request.json", reqBytes);
+  if (stage >= 2) {
+    writeRunBytes(runFolder, "request.json", reqBytes);
+    writeRunBytes(
+      runFolder,
+      "yes.json",
+      new TextEncoder().encode(yes.planText),
+    );
+  }
   if (stage >= 3)
     writeRunBytes(
       picturesFolder,
       "next.json",
       jsonRecordBytes(
         nextRecordJson({
-          version: 1,
+          version: 2,
           run: request.run,
           requestSha256: reqSha,
+          yesSha256: yes.sha256,
           deadlineMilliseconds: 1000,
+          goodUntilMilliseconds: Date.now() + 60_000,
         }),
       ),
     );
@@ -185,7 +196,9 @@ describe("picture program lifecycle, concurrency and deadlines", () => {
         expect(looked.kind).toBe(expectedKind);
         if (stage >= 5) {
           const beforeCount = readRecordedRequests(planFolder).length;
-          expect(await studio.draw(request, never)).toEqual(looked);
+          expect(
+            await studio.draw(request, yesForRequest(request), never),
+          ).toEqual(looked);
           expect(readRecordedRequests(planFolder).length).toBe(beforeCount);
         }
       }
@@ -204,28 +217,35 @@ describe("picture program lifecycle, concurrency and deadlines", () => {
     const run = makeRunKey("run-race-001");
     const runFolder = join(picturesFolder, run.text);
     mkdirSync(runFolder, { mode: 0o700, recursive: true });
+    const raceRequest: ImageRequest = {
+      run,
+      caption: "Race caption",
+      prompt: "Race prompt",
+      size: "1024x1024",
+      quality: "medium",
+      references: [],
+    };
+    const raceYes = yesForRequest(raceRequest);
     const reqBytes = jsonRecordBytes(
-      requestRecordJson(
-        requestRecordFrom({
-          run,
-          caption: "Race caption",
-          prompt: "Race prompt",
-          size: "1024x1024",
-          quality: "medium",
-          references: [],
-        }),
-      ),
+      requestRecordJson(requestRecordFrom(raceRequest)),
     );
     writeRunBytes(runFolder, "request.json", reqBytes);
+    writeRunBytes(
+      runFolder,
+      "yes.json",
+      new TextEncoder().encode(raceYes.planText),
+    );
     writeRunBytes(
       picturesFolder,
       "next.json",
       jsonRecordBytes(
         nextRecordJson({
-          version: 1,
+          version: 2,
           run,
           requestSha256: sha256Of(reqBytes),
+          yesSha256: raceYes.sha256,
           deadlineMilliseconds: 2000,
+          goodUntilMilliseconds: Date.now() + 60_000,
         }),
       ),
     );
@@ -325,8 +345,10 @@ describe("picture program lifecycle, concurrency and deadlines", () => {
         credential: "openai-api-key",
         limits: { programMilliseconds: 500, studioMilliseconds: 500 },
       });
+      const badOrderReq = makeRequest("run-order-001");
       const badOrderAns = await badOrder.draw(
-        makeRequest("run-order-001"),
+        badOrderReq,
+        yesForRequest(badOrderReq),
         never,
       );
       expect(badOrderAns.kind).toBe("refused");
@@ -340,8 +362,10 @@ describe("picture program lifecycle, concurrency and deadlines", () => {
         credential: "openai-api-key",
         limits: { programMilliseconds: 400, studioMilliseconds: 1000 },
       });
+      const shortRuleReq = makeRequest("run-order-002");
       const shortRuleAns = await shortRule.draw(
-        makeRequest("run-order-002"),
+        shortRuleReq,
+        yesForRequest(shortRuleReq),
         never,
       );
       expect(shortRuleAns.kind).toBe("refused");
@@ -356,7 +380,12 @@ describe("picture program lifecycle, concurrency and deadlines", () => {
         credential: "openai-api-key",
         limits: { programMilliseconds: 200, studioMilliseconds: 4800 },
       });
-      const hangAns = await hangStudio.draw(makeRequest("run-hang-001"), never);
+      const hangReq = makeRequest("run-hang-001");
+      const hangAns = await hangStudio.draw(
+        hangReq,
+        yesForRequest(hangReq),
+        never,
+      );
       expect(hangAns).toMatchObject({
         kind: "in-doubt",
         causeCode: "no-answer",

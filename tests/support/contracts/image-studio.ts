@@ -4,6 +4,7 @@ import type { ImageRequest } from "../../../src/concept/rules.ts";
 import type { ImageLook, ImageStudioPort } from "../../../src/shared/ports.ts";
 import { boundedWait } from "../bounded-wait.ts";
 import { someText } from "../meme.ts";
+import { yesForRequest as yesFor } from "../picture-program-setup.ts";
 
 type DrawingImageStudioPort = ImageStudioPort & {
   readonly capabilities: Extract<
@@ -74,14 +75,16 @@ export function imageStudioBaseContract(runner: BaseImageStudioRunner): void {
       try {
         const request = requestFor();
         prepareDone(request);
-        const answer = await port.draw(request, never);
+        const answer = await port.draw(request, yesFor(request), never);
         if (answer.kind !== "done") throw new Error(`Got ${answer.kind}.`);
         expect([...answer.image.slice(0, 8)]).toEqual(pngSignature);
         expect<unknown>(await port.look(request.run)).toEqual(answer);
         const later = reopen();
         expect(later).not.toBe(port);
         expect<unknown>(await later.look(request.run)).toEqual(answer);
-        expect<unknown>(await later.draw(request, never)).toEqual(answer);
+        expect<unknown>(
+          await later.draw(request, yesFor(request), never),
+        ).toEqual(answer);
       } finally {
         cleanup?.();
       }
@@ -91,7 +94,11 @@ export function imageStudioBaseContract(runner: BaseImageStudioRunner): void {
       const { port, cleanup } = make();
       try {
         const request = requestFor();
-        const stopped = await port.draw(request, AbortSignal.abort());
+        const stopped = await port.draw(
+          request,
+          yesFor(request),
+          AbortSignal.abort(),
+        );
         expect(stopped.kind).toBe(unknownKind);
         expect((await port.look(request.run)).kind).toBe(unknownKind);
       } finally {
@@ -110,7 +117,7 @@ export function drawingImageStudioContract(
       const { port, sentCount, cleanup } = make("image");
       try {
         const request = requestFor();
-        const drawn = await port.draw(request, never);
+        const drawn = await port.draw(request, yesFor(request), never);
         if (drawn.kind !== "done" || drawn.form !== "drawn")
           throw new Error(`Got ${drawn.kind}.`);
         expect([...drawn.image.slice(0, 8)]).toEqual(pngSignature);
@@ -126,7 +133,7 @@ export function drawingImageStudioContract(
           0,
         );
         expect(await port.look(request.run)).toEqual(drawn);
-        expect(await port.draw(request, never)).toEqual(drawn);
+        expect(await port.draw(request, yesFor(request), never)).toEqual(drawn);
         expect(sentCount()).toBe(1);
       } finally {
         cleanup?.();
@@ -144,10 +151,12 @@ export function drawingImageStudioContract(
         const { port, sentCount, cleanup } = make(reply);
         try {
           const request = requestFor();
-          const answer = await port.draw(request, never);
+          const answer = await port.draw(request, yesFor(request), never);
           expect(answer).toMatchObject(expected);
           expect<unknown>(await port.look(request.run)).toEqual(answer);
-          expect(await port.draw(request, never)).toEqual(answer);
+          expect(await port.draw(request, yesFor(request), never)).toEqual(
+            answer,
+          );
           expect(sentCount()).toBe(1);
         } finally {
           cleanup?.();
@@ -161,11 +170,13 @@ export function drawingImageStudioContract(
         const { port, reopen, sentCount, cleanup } = make(reply);
         try {
           const request = requestFor();
-          const answer = await port.draw(request, never);
+          const answer = await port.draw(request, yesFor(request), never);
           const later = reopen();
           expect(later).not.toBe(port);
           expect<unknown>(await later.look(request.run)).toEqual(answer);
-          expect(await later.draw(request, never)).toEqual(answer);
+          expect(await later.draw(request, yesFor(request), never)).toEqual(
+            answer,
+          );
           expect(sentCount()).toBe(1);
         } finally {
           cleanup?.();
@@ -178,7 +189,7 @@ export function drawingImageStudioContract(
       try {
         const request = requestFor();
         const held = holdNextDraw();
-        const drawing = port.draw(request, never);
+        const drawing = port.draw(request, yesFor(request), never);
         await boundedWait([held.reached], {
           limitMilliseconds: 5000,
           what: "the picture to be sent",
@@ -196,10 +207,9 @@ export function drawingImageStudioContract(
       const { port, sentCount, cleanup } = make("image");
       try {
         const request = requestFor();
-        const drawn = await port.draw(request, never);
-        expect<unknown>(
-          await port.draw({ ...request, caption: "High tide" }, never),
-        ).toEqual({
+        const drawn = await port.draw(request, yesFor(request), never);
+        const other = { ...request, caption: "High tide" };
+        expect<unknown>(await port.draw(other, yesFor(other), never)).toEqual({
           kind: "refused",
           cause: someText,
           repair: someText,
@@ -215,7 +225,9 @@ export function drawingImageStudioContract(
       const { port, sentCount, cleanup } = make("image");
       try {
         const request = requestFor();
-        expect(await port.draw(request, AbortSignal.abort())).toEqual({
+        expect(
+          await port.draw(request, yesFor(request), AbortSignal.abort()),
+        ).toEqual({
           kind: "not-sent",
         });
         expect(sentCount()).toBe(0);

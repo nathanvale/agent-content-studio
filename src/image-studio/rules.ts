@@ -16,6 +16,8 @@ export const referenceLimit = 4;
 export const referenceByteLimit = 10 * 1024 * 1024;
 export const answerByteLimit = 32 * 1024 * 1024;
 const programLimitMaximum = 240_000;
+const studioLimitMaximum = 2_147_483_647;
+export const nextGoodForLimit = 600_000;
 
 export const studioLimits = {
   programMilliseconds: 240_000,
@@ -25,7 +27,14 @@ export const studioLimits = {
 const editsAddress = "https://api.openai.com/v1/images/edits";
 const generationsAddress = "https://api.openai.com/v1/images/generations";
 
-const nextFields = ["version", "run", "requestSha256", "deadlineMilliseconds"];
+const nextFields = [
+  "version",
+  "run",
+  "requestSha256",
+  "yesSha256",
+  "deadlineMilliseconds",
+  "goodUntilMilliseconds",
+];
 const requestFields = [
   "version",
   "run",
@@ -59,10 +68,12 @@ export type StudioLimits = {
 };
 
 export type NextRecord = {
-  readonly version: 1;
+  readonly version: 2;
   readonly run: RunKey;
   readonly requestSha256: string;
+  readonly yesSha256: string;
   readonly deadlineMilliseconds: number;
+  readonly goodUntilMilliseconds: number;
 };
 
 type RequestReference = {
@@ -81,7 +92,7 @@ export type RequestRecord = {
   readonly references: readonly RequestReference[];
 };
 
-export type AnswerCounts = {
+export type UsageCounts = {
   readonly input: number;
   readonly textInput: number;
   readonly imageInput: number;
@@ -95,7 +106,7 @@ export type ResultOutcome =
       readonly pictureSha256: string;
       readonly costUsCents: number;
       readonly costFrom: "usage" | "estimate";
-      readonly tokens: AnswerCounts | null;
+      readonly tokens: UsageCounts | null;
     }
   | {
       readonly kind: "blocked";
@@ -153,15 +164,15 @@ export function runKeyOf(value: unknown): RunKey | undefined {
   return parsed.ok ? parsed.value : undefined;
 }
 
-export function studioRequestKeyOf(value: string | null): string | null {
+export function answerRequestKeyOf(value: string | null): string | null {
   return value !== null && requestIdPattern.test(value) ? value : null;
 }
 
-export function studioNameOf(value: unknown): string | null {
+export function modelNameOf(value: unknown): string | null {
   return typeof value === "string" && modelPattern.test(value) ? value : null;
 }
 
-export function programKeyOf(value: string | undefined): string | undefined {
+export function credentialKeyOf(value: string | undefined): string | undefined {
   return value !== undefined && keyPattern.test(value) ? value : undefined;
 }
 
@@ -190,8 +201,8 @@ export function checkStudioLimits(
   )
     return {
       ok: false,
-      cause: `The program limit (${String(programMilliseconds)} ms) must be between 1 and ${String(programLimitMaximum)} ms`,
-      repair: `Set programMilliseconds between 1 and ${String(programLimitMaximum)} ms and studioMilliseconds longer than it.`,
+      cause: `The program limit (${String(programMilliseconds)} ms) must be between 1 and ${String(programLimitMaximum)} ms (studio limit is ${String(studioMilliseconds)} ms)`,
+      repair: `Set programMilliseconds between 1 and ${String(programLimitMaximum)} ms and studioMilliseconds longer than it (at most ${String(studioLimitMaximum)} ms).`,
     };
   if (
     !Number.isSafeInteger(studioMilliseconds) ||
@@ -200,28 +211,55 @@ export function checkStudioLimits(
     return {
       ok: false,
       cause: `The studio limit (${String(studioMilliseconds)} ms) is not longer than the program limit (${String(programMilliseconds)} ms)`,
-      repair:
-        "Set studioMilliseconds longer than programMilliseconds so the program stops first.",
+      repair: `Set studioMilliseconds longer than programMilliseconds and at most ${String(studioLimitMaximum)} ms so the program stops first.`,
+    };
+  if (studioMilliseconds > studioLimitMaximum)
+    return {
+      ok: false,
+      cause: `The studio limit (${String(studioMilliseconds)} ms) exceeds ${String(studioLimitMaximum)} ms (program limit is ${String(programMilliseconds)} ms)`,
+      repair: `Set studioMilliseconds between ${String(programMilliseconds + 1)} and ${String(studioLimitMaximum)} ms so the timer works and the program stops first.`,
     };
   return { ok: true };
 }
 
+export function nextGoodAt(
+  goodUntilMilliseconds: number,
+  nowMilliseconds: number,
+): boolean {
+  if (!Number.isFinite(nowMilliseconds)) return false;
+  if (nowMilliseconds >= goodUntilMilliseconds) return false;
+  return goodUntilMilliseconds - nowMilliseconds <= nextGoodForLimit;
+}
+
 export function parseNextRecord(raw: unknown): NextRecord | undefined {
   if (unknownFieldOf(raw, nextFields) !== undefined) return undefined;
-  if (fieldOf(raw, "version") !== 1) return undefined;
+  if (fieldOf(raw, "version") !== 2) return undefined;
   const run = runKeyOf(fieldOf(raw, "run"));
   const requestSha256 = sha256TextOf(fieldOf(raw, "requestSha256"));
+  const yesSha256 = sha256TextOf(fieldOf(raw, "yesSha256"));
   const deadlineMilliseconds = fieldOf(raw, "deadlineMilliseconds");
+  const goodUntilMilliseconds = fieldOf(raw, "goodUntilMilliseconds");
   if (
     run === undefined ||
     requestSha256 === undefined ||
+    yesSha256 === undefined ||
     typeof deadlineMilliseconds !== "number" ||
     !Number.isSafeInteger(deadlineMilliseconds) ||
     deadlineMilliseconds < 1 ||
-    deadlineMilliseconds > programLimitMaximum
+    deadlineMilliseconds > programLimitMaximum ||
+    typeof goodUntilMilliseconds !== "number" ||
+    !Number.isSafeInteger(goodUntilMilliseconds) ||
+    goodUntilMilliseconds < 0
   )
     return undefined;
-  return { version: 1, run, requestSha256, deadlineMilliseconds };
+  return {
+    version: 2,
+    run,
+    requestSha256,
+    yesSha256,
+    deadlineMilliseconds,
+    goodUntilMilliseconds,
+  };
 }
 
 export function nextRecordJson(record: NextRecord): Record<string, unknown> {
@@ -229,7 +267,9 @@ export function nextRecordJson(record: NextRecord): Record<string, unknown> {
     version: record.version,
     run: record.run.text,
     requestSha256: record.requestSha256,
+    yesSha256: record.yesSha256,
     deadlineMilliseconds: record.deadlineMilliseconds,
+    goodUntilMilliseconds: record.goodUntilMilliseconds,
   };
 }
 
@@ -328,7 +368,7 @@ export function requestContentFrom(
   });
 }
 
-export function costUsCentsFrom(tokens: AnswerCounts): number {
+export function costUsCentsFrom(tokens: UsageCounts): number {
   const thousandthsOfCent =
     tokens.textInput * 5 + tokens.imageInput * 8 + tokens.output * 30;
   return Math.ceil(thousandthsOfCent / 1000) / 10;

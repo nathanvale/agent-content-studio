@@ -6,6 +6,7 @@ import {
   readFileSync,
   rmSync,
   statSync,
+  symlinkSync,
   writeFileSync,
 } from "node:fs";
 import { join, resolve } from "node:path";
@@ -53,7 +54,22 @@ describe("compiled picture program, CLI isolation and fixed address", () => {
           say,
         ),
       ).toBe(1);
-      expect(said.pop()).toContain("dist/");
+      const distRefusal = said.pop() ?? "";
+      expect(distRefusal).toContain("dist/");
+      expect(distRefusal).toContain("outside dist/");
+
+      const linkToDist = join(root, "link-to-dist");
+      symlinkSync(join(repoRoot, "dist"), linkToDist);
+      const linkBuilt = buildPictureProgram({
+        root: repoRoot,
+        entryPath: testEntryPath,
+        outputPath: join(linkToDist, "picture-program"),
+      });
+      expect(linkBuilt.ok).toBe(false);
+      if (!linkBuilt.ok) {
+        expect(linkBuilt.cause).toContain("dist/");
+        expect(linkBuilt.cause).toContain("outside dist/");
+      }
 
       const probeEntry = join(root, "probe.ts");
       writeFileSync(

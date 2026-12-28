@@ -1,12 +1,20 @@
 import { expect, test } from "bun:test";
-import { chmodSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import {
+  chmodSync,
+  copyFileSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { join } from "node:path";
 import { PictureProgramStudio } from "../src/image-studio/image-studio.ts";
+import { sha256Of } from "../src/keep/rules.ts";
 import {
   madeUpKey,
   never,
   pictureProgramSetup,
   pictureRequestFor,
+  yesForRequest,
 } from "./support/picture-program-setup.ts";
 
 const damages: readonly [string, (runFolder: string) => void][] = [
@@ -28,6 +36,36 @@ const damages: readonly [string, (runFolder: string) => void][] = [
       rmSync(join(at, "request.json"));
     },
   ],
+  [
+    "its result was swapped for another Run's",
+    (at) =>
+      copyFileSync(
+        join(at, "..", "run-its-neighbour", "result.json"),
+        join(at, "result.json"),
+      ),
+  ],
+  [
+    "its result is tied to another Run's request",
+    (at) => {
+      const theirs = readFileSync(
+        join(at, "..", "run-its-neighbour", "request.json"),
+      );
+      const ours = readFileSync(join(at, "request.json"));
+      const result = readFileSync(join(at, "result.json"), "utf8");
+      writeFileSync(join(at, "request.json"), theirs);
+      writeFileSync(
+        join(at, "result.json"),
+        result.replace(sha256Of(ours), sha256Of(theirs)),
+      );
+    },
+  ],
+  [
+    "its result is gone and its request is damaged",
+    (at) => {
+      rmSync(join(at, "result.json"));
+      writeFileSync(join(at, "request.json"), "{}");
+    },
+  ],
 ];
 
 test.each(damages)(
@@ -35,13 +73,16 @@ test.each(damages)(
   async (_name, damage) => {
     const h = pictureProgramSetup();
     try {
+      const neighbour = pictureRequestFor("run-its-neighbour");
+      await h.studio.draw(neighbour, yesForRequest(neighbour), never);
       const request = pictureRequestFor("run-asked-again");
-      await h.studio.draw(request, never);
+      const yes = yesForRequest(request);
+      await h.studio.draw(request, yes, never);
       damage(join(h.picturesFolder, request.run.text));
-      const again = await h.studio.draw(request, never);
+      const again = await h.studio.draw(request, yes, never);
       expect(again).toEqual(await h.studio.look(request.run));
       expect(again).toMatchObject({ sent: true, paid: "unknown" });
-      expect(h.requests()).toBe(1);
+      expect(h.requests()).toBe(2);
     } finally {
       h.cleanup();
     }
@@ -52,10 +93,27 @@ test("a different request under a used Run key is refused, and nothing more is s
   const h = pictureProgramSetup();
   try {
     const request = pictureRequestFor("run-other-words");
-    await h.studio.draw(request, never);
+    await h.studio.draw(request, yesForRequest(request), never);
+    const other = { ...request, caption: "High tide" };
     expect(
-      await h.studio.draw({ ...request, caption: "High tide" }, never),
+      await h.studio.draw(other, yesForRequest(other), never),
     ).toMatchObject({ kind: "refused" });
+    expect(h.requests()).toBe(1);
+  } finally {
+    h.cleanup();
+  }
+});
+
+test("a different request under a sent Run with no result says the Run is in doubt, and nothing more is sent", async () => {
+  const h = pictureProgramSetup();
+  try {
+    const request = pictureRequestFor("run-no-result");
+    await h.studio.draw(request, yesForRequest(request), never);
+    rmSync(join(h.picturesFolder, request.run.text, "result.json"));
+    const other = { ...request, caption: "High tide" };
+    expect(
+      await h.studio.draw(other, yesForRequest(other), never),
+    ).toMatchObject({ kind: "in-doubt", causeCode: "no-result" });
     expect(h.requests()).toBe(1);
   } finally {
     h.cleanup();
@@ -80,11 +138,12 @@ test("a Credentials step that breaks never passes its own words on, and a sent R
       program: "picture-program",
       credential: "openai-api-key",
     });
-    const unsent = await studio.draw(request, never);
+    const yes = yesForRequest(request);
+    const unsent = await studio.draw(request, yes, never);
     expect(unsent.kind).toBe("refused");
     expect(JSON.stringify(unsent)).not.toContain(madeUpKey);
     markSent = true;
-    const sent = await studio.draw(request, never);
+    const sent = await studio.draw(request, yes, never);
     expect(sent).toMatchObject({ kind: "in-doubt", causeCode: "no-result" });
     expect(JSON.stringify(sent)).not.toContain(madeUpKey);
   } finally {
