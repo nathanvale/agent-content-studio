@@ -1,5 +1,11 @@
 import { expect } from "bun:test";
-import { mkdirSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  lstatSync,
+  mkdirSync,
+  readdirSync,
+  writeFileSync,
+} from "node:fs";
 import { join } from "node:path";
 import { HandedInImageStudio } from "../../src/handed-in/image-studio.ts";
 import { readBytes } from "../../src/shared/read-bytes.ts";
@@ -142,4 +148,26 @@ export async function completeHandInRun(
 export async function promoteMeme(studio: MemeStudio, artifact: string) {
   const { yes } = await planPromoteMeme(studio, artifact);
   return studio.run(yes);
+}
+
+export async function makeFinalMeme(studio: MemeStudio, caption: string) {
+  const { run, yes } = await planMeme(studio, { ...madeUpConcept, caption });
+  const made = await studio.run(yes);
+  expect(made.causeCode, made.message).toBe("SUCCESS_COMPLETED");
+  const artifact = `art-${run}`;
+  const promoted = await promoteMeme(studio, artifact);
+  expect(promoted.causeCode, promoted.message).toBe("SUCCESS_COMPLETED");
+  return { run, artifact };
+}
+
+export function collectAllFiles(root: string): readonly string[] {
+  if (!existsSync(root)) return [];
+  const found: string[] = [];
+  for (const entry of readdirSync(root)) {
+    const full = join(root, entry);
+    const stat = lstatSync(full);
+    if (stat.isDirectory()) found.push(...collectAllFiles(full));
+    else if (stat.isFile()) found.push(full);
+  }
+  return found;
 }

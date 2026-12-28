@@ -42,6 +42,7 @@ type Options = {
   readonly keepPort?: KeepPort;
   readonly keepAdapter?: (stateRoot: string) => Ports["keep"];
   readonly stateFolder?: string;
+  readonly privateFolder?: string | null;
   readonly checks?: Wiring["checks"];
   readonly questions?: Wiring["questions"];
   readonly files?: Wiring["files"];
@@ -68,6 +69,7 @@ export function skeleton(options: Options = {}) {
   let minted = 0;
   const cli = studioCli({
     stateRoot,
+    privateFolder: options.privateFolder ?? null,
     workingFolder: home,
     ports: {
       signIn: { kind: "ready", port: signIn },

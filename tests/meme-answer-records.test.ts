@@ -143,6 +143,7 @@ describe("A12, 3 Concepts, --try-again and prompt-injection filename", () => {
         ...madeUpConcept,
         caption: "Third caption",
         answers: { with: "cover", original: "ok.jpg" },
+        new: true,
       }),
     );
     const refused = await studio.run([
@@ -172,6 +173,7 @@ describe("A12, 3 Concepts, --try-again and prompt-injection filename", () => {
           ...madeUpConcept,
           why: "Shorter and punchier.",
           answers: { with: kind, original: "orig.jpg" },
+          ...(kind === "topper" ? { new: true } : {}),
         }),
       );
       return path;

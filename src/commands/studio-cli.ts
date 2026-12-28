@@ -13,6 +13,8 @@ import { memeBrief } from "./meme-brief.ts";
 import { memeLook } from "./meme-look.ts";
 import { memeMake } from "./meme-make.ts";
 import { memeMakePlan } from "./meme-plan.ts";
+import { memeReaction } from "./meme-reaction.ts";
+import { memeReactionPlan } from "./meme-reaction-plan.ts";
 import { doctor } from "./doctor.ts";
 import { episodePublishPlan } from "./episode-plan.ts";
 import { episodePublish } from "./episode-publish.ts";
@@ -37,10 +39,12 @@ export function studioCli(wiring: Wiring) {
       artifactMakePlan(wiring),
       artifactPromote(state, wiring, catalogue),
       artifactPromotePlan(wiring, catalogue),
-      memeBrief(wiring),
+      memeBrief(wiring, catalogue),
       memeMake(state, wiring, catalogue),
       memeMakePlan(wiring, catalogue),
       memeLook(wiring, catalogue),
+      memeReaction(state, wiring, catalogue),
+      memeReactionPlan(wiring, catalogue),
       episodePublish(state, wiring, catalogue),
       episodePublishPlan(catalogue),
       stateReport(state, catalogue),
