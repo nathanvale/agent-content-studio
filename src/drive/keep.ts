@@ -56,6 +56,14 @@ function answerOf(
   return decodeDrive(exit, (text) => removeKeepAccount(text, account));
 }
 
+function folderProblemOf(
+  item: DriveItem | undefined,
+): "not-folder" | "in-bin" | "read-only" | undefined {
+  if (item?.folder !== true) return "not-folder";
+  if (item.trashed === true) return "in-bin";
+  return item.writeAccess === "read-only" ? "read-only" : undefined;
+}
+
 function refusedWith(cause: string, repair: string): Error {
   return new Error(`${cause}. ${repair}`);
 }
@@ -151,21 +159,6 @@ export class DriveKeep implements KeepPort {
     return item;
   }
 
-  private async bagFolder(
-    contentHash: string,
-    folder: string,
-  ): Promise<DriveItem | undefined> {
-    const found = await this.items([
-      "drive",
-      "search",
-      `name = '${contentHash}' and '${folder}' in parents and mimeType = 'application/vnd.google-apps.folder' and trashed = false`,
-      "--raw-query",
-      "--max",
-      "10",
-    ]);
-    return found.find((item) => item.folder && item.name === contentHash);
-  }
-
   private async makeFolder(name: string, parent: string): Promise<DriveItem> {
     const [made] = await this.items(
       ["drive", "mkdir", name, "--parent", parent],
@@ -196,7 +189,7 @@ export class DriveKeep implements KeepPort {
         "get",
         folder,
         "--fields",
-        "id,name,mimeType,capabilities/canAddChildren",
+        "id,name,mimeType,trashed,capabilities/canAddChildren",
         "--json",
         "--no-input",
       ]),
@@ -213,14 +206,16 @@ export class DriveKeep implements KeepPort {
             cause: parsed.cause,
             repair: parsed.repair,
           };
-        const decision = decideKeepFolder(parsed.value[0], setRepair);
-        return decision.ok
-          ? { kind: "ready" }
-          : {
-              kind: "refused",
-              cause: decision.cause,
-              repair: decision.repair,
-            };
+        const item = parsed.value[0];
+        const decision = decideKeepFolder(item, setRepair);
+        if (decision.ok) return { kind: "ready" };
+        const folderProblem = folderProblemOf(item);
+        return {
+          kind: "refused",
+          cause: decision.cause,
+          repair: decision.repair,
+          ...(folderProblem !== undefined ? { folderProblem } : {}),
+        };
       }
       case "signed-out":
         return {
@@ -233,6 +228,7 @@ export class DriveKeep implements KeepPort {
           kind: "refused",
           cause: `Drive has no folder with the keep-folder Setting's ID (${answer.cause})`,
           repair: setRepair,
+          folderProblem: "missing",
         };
       case "not-installed":
         return { kind: "refused", ...notInstalled };
@@ -289,11 +285,28 @@ export class DriveKeep implements KeepPort {
         `The Keep copy ${copy.name} has no SHA-256 content hash`,
         "Make the copy with keepCopyFor",
       );
-    const kept = await this.find(copy);
-    if (kept !== undefined) return kept;
-    const bag =
-      (await this.bagFolder(copy.contentHash, folder)) ??
-      (await this.makeFolder(copy.contentHash, folder));
+    const checked = await checkFinishedCopy(this.tools, copy);
+    let bag: { readonly id: string; readonly name: string };
+    switch (checked.kind) {
+      case "kept":
+        return {
+          name: checked.name,
+          contentHash: copy.contentHash,
+          place: checked.place,
+        };
+      case "refused":
+        throw refusedWith(checked.cause, checked.repair);
+      case "unfinished":
+        bag = checked.bag;
+        break;
+      case "absent":
+        bag = await this.makeFolder(copy.contentHash, folder);
+        break;
+      default: {
+        const unhandled: never = checked;
+        return unhandled;
+      }
+    }
     const staged = await this.tools.stage(copy.files);
     try {
       const folders = new Map<string, string>([["", bag.id]]);

@@ -21,6 +21,7 @@ type GogAnswer =
 type DriveItem = {
   readonly id: string;
   readonly name: string;
+  readonly mimeType: string | undefined;
   readonly folder: boolean;
   readonly md5: string | undefined;
   readonly sha256: string | undefined;
@@ -182,10 +183,12 @@ function itemOf(raw: unknown): DriveItem | undefined {
     (typeof sha256 !== "string" || !/^[0-9a-f]{64}$/.test(sha256))
   )
     return undefined;
+  if (mimeType !== undefined && typeof mimeType !== "string") return undefined;
   if (trashed !== undefined && typeof trashed !== "boolean") return undefined;
   return {
     id,
     name,
+    mimeType,
     folder: mimeType === folderType,
     md5,
     sha256,
@@ -247,6 +250,11 @@ export function decideKeepFolder(
     return refuse(
       "The keep-folder Setting names a Drive item that is not a folder",
       notFolderRepair,
+    );
+  if (item.trashed === true)
+    return refuse(
+      "The keep-folder Setting names a Drive folder that is in Drive's bin",
+      "Restore that folder from Drive's bin, or set the keep-folder Setting to a live Drive folder this account can write, then run this command again.",
     );
   switch (item.writeAccess) {
     case "writable":

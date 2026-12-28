@@ -27,7 +27,11 @@ export type { ArtifactRecord } from "./artifact-record.ts";
 export type Loaded<T> =
   | { readonly kind: "found"; readonly value: T }
   | { readonly kind: "missing" }
-  | { readonly kind: "unreadable"; readonly reason: string };
+  | {
+      readonly kind: "unreadable";
+      readonly reason: string;
+      readonly path?: string;
+    };
 
 type JobRecord = {
   readonly requestKey: string;
@@ -338,7 +342,14 @@ export class Catalogue {
         .toSorted()
         .map((entry) => {
           const path = join(folder, entry);
-          return this.load(path, parse, (value) => pathOf(value) === path);
+          const loaded = this.load(
+            path,
+            parse,
+            (value) => pathOf(value) === path,
+          );
+          return loaded.kind === "unreadable"
+            ? { ...loaded, path: entry }
+            : loaded;
         });
     };
     const unlisted = (folder: string, code: string) =>

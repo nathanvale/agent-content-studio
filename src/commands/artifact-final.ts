@@ -7,8 +7,8 @@ import type { KeepCopy } from "../keep/rules.ts";
 import type { KeepPort } from "../shared/ports.ts";
 import { completedFrom } from "./change-ending.ts";
 import type { ChangeEnding } from "./change-ending.ts";
-import type { CauseRefused } from "./preflight.ts";
-import type { keepFor, startStudio } from "./preflight.ts";
+import { keepReadyRefusal } from "./preflight.ts";
+import type { CauseRefused, keepFor, startStudio } from "./preflight.ts";
 
 type PromoteEffect = "job.start" | "keep.copy" | "record.final";
 
@@ -84,7 +84,13 @@ async function targetKeepFolder(
     if (existing.value.folder !== keep.keepFolder) {
       const readiness = await keep.ready(existing.value.folder);
       if (readiness.kind === "refused")
-        throw new Error(`${readiness.cause}. ${readiness.repair}`);
+        throw new Error(
+          keepReadyRefusal(
+            readiness,
+            { folder: existing.value.folder, contentHash },
+            keep.keepFolder,
+          ),
+        );
     }
     return existing.value.folder;
   }
@@ -98,7 +104,13 @@ async function targetKeepFolder(
   if (recorded.value.folder !== keep.keepFolder) {
     const readiness = await keep.ready(recorded.value.folder);
     if (readiness.kind === "refused")
-      throw new Error(`${readiness.cause}. ${readiness.repair}`);
+      throw new Error(
+        keepReadyRefusal(
+          readiness,
+          { folder: recorded.value.folder, contentHash },
+          keep.keepFolder,
+        ),
+      );
   }
   return recorded.value.folder;
 }

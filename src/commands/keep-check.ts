@@ -58,7 +58,7 @@ export function keepCheck(wiring: Wiring, catalogue: Catalogue) {
           causeCode: "SUCCESS_UNCHANGED" satisfies keyof typeof commonCauses,
         },
         {
-          message: keepCheckMessage(counts, plan),
+          message: keepCheckMessage(counts, plan, checked.rows),
           data: {
             entries,
             counts,

@@ -12,15 +12,15 @@ import type { Catalogue } from "../catalogue/catalogue.ts";
 import { keepRecordPlan } from "../keep/check-rules.ts";
 import type { KeepRecordEntry } from "../keep/check-rules.ts";
 import { causes } from "./causes.ts";
-import { causeFrom, keepEnding, unknownText } from "./change-ending.ts";
+import { causeFrom, keepEnding, stateText } from "./change-ending.ts";
 import type { NotRun } from "./change-ending.ts";
 import { keepCheckFor } from "./keep-check-for.ts";
-import { coordinationCause, endingMessage } from "./preflight.ts";
+import { coordinationCause } from "./preflight.ts";
 import {
   adapterStation,
   coordinationStations,
+  handoff,
   keepRefusedStation,
-  partialStation,
   repairAction,
   stateUnreadableStation,
   stepStation,
@@ -31,11 +31,14 @@ import type { Wiring } from "./wiring.ts";
 
 const identity = "agent-content-studio.keep-record";
 
+const freshYesRepair =
+  "Run keep check to get a fresh yesCommand, then run keep record with that --yes.";
+
 const keepRecordYesFlag = {
   name: "--yes",
   aliases: [],
   summary:
-    "Your yes: the fingerprint that keep check gave for the exact list of Keep places to save.",
+    "Your yes: the fingerprint that keep check gave for the exact list of valid copy Drive IDs to save.",
   required: true,
   repeatable: false,
   value: {
@@ -54,12 +57,34 @@ function keepRecordYesStation() {
     ...words(
       identity,
       "DOMAIN_YES_MISMATCH",
-      "The --yes fingerprint does not match the current list of found Keep places to save.",
+      "The --yes fingerprint does not match the current list of valid copy Drive IDs to save.",
       repair,
     ),
     commandIdentity: identity,
     causeCode: "DOMAIN_YES_MISMATCH",
     guidance: repairAction(repair),
+  });
+}
+
+function keepRecordPartialStation() {
+  const trigger =
+    "An earlier step is confirmed and a later step never started.";
+  return station(causes, {
+    ...words(identity, "DOMAIN_CHANGE_PARTIAL", trigger, freshYesRepair),
+    commandIdentity: identity,
+    causeCode: "DOMAIN_CHANGE_PARTIAL",
+    guidance: handoff(trigger, freshYesRepair),
+  });
+}
+
+function keepRecordUnconfirmedStation() {
+  const trigger =
+    "Saving the copy Drive IDs started and was not confirmed for every Artifact record.";
+  return station(causes, {
+    ...words(identity, "DOMAIN_CHANGE_UNCONFIRMED", trigger, freshYesRepair),
+    commandIdentity: identity,
+    causeCode: "DOMAIN_CHANGE_UNCONFIRMED",
+    guidance: handoff(trigger, freshYesRepair),
   });
 }
 
@@ -114,7 +139,7 @@ async function savePlaces(
     )
       return {
         kind: "yes-mismatch",
-        message: `Nothing was recorded: ${entry.artifact} changed or already has a saved Keep place. Run keep check to get a fresh yesCommand.`,
+        message: `Nothing was recorded: ${entry.artifact} changed or already has a saved copy Drive ID. ${freshYesRepair}`,
       };
     updates.push({
       key: parsedKey.value,
@@ -177,7 +202,7 @@ export function keepRecord(
     identity,
     route: ["keep", "record"],
     summary:
-      "Save the Drive places that keep check found into local Artifact records. Changes nothing in Drive and never replaces a saved place.",
+      "Save the Drive IDs of valid copies that keep check found into local Artifact records. Changes nothing in Drive and never replaces a saved Drive ID.",
     input: { ...emptyInput, options: [keepRecordYesFlag] },
     capabilities: { programs: true },
     effectClass: "repository-local",
@@ -188,15 +213,18 @@ export function keepRecord(
     stations: [
       successStation(
         identity,
-        "The found Keep places were saved in the local Artifact records.",
+        "The valid copy Drive IDs were saved in the local Artifact records.",
       ),
       keepRecordYesStation(),
       adapterStation(identity),
       keepRefusedStation(identity),
       stateUnreadableStation(identity),
       stepStation(identity),
-      partialStation(identity, "keep record --yes <fingerprint>"),
-      ...coordinationStations(identity, "keep record --yes <fingerprint>"),
+      keepRecordPartialStation(),
+      keepRecordUnconfirmedStation(),
+      ...coordinationStations(identity, "keep check").filter(
+        (entry) => entry.causeCode !== "DOMAIN_CHANGE_UNCONFIRMED",
+      ),
     ],
     run: async (input, context) => {
       const refuse = (
@@ -225,9 +253,8 @@ export function keepRecord(
       if (plan === null || input["--yes"] !== plan.fingerprint)
         return refuse(
           "DOMAIN_YES_MISMATCH",
-          "Nothing was recorded: --yes does not match the current list of found Keep places. Run keep check to review what would be recorded and get a fresh yesCommand.",
+          `Nothing was recorded: --yes does not match the current list of valid copy Drive IDs. ${freshYesRepair}`,
         );
-      const rerun = `keep record --yes ${plan.fingerprint}`;
       const work = keepEnding<RecordEnding>(causeFrom);
       const outcome = await state.transaction(
         context.state,
@@ -243,19 +270,19 @@ export function keepRecord(
             fingerprint: plan.fingerprint,
             artifacts: plan.entries.map((entry) => entry.artifact),
           },
+          supersedeUnresolved: true,
         },
         (transaction) =>
           work.run(() => savePlaces(transaction, catalogue, plan.entries)),
       );
-      const nothing = "No Keep places were recorded";
+      const nothing = "No copy Drive IDs were recorded";
       if (outcome.kind !== "ran") {
         const refused = coordinationCause(outcome);
         return refuse(refused.causeCode, `${nothing}. ${refused.message}`);
       }
       const proof = outcome.proof;
       const ending = work.result();
-      const changeEnding =
-        ending.kind === "threw" ? ending : ({ kind: "not-run" } as const);
+      const reasonDetail = ending.kind === "threw" ? `: ${ending.reason}` : "";
       const facts = { idempotencyKey: plan.fingerprint };
       switch (proof.transactionState) {
         case "unchanged": {
@@ -265,30 +292,34 @@ export function keepRecord(
           return refuse(refused.causeCode, refused.message);
         }
         case "partially-completed": {
-          const ended = endingMessage(outcome, changeEnding, rerun);
+          const detail = `The change stopped before its last step${reasonDetail}. ${freshYesRepair}`;
+          const statePrefix = stateText(outcome, detail);
           return context.result(
             { commandIdentity: identity, causeCode: "DOMAIN_CHANGE_PARTIAL" },
             {
-              message: ended.message,
+              message: `${statePrefix} ${detail}`.trimStart(),
               data: null,
               transaction: proof,
               ...facts,
             },
           );
         }
-        case "unknown":
+        case "unknown": {
+          const detail = `Saving copy Drive IDs is not confirmed${reasonDetail}. ${freshYesRepair}`;
+          const statePrefix = stateText(outcome, detail);
           return context.result(
             {
               commandIdentity: identity,
               causeCode: "DOMAIN_CHANGE_UNCONFIRMED",
             },
             {
-              message: `Recording Keep places ${unknownText(outcome, changeEnding, rerun)}`,
+              message: `${statePrefix} ${detail}`.trimStart(),
               data: null,
               transaction: proof,
               ...facts,
             },
           );
+        }
         case "completed":
         default:
           return context.result(
@@ -298,7 +329,7 @@ export function keepRecord(
                 "SUCCESS_COMPLETED" satisfies keyof typeof commonCauses,
             },
             {
-              message: `Saved ${String(plan.entries.length)} Keep ${plan.entries.length === 1 ? "place" : "places"} in local Artifact records.`,
+              message: `Saved ${String(plan.entries.length)} copy ${plan.entries.length === 1 ? "Drive ID" : "Drive IDs"} in local Artifact records.`,
               data: { recorded: plan.entries, fingerprint: plan.fingerprint },
               transaction: proof,
               ...facts,

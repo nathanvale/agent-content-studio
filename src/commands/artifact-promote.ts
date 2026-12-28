@@ -339,7 +339,7 @@ export function artifactPromote(
         wiring.ports.keep,
         context.programs,
         keepEffect,
-        pinned.folder,
+        { folder: pinned.folder, contentHash: inputs.contentHash },
       );
       if (!keep.ok) return refuse(keep.causeCode, keep.message);
       const start = await inputs.start();

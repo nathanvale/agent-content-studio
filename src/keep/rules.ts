@@ -23,25 +23,31 @@ export type KeepCheckTarget = {
   readonly place?: string;
 };
 
+export type KeepCheckPath = {
+  readonly path: string;
+  readonly state: "missing" | "changed" | "in-bin";
+};
+
 export type KeepCheckAnswer =
   | { readonly kind: "valid"; readonly place: string }
   | {
       readonly kind: "missing";
       readonly place: string | null;
-      readonly paths: readonly string[];
+      readonly paths: readonly KeepCheckPath[];
     }
   | {
       readonly kind: "changed";
       readonly place: string;
-      readonly paths: readonly string[];
+      readonly paths: readonly KeepCheckPath[];
     }
   | {
       readonly kind: "in-bin";
       readonly place: string;
-      readonly paths: readonly string[];
+      readonly paths: readonly KeepCheckPath[];
     }
   | {
       readonly kind: "not-checked";
+      readonly scope: "keep" | "copy";
       readonly place: string | null;
       readonly cause: string;
       readonly repair: string;

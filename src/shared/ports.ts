@@ -200,12 +200,15 @@ type KeepCapabilities = {
   readonly bagIt: boolean;
 };
 
+type KeepFolderProblem = "missing" | "not-folder" | "read-only" | "in-bin";
+
 type KeepReadiness =
   | { readonly kind: "ready" }
   | {
       readonly kind: "refused";
       readonly cause: string;
       readonly repair: string;
+      readonly folderProblem?: KeepFolderProblem;
     };
 
 export interface KeepPort {

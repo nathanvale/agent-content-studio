@@ -1,4 +1,5 @@
 import type { ProgramsCapability } from "agent-cli-kernel";
+import { ArtifactKey } from "../artifact/rules.ts";
 import type { ArtifactRecord } from "../catalogue/artifact-record.ts";
 import type { Catalogue } from "../catalogue/catalogue.ts";
 import type { KeepCheckRow } from "../keep/check-rules.ts";
@@ -115,7 +116,7 @@ async function checkOneArtifact(
     return {
       row: rowFromAnswer(record, answer),
       driveTried: true,
-      driveAnswered: answer.kind !== "not-checked",
+      driveAnswered: answer.kind !== "not-checked" || answer.scope === "copy",
     };
   } catch (error) {
     return {
@@ -135,15 +136,29 @@ async function checkOneArtifact(
   }
 }
 
-function unreadableRow(reason: string): KeepCheckRow {
+function unreadableRow(reason: string, entryPath?: string): KeepCheckRow {
+  let artifact: string | null = null;
+  let cause = reason;
+  if (
+    entryPath !== undefined &&
+    !entryPath.includes("/") &&
+    !entryPath.includes("\\") &&
+    entryPath.endsWith(".json")
+  ) {
+    const parsed = ArtifactKey.parse(entryPath.slice(0, -".json".length));
+    if (parsed.ok) artifact = parsed.value.text;
+    else cause = `${reason} (filename ${entryPath} is not an Artifact key)`;
+  } else if (entryPath !== undefined) {
+    cause = `${reason} (filename ${entryPath} is not an Artifact key)`;
+  }
   return {
-    artifact: reason,
+    artifact,
     state: "not-checked",
     paths: [],
     place: null,
     savedPlace: null,
     contentHash: null,
-    cause: reason,
+    cause,
     repair:
       "Repair the unreadable Artifact record in user state, then run keep check again.",
   };
@@ -186,7 +201,7 @@ export async function keepCheckFor(
     null;
   for (const item of listed.artifacts) {
     if (item.kind === "unreadable") {
-      rows.push(unreadableRow(item.reason));
+      rows.push(unreadableRow(item.reason, item.path));
       continue;
     }
     if (item.kind !== "found" || item.value.stage !== "final") continue;

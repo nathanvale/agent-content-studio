@@ -14,19 +14,27 @@ export type DriveRead = {
   gog(args: readonly string[]): Promise<GogExit>;
 };
 
+type NotCheckedScope = "keep" | "copy";
+
 type ReadOutcome =
   | { readonly ok: true; readonly json: unknown }
   | { readonly ok: false; readonly missing: true; readonly cause: string }
   | {
       readonly ok: false;
       readonly missing: false;
+      readonly scope: NotCheckedScope;
       readonly cause: string;
       readonly repair: string;
     };
 
 type ListOutcome =
   | { readonly ok: true; readonly items: readonly DriveItem[] }
-  | { readonly ok: false; readonly cause: string; readonly repair: string };
+  | {
+      readonly ok: false;
+      readonly scope: NotCheckedScope;
+      readonly cause: string;
+      readonly repair: string;
+    };
 
 export type DriveFolderEntries = {
   readonly live: readonly DriveItem[];
@@ -36,10 +44,11 @@ export type DriveFolderEntries = {
 type FolderLookup =
   | { readonly kind: "found"; readonly bag: DriveItem }
   | { readonly kind: "missing"; readonly place: string | null }
-  | { readonly kind: "in-bin"; readonly place: string }
+  | { readonly kind: "in-bin"; readonly places: readonly string[] }
   | { readonly kind: "changed"; readonly place: string }
   | {
       readonly kind: "not-checked";
+      readonly scope: NotCheckedScope;
       readonly place: string | null;
       readonly cause: string;
       readonly repair: string;
@@ -93,6 +102,7 @@ async function driveRead(
     return {
       ok: false,
       missing: false,
+      scope: "keep",
       cause: reader.account.cause,
       repair: withAccountRepair(reader.account.repair),
     };
@@ -110,6 +120,7 @@ async function driveRead(
       return {
         ok: false,
         missing: false,
+        scope: "keep",
         cause: `gog is not signed in to Drive (${answer.cause})`,
         repair: signInRepair(answer.reason),
       };
@@ -117,15 +128,17 @@ async function driveRead(
       return {
         ok: false,
         missing: false,
+        scope: "keep",
         cause: `Drive rate limited the Keep Port (${answer.cause})`,
         repair: "Wait a minute, then run this command again.",
       };
     case "not-installed":
-      return { ok: false, missing: false, ...notInstalled };
+      return { ok: false, missing: false, scope: "keep", ...notInstalled };
     case "not-started":
       return {
         ok: false,
         missing: false,
+        scope: "keep",
         cause: `gog did not start (${answer.cause})`,
         repair: `${notStartedRepair}.`,
       };
@@ -133,6 +146,7 @@ async function driveRead(
       return {
         ok: false,
         missing: false,
+        scope: "keep",
         cause: `The Keep Port cannot reach Drive (${answer.cause})`,
         repair:
           "Check your network connection and that gog works from a terminal, then run this command again.",
@@ -160,17 +174,29 @@ async function searchDrive(
     return read.missing
       ? {
           ok: false,
+          scope: "copy",
           cause: `Drive has no item that the Keep Port asked for (${read.cause})`,
           repair: "Run this command again once Drive is available.",
         }
-      : { ok: false, cause: read.cause, repair: read.repair };
+      : {
+          ok: false,
+          scope: read.scope,
+          cause: read.cause,
+          repair: read.repair,
+        };
   }
   const parsed = parseDriveList(read.json, searchLimit);
   if (!parsed.ok)
-    return { ok: false, cause: parsed.cause, repair: parsed.repair };
+    return {
+      ok: false,
+      scope: "copy",
+      cause: parsed.cause,
+      repair: parsed.repair,
+    };
   if (parsed.value.incomplete)
     return {
       ok: false,
+      scope: "copy",
       cause: `Drive returned at least ${String(searchLimit)} items for a search, so the list may be incomplete`,
       repair: incompleteRepair,
     };
@@ -184,7 +210,12 @@ export async function readDriveItem(
 ): Promise<
   | { readonly kind: "found"; readonly item: DriveItem }
   | { readonly kind: "missing" }
-  | { readonly kind: "error"; readonly cause: string; readonly repair: string }
+  | {
+      readonly kind: "error";
+      readonly scope: NotCheckedScope;
+      readonly cause: string;
+      readonly repair: string;
+    }
 > {
   const read = await driveRead(reader, [
     "drive",
@@ -196,10 +227,20 @@ export async function readDriveItem(
   if (!read.ok)
     return read.missing
       ? { kind: "missing" }
-      : { kind: "error", cause: read.cause, repair: read.repair };
+      : {
+          kind: "error",
+          scope: read.scope,
+          cause: read.cause,
+          repair: read.repair,
+        };
   const parsed = parseDrive(read.json);
   if (!parsed.ok)
-    return { kind: "error", cause: parsed.cause, repair: parsed.repair };
+    return {
+      kind: "error",
+      scope: "copy",
+      cause: parsed.cause,
+      repair: parsed.repair,
+    };
   const [item] = parsed.value;
   return item === undefined ? { kind: "missing" } : { kind: "found", item };
 }
@@ -209,7 +250,12 @@ export async function listFolderEntries(
   parent: string,
 ): Promise<
   | { readonly ok: true; readonly children: DriveFolderEntries }
-  | { readonly ok: false; readonly cause: string; readonly repair: string }
+  | {
+      readonly ok: false;
+      readonly scope: NotCheckedScope;
+      readonly cause: string;
+      readonly repair: string;
+    }
 > {
   const live = await searchDrive(
     reader,
@@ -224,30 +270,44 @@ export async function listFolderEntries(
   return { ok: true, children: { live: live.items, binned: binned.items } };
 }
 
+async function findBySavedPlace(
+  reader: DriveRead,
+  savedPlace: string,
+): Promise<FolderLookup> {
+  const got = await readDriveItem(
+    reader,
+    savedPlace,
+    "id,name,mimeType,trashed",
+  );
+  if (got.kind === "missing") return { kind: "missing", place: savedPlace };
+  if (got.kind === "error")
+    return {
+      kind: "not-checked",
+      scope: got.scope,
+      place: savedPlace,
+      cause: got.cause,
+      repair: got.repair,
+    };
+  if (got.item.mimeType === undefined)
+    return {
+      kind: "not-checked",
+      scope: "copy",
+      place: savedPlace,
+      cause: `Drive gave no mimeType for saved folder ${savedPlace}`,
+      repair: "Inspect the Drive item by hand, then run keep check again.",
+    };
+  if (!got.item.folder) return { kind: "changed", place: savedPlace };
+  if (got.item.trashed === true)
+    return { kind: "in-bin", places: [got.item.id] };
+  return { kind: "found", bag: got.item };
+}
+
 export async function findCopyFolder(
   reader: DriveRead,
   contentHash: string,
   savedPlace?: string,
 ): Promise<FolderLookup> {
-  if (savedPlace !== undefined) {
-    const got = await readDriveItem(
-      reader,
-      savedPlace,
-      "id,name,mimeType,trashed",
-    );
-    if (got.kind === "missing") return { kind: "missing", place: savedPlace };
-    if (got.kind === "error")
-      return {
-        kind: "not-checked",
-        place: savedPlace,
-        cause: got.cause,
-        repair: got.repair,
-      };
-    if (!got.item.folder) return { kind: "changed", place: savedPlace };
-    if (got.item.trashed === true)
-      return { kind: "in-bin", place: got.item.id };
-    return { kind: "found", bag: got.item };
-  }
+  if (savedPlace !== undefined) return findBySavedPlace(reader, savedPlace);
   const live = await searchDrive(
     reader,
     `name = '${contentHash}' and mimeType = 'application/vnd.google-apps.folder' and trashed = false`,
@@ -255,6 +315,7 @@ export async function findCopyFolder(
   if (!live.ok)
     return {
       kind: "not-checked",
+      scope: live.scope,
       place: null,
       cause: live.cause,
       repair: live.repair,
@@ -265,6 +326,7 @@ export async function findCopyFolder(
   if (liveBags.length > 1)
     return {
       kind: "not-checked",
+      scope: "copy",
       place: null,
       cause: `Found ${String(liveBags.length)} live Keep copies named ${contentHash} in Drive`,
       repair:
@@ -278,14 +340,15 @@ export async function findCopyFolder(
   if (!binned.ok)
     return {
       kind: "not-checked",
+      scope: binned.scope,
       place: null,
       cause: binned.cause,
       repair: binned.repair,
     };
-  const binnedBag = binned.items.find(
+  const binnedBags = binned.items.filter(
     (item) => item.folder && item.name === contentHash,
   );
-  return binnedBag !== undefined
-    ? { kind: "in-bin", place: binnedBag.id }
+  return binnedBags.length > 0
+    ? { kind: "in-bin", places: binnedBags.map((item) => item.id) }
     : { kind: "missing", place: null };
 }

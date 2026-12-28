@@ -1,4 +1,5 @@
 import { sha256Of } from "./rules.ts";
+import type { KeepCheckPath } from "./rules.ts";
 
 type KeepCheckState =
   | "valid"
@@ -8,9 +9,9 @@ type KeepCheckState =
   | "not-checked";
 
 export type KeepCheckRow = {
-  readonly artifact: string;
+  readonly artifact: string | null;
   readonly state: KeepCheckState;
-  readonly paths: readonly string[];
+  readonly paths: readonly KeepCheckPath[];
   readonly place: string | null;
   readonly savedPlace: string | null;
   readonly contentHash: string | null;
@@ -47,6 +48,8 @@ export function keepRecordPlan(
   const entries: KeepRecordEntry[] = [];
   for (const row of rows) {
     if (
+      row.state === "valid" &&
+      row.artifact !== null &&
       row.savedPlace === null &&
       row.place !== null &&
       row.contentHash !== null
@@ -110,22 +113,36 @@ export function keepCheckCounts(
 
 const lostNote = "A check cannot bring a lost file back.";
 
-export function keepCheckMessage(
-  counts: KeepCheckCounts,
+function recordNotesFor(
   plan: KeepRecordPlan | null,
+  rows: readonly KeepCheckRow[],
 ): string {
+  const unoffered = rows.filter(
+    (row) =>
+      row.state !== "valid" &&
+      row.savedPlace === null &&
+      row.place !== null &&
+      row.contentHash !== null,
+  ).length;
   const recordNote =
     plan === null
       ? ""
-      : ` ${String(plan.entries.length)} found ${plan.entries.length === 1 ? "copy has" : "copies have"} no saved place; run ${plan.yesCommand.join(" ")} to save ${plan.entries.length === 1 ? "it" : "them"}.`;
+      : ` ${String(plan.entries.length)} valid ${plan.entries.length === 1 ? "copy has" : "copies have"} no saved Drive ID; run ${plan.yesCommand.join(" ")} to save ${plan.entries.length === 1 ? "it" : "them"}.`;
+  const unofferedNote =
+    unoffered === 0
+      ? ""
+      : ` ${String(unoffered)} other found ${unoffered === 1 ? "copy has" : "copies have"} no saved Drive ID and ${unoffered === 1 ? "was" : "were"} not valid, so ${unoffered === 1 ? "it was" : "they were"} not offered for saving.`;
+  return `${recordNote}${unofferedNote}`;
+}
+
+export function keepCheckMessage(
+  counts: KeepCheckCounts,
+  plan: KeepRecordPlan | null,
+  rows: readonly KeepCheckRow[] = [],
+): string {
   if (counts.total === 0) return `Checked 0 final Artifacts. ${lostNote}`;
-  if (
-    counts.valid === counts.total &&
-    counts.notChecked === 0 &&
-    counts.missing === 0 &&
-    counts.changed === 0 &&
-    counts.inBin === 0
-  )
-    return `All ${String(counts.total)} final ${counts.total === 1 ? "Artifact is" : "Artifacts are"} valid. ${lostNote}${recordNote}`;
-  return `Checked ${String(counts.total)} final ${counts.total === 1 ? "Artifact" : "Artifacts"}: ${String(counts.valid)} valid, ${String(counts.missing)} missing, ${String(counts.changed)} changed, ${String(counts.inBin)} in bin, ${String(counts.notChecked)} not checked. ${lostNote}${recordNote}`;
+  const notes = recordNotesFor(plan, rows);
+  if (counts.valid === counts.total)
+    return `All ${String(counts.total)} final ${counts.total === 1 ? "Artifact is" : "Artifacts are"} valid. ${lostNote}${notes}`;
+  return `Checked ${String(counts.total)} final ${counts.total === 1 ? "Artifact" : "Artifacts"}: ${String(counts.valid)} valid, ${String(counts.missing)} missing, ${String(counts.changed)} changed, ${String(counts.inBin)} in bin, ${String(counts.notChecked)} not checked. ${lostNote}${notes}`;
 }
