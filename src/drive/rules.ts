@@ -233,12 +233,22 @@ export function parseDriveList(
 }> {
   const parsed = parseDrive(raw);
   if (!parsed.ok) return parsed;
+  if (parsed.value.some((item) => item.mimeType === undefined))
+    return refuse("gog listed a Drive item without a mimeType", shapeRepair);
   const hasMore = fieldOf(raw, "has_more");
   const nextPage = fieldOf(raw, "nextPageToken");
+  if (
+    !(hasMore === undefined || typeof hasMore === "boolean") ||
+    !(nextPage === undefined || typeof nextPage === "string")
+  )
+    return refuse(
+      "gog answered a Drive search with a has_more that is not true or false, or a nextPageToken that is not text",
+      shapeRepair,
+    );
   const incomplete =
     parsed.value.length >= limit ||
     hasMore === true ||
-    (typeof nextPage === "string" && nextPage !== "");
+    (nextPage !== undefined && nextPage !== "");
   return { ok: true, value: { items: parsed.value, incomplete } };
 }
 

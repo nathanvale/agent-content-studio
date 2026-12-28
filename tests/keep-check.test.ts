@@ -293,7 +293,7 @@ describe("DriveKeep.check promises B1 through B6", () => {
     const limitAnswer = await keep.check(targetOf(copy, kept.place));
     expect(limitAnswer.kind).toBe("not-checked");
     if (limitAnswer.kind === "not-checked")
-      expect(limitAnswer.cause).toContain("100");
+      expect(limitAnswer.cause).toContain("did not return the whole list");
   });
 });
 

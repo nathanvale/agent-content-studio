@@ -62,7 +62,7 @@ export const notInstalled = {
   repair: `Install gog. If gog auth list does not name your Google account, sign it in with gog auth add <your Google account> ${signInFlags.join(" ")}. Then run this command again.`,
 };
 const incompleteRepair =
-  "Inspect the Drive folder by hand because it reached the 100-item search limit, then run keep check again.";
+  "Look at the copy's folder in Drive by hand, then run keep check again.";
 
 export function withAccountRepair(repair: string): string {
   return `${repair} gog auth list names the accounts gog has signed in; sign in one that is not there yet with gog auth add <account> ${signInFlags.join(" ")}.`;
@@ -197,7 +197,8 @@ async function searchDrive(
     return {
       ok: false,
       scope: "copy",
-      cause: `Drive returned at least ${String(searchLimit)} items for a search, so the list may be incomplete`,
+      cause:
+        "Drive did not return the whole list for a search, so an item may be missing from it",
       repair: incompleteRepair,
     };
   return { ok: true, items: parsed.value.items };
@@ -330,7 +331,7 @@ export async function findCopyFolder(
       place: null,
       cause: `Found ${String(liveBags.length)} live Keep copies named ${contentHash} in Drive`,
       repair:
-        "Keep one valid copy in Drive, move or remove the extra copies by hand, then run keep check again.",
+        "Keep one valid copy in Drive, rename or remove the extra copies by hand, then run keep check again.",
     };
   if (liveBags[0] !== undefined) return { kind: "found", bag: liveBags[0] };
   const binned = await searchDrive(
