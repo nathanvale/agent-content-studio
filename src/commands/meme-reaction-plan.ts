@@ -22,15 +22,12 @@ import { memeRunFrom, runArgument } from "./meme-flags.ts";
 import {
   memeRunStation,
   reactionFolderStation,
+  reactionNotFinalStation,
   reactionRefusedStation,
   runUnknownStation,
 } from "./meme-stations.ts";
 import type { CauseRefused } from "./preflight.ts";
-import {
-  notFinalStation,
-  stateUnreadableStation,
-  unchangedStation,
-} from "./stations.ts";
+import { stateUnreadableStation, unchangedStation } from "./stations.ts";
 import type { Wiring } from "./wiring.ts";
 
 const planIdentity = "agent-content-studio.meme-reaction-plan";
@@ -399,7 +396,7 @@ export function memeReactionPlan(wiring: Wiring, catalogue: Catalogue) {
       reactionRefusedStation(planIdentity),
       memeRunStation(planIdentity),
       runUnknownStation(planIdentity),
-      notFinalStation(planIdentity),
+      reactionNotFinalStation(planIdentity),
       stateUnreadableStation(planIdentity),
       reactionFolderStation(planIdentity),
     ],

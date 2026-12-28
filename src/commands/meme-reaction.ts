@@ -26,13 +26,13 @@ import type { ReactionPlanCause } from "./meme-reaction-plan.ts";
 import {
   memeRunStation,
   reactionFolderStation,
+  reactionNotFinalStation,
   reactionRefusedStation,
   runUnknownStation,
 } from "./meme-stations.ts";
 import { coordinationCause } from "./preflight.ts";
 import {
   coordinationStations,
-  notFinalStation,
   repairAction,
   stateUnreadableStation,
   stepStation,
@@ -106,10 +106,7 @@ type ReactionWriteEnding =
   | { readonly kind: "threw"; readonly reason: string }
   | {
       readonly kind: "refused";
-      readonly causeCode:
-        | "DOMAIN_REACTION_FOLDER"
-        | "DOMAIN_YES_MISMATCH"
-        | "DOMAIN_STATE_UNREADABLE";
+      readonly causeCode: ReactionPlanCause | "DOMAIN_YES_MISMATCH";
       readonly message: string;
     }
   | { readonly kind: "saved" };
@@ -141,7 +138,7 @@ export function memeReaction(
       reactionRefusedStation(writeIdentity),
       memeRunStation(writeIdentity),
       runUnknownStation(writeIdentity),
-      notFinalStation(writeIdentity),
+      reactionNotFinalStation(writeIdentity),
       stateUnreadableStation(writeIdentity),
       reactionFolderStation(writeIdentity),
       reactionYesStation(writeIdentity),
@@ -189,7 +186,7 @@ export function memeReaction(
             if (!freshArtifact.ok)
               return {
                 kind: "refused",
-                causeCode: "DOMAIN_STATE_UNREADABLE",
+                causeCode: freshArtifact.causeCode,
                 message: freshArtifact.message,
               };
             const freshRead = readReactionSlot({

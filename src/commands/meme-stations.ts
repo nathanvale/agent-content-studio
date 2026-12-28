@@ -305,6 +305,22 @@ export function reactionFolderStation<const I extends string>(identity: I) {
   });
 }
 
+export function reactionNotFinalStation<const I extends string>(identity: I) {
+  const repair =
+    "Approve the meme with artifact promote plan and the yesCommand it shows, then run meme reaction plan again.";
+  return station(causes, {
+    ...words(
+      identity,
+      "DOMAIN_ARTIFACT_NOT_FINAL",
+      "The meme is still a Preview, and a Reaction is recorded only for a final meme.",
+      repair,
+    ),
+    commandIdentity: identity,
+    causeCode: "DOMAIN_ARTIFACT_NOT_FINAL",
+    guidance: repairAction(repair),
+  });
+}
+
 export function reactionRefusedStation<const I extends string>(identity: I) {
   const repair =
     "Pass either --from <sender|recipient> --as <loved|liked|fell-flat> [--words <text>] or --running-gag <on|off> for a final meme image.";
