@@ -11,27 +11,12 @@ import {
 import { join } from "node:path";
 import {
   fieldIn,
-  madeUpConcept,
-  planMeme,
-  promoteMeme,
+  makeFinalMeme,
   stringListIn,
   textIn,
 } from "./support/meme.ts";
 import { skeleton } from "./support/skeleton.ts";
 import { testFolder } from "./support/test-folder.ts";
-
-async function makeFinalMeme(
-  studio: ReturnType<typeof skeleton>,
-  caption: string,
-) {
-  const { run, yes } = await planMeme(studio, { ...madeUpConcept, caption });
-  const made = await studio.run(yes);
-  expect(made.causeCode, made.message).toBe("SUCCESS_COMPLETED");
-  const artifact = `art-${run}`;
-  const promoted = await promoteMeme(studio, artifact);
-  expect(promoted.causeCode, promoted.message).toBe("SUCCESS_COMPLETED");
-  return { run, artifact };
-}
 
 describe("meme reaction private folder safety", () => {
   test("A1: null, missing, and unreadable private folder give three distinct answers in reaction commands and brief", async () => {

@@ -1,40 +1,16 @@
 import { describe, expect, test } from "bun:test";
-import { existsSync, lstatSync, readdirSync, readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import {
+  collectAllFiles,
   fieldIn,
   madeUpConcept,
+  makeFinalMeme,
   planMeme,
-  promoteMeme,
   stringListIn,
 } from "./support/meme.ts";
 import { makePreview, skeleton } from "./support/skeleton.ts";
 import { testFolder } from "./support/test-folder.ts";
-
-function collectAllFiles(root: string): readonly string[] {
-  if (!existsSync(root)) return [];
-  const found: string[] = [];
-  for (const entry of readdirSync(root)) {
-    const full = join(root, entry);
-    const stat = lstatSync(full);
-    if (stat.isDirectory()) found.push(...collectAllFiles(full));
-    else if (stat.isFile()) found.push(full);
-  }
-  return found;
-}
-
-async function makeFinalMeme(
-  studio: ReturnType<typeof skeleton>,
-  caption: string,
-) {
-  const { run, yes } = await planMeme(studio, { ...madeUpConcept, caption });
-  const made = await studio.run(yes);
-  expect(made.causeCode, made.message).toBe("SUCCESS_COMPLETED");
-  const artifact = `art-${run}`;
-  const promoted = await promoteMeme(studio, artifact);
-  expect(promoted.causeCode, promoted.message).toBe("SUCCESS_COMPLETED");
-  return { run, artifact };
-}
 
 describe("meme reaction commands, concurrency, and privacy", () => {
   test("B1 and B2: wrong yes or stale yes after recorded value changed is refused and writes nothing", async () => {

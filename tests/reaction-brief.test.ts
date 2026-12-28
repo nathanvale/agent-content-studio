@@ -366,7 +366,7 @@ describe("meme brief reactions reporting", () => {
       `${itemAt(memes, 0).artifact}.sender.json`,
     );
     expect(JSON.stringify(unreadable)).toContain("art-run-broken-1.json");
-    expect(afterBrief.message).toContain("leaving out");
+    expect(afterBrief.message).toContain("counts leave out");
   });
 
   test("generated model test (seed=20261228): random sequences of reactions and running gags match independent model", async () => {

@@ -1,13 +1,8 @@
 import { describe, expect, test } from "bun:test";
-import {
-  existsSync,
-  lstatSync,
-  readdirSync,
-  readFileSync,
-  writeFileSync,
-} from "node:fs";
+import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import {
+  collectAllFiles,
   fieldIn,
   listIn,
   madeUpConcept,
@@ -27,18 +22,6 @@ function writeNamed(
   const path = join(studio.home, name);
   writeFileSync(path, JSON.stringify(concept));
   return path;
-}
-
-function collectFiles(root: string): readonly string[] {
-  if (!existsSync(root)) return [];
-  const found: string[] = [];
-  for (const entry of readdirSync(root)) {
-    const full = join(root, entry);
-    const stat = lstatSync(full);
-    if (stat.isDirectory()) found.push(...collectFiles(full));
-    else if (stat.isFile()) found.push(full);
-  }
-  return found;
 }
 
 describe("Concept new label and image Studio isolation", () => {
@@ -138,6 +121,7 @@ describe("Concept new label and image Studio isolation", () => {
     expect(newPlan.run).toBe(plainPlan.run);
     expect(newPlan.fingerprint).toBe(plainPlan.fingerprint);
     expect(fieldIn(newPlan.plan.data, "new")).toBe(true);
+    expect(newPlan.plan.message).toContain("labelled new");
 
     const studioDup = skeleton();
     const plainPath = writeNamed(studioDup, "plain.json", madeUpConcept);
@@ -207,7 +191,7 @@ describe("Concept new label and image Studio isolation", () => {
     const lastCall = studio.fakes.imageStudio.calls.at(-1);
     expect(JSON.stringify(lastCall)).not.toContain(distinctiveWords);
 
-    for (const file of collectFiles(studio.stateRoot)) {
+    for (const file of collectAllFiles(studio.stateRoot)) {
       expect(readFileSync(file, "latin1"), file).not.toContain(
         distinctiveWords,
       );
