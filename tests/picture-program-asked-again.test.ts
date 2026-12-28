@@ -8,6 +8,7 @@ import {
 } from "node:fs";
 import { join } from "node:path";
 import { PictureProgramStudio } from "../src/image-studio/image-studio.ts";
+import { sha256Of } from "../src/keep/rules.ts";
 import {
   madeUpKey,
   never,
@@ -42,6 +43,21 @@ const damages: readonly [string, (runFolder: string) => void][] = [
         join(at, "..", "run-its-neighbour", "result.json"),
         join(at, "result.json"),
       ),
+  ],
+  [
+    "its result is tied to another Run's request",
+    (at) => {
+      const theirs = readFileSync(
+        join(at, "..", "run-its-neighbour", "request.json"),
+      );
+      const ours = readFileSync(join(at, "request.json"));
+      const result = readFileSync(join(at, "result.json"), "utf8");
+      writeFileSync(join(at, "request.json"), theirs);
+      writeFileSync(
+        join(at, "result.json"),
+        result.replace(sha256Of(ours), sha256Of(theirs)),
+      );
+    },
   ],
   [
     "its result is gone and its request is damaged",
