@@ -255,15 +255,18 @@ export function keepRecord(
           "DOMAIN_YES_MISMATCH",
           `Nothing was recorded: --yes does not match the current list of valid copy Drive IDs. ${freshYesRepair}`,
         );
+      const checkedArtifacts = checked.rows.flatMap((row) =>
+        row.artifact === null ? [] : [row.artifact],
+      );
       const work = keepEnding<RecordEnding>(causeFrom);
       const outcome = await state.transaction(
         context.state,
         {
           command: identity,
           scope: {
-            resources: plan.entries.map((entry) => ({
+            resources: checkedArtifacts.map((key) => ({
               resource: "artifact",
-              key: entry.artifact,
+              key,
             })),
           },
           facts: {
