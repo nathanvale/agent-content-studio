@@ -183,6 +183,26 @@ describe("DriveKeep.check promises B1 through B6", () => {
       place: kept.place,
       paths: [],
     });
+    if (bag !== undefined) bag.trashed = false;
+    const dataFolder = entryByName(drive, "data");
+    if (dataFolder !== undefined) dataFolder.trashed = true;
+    expect(await driveKeep(drive).check(targetOf(copy, kept.place))).toEqual({
+      kind: "in-bin",
+      place: kept.place,
+      paths: ["data/audio.m4a", "data/provenance.json", "data/source.md"],
+    });
+    if (dataFolder !== undefined) drive.entries.delete(dataFolder.id);
+    expect(await driveKeep(drive).check(targetOf(copy, kept.place))).toEqual({
+      kind: "missing",
+      place: kept.place,
+      paths: ["data/audio.m4a", "data/provenance.json", "data/source.md"],
+    });
+    if (bag !== undefined) bag.trashed = true;
+    const manifest = entryByName(drive, "manifest-sha256.txt");
+    if (manifest !== undefined) manifest.trashed = true;
+    expect(await refusalOf(driveKeep(drive).find(copy))).toMatch(
+      /in Drive's bin/,
+    );
   });
 
   test("B5: a copy moved elsewhere in Drive is found both with and without a saved ID; multiple live matches are not checked", async () => {

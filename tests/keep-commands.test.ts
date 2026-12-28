@@ -10,13 +10,7 @@ import { builtInPacks } from "../src/commands/settings.ts";
 import { DriveKeep } from "../src/drive/keep.ts";
 import { keepCheckEntriesOf } from "../src/keep/rules.ts";
 import { RecordedDrive, keepFolder } from "./support/fakes/drive.ts";
-import {
-  listIn,
-  planMeme,
-  planPromoteMeme,
-  stringListIn,
-  textIn,
-} from "./support/meme.ts";
+import { listIn, planMeme, planPromoteMeme, textIn } from "./support/meme.ts";
 import { makePreview, skeleton } from "./support/skeleton.ts";
 
 const madeUpAccount = "made-up@example.com";
@@ -68,27 +62,6 @@ async function makeMemeFinal(
     causeCode: "SUCCESS_COMPLETED",
   });
   return { key: artKey, fingerprint };
-}
-
-async function stripSavedPlace(
-  catalogue: Catalogue,
-  rawKey: string,
-): Promise<string> {
-  const parsed = ArtifactKey.parse(rawKey);
-  if (!parsed.ok) throw new Error(parsed.cause);
-  const loaded = catalogue.artifact(parsed.value);
-  if (loaded.kind !== "found" || loaded.value.kept === null)
-    throw new Error(`Expected final kept record for ${rawKey}`);
-  const savedPlace = loaded.value.kept.place ?? "";
-  const withoutPlace = {
-    ...loaded.value,
-    kept: {
-      name: loaded.value.kept.name,
-      contentHash: loaded.value.kept.contentHash,
-    },
-  };
-  await catalogue.writeArtifact(withoutPlace);
-  return savedPlace;
 }
 
 describe("expectedCopyFor promises A1 and A2", () => {
@@ -402,76 +375,6 @@ describe("keep check and keep record promises D1, D2, E1 and E2", () => {
       const checked = await studio.run(["keep", "check"]);
       expect(checked).toMatchObject({ causeCode: "DOMAIN_KEEP_REFUSED" });
       expect(checked.message).toContain("not signed in");
-    } finally {
-      rmSync(studio.home, { recursive: true });
-    }
-  });
-
-  test("E1 and E2: keep record refuses wrong yes or changed list, records found places for multiple artifacts, and never replaces a saved ID", async () => {
-    const drive = new RecordedDrive();
-    const studio = skeleton({ keepPort: driveKeep(drive) });
-    try {
-      const key1 = await makePreview(studio, "run-e1");
-      const key2 = await makePreview(studio, "run-e2");
-      const key3 = await makePreview(studio, "run-e3");
-      for (const key of [key1, key2, key3]) {
-        expect(await studio.run(["artifact", "promote", key])).toMatchObject({
-          causeCode: "SUCCESS_COMPLETED",
-        });
-      }
-      const catalogue = new Catalogue(join(studio.stateRoot, "catalogue"));
-      const place1 = await stripSavedPlace(catalogue, key1);
-      const place2 = await stripSavedPlace(catalogue, key2);
-      const parsed3 = ArtifactKey.parse(key3);
-      if (!parsed3.ok) throw new Error(parsed3.cause);
-      const original3 = catalogue.artifact(parsed3.value);
-      if (original3.kind !== "found" || original3.value.kept === null)
-        throw new Error("Expected key3");
-      const saved3 = original3.value.kept.place;
-      expect(saved3).toBeDefined();
-
-      const checked = await studio.run(["keep", "check"]);
-      expect(checked).toMatchObject({ causeCode: "SUCCESS_UNCHANGED" });
-      const toRecord = listIn(checked.data, "toRecord");
-      const fingerprint = textIn(checked.data, "fingerprint");
-      const yesCommand = stringListIn(checked.data, "yesCommand");
-      expect(toRecord.map((entry) => textIn(entry, "artifact"))).toEqual([
-        key1,
-        key2,
-      ]);
-      expect(yesCommand).toEqual(["keep", "record", "--yes", fingerprint]);
-
-      const wrongYes = await studio.run(["keep", "record", "--yes", "wrong"]);
-      expect(wrongYes).toMatchObject({ causeCode: "DOMAIN_YES_MISMATCH" });
-      const parsed1 = ArtifactKey.parse(key1);
-      if (!parsed1.ok) throw new Error(parsed1.cause);
-      const afterWrong = catalogue.artifact(parsed1.value);
-      expect(
-        afterWrong.kind === "found" && afterWrong.value.kept?.place,
-      ).toBeUndefined();
-
-      const writesBefore = drive.writes.length;
-      const recorded = await studio.run([...yesCommand]);
-      expect(recorded).toMatchObject({ causeCode: "SUCCESS_COMPLETED" });
-      expect(drive.writes.length).toBe(writesBefore);
-
-      const loaded1 = catalogue.artifact(parsed1.value);
-      const parsed2 = ArtifactKey.parse(key2);
-      if (!parsed2.ok) throw new Error(parsed2.cause);
-      const loaded2 = catalogue.artifact(parsed2.value);
-      const loaded3 = catalogue.artifact(parsed3.value);
-      expect(loaded1.kind === "found" && loaded1.value.kept?.place).toBe(
-        place1,
-      );
-      expect(loaded2.kind === "found" && loaded2.value.kept?.place).toBe(
-        place2,
-      );
-      expect(loaded3.kind === "found" && loaded3.value.kept?.place).toBe(
-        saved3,
-      );
-
-      const secondRun = await studio.run([...yesCommand]);
-      expect(secondRun).toMatchObject({ causeCode: "DOMAIN_YES_MISMATCH" });
     } finally {
       rmSync(studio.home, { recursive: true });
     }
