@@ -219,6 +219,7 @@ describe("picture program generated property test", () => {
 
   test("damaging, removing or swapping staged Run files sends at most one request, none on failed checks, and never says unsent after sent (seed 20261228)", async () => {
     const seed = 20261228;
+    process.stdout.write(`picture-program-rules seed=${String(seed)}\n`);
     let state = seed >>> 0;
     const nextInt = (max: number) => {
       state = (Math.imul(state, 1664525) + 1013904223) >>> 0;
@@ -228,6 +229,8 @@ describe("picture program generated property test", () => {
     const picturesFolder = join(root, "pictures");
     mkdirSync(picturesFolder, { mode: 0o700, recursive: true });
     const otherRun = makeRunKey("run-prop-other");
+    const otherFolder = join(picturesFolder, otherRun.text);
+    mkdirSync(otherFolder, { mode: 0o700, recursive: true });
     const otherReq: ImageRequest = {
       run: otherRun,
       caption: "Other caption",
@@ -244,6 +247,10 @@ describe("picture program generated property test", () => {
     const otherYesBytes = new TextEncoder().encode(
       yesForRequest(otherReq).planText,
     );
+    writeRunBytes(otherFolder, "given-1", samplePng);
+    writeRunBytes(otherFolder, "request.json", otherReqBytes);
+    writeRunBytes(otherFolder, "yes.json", otherYesBytes);
+    createSentBytes(otherFolder);
     const otherNextBytes = jsonRecordBytes(
       nextRecordJson({
         version: 2,

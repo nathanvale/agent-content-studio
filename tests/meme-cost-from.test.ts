@@ -1,10 +1,12 @@
 import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
+import { RunKey } from "../src/artifact/rules.ts";
 import {
   artifactJson,
   parseArtifact,
 } from "../src/catalogue/artifact-record.ts";
+import { stateWords, studioState } from "../src/commands/meme-state.ts";
 import { fieldOf } from "../src/pack/rules.ts";
 import { FakeImageStudio } from "./support/fakes/image-studio.ts";
 import { planMeme } from "./support/meme.ts";
@@ -79,5 +81,27 @@ describe("E: costFrom estimate says about, real cost does not, and old records o
       expect(JSON.stringify(artifactJson(legacyParsed))).not.toContain(
         "costFrom",
       );
+
+    const parsedRun = RunKey.parse("run-est-unsaved");
+    if (!parsedRun.ok) throw new Error(parsedRun.cause);
+    const unsavedEstimate = {
+      kind: "done" as const,
+      form: "drawn" as const,
+      image: new Uint8Array([1]),
+      sent: {
+        caption: "Low tide",
+        prompt: "Crab",
+        size: "1024x1024" as const,
+        quality: "medium" as const,
+        references: [],
+      },
+      usage: { usCents: 10, costFrom: "estimate" as const },
+    };
+    const words = stateWords(parsedRun.value, unsavedEstimate);
+    expect(words.message).toContain("about 10 US cents");
+    expect(studioState(unsavedEstimate, words).cost).toEqual({
+      kind: "estimate",
+      usCents: 10,
+    });
   });
 });

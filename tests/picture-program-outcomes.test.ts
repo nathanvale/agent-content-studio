@@ -6,6 +6,7 @@ import { PictureProgramStudio } from "../src/image-studio/image-studio.ts";
 import { runPictureProgramEntry } from "../src/image-studio/picture-program.ts";
 import { createPictureBytes } from "./support/picture-bytes.ts";
 import {
+  baseNowMilliseconds,
   madeUpKey,
   never,
   pictureProgramSetup,
@@ -207,7 +208,7 @@ test("a termination signal after sending ends the request and leaves the Run in 
       },
       h.picturesFolder,
       { OPENAI_API_KEY: madeUpKey },
-      () => 1_735_286_400_000,
+      () => baseNowMilliseconds,
     );
     expect(code).toBe(0);
     expect(await h.studio.look(request.run)).toMatchObject({

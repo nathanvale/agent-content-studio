@@ -43,6 +43,15 @@ type DrawStudioCapabilities = Extract<
   { readonly kind: "draw" }
 >;
 
+type StagedRunInput = {
+  readonly request: ImageRequest;
+  readonly requestBytes: Uint8Array;
+  readonly requestSha256: string;
+  readonly yesBytes: Uint8Array;
+  readonly yesSha256: string;
+  readonly goodUntilMilliseconds: number;
+};
+
 type PictureProgramStudioSettings = {
   readonly picturesFolder: string;
   readonly credentials: CredentialsPort;
@@ -207,14 +216,7 @@ export class PictureProgramStudio implements ImageStudioPort {
     );
   }
 
-  private stageOrRefuse(input: {
-    readonly request: ImageRequest;
-    readonly requestBytes: Uint8Array;
-    readonly requestSha256: string;
-    readonly yesBytes: Uint8Array;
-    readonly yesSha256: string;
-    readonly goodUntilMilliseconds: number;
-  }): DrawImageResult | null {
+  private stageOrRefuse(input: StagedRunInput): DrawImageResult | null {
     try {
       return this.stageRunFiles(input);
     } catch (error) {
@@ -227,14 +229,7 @@ export class PictureProgramStudio implements ImageStudioPort {
     }
   }
 
-  private stageRunFiles(input: {
-    readonly request: ImageRequest;
-    readonly requestBytes: Uint8Array;
-    readonly requestSha256: string;
-    readonly yesBytes: Uint8Array;
-    readonly yesSha256: string;
-    readonly goodUntilMilliseconds: number;
-  }): DrawImageResult | null {
+  private stageRunFiles(input: StagedRunInput): DrawImageResult | null {
     if (!makeRunFolder(this.picturesFolder))
       return refused(
         `The pictures folder ${this.picturesFolder} is not a private folder.`,

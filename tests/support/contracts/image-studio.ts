@@ -1,14 +1,10 @@
 import { describe, expect, test } from "bun:test";
 import { RunKey } from "../../../src/artifact/rules.ts";
-import { planTextOf, type ImageRequest } from "../../../src/concept/rules.ts";
-import { sha256Of } from "../../../src/keep/rules.ts";
-import type {
-  ImageLook,
-  ImageStudioPort,
-  ImageYes,
-} from "../../../src/shared/ports.ts";
+import type { ImageRequest } from "../../../src/concept/rules.ts";
+import type { ImageLook, ImageStudioPort } from "../../../src/shared/ports.ts";
 import { boundedWait } from "../bounded-wait.ts";
 import { someText } from "../meme.ts";
+import { yesForRequest as yesFor } from "../picture-program-setup.ts";
 
 type DrawingImageStudioPort = ImageStudioPort & {
   readonly capabilities: Extract<
@@ -58,22 +54,6 @@ function requestFor(caption = "Low tide, high hopes"): ImageRequest {
     size: "1024x1536",
     quality: "medium",
     references: [],
-  };
-}
-
-function yesFor(request: ImageRequest): ImageYes {
-  const planText = planTextOf(
-    request,
-    { kind: "studio", studio: "openai" },
-    {
-      archetypes: [{ name: "meme-image", version: null }],
-      packs: [],
-      items: [],
-    },
-  );
-  return {
-    sha256: sha256Of(new TextEncoder().encode(planText)),
-    planText,
   };
 }
 
