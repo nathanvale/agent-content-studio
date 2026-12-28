@@ -1,6 +1,8 @@
-import { describe, expect, test } from "bun:test";
+import { describe, expect, spyOn, test } from "bun:test";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
+import { ArtifactKey } from "../src/artifact/rules.ts";
+import { Catalogue } from "../src/catalogue/catalogue.ts";
 import {
   collectAllFiles,
   fieldIn,
@@ -267,6 +269,8 @@ describe("meme reaction commands, concurrency, and privacy", () => {
       "liked",
     ]);
     expect(onPreview.causeCode).toBe("DOMAIN_ARTIFACT_NOT_FINAL");
+    expect(onPreview.repairAction).toContain("meme reaction plan");
+    expect(onPreview.repairAction).not.toContain("publish");
 
     const onUnknown = await studio.run([
       "meme",
@@ -300,6 +304,39 @@ describe("meme reaction commands, concurrency, and privacy", () => {
     expect(onAudio.causeCode).toBe("DOMAIN_REACTION_INVALID");
   });
 
+  test("a meme that is gone once the command holds its lock keeps the cause of the lookup", async () => {
+    const privateFolder = testFolder("acs-react-gone-");
+    const studio = skeleton({ privateFolder });
+    const meme = await makeFinalMeme(studio, "Vanishing crab");
+    const plan = await studio.run([
+      "meme",
+      "reaction",
+      "plan",
+      meme.run,
+      "--from",
+      "recipient",
+      "--as",
+      "loved",
+    ]);
+    const yes = stringListIn(plan.data, "yesCommand");
+    const key = ArtifactKey.parse(meme.artifact);
+    if (!key.ok) throw new Error(key.cause);
+    const found = new Catalogue(join(studio.stateRoot, "catalogue")).artifact(
+      key.value,
+    );
+    const lookup = spyOn(Catalogue.prototype, "artifact")
+      .mockReturnValue({ kind: "missing" })
+      .mockReturnValueOnce(found);
+    try {
+      const refused = await studio.run(yes);
+      expect(lookup).toHaveBeenCalledTimes(2);
+      expect(refused.causeCode, refused.message).toBe("DOMAIN_RUN_UNKNOWN");
+    } finally {
+      lookup.mockRestore();
+    }
+    expect(existsSync(join(privateFolder, "reactions"))).toBe(false);
+  });
+
   test("B6 and B7: Reaction leaves Keep copy and Artifact record byte-for-byte unchanged, and words never enter stateRoot or errors", async () => {
     const privateFolder = testFolder("acs-react-b67-");
     const studio = skeleton({ privateFolder });
@@ -313,6 +350,7 @@ describe("meme reaction commands, concurrency, and privacy", () => {
     const artifactBefore = readFileSync(artifactPath);
     const keepHashBefore = studio.fakes.keep.puts[0]?.contentHash;
     expect(keepHashBefore).toBeDefined();
+    const keepPutsBefore = studio.fakes.keep.puts.length;
 
     const secretWords = "sandcastle-giggle-token-9142";
     const plan = await studio.run([
@@ -333,6 +371,7 @@ describe("meme reaction commands, concurrency, and privacy", () => {
 
     expect(Buffer.compare(readFileSync(artifactPath), artifactBefore)).toBe(0);
     expect(studio.fakes.keep.puts[0]?.contentHash).toBe(keepHashBefore);
+    expect(studio.fakes.keep.puts).toHaveLength(keepPutsBefore);
 
     for (const file of collectAllFiles(studio.stateRoot)) {
       const content = readFileSync(file, "latin1");
