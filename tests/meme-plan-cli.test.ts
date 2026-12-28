@@ -62,6 +62,7 @@ const choiceConcepts = [
         surprise: "a real slice of toast",
       },
     },
+    new: true,
   },
 ] as const;
 

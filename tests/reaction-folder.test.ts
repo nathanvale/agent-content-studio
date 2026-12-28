@@ -1,0 +1,371 @@
+import { describe, expect, test } from "bun:test";
+import {
+  chmodSync,
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  statSync,
+  symlinkSync,
+  writeFileSync,
+} from "node:fs";
+import { join } from "node:path";
+import {
+  fieldIn,
+  madeUpConcept,
+  planMeme,
+  promoteMeme,
+  stringListIn,
+  textIn,
+} from "./support/meme.ts";
+import { skeleton } from "./support/skeleton.ts";
+import { testFolder } from "./support/test-folder.ts";
+
+async function makeFinalMeme(
+  studio: ReturnType<typeof skeleton>,
+  caption: string,
+) {
+  const { run, yes } = await planMeme(studio, { ...madeUpConcept, caption });
+  const made = await studio.run(yes);
+  expect(made.causeCode, made.message).toBe("SUCCESS_COMPLETED");
+  const artifact = `art-${run}`;
+  const promoted = await promoteMeme(studio, artifact);
+  expect(promoted.causeCode, promoted.message).toBe("SUCCESS_COMPLETED");
+  return { run, artifact };
+}
+
+describe("meme reaction private folder safety", () => {
+  test("A1: null, missing, and unreadable private folder give three distinct answers in reaction commands and brief", async () => {
+    const nullStudio = skeleton({ privateFolder: null });
+    const nullMeme = await makeFinalMeme(nullStudio, "Null folder crab");
+    const nullPlan = await nullStudio.run([
+      "meme",
+      "reaction",
+      "plan",
+      nullMeme.run,
+      "--from",
+      "recipient",
+      "--as",
+      "loved",
+    ]);
+    expect(nullPlan.causeCode).toBe("DOMAIN_REACTION_FOLDER");
+    expect(nullPlan.message).toContain("no private folder");
+    const nullWrite = await nullStudio.run([
+      "meme",
+      "reaction",
+      nullMeme.run,
+      "--from",
+      "recipient",
+      "--as",
+      "loved",
+      "--yes",
+      "0".repeat(64),
+    ]);
+    expect(nullWrite.causeCode).toBe("DOMAIN_REACTION_FOLDER");
+    expect(nullWrite.message).toContain("no private folder");
+    const nullBrief = await nullStudio.run([
+      "meme",
+      "brief",
+      "--archetype",
+      "dry-wit",
+    ]);
+    expect(nullBrief.causeCode).toBe("SUCCESS_UNCHANGED");
+    expect(fieldIn(nullBrief.data, "reactions")).toEqual({
+      status: "no-private-folder",
+    });
+
+    const missingPath = join(testFolder("acs-react-miss-"), "absent");
+    const missingStudio = skeleton({ privateFolder: missingPath });
+    const missingMeme = await makeFinalMeme(
+      missingStudio,
+      "Missing folder crab",
+    );
+    const missingPlan = await missingStudio.run([
+      "meme",
+      "reaction",
+      "plan",
+      missingMeme.run,
+      "--from",
+      "recipient",
+      "--as",
+      "loved",
+    ]);
+    expect(missingPlan.causeCode).toBe("DOMAIN_REACTION_FOLDER");
+    expect(missingPlan.message).toContain("missing");
+    expect(existsSync(missingPath)).toBe(false);
+    const missingWrite = await missingStudio.run([
+      "meme",
+      "reaction",
+      missingMeme.run,
+      "--from",
+      "recipient",
+      "--as",
+      "loved",
+      "--yes",
+      "0".repeat(64),
+    ]);
+    expect(missingWrite.causeCode).toBe("DOMAIN_REACTION_FOLDER");
+    expect(missingWrite.message).toContain("missing");
+    expect(existsSync(missingPath)).toBe(false);
+    const missingBrief = await missingStudio.run([
+      "meme",
+      "brief",
+      "--archetype",
+      "dry-wit",
+    ]);
+    expect(missingBrief.causeCode).toBe("SUCCESS_UNCHANGED");
+    expect(fieldIn(missingBrief.data, "reactions")).toEqual({
+      status: "folder-missing",
+      path: missingPath,
+    });
+
+    const lockedPath = testFolder("acs-react-lock-");
+    const lockedStudio = skeleton({ privateFolder: lockedPath });
+    const lockedMeme = await makeFinalMeme(lockedStudio, "Locked folder crab");
+    chmodSync(lockedPath, 0o000);
+    try {
+      const lockedPlan = await lockedStudio.run([
+        "meme",
+        "reaction",
+        "plan",
+        lockedMeme.run,
+        "--from",
+        "recipient",
+        "--as",
+        "loved",
+      ]);
+      expect(lockedPlan.causeCode).toBe("DOMAIN_REACTION_FOLDER");
+      expect(lockedPlan.message).toContain("not readable");
+      expect(lockedPlan.message).not.toBe(missingPlan.message);
+      expect(lockedPlan.message).not.toBe(nullPlan.message);
+      const lockedWrite = await lockedStudio.run([
+        "meme",
+        "reaction",
+        lockedMeme.run,
+        "--from",
+        "recipient",
+        "--as",
+        "loved",
+        "--yes",
+        "0".repeat(64),
+      ]);
+      expect(lockedWrite.causeCode).toBe("DOMAIN_REACTION_FOLDER");
+      expect(lockedWrite.message).toContain("not readable");
+      const lockedBrief = await lockedStudio.run([
+        "meme",
+        "brief",
+        "--archetype",
+        "dry-wit",
+      ]);
+      expect(lockedBrief.causeCode).toBe("SUCCESS_UNCHANGED");
+      expect(fieldIn(lockedBrief.data, "reactions")).toMatchObject({
+        status: "not-readable",
+        path: lockedPath,
+      });
+    } finally {
+      chmodSync(lockedPath, 0o700);
+    }
+  });
+
+  test("A2: reaction file for another Artifact key, another SHA-256, unknown version, or unknown field is unreadable", async () => {
+    const privateFolder = testFolder("acs-react-a2-");
+    const studio = skeleton({ privateFolder });
+    const meme = await makeFinalMeme(studio, "Key check crab");
+    const reactionsDir = join(privateFolder, "reactions");
+    mkdirSync(reactionsDir, { mode: 0o700 });
+    const artifactRecord: unknown = JSON.parse(
+      readFileSync(
+        join(
+          studio.stateRoot,
+          "catalogue",
+          "artifacts",
+          `${meme.artifact}.json`,
+        ),
+        "utf8",
+      ),
+    );
+    const realSha = textIn(artifactRecord, "imageSha256");
+    const senderFile = join(reactionsDir, `${meme.artifact}.sender.json`);
+
+    writeFileSync(
+      senderFile,
+      JSON.stringify({
+        version: 1,
+        artifact: "art-run-other-999",
+        imageSha256: realSha,
+        from: "sender",
+        choice: "loved",
+        words: null,
+      }),
+    );
+    const wrongKeyPlan = await studio.run([
+      "meme",
+      "reaction",
+      "plan",
+      meme.run,
+      "--from",
+      "sender",
+      "--as",
+      "liked",
+    ]);
+    expect(wrongKeyPlan.causeCode).toBe("DOMAIN_REACTION_FOLDER");
+    const wrongKeyBrief = await studio.run([
+      "meme",
+      "brief",
+      "--archetype",
+      "dry-wit",
+    ]);
+    expect(wrongKeyBrief.causeCode).toBe("SUCCESS_UNCHANGED");
+    expect(JSON.stringify(fieldIn(wrongKeyBrief.data, "reactions"))).toContain(
+      `${meme.artifact}.sender.json`,
+    );
+
+    writeFileSync(
+      senderFile,
+      JSON.stringify({
+        version: 1,
+        artifact: meme.artifact,
+        imageSha256: "f".repeat(64),
+        from: "sender",
+        choice: "loved",
+        words: null,
+      }),
+    );
+    const wrongShaPlan = await studio.run([
+      "meme",
+      "reaction",
+      "plan",
+      meme.run,
+      "--from",
+      "sender",
+      "--as",
+      "liked",
+    ]);
+    expect(wrongShaPlan.causeCode).toBe("DOMAIN_REACTION_FOLDER");
+
+    writeFileSync(
+      senderFile,
+      JSON.stringify({
+        version: 2,
+        artifact: meme.artifact,
+        imageSha256: realSha,
+        from: "sender",
+        choice: "loved",
+        words: null,
+      }),
+    );
+    const wrongVersion = await studio.run([
+      "meme",
+      "reaction",
+      "plan",
+      meme.run,
+      "--from",
+      "sender",
+      "--as",
+      "liked",
+    ]);
+    expect(wrongVersion.causeCode).toBe("DOMAIN_REACTION_FOLDER");
+
+    writeFileSync(
+      senderFile,
+      JSON.stringify({
+        version: 1,
+        artifact: meme.artifact,
+        imageSha256: realSha,
+        from: "sender",
+        choice: "loved",
+        words: null,
+        extra: "nope",
+      }),
+    );
+    const extraField = await studio.run([
+      "meme",
+      "reaction",
+      "plan",
+      meme.run,
+      "--from",
+      "sender",
+      "--as",
+      "liked",
+    ]);
+    expect(extraField.causeCode).toBe("DOMAIN_REACTION_FOLDER");
+  });
+
+  test("A3: symlink in place of reactions/ or a reaction file is refused, and real folder/files use 0700 and 0600", async () => {
+    const privateFolder = testFolder("acs-react-a3-");
+    const targetDir = testFolder("acs-react-a3-target-");
+    symlinkSync(targetDir, join(privateFolder, "reactions"));
+    const studio = skeleton({ privateFolder });
+    const meme = await makeFinalMeme(studio, "Symlink dir crab");
+    const dirLinkPlan = await studio.run([
+      "meme",
+      "reaction",
+      "plan",
+      meme.run,
+      "--from",
+      "recipient",
+      "--as",
+      "loved",
+    ]);
+    expect(dirLinkPlan.causeCode).toBe("DOMAIN_REACTION_FOLDER");
+    const dirLinkBrief = await studio.run([
+      "meme",
+      "brief",
+      "--archetype",
+      "dry-wit",
+    ]);
+    expect(fieldIn(dirLinkBrief.data, "reactions")).toMatchObject({
+      status: "not-readable",
+    });
+
+    const filePrivate = testFolder("acs-react-a3-file-");
+    const fileStudio = skeleton({ privateFolder: filePrivate });
+    const meme2 = await makeFinalMeme(fileStudio, "Symlink file crab");
+    const plan = await fileStudio.run([
+      "meme",
+      "reaction",
+      "plan",
+      meme2.run,
+      "--from",
+      "sender",
+      "--as",
+      "liked",
+    ]);
+    expect(plan.causeCode).toBe("SUCCESS_UNCHANGED");
+    const yesCmd = stringListIn(plan.data, "yesCommand");
+    mkdirSync(join(filePrivate, "reactions"), { mode: 0o700 });
+    const decoy = join(targetDir, "decoy.json");
+    writeFileSync(decoy, "{}");
+    symlinkSync(
+      decoy,
+      join(filePrivate, "reactions", `${meme2.artifact}.sender.json`),
+    );
+    const linkWrite = await fileStudio.run(yesCmd);
+    expect(linkWrite.causeCode).toBe("DOMAIN_REACTION_FOLDER");
+    expect(readFileSync(decoy, "utf8")).toBe("{}");
+
+    const cleanPrivate = testFolder("acs-react-a3-mode-");
+    const cleanStudio = skeleton({ privateFolder: cleanPrivate });
+    const meme3 = await makeFinalMeme(cleanStudio, "Mode check crab");
+    const cleanPlan = await cleanStudio.run([
+      "meme",
+      "reaction",
+      "plan",
+      meme3.run,
+      "--from",
+      "recipient",
+      "--as",
+      "loved",
+      "--words",
+      "big laugh at the beach",
+    ]);
+    expect(cleanPlan.causeCode).toBe("SUCCESS_UNCHANGED");
+    const saved = await cleanStudio.run(
+      stringListIn(cleanPlan.data, "yesCommand"),
+    );
+    expect(saved.causeCode, saved.message).toBe("SUCCESS_COMPLETED");
+    const reactionsDir = join(cleanPrivate, "reactions");
+    expect(statSync(reactionsDir).mode & 0o777).toBe(0o700);
+    const savedFile = join(reactionsDir, `${meme3.artifact}.recipient.json`);
+    expect(statSync(savedFile).mode & 0o777).toBe(0o600);
+  });
+});
