@@ -108,29 +108,52 @@ type ModelEntry = {
   readonly words: string | null;
 };
 
-function summarizeModel(model: ReadonlyMap<string, ModelEntry>) {
-  const total = model.size;
-  if (total < 5) return { status: "too-early", count: total };
+function countModelChoices(entries: readonly ModelEntry[]) {
+  const total = entries.length;
   let loved = 0;
   let liked = 0;
   let fellFlat = 0;
-  for (const entry of model.values()) {
+  for (const entry of entries) {
     if (entry.choice === "loved") loved += 1;
     else if (entry.choice === "liked") liked += 1;
     else fellFlat += 1;
   }
   return {
-    status: "ready",
-    total,
-    overall: {
-      loved: `${String(loved)} of ${String(total)}`,
-      liked: `${String(liked)} of ${String(total)}`,
-      fellFlat: `${String(fellFlat)} of ${String(total)}`,
-    },
+    loved: `${String(loved)} of ${String(total)}`,
+    liked: `${String(liked)} of ${String(total)}`,
+    fellFlat: `${String(fellFlat)} of ${String(total)}`,
   };
 }
 
-function expectedModelWords(model: ReadonlyMap<string, ModelEntry>) {
+function summarizeModel(
+  model: ReadonlyMap<string, ModelEntry>,
+  dryWitArtifacts: ReadonlySet<string>,
+) {
+  const total = model.size;
+  if (total < 5) return { status: "too-early", count: total };
+  const allEntries = [...model.values()];
+  const dryWitEntries = [...model.entries()]
+    .filter(([artifact]) => dryWitArtifacts.has(artifact))
+    .map(([, entry]) => entry);
+  return {
+    status: "ready",
+    total,
+    overall: countModelChoices(allEntries),
+    byLens: [
+      {
+        pack: "dry-wit@1",
+        slot: "delivery",
+        total: dryWitEntries.length,
+        counts: countModelChoices(dryWitEntries),
+      },
+    ],
+  };
+}
+
+function expectedModelWords(
+  model: ReadonlyMap<string, ModelEntry>,
+  captionByArtifact: ReadonlyMap<string, string>,
+) {
   return [...model.entries()]
     .filter(([, entry]) => entry.words !== null)
     .toSorted(([left], [right]) => (left < right ? 1 : left > right ? -1 : 0))
@@ -139,6 +162,7 @@ function expectedModelWords(model: ReadonlyMap<string, ModelEntry>) {
       artifact,
       choice: entry.choice,
       words: entry.words,
+      caption: captionByArtifact.get(artifact),
     }));
 }
 
@@ -383,14 +407,18 @@ describe("meme brief reactions reporting", () => {
     const privateFolder = testFolder("acs-react-gen-");
     const studio = skeleton({ privateFolder });
     const memes = [];
+    const dryWitArtifacts = new Set<string>();
+    const captionByArtifact = new Map<string, string>();
     for (let index = 1; index <= 12; index += 1) {
-      memes.push(
-        await makePromotedMeme(
-          studio,
-          `Model crab ${String(index)}`,
-          index % 2 === 0 ? ["dry-wit"] : [],
-        ),
+      const hasDryWit = index % 2 === 0;
+      const made = await makePromotedMeme(
+        studio,
+        `Model crab ${String(index)}`,
+        hasDryWit ? ["dry-wit"] : [],
       );
+      memes.push(made);
+      if (hasDryWit) dryWitArtifacts.add(made.artifact);
+      captionByArtifact.set(made.artifact, made.caption);
     }
 
     const senderModel = new Map<string, ModelEntry>();
@@ -414,20 +442,20 @@ describe("meme brief reactions reporting", () => {
     const reactions = fieldIn(brief.data, "reactions");
 
     expect(fieldIn(reactions, "recipient")).toMatchObject(
-      summarizeModel(recipientModel),
+      summarizeModel(recipientModel, dryWitArtifacts),
     );
     expect(fieldIn(reactions, "sender")).toMatchObject(
-      summarizeModel(senderModel),
+      summarizeModel(senderModel, dryWitArtifacts),
     );
 
     if (recipientModel.size >= 5) {
       expect(listIn(fieldIn(reactions, "recipient"), "words")).toMatchObject(
-        expectedModelWords(recipientModel),
+        expectedModelWords(recipientModel, captionByArtifact),
       );
     }
     if (senderModel.size >= 5) {
       expect(listIn(fieldIn(reactions, "sender"), "words")).toMatchObject(
-        expectedModelWords(senderModel),
+        expectedModelWords(senderModel, captionByArtifact),
       );
     }
 

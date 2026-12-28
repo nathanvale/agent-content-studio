@@ -205,4 +205,12 @@ describe("Concept new label and image Studio isolation", () => {
     }
     expect(textIn(second.plan.data, "run")).not.toBe(first.run);
   });
+
+  test('item 7: meme make plan --help says 2 or 3 Concepts need at least one "new": true', async () => {
+    const studio = skeleton();
+    const help = await studio.runPlain(["meme", "make", "plan", "--help"]);
+    expect(help.exitCode, `${help.stderr}${help.stdout}`).toBe(0);
+    expect(help.stdout).toContain("2 or 3");
+    expect(help.stdout).toContain('"new": true');
+  });
 });

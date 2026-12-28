@@ -69,6 +69,45 @@ describe("meme reaction commands, concurrency, and privacy", () => {
       ),
     );
     expect(fieldIn(onDisk, "choice")).toBe("loved");
+
+    for (let round = 0; round < 6; round += 1) {
+      const raceMeme = await makeFinalMeme(
+        studio,
+        `Concurrent yes crab ${String(round)}`,
+      );
+      const racePlanA = await studio.run([
+        "meme",
+        "reaction",
+        "plan",
+        raceMeme.run,
+        "--from",
+        "recipient",
+        "--as",
+        "loved",
+      ]);
+      const racePlanB = await studio.run([
+        "meme",
+        "reaction",
+        "plan",
+        raceMeme.run,
+        "--from",
+        "recipient",
+        "--as",
+        "fell-flat",
+      ]);
+      expect(racePlanA.causeCode).toBe("SUCCESS_UNCHANGED");
+      expect(racePlanB.causeCode).toBe("SUCCESS_UNCHANGED");
+      const [resA, resB] = await Promise.all([
+        studio.run(stringListIn(racePlanA.data, "yesCommand")),
+        studio.run(stringListIn(racePlanB.data, "yesCommand")),
+      ]);
+      const codes = [resA.causeCode, resB.causeCode];
+      expect(codes.filter((code) => code === "SUCCESS_COMPLETED")).toHaveLength(
+        1,
+      );
+      const loser = codes.find((code) => code !== "SUCCESS_COMPLETED") ?? "";
+      expect(["DOMAIN_YES_MISMATCH", "DOMAIN_CHANGE_HELD"]).toContain(loser);
+    }
   });
 
   test("B3: sender fell-flat and recipient loved are both kept concurrently and updated independently", async () => {
@@ -284,7 +323,7 @@ describe("meme reaction commands, concurrency, and privacy", () => {
       "--from",
       "recipient",
       "--as",
-      "loved",
+      "fell-flat",
       "--words",
       secretWords,
     ]);

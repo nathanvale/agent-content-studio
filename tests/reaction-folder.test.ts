@@ -11,7 +11,10 @@ import {
 import { join } from "node:path";
 import {
   fieldIn,
+  listIn,
+  madeUpConcept,
   makeFinalMeme,
+  planMeme,
   stringListIn,
   textIn,
 } from "./support/meme.ts";
@@ -155,6 +158,7 @@ describe("meme reaction private folder safety", () => {
     const privateFolder = testFolder("acs-react-a2-");
     const studio = skeleton({ privateFolder });
     const meme = await makeFinalMeme(studio, "Key check crab");
+    const otherMeme = await makeFinalMeme(studio, "Other key check crab");
     const reactionsDir = join(privateFolder, "reactions");
     mkdirSync(reactionsDir, { mode: 0o700 });
     const artifactRecord: unknown = JSON.parse(
@@ -168,15 +172,27 @@ describe("meme reaction private folder safety", () => {
         "utf8",
       ),
     );
+    const otherArtifactRecord: unknown = JSON.parse(
+      readFileSync(
+        join(
+          studio.stateRoot,
+          "catalogue",
+          "artifacts",
+          `${otherMeme.artifact}.json`,
+        ),
+        "utf8",
+      ),
+    );
     const realSha = textIn(artifactRecord, "imageSha256");
+    const otherRealSha = textIn(otherArtifactRecord, "imageSha256");
     const senderFile = join(reactionsDir, `${meme.artifact}.sender.json`);
 
     writeFileSync(
       senderFile,
       JSON.stringify({
         version: 1,
-        artifact: "art-run-other-999",
-        imageSha256: realSha,
+        artifact: otherMeme.artifact,
+        imageSha256: otherRealSha,
         from: "sender",
         choice: "loved",
         words: null,
@@ -200,9 +216,14 @@ describe("meme reaction private folder safety", () => {
       "dry-wit",
     ]);
     expect(wrongKeyBrief.causeCode).toBe("SUCCESS_UNCHANGED");
-    expect(JSON.stringify(fieldIn(wrongKeyBrief.data, "reactions"))).toContain(
+    const wrongKeyReactions = fieldIn(wrongKeyBrief.data, "reactions");
+    expect(JSON.stringify(listIn(wrongKeyReactions, "unreadable"))).toContain(
       `${meme.artifact}.sender.json`,
     );
+    expect(fieldIn(wrongKeyReactions, "sender")).toMatchObject({
+      status: "too-early",
+      count: 0,
+    });
 
     writeFileSync(
       senderFile,
@@ -226,6 +247,21 @@ describe("meme reaction private folder safety", () => {
       "liked",
     ]);
     expect(wrongShaPlan.causeCode).toBe("DOMAIN_REACTION_FOLDER");
+    const wrongShaBrief = await studio.run([
+      "meme",
+      "brief",
+      "--archetype",
+      "dry-wit",
+    ]);
+    expect(wrongShaBrief.causeCode).toBe("SUCCESS_UNCHANGED");
+    const wrongShaReactions = fieldIn(wrongShaBrief.data, "reactions");
+    expect(JSON.stringify(listIn(wrongShaReactions, "unreadable"))).toContain(
+      `${meme.artifact}.sender.json`,
+    );
+    expect(fieldIn(wrongShaReactions, "sender")).toMatchObject({
+      status: "too-early",
+      count: 0,
+    });
 
     writeFileSync(
       senderFile,
@@ -352,5 +388,27 @@ describe("meme reaction private folder safety", () => {
     expect(statSync(reactionsDir).mode & 0o777).toBe(0o700);
     const savedFile = join(reactionsDir, `${meme3.artifact}.recipient.json`);
     expect(statSync(savedFile).mode & 0o777).toBe(0o600);
+  });
+
+  test("item 5: with no private folder, meme reaction plan on a Preview refuses missing private folder first", async () => {
+    const studio = skeleton({ privateFolder: null });
+    const { run: previewRun, yes: previewYes } = await planMeme(studio, {
+      ...madeUpConcept,
+      caption: "Preview without private folder crab",
+    });
+    expect((await studio.run(previewYes)).causeCode).toBe("SUCCESS_COMPLETED");
+    const plan = await studio.run([
+      "meme",
+      "reaction",
+      "plan",
+      previewRun,
+      "--from",
+      "recipient",
+      "--as",
+      "loved",
+    ]);
+    expect(plan.causeCode).toBe("DOMAIN_REACTION_FOLDER");
+    expect(plan.message).toContain("no private folder");
+    expect(plan.message).not.toContain("Approve it");
   });
 });
