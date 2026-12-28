@@ -51,7 +51,7 @@ function reactionsBriefNote(state: BriefReactions): string {
     case "read": {
       if (state.unreadable.length > 0) {
         const noun = state.unreadable.length === 1 ? "file" : "files";
-        return `Reactions were read, leaving out ${String(state.unreadable.length)} unreadable ${noun}.`;
+        return `Reactions were read; the counts leave out ${String(state.unreadable.length)} unreadable ${noun}.`;
       }
       if (
         state.recipient.status === "too-early" &&

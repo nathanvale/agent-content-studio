@@ -150,19 +150,21 @@ function singlePlanMessage(input: {
     data.answers === undefined
       ? ""
       : ` This is a ${data.answers.with} of ${JSON.stringify(data.answers.original)}. Keep that file where it is until the picture is saved; the tool reads only its fingerprint.`;
+  const newNote =
+    "new" in data && data.new ? " This choice is labelled new." : "";
   const wordsNote =
     tryAgain !== null && tryAgain.number >= 4
       ? " After three tries, consider changing the words in the Concept."
       : "";
   if ("path" in data) {
     if (tryAgain === null)
-      return `Plan: Run ${data.run} takes a handed-in ${data.size} picture at ${data.path} (made with ${data.madeWith}, source type ${data.digitalSourceType}). Nothing will be sent and there is no cost.${answerNotice}${styleNotice}${lensNotice}${offLimitsNotice} If the folder is not there yet, run the yesCommand once to create it; then save the PNG at ${data.path} and run the yesCommand again.`;
-    return `Plan (try ${String(tryAgain.number)} of ${tryAgain.meme}): Run ${data.run} takes a handed-in ${data.size} picture at ${data.path} (made with ${data.madeWith}, source type ${data.digitalSourceType}). Earlier tries stay as they are. Nothing will be sent and there is no cost.${answerNotice}${styleNotice}${lensNotice}${offLimitsNotice}${wordsNote} Run the yesCommand once first, and only then save the PNG at ${data.path} and run the yesCommand again.`;
+      return `Plan: Run ${data.run} takes a handed-in ${data.size} picture at ${data.path} (made with ${data.madeWith}, source type ${data.digitalSourceType}). Nothing will be sent and there is no cost.${newNote}${answerNotice}${styleNotice}${lensNotice}${offLimitsNotice} If the folder is not there yet, run the yesCommand once to create it; then save the PNG at ${data.path} and run the yesCommand again.`;
+    return `Plan (try ${String(tryAgain.number)} of ${tryAgain.meme}): Run ${data.run} takes a handed-in ${data.size} picture at ${data.path} (made with ${data.madeWith}, source type ${data.digitalSourceType}). Earlier tries stay as they are. Nothing will be sent and there is no cost.${newNote}${answerNotice}${styleNotice}${lensNotice}${offLimitsNotice}${wordsNote} Run the yesCommand once first, and only then save the PNG at ${data.path} and run the yesCommand again.`;
   }
   const studioLabel = studioName ?? "the image Studio";
   if (tryAgain === null)
-    return `Plan: Run ${data.run} asks ${studioLabel} for one ${data.quality} ${data.size} picture. Estimated cost: ${String(data.cost.usCents)} US cents; the real cost is known once it is drawn.${answerNotice}${styleNotice}${lensNotice}${offLimitsNotice} Nothing is sent until you say yes with meme make.`;
-  return `Plan (try ${String(tryAgain.number)} of ${tryAgain.meme}): Run ${data.run} asks ${studioLabel} for one ${data.quality} ${data.size} picture. Earlier tries stay as they are. Estimated cost: ${String(data.cost.usCents)} US cents; the real cost is known once it is drawn.${answerNotice}${styleNotice}${lensNotice}${offLimitsNotice}${wordsNote} Nothing is sent until you say yes with meme make.`;
+    return `Plan: Run ${data.run} asks ${studioLabel} for one ${data.quality} ${data.size} picture. Estimated cost: ${String(data.cost.usCents)} US cents; the real cost is known once it is drawn.${newNote}${answerNotice}${styleNotice}${lensNotice}${offLimitsNotice} Nothing is sent until you say yes with meme make.`;
+  return `Plan (try ${String(tryAgain.number)} of ${tryAgain.meme}): Run ${data.run} asks ${studioLabel} for one ${data.quality} ${data.size} picture. Earlier tries stay as they are. Estimated cost: ${String(data.cost.usCents)} US cents; the real cost is known once it is drawn.${newNote}${answerNotice}${styleNotice}${lensNotice}${offLimitsNotice}${wordsNote} Nothing is sent until you say yes with meme make.`;
 }
 
 function noStyleNote(
