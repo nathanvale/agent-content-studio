@@ -22,6 +22,7 @@ import {
 import { sha256Of } from "../src/keep/rules.ts";
 import type { ImageYes } from "../src/shared/ports.ts";
 import { FakeImageStudio } from "./support/fakes/image-studio.ts";
+import { planMeme } from "./support/meme.ts";
 import { createPictureBytes } from "./support/picture-bytes.ts";
 import {
   baseNowMilliseconds,
@@ -31,6 +32,7 @@ import {
   pictureRequestFor,
   yesForRequest,
 } from "./support/picture-program-setup.ts";
+import { skeleton } from "./support/skeleton.ts";
 import { testFolder } from "./support/test-folder.ts";
 
 const pngA = createPictureBytes({
@@ -64,6 +66,58 @@ function twoRefRequest(label: string): ImageRequest {
       { role: "character", sha256: sha256Of(pngB), bytes: pngB },
     ],
   };
+}
+
+async function programSends(
+  request: ImageRequest,
+  yes: ImageYes,
+  nextRun: RunKey = request.run,
+): Promise<{ readonly code: number; readonly requests: number }> {
+  const h = pictureProgramSetup();
+  try {
+    const runFolder = join(h.picturesFolder, nextRun.text);
+    mkdirSync(runFolder, { mode: 0o700, recursive: true });
+    const requestBytes = jsonRecordBytes(
+      requestRecordJson(requestRecordFrom(request)),
+    );
+    request.references.forEach((reference, index) => {
+      writeRunBytes(runFolder, `given-${String(index + 1)}`, reference.bytes);
+    });
+    writeRunBytes(runFolder, "request.json", requestBytes);
+    writeRunBytes(
+      runFolder,
+      "yes.json",
+      new TextEncoder().encode(yes.planText),
+    );
+    writeRunBytes(
+      h.picturesFolder,
+      "next.json",
+      jsonRecordBytes(
+        nextRecordJson({
+          version: 2,
+          run: nextRun,
+          requestSha256: sha256Of(requestBytes),
+          yesSha256: yes.sha256,
+          deadlineMilliseconds: 1000,
+          goodUntilMilliseconds: baseNowMilliseconds + 60_000,
+        }),
+      ),
+    );
+    let requests = 0;
+    const code = await runPictureProgram({
+      folder: h.picturesFolder,
+      env: { OPENAI_API_KEY: madeUpKey },
+      signal: never,
+      now: () => baseNowMilliseconds,
+      call: () => {
+        requests += 1;
+        return Promise.resolve(new Response("{}", { status: 500 }));
+      },
+    });
+    return { code, requests };
+  } finally {
+    h.cleanup();
+  }
 }
 
 describe("C: yes is checked against the request in both Adapter and program", () => {
@@ -122,6 +176,17 @@ describe("C: yes is checked against the request in both Adapter and program", ()
         }),
     ],
     [
+      "one more reference",
+      (req) =>
+        yesForRequest({
+          ...req,
+          references: [
+            ...req.references,
+            { role: "prop", sha256: sha256Of(pngA), bytes: pngA },
+          ],
+        }),
+    ],
+    [
       "non-openai imageStudio",
       (req) =>
         yesForRequest(req, {
@@ -136,7 +201,7 @@ describe("C: yes is checked against the request in both Adapter and program", ()
   ];
 
   test.each(mismatches)(
-    "C1: Adapter refuses %s before writing anything, and program refuses it too",
+    "C1: Adapter refuses %s before writing anything",
     async (_label, makeBadYes) => {
       const h = pictureProgramSetup();
       try {
@@ -153,52 +218,37 @@ describe("C: yes is checked against the request in both Adapter and program", ()
         expect(existsSync(join(h.picturesFolder, request.run.text))).toBe(
           false,
         );
-
-        const progRun = twoRefRequest("run-c1-program");
-        const progFolder = join(h.picturesFolder, progRun.run.text);
-        mkdirSync(progFolder, { mode: 0o700, recursive: true });
-        const reqBytes = jsonRecordBytes(
-          requestRecordJson(requestRecordFrom(progRun)),
-        );
-        const badProgYes = makeBadYes(progRun);
-        writeRunBytes(progFolder, "request.json", reqBytes);
-        writeRunBytes(
-          progFolder,
-          "yes.json",
-          new TextEncoder().encode(badProgYes.planText),
-        );
-        writeRunBytes(
-          h.picturesFolder,
-          "next.json",
-          jsonRecordBytes(
-            nextRecordJson({
-              version: 2,
-              run: progRun.run,
-              requestSha256: sha256Of(reqBytes),
-              yesSha256: badProgYes.sha256,
-              deadlineMilliseconds: 1000,
-              goodUntilMilliseconds: baseNowMilliseconds + 60_000,
-            }),
-          ),
-        );
-        let called = false;
-        const code = await runPictureProgram({
-          folder: h.picturesFolder,
-          env: { OPENAI_API_KEY: madeUpKey },
-          signal: never,
-          now: () => baseNowMilliseconds,
-          call: () => {
-            called = true;
-            return Promise.reject(new Error("must not call"));
-          },
-        });
-        expect(code).toBe(3);
-        expect(called).toBe(false);
       } finally {
         h.cleanup();
       }
     },
   );
+
+  test.each(mismatches)(
+    "C1: program sends nothing for %s, with every other input good",
+    async (_label, makeBadYes) => {
+      const request = twoRefRequest("run-c1-program");
+      expect(await programSends(request, yesForRequest(request))).toEqual({
+        code: 0,
+        requests: 1,
+      });
+      expect(await programSends(request, makeBadYes(request))).toEqual({
+        code: 3,
+        requests: 0,
+      });
+    },
+  );
+
+  test("C1: program sends nothing when request.json and its yes name another Run", async () => {
+    const request = twoRefRequest("run-c1-named");
+    expect(
+      await programSends(
+        request,
+        yesForRequest(request),
+        makeRunKey("run-c1-folder"),
+      ),
+    ).toEqual({ code: 3, requests: 0 });
+  });
 
   test("C2: missing or changed yes.json sends nothing", async () => {
     const h = pictureProgramSetup();
@@ -286,6 +336,17 @@ describe("C: yes is checked against the request in both Adapter and program", ()
     } finally {
       rmSync(root, { recursive: true, force: true });
     }
+  });
+
+  test("C3: meme make passes the digest the person typed and the plan text it stands for", async () => {
+    const fake = new FakeImageStudio();
+    const studio = skeleton({ imageStudio: fake });
+    const planned = await planMeme(studio);
+    await studio.run(planned.yes);
+    expect(planned.yes).toContain(fake.lastYes?.sha256 ?? "no yes was passed");
+    expect(
+      sha256Of(new TextEncoder().encode(fake.lastYes?.planText ?? "")),
+    ).toBe(fake.lastYes?.sha256 ?? "no yes was passed");
   });
 
   test("C4: no word of the plan text leaves in the outgoing request or refusal messages", async () => {

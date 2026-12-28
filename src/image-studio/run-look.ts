@@ -112,18 +112,48 @@ function lookFromResult(
   }
 }
 
+type ResultFiles =
+  | {
+      readonly ok: true;
+      readonly result: ResultRecord;
+      readonly request: RequestRecord;
+    }
+  | { readonly ok: false; readonly doubt: DrawImageLook };
+
+function unusable(message: string): ResultFiles {
+  return { ok: false, doubt: inDoubt("result-unusable", message) };
+}
+
+function readResultFiles(runFolder: string, run: RunKey): ResultFiles {
+  const resultRead = readRunJson(runFolder, "result.json", jsonByteLimit);
+  if (resultRead.kind !== "read")
+    return unusable(`The result in ${runFolder} could not be read.`);
+  const result = parseResultRecord(resultRead.value);
+  if (result === undefined || result.run.text !== run.text)
+    return unusable(
+      `The result in ${runFolder} does not match Run ${run.text}.`,
+    );
+  const requestRead = readRunJson(runFolder, "request.json", jsonByteLimit);
+  if (
+    requestRead.kind !== "read" ||
+    sha256Of(requestRead.bytes) !== result.requestSha256
+  )
+    return unusable(`The request in ${runFolder} does not match its result.`);
+  const request = parseRequestRecord(requestRead.value);
+  if (request === undefined || request.run.text !== run.text)
+    return unusable(
+      `The request in ${runFolder} is not valid for Run ${run.text}.`,
+    );
+  return { ok: true, result, request };
+}
+
 export function otherRequestInRun(
   runFolder: string,
+  run: RunKey,
   requestSha256: string,
 ): boolean {
-  const resultRead = readRunJson(runFolder, "result.json", jsonByteLimit);
-  const result =
-    resultRead.kind === "read"
-      ? parseResultRecord(resultRead.value)
-      : undefined;
-  if (result !== undefined) return result.requestSha256 !== requestSha256;
-  const stored = readRunBytes(runFolder, "request.json", jsonByteLimit);
-  return stored.kind === "read" && sha256Of(stored.bytes) !== requestSha256;
+  const files = readResultFiles(runFolder, run);
+  return files.ok && files.result.requestSha256 !== requestSha256;
 }
 
 function readVerifiedResult(
@@ -131,42 +161,17 @@ function readVerifiedResult(
   run: RunKey,
   expectedRequestSha256?: string,
 ): DrawImageLook {
-  const resultRead = readRunJson(runFolder, "result.json", jsonByteLimit);
-  if (resultRead.kind !== "read")
-    return inDoubt(
-      "result-unusable",
-      `The result in ${runFolder} could not be read.`,
-    );
-  const result = parseResultRecord(resultRead.value);
-  if (result === undefined || result.run.text !== run.text)
-    return inDoubt(
-      "result-unusable",
-      `The result in ${runFolder} does not match Run ${run.text}.`,
-    );
+  const files = readResultFiles(runFolder, run);
+  if (!files.ok) return files.doubt;
   if (
     expectedRequestSha256 !== undefined &&
-    result.requestSha256 !== expectedRequestSha256
+    files.result.requestSha256 !== expectedRequestSha256
   )
     return inDoubt(
       "result-unusable",
       `The result in ${runFolder} is for a different request.`,
     );
-  const requestRead = readRunJson(runFolder, "request.json", jsonByteLimit);
-  if (
-    requestRead.kind !== "read" ||
-    sha256Of(requestRead.bytes) !== result.requestSha256
-  )
-    return inDoubt(
-      "result-unusable",
-      `The request in ${runFolder} does not match its result.`,
-    );
-  const requestRecord = parseRequestRecord(requestRead.value);
-  if (requestRecord === undefined || requestRecord.run.text !== run.text)
-    return inDoubt(
-      "result-unusable",
-      `The request in ${runFolder} is not valid for Run ${run.text}.`,
-    );
-  return lookFromResult(runFolder, result, requestRecord);
+  return lookFromResult(runFolder, files.result, files.request);
 }
 
 export function inspectRunFolder(

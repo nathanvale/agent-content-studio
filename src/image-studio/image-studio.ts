@@ -207,7 +207,7 @@ export class PictureProgramStudio implements ImageStudioPort {
       return null;
     if (
       folderState === "refused" ||
-      !otherRequestInRun(runFolder, requestSha256)
+      !otherRequestInRun(runFolder, run, requestSha256)
     )
       return inspectRunFolder(this.picturesFolder, run);
     return refused(

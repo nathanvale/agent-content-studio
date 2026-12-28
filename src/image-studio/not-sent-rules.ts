@@ -115,9 +115,10 @@ export function refusalFromNotSent(record: NotSentRecord): {
       };
     case "too-old":
       return {
-        cause: "The staged request is too old to send.",
+        cause:
+          "The staged request is too old to send, or this computer's clock was changed.",
         repair:
-          "Run the same command again so the picture program gets a fresh window.",
+          "Check that the clock is right, then run the same command again.",
       };
     case "reference-unusable": {
       const place = String(record.reference ?? 1);

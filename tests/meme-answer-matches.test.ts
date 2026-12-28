@@ -144,7 +144,7 @@ describe("A9: original is never accepted as the answer or as a Pack reference", 
         quality: "medium" as const,
         references: [],
       },
-      usage: { usCents: 5, costFrom: "usage" as const },
+      usage: { usCents: 5, costFrom: "estimate" as const },
     };
     fake.draw = () => Promise.resolve(returned);
     fake.look = () => Promise.resolve(returned);
@@ -156,7 +156,7 @@ describe("A9: original is never accepted as the answer or as a Pack reference", 
     expect(refused.message).toContain('"raw.png"');
     expect(refused.message).toContain("The request was sent.");
     expect(refused.message).toContain("It was paid for.");
-    expect(refused.message).toContain("5 US cents");
+    expect(refused.message).toContain("It cost about 5 US cents");
     expect(refused.message).toContain("meme make plan");
     expect(refused.message).not.toContain("not paid");
     expect(refused.message).not.toContain("not sent");

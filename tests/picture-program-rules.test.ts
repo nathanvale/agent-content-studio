@@ -68,6 +68,15 @@ function allFilesUnder(folder: string): string[] {
   return out;
 }
 
+function tamper(
+  path: string,
+  action: "damage" | "remove" | "swap",
+  otherBytes: Uint8Array,
+): void {
+  if (action === "remove") rmSync(path);
+  else writeFileSync(path, action === "damage" ? "{damaged" : otherBytes);
+}
+
 describe("picture program generated property test", () => {
   test("random requests and answers keep invariants across the class (seed 20261227)", async () => {
     const seed = 20261227;
@@ -217,14 +226,7 @@ describe("picture program generated property test", () => {
     }
   });
 
-  test("damaging, removing or swapping staged Run files sends at most one request, none on failed checks, and never says unsent after sent (seed 20261228)", async () => {
-    const seed = 20261228;
-    process.stdout.write(`picture-program-rules seed=${String(seed)}\n`);
-    let state = seed >>> 0;
-    const nextInt = (max: number) => {
-      state = (Math.imul(state, 1664525) + 1013904223) >>> 0;
-      return state % max;
-    };
+  test("each staged file damaged, removed or swapped, before or after sent, sends nothing and never says unsent after sent", async () => {
     const root = testFolder("pic-prop-tamper-");
     const picturesFolder = join(root, "pictures");
     mkdirSync(picturesFolder, { mode: 0o700, recursive: true });
@@ -261,11 +263,23 @@ describe("picture program generated property test", () => {
         goodUntilMilliseconds: baseNowMilliseconds + 60_000,
       }),
     );
+    const otherBytes = {
+      "next.json": otherNextBytes,
+      "request.json": otherReqBytes,
+      "yes.json": otherYesBytes,
+      "given-1": samplePng,
+    };
     const files = ["next.json", "request.json", "yes.json", "given-1"] as const;
-    const actions = ["damage", "remove", "swap", "pre-sent"] as const;
+    const actions = ["damage", "remove", "swap"] as const;
+    const cases = files.flatMap((target) =>
+      actions.flatMap((action) =>
+        [false, true].map((sentBefore) => ({ target, action, sentBefore })),
+      ),
+    );
     try {
-      for (let i = 0; i < 24; i += 1) {
-        const run = makeRunKey(`run-tamper-${String(seed)}-${String(i)}`);
+      for (const [i, { target, action, sentBefore }] of cases.entries()) {
+        const label = `${target} ${action}${sentBefore ? " after sent" : ""}`;
+        const run = makeRunKey(`run-tamper-${String(i)}`);
         const runFolder = join(picturesFolder, run.text);
         mkdirSync(runFolder, { mode: 0o700, recursive: true });
         const refBytes = createPictureBytes({
@@ -311,22 +325,12 @@ describe("picture program generated property test", () => {
             }),
           ),
         );
-        const target = files[nextInt(files.length)] ?? "request.json";
-        const action = actions[nextInt(actions.length)] ?? "damage";
         const targetPath =
           target === "next.json"
             ? join(picturesFolder, "next.json")
             : join(runFolder, target);
-        if (action === "pre-sent") createSentBytes(runFolder);
-        else if (action === "remove") rmSync(targetPath);
-        else if (action === "damage") writeFileSync(targetPath, "{damaged");
-        else if (target === "next.json")
-          writeFileSync(targetPath, otherNextBytes);
-        else if (target === "request.json")
-          writeFileSync(targetPath, otherReqBytes);
-        else if (target === "yes.json")
-          writeFileSync(targetPath, otherYesBytes);
-        else writeFileSync(targetPath, samplePng);
+        if (sentBefore) createSentBytes(runFolder);
+        tamper(targetPath, action, otherBytes[target]);
 
         let sentRequests = 0;
         const code = await runPictureProgram({
@@ -344,8 +348,8 @@ describe("picture program generated property test", () => {
             );
           },
         });
-        expect(sentRequests, `seed ${String(seed)} trial ${String(i)}`).toBe(0);
-        expect(code, `seed ${String(seed)} trial ${String(i)}`).toBe(3);
+        expect(sentRequests, label).toBe(0);
+        expect(code, label).toBe(3);
         const studio = new PictureProgramStudio({
           picturesFolder,
           credentials: {
@@ -357,16 +361,14 @@ describe("picture program generated property test", () => {
           credential: "openai-api-key",
           now: () => baseNowMilliseconds,
         });
-        if (existsSync(join(runFolder, "sent"))) {
-          const looked = await studio.look(run);
-          expect(
-            looked.kind,
-            `seed ${String(seed)} trial ${String(i)}`,
-          ).not.toBe("not-sent");
-          expect(
-            existsSync(join(runFolder, "unsent.json")),
-            `seed ${String(seed)} trial ${String(i)}`,
-          ).toBe(false);
+        expect((await studio.look(run)).kind, label).toBe(
+          sentBefore ? "in-doubt" : "not-sent",
+        );
+        if (sentBefore) {
+          expect((await studio.draw(request, yes, never)).kind, label).toBe(
+            "in-doubt",
+          );
+          expect(existsSync(join(runFolder, "unsent.json")), label).toBe(false);
         }
       }
     } finally {

@@ -249,7 +249,11 @@ describe("B: an old or future next.json starts nothing", () => {
         yesForRequest(reqAhead),
         never,
       );
-      expect(tooAhead.kind).toBe("refused");
+      expect(tooAhead).toMatchObject({
+        kind: "refused",
+        cause:
+          "The staged request is too old to send, or this computer's clock was changed.",
+      });
       expect(h.requests()).toBe(1);
     } finally {
       h.cleanup();

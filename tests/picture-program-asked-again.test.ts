@@ -1,5 +1,11 @@
 import { expect, test } from "bun:test";
-import { chmodSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import {
+  chmodSync,
+  copyFileSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { join } from "node:path";
 import { PictureProgramStudio } from "../src/image-studio/image-studio.ts";
 import {
@@ -29,6 +35,21 @@ const damages: readonly [string, (runFolder: string) => void][] = [
       rmSync(join(at, "request.json"));
     },
   ],
+  [
+    "its result was swapped for another Run's",
+    (at) =>
+      copyFileSync(
+        join(at, "..", "run-its-neighbour", "result.json"),
+        join(at, "result.json"),
+      ),
+  ],
+  [
+    "its result is gone and its request is damaged",
+    (at) => {
+      rmSync(join(at, "result.json"));
+      writeFileSync(join(at, "request.json"), "{}");
+    },
+  ],
 ];
 
 test.each(damages)(
@@ -36,6 +57,8 @@ test.each(damages)(
   async (_name, damage) => {
     const h = pictureProgramSetup();
     try {
+      const neighbour = pictureRequestFor("run-its-neighbour");
+      await h.studio.draw(neighbour, yesForRequest(neighbour), never);
       const request = pictureRequestFor("run-asked-again");
       const yes = yesForRequest(request);
       await h.studio.draw(request, yes, never);
@@ -43,7 +66,7 @@ test.each(damages)(
       const again = await h.studio.draw(request, yes, never);
       expect(again).toEqual(await h.studio.look(request.run));
       expect(again).toMatchObject({ sent: true, paid: "unknown" });
-      expect(h.requests()).toBe(1);
+      expect(h.requests()).toBe(2);
     } finally {
       h.cleanup();
     }
@@ -59,6 +82,22 @@ test("a different request under a used Run key is refused, and nothing more is s
     expect(
       await h.studio.draw(other, yesForRequest(other), never),
     ).toMatchObject({ kind: "refused" });
+    expect(h.requests()).toBe(1);
+  } finally {
+    h.cleanup();
+  }
+});
+
+test("a different request under a sent Run with no result says the Run is in doubt, and nothing more is sent", async () => {
+  const h = pictureProgramSetup();
+  try {
+    const request = pictureRequestFor("run-no-result");
+    await h.studio.draw(request, yesForRequest(request), never);
+    rmSync(join(h.picturesFolder, request.run.text, "result.json"));
+    const other = { ...request, caption: "High tide" };
+    expect(
+      await h.studio.draw(other, yesForRequest(other), never),
+    ).toMatchObject({ kind: "in-doubt", causeCode: "no-result" });
     expect(h.requests()).toBe(1);
   } finally {
     h.cleanup();

@@ -1,5 +1,11 @@
 import { describe, expect, test } from "bun:test";
-import { chmodSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
+import {
+  chmodSync,
+  existsSync,
+  mkdirSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { join } from "node:path";
 import type { ImageRequest } from "../src/concept/rules.ts";
 import { PictureProgramStudio } from "../src/image-studio/image-studio.ts";
@@ -37,7 +43,7 @@ const pngA = createPictureBytes({
 });
 
 describe("D: unsent.json reports why nothing was sent, and sent always wins", () => {
-  test("D1: each cause gives its own plain message and repair, and an earlier attempt's unsent.json is not believed", async () => {
+  test("D1: each cause gives its own plain message and repair", async () => {
     const h = pictureProgramSetup();
     try {
       const keyReq = pictureRequestFor("run-d1-key");
@@ -79,50 +85,118 @@ describe("D: unsent.json reports why nothing was sent, and sent always wins", ()
       expect(reqAns.kind).toBe("refused");
       if (reqAns.kind === "refused")
         expect(reqAns.cause).toContain("request file");
+    } finally {
+      h.cleanup();
+    }
+  });
 
-      const staleReq = pictureRequestFor("run-d1-stale");
-      const staleFolder = join(h.picturesFolder, staleReq.run.text);
-      const staleBytes = jsonRecordBytes(
-        requestRecordJson(requestRecordFrom(staleReq)),
-      );
-      const staleStudio = new PictureProgramStudio({
-        picturesFolder: h.picturesFolder,
-        credentials: {
-          lease: (credential) =>
-            Promise.resolve({ kind: "missing", credential }),
-          runProgram: () => {
-            writeRunBytes(
-              staleFolder,
-              "unsent.json",
-              jsonRecordBytes(
-                notSentRecordJson({
-                  version: 1,
-                  run: staleReq.run,
-                  requestSha256: sha256Of(staleBytes),
-                  goodUntilMilliseconds: baseNowMilliseconds + 1,
-                  causeCode: "key-unusable",
-                  reference: null,
-                }),
-              ),
-            );
-            return Promise.resolve({ kind: "ended" });
-          },
+  const attempt = pictureRequestFor("run-d1-attempt");
+  const attemptRecord: Parameters<typeof notSentRecordJson>[0] = {
+    version: 1,
+    run: attempt.run,
+    requestSha256: sha256Of(
+      jsonRecordBytes(requestRecordJson(requestRecordFrom(attempt))),
+    ),
+    goodUntilMilliseconds: baseNowMilliseconds + 360_000,
+    causeCode: "stopped-before-sending",
+    reference: null,
+  };
+  const generalCause = `The picture program stopped before sending Run ${attempt.run.text}.`;
+  const records: readonly [string, typeof attemptRecord, string][] = [
+    [
+      "this attempt's reason is believed",
+      attemptRecord,
+      "The picture program was stopped before sending the request.",
+    ],
+    [
+      "an earlier attempt's reason is not",
+      { ...attemptRecord, goodUntilMilliseconds: baseNowMilliseconds + 1 },
+      generalCause,
+    ],
+    [
+      "another request's reason is not",
+      { ...attemptRecord, requestSha256: "a".repeat(64) },
+      generalCause,
+    ],
+    [
+      "another Run's reason is not",
+      { ...attemptRecord, run: pictureRequestFor("run-d1-other").run },
+      generalCause,
+    ],
+  ];
+  const attemptStudio = (
+    picturesFolder: string,
+    record: typeof attemptRecord,
+    duringProgram: () => void = () => {},
+  ) =>
+    new PictureProgramStudio({
+      picturesFolder,
+      credentials: {
+        lease: (credential) => Promise.resolve({ kind: "missing", credential }),
+        runProgram: () => {
+          writeRunBytes(
+            join(picturesFolder, attempt.run.text),
+            "unsent.json",
+            jsonRecordBytes(notSentRecordJson(record)),
+          );
+          duringProgram();
+          return Promise.resolve({ kind: "ended" });
         },
-        program: "picture-program",
-        credential: "openai-api-key",
-        now: () => baseNowMilliseconds,
-      });
-      const staleAns = await staleStudio.draw(
-        staleReq,
-        yesForRequest(staleReq),
-        never,
-      );
-      expect(staleAns.kind).toBe("refused");
-      if (staleAns.kind === "refused") {
-        expect(staleAns.cause).not.toContain("API key");
-        expect(staleAns.cause).toContain("stopped before sending");
-      }
+      },
+      program: "picture-program",
+      credential: "openai-api-key",
+      now: () => baseNowMilliseconds,
+    });
 
+  test.each(records)("D1: %s", async (_label, record, cause) => {
+    const h = pictureProgramSetup();
+    try {
+      const studio = attemptStudio(h.picturesFolder, record);
+      expect(
+        await studio.draw(attempt, yesForRequest(attempt), never),
+      ).toMatchObject({ kind: "refused", cause });
+    } finally {
+      h.cleanup();
+    }
+  });
+
+  test("D1: when the person stops the command, the answer is not sent, not a refusal", async () => {
+    const h = pictureProgramSetup();
+    const stop = new AbortController();
+    try {
+      const studio = attemptStudio(h.picturesFolder, attemptRecord, () =>
+        stop.abort(),
+      );
+      expect(
+        await studio.draw(attempt, yesForRequest(attempt), stop.signal),
+      ).toEqual({ kind: "not-sent" });
+    } finally {
+      h.cleanup();
+    }
+  });
+
+  test("D2: a sent mark that appears while the program refuses gets no unsent.json", async () => {
+    const h = pictureProgramSetup();
+    try {
+      const request = pictureRequestFor("run-d2-race");
+      const runFolder = join(h.picturesFolder, request.run.text);
+      h.useProgramNow(() => {
+        createSentBytes(runFolder);
+        return baseNowMilliseconds + 900_000;
+      });
+      expect(
+        await h.studio.draw(request, yesForRequest(request), never),
+      ).toMatchObject({ kind: "in-doubt", causeCode: "no-result" });
+      expect(existsSync(join(runFolder, "unsent.json"))).toBe(false);
+      expect(h.requests()).toBe(0);
+    } finally {
+      h.cleanup();
+    }
+  });
+
+  test("D1: a Run folder that cannot be written still stops cleanly", async () => {
+    const h = pictureProgramSetup();
+    try {
       const roReq = pictureRequestFor("run-d1-ro");
       const roFolder = join(h.picturesFolder, roReq.run.text);
       mkdirSync(roFolder, { mode: 0o700, recursive: true });
