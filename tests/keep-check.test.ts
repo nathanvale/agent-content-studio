@@ -56,7 +56,7 @@ describe("DriveKeep.check promises B1 through B6", () => {
     expect(await driveKeep(drive).check(targetOf(copy, kept.place))).toEqual({
       kind: "missing",
       place: kept.place,
-      paths: ["data/audio.m4a"],
+      paths: [{ path: "data/audio.m4a", state: "missing" }],
     });
     expect(await refusalOf(driveKeep(drive).find(copy))).toMatch(
       /data\/audio\.m4a/,
@@ -72,7 +72,7 @@ describe("DriveKeep.check promises B1 through B6", () => {
     expect(await driveKeep(drive).check(targetOf(copy, kept.place))).toEqual({
       kind: "changed",
       place: kept.place,
-      paths: ["data/audio.m4a"],
+      paths: [{ path: "data/audio.m4a", state: "changed" }],
     });
 
     const md5Only = new RecordedDrive({ omitSha256: true });
@@ -87,7 +87,7 @@ describe("DriveKeep.check promises B1 through B6", () => {
     ).toEqual({
       kind: "changed",
       place: keptMd5.place,
-      paths: ["data/audio.m4a"],
+      paths: [{ path: "data/audio.m4a", state: "changed" }],
     });
 
     const noChecksum = new RecordedDrive({ omitSha256: true, omitMd5: true });
@@ -168,7 +168,7 @@ describe("DriveKeep.check promises B1 through B6", () => {
     expect(await driveKeep(drive).check(targetOf(copy, kept.place))).toEqual({
       kind: "in-bin",
       place: kept.place,
-      paths: ["data/audio.m4a"],
+      paths: [{ path: "data/audio.m4a", state: "in-bin" }],
     });
     if (audio !== undefined) audio.trashed = false;
     const bag = entryByName(drive, copy.contentHash);
@@ -189,13 +189,21 @@ describe("DriveKeep.check promises B1 through B6", () => {
     expect(await driveKeep(drive).check(targetOf(copy, kept.place))).toEqual({
       kind: "in-bin",
       place: kept.place,
-      paths: ["data/audio.m4a", "data/provenance.json", "data/source.md"],
+      paths: [
+        { path: "data/audio.m4a", state: "in-bin" },
+        { path: "data/provenance.json", state: "in-bin" },
+        { path: "data/source.md", state: "in-bin" },
+      ],
     });
     if (dataFolder !== undefined) drive.entries.delete(dataFolder.id);
     expect(await driveKeep(drive).check(targetOf(copy, kept.place))).toEqual({
       kind: "missing",
       place: kept.place,
-      paths: ["data/audio.m4a", "data/provenance.json", "data/source.md"],
+      paths: [
+        { path: "data/audio.m4a", state: "missing" },
+        { path: "data/provenance.json", state: "missing" },
+        { path: "data/source.md", state: "missing" },
+      ],
     });
     if (bag !== undefined) bag.trashed = true;
     const manifest = entryByName(drive, "manifest-sha256.txt");
@@ -265,7 +273,7 @@ describe("DriveKeep.check promises B1 through B6", () => {
     expect(await keep.check(targetOf(copy, kept.place))).toEqual({
       kind: "changed",
       place: kept.place,
-      paths: ["data/audio.m4a"],
+      paths: [{ path: "data/audio.m4a", state: "changed" }],
     });
     drive.entries.delete("dup-audio");
 
@@ -300,9 +308,7 @@ function mutateAndModel(
     if (bag !== undefined) bag.trashed = true;
     return { kind: "in-bin", place, paths: [] };
   }
-  const changed: string[] = [];
-  const missing: string[] = [];
-  const inBin: string[] = [];
+  const perPath = new Map<string, "missing" | "changed" | "in-bin">();
   for (const entry of copy.files) {
     const base = entry.path.slice(entry.path.lastIndexOf("/") + 1);
     const item = [...drive.entries.values()].find(
@@ -312,21 +318,24 @@ function mutateAndModel(
     const action = pickInt(6);
     if (action === 0) {
       drive.entries.delete(item.id);
-      missing.push(entry.path);
+      perPath.set(entry.path, "missing");
     } else if (action === 1) {
       item.sha256 = "f".repeat(64);
-      changed.push(entry.path);
+      perPath.set(entry.path, "changed");
     } else if (action === 2) {
       item.trashed = true;
-      inBin.push(entry.path);
+      perPath.set(entry.path, "in-bin");
     }
   }
-  if (changed.length > 0)
-    return { kind: "changed", place, paths: [...new Set(changed)].toSorted() };
-  if (missing.length > 0)
-    return { kind: "missing", place, paths: [...new Set(missing)].toSorted() };
-  if (inBin.length > 0)
-    return { kind: "in-bin", place, paths: [...new Set(inBin)].toSorted() };
+  const paths = [...perPath.entries()]
+    .map(([path, state]) => ({ path, state }))
+    .toSorted((left, right) =>
+      left.path < right.path ? -1 : left.path > right.path ? 1 : 0,
+    );
+  const states = new Set(perPath.values());
+  if (states.has("changed")) return { kind: "changed", place, paths };
+  if (states.has("missing")) return { kind: "missing", place, paths };
+  if (states.has("in-bin")) return { kind: "in-bin", place, paths };
   return { kind: "valid", place };
 }
 

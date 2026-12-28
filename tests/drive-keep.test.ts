@@ -320,6 +320,7 @@ describe(`the drive Keep Adapter over ${RecordedDrive.provisional ? "provisional
           "Drive has no folder with the keep-folder Setting's ID (Google API error (404 notFound): File not found: made-up-missing-01)",
         repair:
           "Set the keep-folder Setting to the ID of a Drive folder this gog account can write, then run this command again.",
+        folderProblem: "missing",
       },
       { kind: "ready" },
     ]);
@@ -398,6 +399,7 @@ describe(`the drive Keep Adapter over ${RecordedDrive.provisional ? "provisional
       cause: "The keep-folder Setting names a Drive item that is not a folder",
       repair:
         "Set the keep-folder Setting to the ID of a Drive folder this gog account can write, then run this command again.",
+      folderProblem: "not-folder",
     });
   });
 

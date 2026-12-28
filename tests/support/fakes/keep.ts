@@ -86,25 +86,24 @@ export class FakeKeep implements KeepPort {
     const actual = new Map(
       keepCheckEntriesOf(stored).map((entry) => [entry.path, entry]),
     );
-    const missing: string[] = [];
-    const changed: string[] = [];
+    const paths: {
+      readonly path: string;
+      readonly state: "missing" | "changed" | "in-bin";
+    }[] = [];
     for (const expected of target.entries) {
       const match = actual.get(expected.path);
-      if (match === undefined) missing.push(expected.path);
-      else if (match.sha256 !== expected.sha256) changed.push(expected.path);
+      if (match === undefined)
+        paths.push({ path: expected.path, state: "missing" });
+      else if (match.sha256 !== expected.sha256)
+        paths.push({ path: expected.path, state: "changed" });
     }
-    if (changed.length > 0)
-      return Promise.resolve({
-        kind: "changed",
-        place: found.place,
-        paths: changed.toSorted(),
-      });
-    if (missing.length > 0)
-      return Promise.resolve({
-        kind: "missing",
-        place: found.place,
-        paths: missing.toSorted(),
-      });
+    paths.sort((left, right) =>
+      left.path < right.path ? -1 : left.path > right.path ? 1 : 0,
+    );
+    if (paths.some((entry) => entry.state === "changed"))
+      return Promise.resolve({ kind: "changed", place: found.place, paths });
+    if (paths.length > 0)
+      return Promise.resolve({ kind: "missing", place: found.place, paths });
     return Promise.resolve({ kind: "valid", place: found.place });
   }
 }

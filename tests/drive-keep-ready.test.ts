@@ -43,9 +43,10 @@ describe("the drive Keep Adapter checks the keep-folder's write access at ready"
           "The keep-folder Setting names a Drive folder this account can only read",
         repair:
           "Ask the folder's owner to give this account edit access, or set the keep-folder Setting to a Drive folder this account can write, then run this command again.",
+        folderProblem: "read-only",
       },
       writable: { kind: "ready" },
-      fields: "id,name,mimeType,capabilities/canAddChildren",
+      fields: "id,name,mimeType,trashed,capabilities/canAddChildren",
     });
   });
 
