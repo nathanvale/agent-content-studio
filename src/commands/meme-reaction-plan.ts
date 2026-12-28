@@ -4,7 +4,7 @@ import { ArtifactKey } from "../artifact/rules.ts";
 import type { RunKey } from "../artifact/rules.ts";
 import type { MemeImageRecord } from "../catalogue/artifact-record.ts";
 import type { Catalogue } from "../catalogue/catalogue.ts";
-import { readReactionSlot } from "../reaction/folder.ts";
+import { checkReactionFolder, readReactionSlot } from "../reaction/folder.ts";
 import type { ReactionFolderRefused } from "../reaction/folder.ts";
 import {
   parseReactionWords,
@@ -345,6 +345,8 @@ export function resolveReactionPlan(
 ): ReadyReactionPlan | CauseRefused<ReactionPlanCause> {
   const flags = parseReactionFlags(input);
   if (!flags.ok) return flags;
+  const folder = checkReactionFolder(wiring.privateFolder);
+  if (folder.status !== "ready") return reactionFolderRefusal(folder);
   const meme = findReactionMeme(catalogue, input.run);
   if (!meme.ok) return meme;
   const currentRead = readReactionSlot({

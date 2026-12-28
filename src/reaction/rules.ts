@@ -130,6 +130,7 @@ export type BriefReactions =
         readonly caption: string;
       }[];
       readonly unreadable: readonly ReactionIssue[];
+      readonly unexpected: readonly ReactionIssue[];
     };
 
 const personFields = [
@@ -318,13 +319,22 @@ function countsFor(choices: readonly ReactionChoice[]): ReactionCounts {
   };
 }
 
-function byArtifactDesc(left: string, right: string): number {
-  return left < right ? 1 : left > right ? -1 : 0;
+function byMemeDesc(left: BriefMemeFact, right: BriefMemeFact): number {
+  if (left.meme !== right.meme) return left.meme < right.meme ? 1 : -1;
+  if (left.tryNumber !== right.tryNumber)
+    return right.tryNumber - left.tryNumber;
+  return left.artifact.text < right.artifact.text
+    ? 1
+    : left.artifact.text > right.artifact.text
+      ? -1
+      : 0;
 }
 
 export type BriefMemeFact = {
   readonly artifact: ArtifactKey;
   readonly run: string;
+  readonly meme: string;
+  readonly tryNumber: number;
   readonly caption: string;
   readonly packs: readonly PackReference[];
 };
@@ -359,9 +369,17 @@ function partFor(
     .flatMap((entry) =>
       entry.words === null ? [] : [{ ...entry, words: entry.words }],
     )
-    .toSorted((left, right) =>
-      byArtifactDesc(left.artifact.text, right.artifact.text),
-    )
+    .toSorted((left, right) => {
+      const leftMeme = memeByArtifact.get(left.artifact.text);
+      const rightMeme = memeByArtifact.get(right.artifact.text);
+      if (leftMeme !== undefined && rightMeme !== undefined)
+        return byMemeDesc(leftMeme, rightMeme);
+      return left.artifact.text < right.artifact.text
+        ? 1
+        : left.artifact.text > right.artifact.text
+          ? -1
+          : 0;
+    })
     .slice(0, reactionWordsShownLimit)
     .map((entry) => {
       const meme = memeByArtifact.get(entry.artifact.text);
@@ -388,6 +406,7 @@ export function reactionCountsFor(input: {
   readonly reactions: readonly Reaction[];
   readonly lenses: readonly LensEntry<Lens>[];
   readonly unreadable: readonly ReactionIssue[];
+  readonly unexpected: readonly ReactionIssue[];
   readonly unreadableRecipientArtifacts: ReadonlySet<string>;
 }): Extract<BriefReactions, { readonly status: "read" }> {
   const memeByArtifact = new Map<string, BriefMemeFact>();
@@ -408,9 +427,7 @@ export function reactionCountsFor(input: {
     }
   }
 
-  const sortedMemes = [...input.memes].toSorted((left, right) =>
-    byArtifactDesc(left.artifact.text, right.artifact.text),
-  );
+  const sortedMemes = [...input.memes].toSorted(byMemeDesc);
 
   const waiting = sortedMemes
     .filter(
@@ -436,5 +453,6 @@ export function reactionCountsFor(input: {
     waiting,
     runningGags,
     unreadable: input.unreadable,
+    unexpected: input.unexpected,
   };
 }

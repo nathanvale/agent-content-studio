@@ -370,7 +370,7 @@ export function memeMakePlan(wiring: Wiring, catalogue: Catalogue) {
     identity,
     route: ["meme", "make", "plan"],
     summary:
-      "Show the Plan for meme make (1 to 3 Concepts): each Run key, finished prompt, reference images, where a handed-in picture goes or what a drawing Studio would ask for, off-limits check, and the fingerprint that says yes. Changes nothing.",
+      'Show the Plan for meme make (1 to 3 Concepts; with 2 or 3, at least one needs "new": true): each Run key, finished prompt, reference images, where a handed-in picture goes or what a drawing Studio would ask for, off-limits check, and the fingerprint that says yes. Changes nothing.',
     input: { ...emptyInput, options: memePlanFlags },
     capabilities: {},
     stations: [

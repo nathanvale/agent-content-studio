@@ -149,6 +149,13 @@ function checkPrivateFolder(
   }
 }
 
+export function checkReactionFolder(
+  privateFolder: string | null,
+): ReactionFolderRefused | { readonly status: "ready" } {
+  const folder = checkPrivateFolder(privateFolder);
+  return folder.status === "ready" ? { status: "ready" } : folder;
+}
+
 type SingleReactionRead =
   | ReactionFolderRefused
   | { readonly status: "missing" }
@@ -222,18 +229,27 @@ export function readReactionSlot(input: {
   }
 }
 
+type DamagedArtifactFact = {
+  readonly kind: "artifact" | "concept";
+  readonly imageSha256: string | null;
+};
+
 type ReactionsRead =
   | ReactionFolderRefused
   | {
       readonly status: "read";
       readonly reactions: readonly Reaction[];
       readonly unreadable: readonly ReactionIssue[];
+      readonly unexpected: readonly ReactionIssue[];
       readonly unreadableRecipientArtifacts: ReadonlySet<string>;
+      readonly affectedDamagedArtifacts: ReadonlySet<string>;
     };
 
 type EntryOutcome =
   | { readonly kind: "skip" }
   | { readonly kind: "ok"; readonly reaction: Reaction }
+  | { readonly kind: "unexpected"; readonly issue: ReactionIssue }
+  | { readonly kind: "deferred"; readonly artifact: string }
   | {
       readonly kind: "unreadable";
       readonly issue: ReactionIssue;
@@ -244,17 +260,17 @@ function readOneReactionEntry(
   privateFolder: string,
   entry: string,
   imageSha256ByArtifact: ReadonlyMap<string, string>,
+  damagedArtifacts: ReadonlyMap<string, DamagedArtifactFact>,
 ): EntryOutcome {
   const displayPath = join(privateFolder, reactionsSubfolder, entry);
   const parsedName = parseReactionFileName(entry);
   if (parsedName === undefined)
     return {
-      kind: "unreadable",
+      kind: "unexpected",
       issue: {
         path: displayPath,
-        reason: "unexpected file name in reactions folder",
+        reason: "not a Reaction file",
       },
-      recipientArtifact: null,
     };
   const fail = (reason: string): EntryOutcome => ({
     kind: "unreadable",
@@ -277,6 +293,15 @@ function readOneReactionEntry(
   if (!parsed.ok) return fail(parsed.reason);
   if (parsed.value.artifact.text !== parsedName.artifact.text)
     return fail("Reaction file Artifact key does not match file name");
+  const damaged = damagedArtifacts.get(parsed.value.artifact.text);
+  if (damaged !== undefined) {
+    if (
+      damaged.imageSha256 !== null &&
+      parsed.value.imageSha256 !== damaged.imageSha256
+    )
+      return fail("Reaction file picture SHA-256 does not match");
+    return { kind: "deferred", artifact: parsed.value.artifact.text };
+  }
   const expectedSha = imageSha256ByArtifact.get(parsed.value.artifact.text);
   if (expectedSha === undefined)
     return fail("Reaction file does not match a final meme Artifact");
@@ -288,6 +313,7 @@ function readOneReactionEntry(
 export function readReactions(
   privateFolder: string | null,
   imageSha256ByArtifact: ReadonlyMap<string, string>,
+  damagedArtifacts: ReadonlyMap<string, DamagedArtifactFact> = new Map(),
 ): ReactionsRead {
   const folder = checkPrivateFolder(privateFolder);
   if (folder.status !== "ready") return folder;
@@ -296,29 +322,52 @@ export function readReactions(
       status: "read",
       reactions: [],
       unreadable: [],
+      unexpected: [],
       unreadableRecipientArtifacts: new Set(),
+      affectedDamagedArtifacts: new Set(),
     };
   const reactions: Reaction[] = [];
   const unreadable: ReactionIssue[] = [];
+  const unexpected: ReactionIssue[] = [];
   const unreadableRecipientArtifacts = new Set<string>();
+  const affectedDamagedArtifacts = new Set<string>();
   for (const entry of folder.entries) {
     const outcome = readOneReactionEntry(
       folder.privateFolder,
       entry,
       imageSha256ByArtifact,
+      damagedArtifacts,
     );
-    if (outcome.kind === "ok") reactions.push(outcome.reaction);
-    else if (outcome.kind === "unreadable") {
-      unreadable.push(outcome.issue);
-      if (outcome.recipientArtifact !== null)
-        unreadableRecipientArtifacts.add(outcome.recipientArtifact);
+    switch (outcome.kind) {
+      case "ok":
+        reactions.push(outcome.reaction);
+        break;
+      case "unexpected":
+        unexpected.push(outcome.issue);
+        break;
+      case "deferred":
+        affectedDamagedArtifacts.add(outcome.artifact);
+        break;
+      case "unreadable":
+        unreadable.push(outcome.issue);
+        if (outcome.recipientArtifact !== null)
+          unreadableRecipientArtifacts.add(outcome.recipientArtifact);
+        break;
+      case "skip":
+        break;
+      default: {
+        const unhandled: never = outcome;
+        return unhandled;
+      }
     }
   }
   return {
     status: "read",
     reactions,
     unreadable,
+    unexpected,
     unreadableRecipientArtifacts,
+    affectedDamagedArtifacts,
   };
 }
 

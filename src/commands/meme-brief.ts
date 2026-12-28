@@ -1,6 +1,9 @@
+import { join } from "node:path";
 import { command, emptyInput, unchangedEffects } from "agent-cli-kernel";
 import type { commonCauses } from "agent-cli-kernel";
 import { buildJokeBrief } from "../archetype/brief.ts";
+import { ArtifactKey, RunKey } from "../artifact/rules.ts";
+import { parseMemeRun } from "../artifact/run-numbers.ts";
 import type { MemeImageRecord } from "../catalogue/artifact-record.ts";
 import type { Catalogue } from "../catalogue/catalogue.ts";
 import { parseConcept } from "../concept/rules.ts";
@@ -115,6 +118,102 @@ function captionForMeme(
   return { ok: true, caption: parsed.value.caption };
 }
 
+type DamagedMemeRecord = {
+  readonly kind: "artifact" | "concept";
+  readonly path: string;
+  readonly reason: string;
+  readonly imageSha256: string | null;
+};
+
+function damagedMemeIssue(
+  record: DamagedMemeRecord,
+  hasHealthyReaction: boolean,
+): ReactionIssue {
+  if (!hasHealthyReaction) return { path: record.path, reason: record.reason };
+  const note =
+    record.kind === "artifact"
+      ? `the Reaction file itself was not checked because its meme's Artifact record cannot be read. Repair ${record.path}.`
+      : `the Reaction file itself is fine and was left out only because its meme's Concept cannot be read. Repair ${record.path}.`;
+  return { path: record.path, reason: `${record.reason}; ${note}` };
+}
+
+type ArtifactFactOutcome =
+  | { readonly kind: "skip" }
+  | {
+      readonly kind: "meme";
+      readonly meme: BriefMemeFact;
+      readonly imageSha256: string;
+    }
+  | { readonly kind: "unreadable"; readonly issue: ReactionIssue }
+  | {
+      readonly kind: "damaged";
+      readonly artifact: string;
+      readonly record: DamagedMemeRecord;
+    };
+
+function loadArtifactFact(
+  catalogue: Catalogue,
+  name: string,
+): ArtifactFactOutcome {
+  if (!name.endsWith(".json") || name.endsWith(".guid.json"))
+    return { kind: "skip" };
+  const artifactPath = join(catalogue.root, "artifacts", name);
+  const parsedKey = ArtifactKey.parse(name.slice(0, -".json".length));
+  if (!parsedKey.ok)
+    return {
+      kind: "unreadable",
+      issue: {
+        path: artifactPath,
+        reason: `artifacts/${name} is not a catalogue record`,
+      },
+    };
+  const found = catalogue.artifact(parsedKey.value);
+  if (found.kind === "missing") return { kind: "skip" };
+  if (found.kind === "unreadable")
+    return {
+      kind: "damaged",
+      artifact: parsedKey.value.text,
+      record: {
+        kind: "artifact",
+        path: artifactPath,
+        reason: found.reason,
+        imageSha256: null,
+      },
+    };
+  const artifact = found.value;
+  if (artifact.kind !== "meme-image" || artifact.stage !== "final")
+    return { kind: "skip" };
+  const caption = captionForMeme(catalogue, artifact);
+  if (!caption.ok)
+    return {
+      kind: "damaged",
+      artifact: artifact.key.text,
+      record: {
+        kind: "concept",
+        path: caption.issue.path,
+        reason: caption.issue.reason,
+        imageSha256: artifact.imageSha256,
+      },
+    };
+  const runText = artifact.key.text.slice(4);
+  const parsedRun = RunKey.parse(runText);
+  const memeRun = parsedRun.ok
+    ? parseMemeRun(parsedRun.value)
+    : { meme: { text: runText }, number: 1 };
+  return {
+    kind: "meme",
+    imageSha256: artifact.imageSha256,
+    meme: {
+      artifact: artifact.key,
+      run: runText,
+      meme: memeRun.meme.text,
+      tryNumber: memeRun.number,
+      caption: caption.caption,
+      packs: artifact.provenance.settings.packs.map((pack) => pack.reference),
+    },
+  };
+}
+
 async function loadBriefReactions(
   privateFolder: string | null,
   catalogue: Catalogue,
@@ -123,7 +222,7 @@ async function loadBriefReactions(
   if (privateFolder === null) return { status: "no-private-folder" };
   const probe = readReactions(privateFolder, new Map());
   if (probe.status !== "read") return probe;
-  const listed = await catalogue.list();
+  const listed = await catalogue.folderNames("artifacts");
   if (listed.kind === "unlisted")
     return {
       status: "not-readable",
@@ -132,35 +231,47 @@ async function loadBriefReactions(
     };
   const memes: BriefMemeFact[] = [];
   const imageSha256ByArtifact = new Map<string, string>();
+  const damagedRecords = new Map<string, DamagedMemeRecord>();
   const unreadable: ReactionIssue[] = [];
-  for (const entry of listed.artifacts) {
-    if (entry.kind === "unreadable") {
-      unreadable.push({ path: "catalogue/artifacts", reason: entry.reason });
-      continue;
+  for (const name of listed.names.toSorted()) {
+    const outcome = loadArtifactFact(catalogue, name);
+    switch (outcome.kind) {
+      case "meme":
+        imageSha256ByArtifact.set(
+          outcome.meme.artifact.text,
+          outcome.imageSha256,
+        );
+        memes.push(outcome.meme);
+        break;
+      case "unreadable":
+        unreadable.push(outcome.issue);
+        break;
+      case "damaged":
+        damagedRecords.set(outcome.artifact, outcome.record);
+        break;
+      case "skip":
+        break;
+      default: {
+        const unhandled: never = outcome;
+        return unhandled;
+      }
     }
-    if (entry.kind !== "found") continue;
-    const artifact = entry.value;
-    if (artifact.kind !== "meme-image" || artifact.stage !== "final") continue;
-    const caption = captionForMeme(catalogue, artifact);
-    if (!caption.ok) {
-      unreadable.push(caption.issue);
-      continue;
-    }
-    imageSha256ByArtifact.set(artifact.key.text, artifact.imageSha256);
-    memes.push({
-      artifact: artifact.key,
-      run: artifact.key.text.slice(4),
-      caption: caption.caption,
-      packs: artifact.provenance.settings.packs.map((pack) => pack.reference),
-    });
   }
-  const read = readReactions(privateFolder, imageSha256ByArtifact);
+  const read = readReactions(
+    privateFolder,
+    imageSha256ByArtifact,
+    damagedRecords,
+  );
   if (read.status !== "read") return read;
+  const damagedIssues = [...damagedRecords.entries()].map(([key, record]) =>
+    damagedMemeIssue(record, read.affectedDamagedArtifacts.has(key)),
+  );
   return reactionCountsFor({
     memes,
     reactions: read.reactions,
     lenses,
-    unreadable: [...unreadable, ...read.unreadable],
+    unreadable: [...unreadable, ...damagedIssues, ...read.unreadable],
+    unexpected: read.unexpected,
     unreadableRecipientArtifacts: read.unreadableRecipientArtifacts,
   });
 }
