@@ -398,7 +398,7 @@ async function record(): Promise<number> {
     });
     await made.value.put(copy);
     await made.value.put(copy);
-    await made.value.find("0".repeat(64));
+    await made.value.find({ ...copy, contentHash: "0".repeat(64) });
     const missingArgs = [
       "drive",
       "get",

@@ -11,10 +11,58 @@ export type KeepCopy = {
   readonly files: readonly KeepEntry[];
 };
 
+export type KeepCheckEntry = {
+  readonly path: string;
+  readonly sha256: string;
+  readonly md5: string;
+};
+
+export type KeepCheckTarget = {
+  readonly contentHash: string;
+  readonly entries: readonly KeepCheckEntry[];
+  readonly place?: string;
+};
+
+export type KeepCheckAnswer =
+  | { readonly kind: "valid"; readonly place: string }
+  | {
+      readonly kind: "missing";
+      readonly place: string | null;
+      readonly paths: readonly string[];
+    }
+  | {
+      readonly kind: "changed";
+      readonly place: string;
+      readonly paths: readonly string[];
+    }
+  | {
+      readonly kind: "in-bin";
+      readonly place: string;
+      readonly paths: readonly string[];
+    }
+  | {
+      readonly kind: "not-checked";
+      readonly place: string | null;
+      readonly cause: string;
+      readonly repair: string;
+    };
+
 const encoder = new TextEncoder();
 
 export function sha256Of(bytes: Uint8Array): string {
   return createHash("sha256").update(bytes).digest("hex");
+}
+
+export function md5Of(bytes: Uint8Array): string {
+  return createHash("md5").update(bytes).digest("hex");
+}
+
+export function keepCheckEntriesOf(copy: KeepCopy): readonly KeepCheckEntry[] {
+  return copy.files.map((entry) => ({
+    path: entry.path,
+    sha256: sha256Of(entry.bytes),
+    md5: md5Of(entry.bytes),
+  }));
 }
 
 export function keepCopyFor(found: {

@@ -23,6 +23,8 @@ type DriveItem = {
   readonly name: string;
   readonly folder: boolean;
   readonly md5: string | undefined;
+  readonly sha256: string | undefined;
+  readonly trashed: boolean | undefined;
   readonly writeAccess: WriteAccess;
 };
 
@@ -165,6 +167,8 @@ function itemOf(raw: unknown): DriveItem | undefined {
   const name = fieldOf(raw, "name");
   const mimeType = fieldOf(raw, "mimeType");
   const md5 = fieldOf(raw, "md5Checksum");
+  const sha256 = fieldOf(raw, "sha256Checksum");
+  const trashed = fieldOf(raw, "trashed");
   const capabilities = fieldOf(raw, "capabilities");
   if (typeof id !== "string" || id === "" || typeof name !== "string")
     return undefined;
@@ -173,11 +177,19 @@ function itemOf(raw: unknown): DriveItem | undefined {
     (typeof md5 !== "string" || !/^[0-9a-f]{32}$/.test(md5))
   )
     return undefined;
+  if (
+    sha256 !== undefined &&
+    (typeof sha256 !== "string" || !/^[0-9a-f]{64}$/.test(sha256))
+  )
+    return undefined;
+  if (trashed !== undefined && typeof trashed !== "boolean") return undefined;
   return {
     id,
     name,
     folder: mimeType === folderType,
     md5,
+    sha256,
+    trashed,
     writeAccess: writeAccessOf(capabilities),
   };
 }
@@ -207,6 +219,24 @@ export function parseDrive(raw: unknown): Parsed<readonly DriveItem[]> {
         shapeRepair,
       )
     : { ok: true, value: [single] };
+}
+
+export function parseDriveList(
+  raw: unknown,
+  limit = 100,
+): Parsed<{
+  readonly items: readonly DriveItem[];
+  readonly incomplete: boolean;
+}> {
+  const parsed = parseDrive(raw);
+  if (!parsed.ok) return parsed;
+  const hasMore = fieldOf(raw, "has_more");
+  const nextPage = fieldOf(raw, "nextPageToken");
+  const incomplete =
+    parsed.value.length >= limit ||
+    hasMore === true ||
+    (typeof nextPage === "string" && nextPage !== "");
+  return { ok: true, value: { items: parsed.value, incomplete } };
 }
 
 export function decideKeepFolder(

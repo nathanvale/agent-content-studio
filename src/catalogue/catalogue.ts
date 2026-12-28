@@ -8,6 +8,8 @@ import type { StudioSettings } from "../studio/rules.ts";
 import { fieldOf } from "../pack/rules.ts";
 import { artifactJson, parseArtifact } from "./artifact-record.ts";
 import type { ArtifactRecord } from "./artifact-record.ts";
+import { keepPlaceJson, parseKeepPlace } from "./kept-record.ts";
+import type { KeepPlace } from "./kept-record.ts";
 import { parseRun, runJson } from "./run-record.ts";
 import type { RunRecord } from "./run-record.ts";
 import {
@@ -160,6 +162,9 @@ export class Catalogue {
   private episodePath(feed: FeedName, id: ArtifactKey): string {
     return join(this.root, "episodes", feed.text, `${id.text}.json`);
   }
+  private keepPlacePath(contentHash: string): string {
+    return join(this.root, "keep-places", `${contentHash}.json`);
+  }
 
   job(requestKey: string): Loaded<JobRecord> {
     return this.load(
@@ -260,6 +265,21 @@ export class Catalogue {
         stage: record.stage,
         audioAddress: record.audioAddress,
       }),
+    );
+  }
+
+  keepPlace(contentHash: string): Loaded<KeepPlace> {
+    return this.load(
+      this.keepPlacePath(contentHash),
+      parseKeepPlace,
+      (record) => record.contentHash === contentHash,
+    );
+  }
+  createKeepPlace(record: KeepPlace): Promise<"created" | "exists"> {
+    return createCatalogueBytes(
+      this.root,
+      this.keepPlacePath(record.contentHash),
+      jsonBytes(keepPlaceJson(record)),
     );
   }
 

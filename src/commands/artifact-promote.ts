@@ -220,6 +220,26 @@ function finalPlan(
   }
 }
 
+function pinnedFolderFor(
+  catalogue: Catalogue,
+  contentHash: string | undefined,
+):
+  | { readonly ok: true; readonly folder: string | undefined }
+  | CauseRefused<"DOMAIN_STATE_UNREADABLE"> {
+  if (contentHash === undefined) return { ok: true, folder: undefined };
+  const place = catalogue.keepPlace(contentHash);
+  if (place.kind === "unreadable")
+    return {
+      ok: false,
+      causeCode: "DOMAIN_STATE_UNREADABLE",
+      message: place.reason,
+    };
+  return {
+    ok: true,
+    folder: place.kind === "found" ? place.value.folder : undefined,
+  };
+}
+
 export function artifactPromote(
   state: ReturnType<typeof stateAddon>,
   wiring: Wiring,
@@ -310,6 +330,8 @@ export function artifactPromote(
         signal: context.signal,
       });
       if (!inputs.ok) return refuse(inputs.causeCode, inputs.message);
+      const pinned = pinnedFolderFor(catalogue, inputs.contentHash);
+      if (!pinned.ok) return refuse(pinned.causeCode, pinned.message);
       const keepEffect: Parameters<typeof keepFor>[2] = {
         current: undefined,
       };
@@ -317,6 +339,7 @@ export function artifactPromote(
         wiring.ports.keep,
         context.programs,
         keepEffect,
+        pinned.folder,
       );
       if (!keep.ok) return refuse(keep.causeCode, keep.message);
       const start = await inputs.start();

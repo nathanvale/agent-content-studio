@@ -64,26 +64,16 @@ function keepFrom(
 
 function resolveKeepAdapter(
   adapter: Ports["keep"],
-  programs: Pick<ProgramsCapability, "inspect" | "domain">,
-  effect: KeepEffect,
+  programs: {
+    readonly inspect: ProgramsCapability["inspect"];
+    readonly write: ProgramsCapability["inspect"];
+  },
 ):
   | { readonly ok: true; readonly port: KeepPort }
   | CauseRefused<"DOMAIN_ADAPTER_MISSING" | "DOMAIN_KEEP_REFUSED"> {
   switch (adapter.kind) {
     case "per-run":
-      return keepFrom(
-        adapter.make({
-          inspect: programs.inspect,
-          write: (request) =>
-            effect.current === undefined
-              ? Promise.reject(
-                  new Error(
-                    "The Keep Port writes to Drive only inside the keep.copy effect.",
-                  ),
-                )
-              : programs.domain(effect.current).start(request),
-        }),
-      );
+      return keepFrom(adapter.make(programs));
     case "client":
       return keepFrom(adapter.make());
     case "ready":
@@ -112,19 +102,45 @@ export async function stepResult<T>(
   }
 }
 
+export function keepInspectFor(
+  adapter: Ports["keep"],
+  inspect: ProgramsCapability["inspect"],
+):
+  | { readonly ok: true; readonly port: KeepPort }
+  | CauseRefused<"DOMAIN_ADAPTER_MISSING" | "DOMAIN_KEEP_REFUSED"> {
+  return resolveKeepAdapter(adapter, {
+    inspect,
+    write: () =>
+      Promise.reject(
+        new Error("A read-only Keep check never writes to Drive."),
+      ),
+  });
+}
+
 export async function keepFor(
   adapter: Ports["keep"],
   programs: Pick<ProgramsCapability, "inspect" | "domain">,
   effect: KeepEffect,
+  folder?: string,
 ): Promise<
   | { readonly ok: true; readonly port: KeepPort }
   | CauseRefused<
       "DOMAIN_ADAPTER_MISSING" | "DOMAIN_KEEP_REFUSED" | "DOMAIN_STEP_FAILED"
     >
 > {
-  const resolved = resolveKeepAdapter(adapter, programs, effect);
+  const resolved = resolveKeepAdapter(adapter, {
+    inspect: programs.inspect,
+    write: (request) =>
+      effect.current === undefined
+        ? Promise.reject(
+            new Error(
+              "The Keep Port writes to Drive only inside the keep.copy effect.",
+            ),
+          )
+        : programs.domain(effect.current).start(request),
+  });
   if (!resolved.ok) return resolved;
-  const looked = await stepResult(() => resolved.port.ready());
+  const looked = await stepResult(() => resolved.port.ready(folder));
   if (!looked.ok) return looked;
   const readiness = looked.value;
   return readiness.kind === "ready"

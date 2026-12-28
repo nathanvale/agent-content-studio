@@ -1,25 +1,30 @@
-import { createHash } from "node:crypto";
-import type { KeepCopy } from "../keep/rules.ts";
+import { md5Of } from "../keep/rules.ts";
+import type {
+  KeepCheckAnswer,
+  KeepCheckTarget,
+  KeepCopy,
+} from "../keep/rules.ts";
 import { sha256TextOf } from "../pack/rules.ts";
 import type { Parsed } from "../pack/rules.ts";
 import { removeKeepAccount } from "../shared/account-text.ts";
 import type { KeepPort } from "../shared/ports.ts";
+import { checkDriveCopy, checkFinishedCopy } from "./keep-check.ts";
+import {
+  baseOf,
+  notInstalled,
+  notStartedRepair,
+  parentOf,
+  signInRepair,
+  withAccountRepair,
+} from "./keep-read.ts";
 import {
   decideContent,
   decideKeepFolder,
   decodeDrive,
   parseDrive,
 } from "./rules.ts";
-import { signInText, signInFlags } from "./sign-ins.ts";
 
 type GogExit = Parameters<typeof decodeDrive>[0];
-
-const notStartedRepair =
-  "Check that gog is installed and runs from a terminal, then run this command again";
-const notInstalled = {
-  cause: "The Keep Port runs gog, and gog is not on PATH",
-  repair: `Install gog. If gog auth list does not name your Google account, sign it in with gog auth add <your Google account> ${signInFlags.join(" ")}. Then run this command again.`,
-};
 type DriveItem = Extract<
   ReturnType<typeof parseDrive>,
   { readonly ok: true }
@@ -44,27 +49,6 @@ const manifestPath = "manifest-sha256.txt";
 const pendingManifest = `${manifestPath}.pending`;
 const rerun = "the same artifact promote command";
 
-function withAccountHint(repair: string): string {
-  return `${repair} gog auth list names the accounts gog has signed in; sign in one that is not there yet with gog auth add <account> ${signInFlags.join(" ")}.`;
-}
-
-function signInRepair(
-  reason: "no-account" | "no-credentials" | "no-token",
-): string {
-  switch (reason) {
-    case "no-account":
-      return "Set the keep-account Setting in the user Layer to the gog account that owns the keep-folder (gog auth list names them), then run this command again.";
-    case "no-credentials":
-      return `Give gog its OAuth client with gog auth credentials <the OAuth client ID JSON file>, then sign in. ${signInText} Then run this command again.`;
-    case "no-token":
-      return `Sign gog in again. ${signInText} Check it with gog auth list --check, then run this command again.`;
-    default: {
-      const unhandled: never = reason;
-      return unhandled;
-    }
-  }
-}
-
 function answerOf(
   exit: GogExit,
   account: string,
@@ -72,21 +56,8 @@ function answerOf(
   return decodeDrive(exit, (text) => removeKeepAccount(text, account));
 }
 
-function md5Of(bytes: Uint8Array): string {
-  return createHash("md5").update(bytes).digest("hex");
-}
-
 function refusedWith(cause: string, repair: string): Error {
   return new Error(`${cause}. ${repair}`);
-}
-
-function parentOf(path: string): string {
-  const slash = path.lastIndexOf("/");
-  return slash < 0 ? "" : path.slice(0, slash);
-}
-
-function baseOf(path: string): string {
-  return path.slice(path.lastIndexOf("/") + 1);
 }
 
 export class DriveKeep implements KeepPort {
@@ -96,10 +67,12 @@ export class DriveKeep implements KeepPort {
     checksum: "md5",
     bagIt: true,
   } as const;
+  readonly keepFolder: string;
   private readonly tools: DriveTools;
 
   constructor(tools: DriveTools) {
     this.tools = tools;
+    this.keepFolder = tools.folder;
   }
 
   private async items(
@@ -108,7 +81,7 @@ export class DriveKeep implements KeepPort {
   ): Promise<readonly DriveItem[]> {
     const { account } = this.tools;
     if (!account.ok)
-      throw refusedWith(account.cause, withAccountHint(account.repair));
+      throw refusedWith(account.cause, withAccountRepair(account.repair));
     const full = ["--account", account.value, ...args, "--json", "--no-input"];
     const answer = answerOf(
       await (channel === "write"
@@ -178,11 +151,14 @@ export class DriveKeep implements KeepPort {
     return item;
   }
 
-  private async bagFolder(contentHash: string): Promise<DriveItem | undefined> {
+  private async bagFolder(
+    contentHash: string,
+    folder: string,
+  ): Promise<DriveItem | undefined> {
     const found = await this.items([
       "drive",
       "search",
-      `name = '${contentHash}' and '${this.tools.folder}' in parents and mimeType = 'application/vnd.google-apps.folder' and trashed = false`,
+      `name = '${contentHash}' and '${folder}' in parents and mimeType = 'application/vnd.google-apps.folder' and trashed = false`,
       "--raw-query",
       "--max",
       "10",
@@ -203,13 +179,13 @@ export class DriveKeep implements KeepPort {
     return made;
   }
 
-  async ready(): Promise<KeepReadiness> {
-    const { folder, account: chosen } = this.tools;
+  async ready(folder = this.tools.folder): Promise<KeepReadiness> {
+    const { account: chosen } = this.tools;
     if (!chosen.ok)
       return {
         kind: "refused",
         cause: chosen.cause,
-        repair: withAccountHint(chosen.repair),
+        repair: withAccountRepair(chosen.repair),
       };
     const account = chosen.value;
     const answer = answerOf(
@@ -281,27 +257,43 @@ export class DriveKeep implements KeepPort {
     }
   }
 
-  async find(contentHash: string): Promise<KeptCopy | undefined> {
-    if (sha256TextOf(contentHash) === undefined) return undefined;
-    const bag = await this.bagFolder(contentHash);
-    if (bag === undefined) return undefined;
-    const inside = await this.children(bag.id);
-    return inside.some((item) => !item.folder && item.name === manifestPath)
-      ? { name: bag.name, contentHash }
-      : undefined;
+  check(target: KeepCheckTarget): Promise<KeepCheckAnswer> {
+    return checkDriveCopy(this.tools, target);
   }
 
-  async put(copy: KeepCopy): Promise<KeptCopy> {
+  async find(copy: KeepCopy): Promise<KeptCopy | undefined> {
+    if (sha256TextOf(copy.contentHash) === undefined) return undefined;
+    const checked = await checkFinishedCopy(this.tools, copy);
+    switch (checked.kind) {
+      case "kept":
+        return {
+          name: checked.name,
+          contentHash: copy.contentHash,
+          place: checked.place,
+        };
+      case "absent":
+      case "unfinished":
+        return undefined;
+      case "refused":
+        throw refusedWith(checked.cause, checked.repair);
+      default: {
+        const unhandled: never = checked;
+        return unhandled;
+      }
+    }
+  }
+
+  async put(copy: KeepCopy, folder = this.tools.folder): Promise<KeptCopy> {
     if (sha256TextOf(copy.contentHash) === undefined)
       throw refusedWith(
         `The Keep copy ${copy.name} has no SHA-256 content hash`,
         "Make the copy with keepCopyFor",
       );
-    const kept = await this.find(copy.contentHash);
+    const kept = await this.find(copy);
     if (kept !== undefined) return kept;
     const bag =
-      (await this.bagFolder(copy.contentHash)) ??
-      (await this.makeFolder(copy.contentHash, this.tools.folder));
+      (await this.bagFolder(copy.contentHash, folder)) ??
+      (await this.makeFolder(copy.contentHash, folder));
     const staged = await this.tools.stage(copy.files);
     try {
       const folders = new Map<string, string>([["", bag.id]]);
@@ -337,7 +329,7 @@ export class DriveKeep implements KeepPort {
     } finally {
       await staged.release();
     }
-    return { name: bag.name, contentHash: copy.contentHash };
+    return { name: bag.name, contentHash: copy.contentHash, place: bag.id };
   }
 
   private async listing(

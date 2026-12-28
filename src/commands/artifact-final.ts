@@ -52,7 +52,11 @@ type FinalStart =
   | Extract<Awaited<ReturnType<typeof startStudio>>, { readonly ok: false }>;
 
 export type FinalPlan =
-  | { readonly ok: true; readonly start: () => Promise<FinalStart> }
+  | {
+      readonly ok: true;
+      readonly contentHash?: string;
+      readonly start: () => Promise<FinalStart>;
+    }
   | CauseRefused<
       | "DOMAIN_STATE_UNREADABLE"
       | "DOMAIN_YES_MISMATCH"
@@ -65,6 +69,39 @@ export type KeepPlan = {
   readonly catalogue: Catalogue;
   readonly preview: ArtifactRecord;
 };
+
+async function targetKeepFolder(
+  catalogue: Catalogue,
+  keep: KeepPort,
+  contentHash: string,
+): Promise<string | undefined> {
+  const existing = catalogue.keepPlace(contentHash);
+  if (existing.kind === "unreadable")
+    throw new Error(
+      `The Keep place record for ${contentHash} is unreadable: ${existing.reason}`,
+    );
+  if (existing.kind === "found") {
+    if (existing.value.folder !== keep.keepFolder) {
+      const readiness = await keep.ready(existing.value.folder);
+      if (readiness.kind === "refused")
+        throw new Error(`${readiness.cause}. ${readiness.repair}`);
+    }
+    return existing.value.folder;
+  }
+  if (keep.keepFolder === undefined) return undefined;
+  await catalogue.createKeepPlace({ contentHash, folder: keep.keepFolder });
+  const recorded = catalogue.keepPlace(contentHash);
+  if (recorded.kind !== "found")
+    throw new Error(
+      `The Keep place record for ${contentHash} could not be read back after creating it.`,
+    );
+  if (recorded.value.folder !== keep.keepFolder) {
+    const readiness = await keep.ready(recorded.value.folder);
+    if (readiness.kind === "refused")
+      throw new Error(`${readiness.cause}. ${readiness.repair}`);
+  }
+  return recorded.value.folder;
+}
 
 export async function keepAndRecord(
   transaction: FinalChange,
@@ -80,16 +117,21 @@ export async function keepAndRecord(
         async (recorded) => {
           plan.keepEffect.current = recorded;
           try {
-            return (
-              (await keep.find(copy.contentHash)) ?? (await keep.put(copy))
+            const existing = await keep.find(copy);
+            if (existing !== undefined) return existing;
+            const folder = await targetKeepFolder(
+              catalogue,
+              keep,
+              copy.contentHash,
             );
+            return await keep.put(copy, folder);
           } finally {
             plan.keepEffect.current = undefined;
           }
         },
         readBack,
       ),
-    async () => (await keep.find(copy.contentHash)) !== undefined,
+    async () => (await keep.find(copy)) !== undefined,
   );
   if (kept.kind === "unconfirmed") return;
   const stored = kept.value;
@@ -97,7 +139,11 @@ export async function keepAndRecord(
     key,
     stage: "final",
     ...parts,
-    kept: { name: stored.name, contentHash: stored.contentHash },
+    kept: {
+      name: stored.name,
+      contentHash: stored.contentHash,
+      place: stored.place,
+    },
   };
   const sha256 = contentSha256Of(record);
   await transaction.record(
