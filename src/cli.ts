@@ -51,6 +51,7 @@ const ports = {
 
 const { contract, setup } = studioCli({
   stateRoot,
+  privateFolder: null,
   workingFolder: process.cwd(),
   ports,
   clock: {

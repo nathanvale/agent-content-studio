@@ -24,6 +24,7 @@ type Mint = {
 
 export type Wiring = {
   readonly stateRoot: string;
+  readonly privateFolder: string | null;
   readonly workingFolder: string;
   readonly ports: Ports;
   readonly clock: Clock;

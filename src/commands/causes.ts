@@ -47,6 +47,8 @@ export const causes = {
   DOMAIN_ARTIFACT_NOT_AUDIO: nextRow,
   DOMAIN_IMAGE_FINAL: nextRow,
   DOMAIN_IMAGE_EARLY: nextRow,
+  DOMAIN_REACTION_FOLDER: nextRow,
+  DOMAIN_REACTION_INVALID: nextRow,
   DOMAIN_SETUP_CHECK_FAILED: {
     ...commonCauses.DOMAIN_PRECONDITION_UNMET,
     carriesData: true,

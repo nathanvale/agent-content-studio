@@ -108,7 +108,8 @@ describe("meme brief command and multi-archetype composition", () => {
       constraint: null,
       warmthRule: expectedWarmthRule,
       conceptCount: 3,
-      writeInstructions: "Write 3 Concepts, each in its own JSON file.",
+      writeInstructions:
+        'Write 3 Concepts, each in its own JSON file. At least one must try something new with "new": true.',
       conceptShape: [
         {
           field: "caption",
@@ -180,12 +181,20 @@ describe("meme brief command and multi-archetype composition", () => {
           limits: "1 to 2000 characters; kept and never sent",
           meaning: "Optional extra note for the person reviewing the Concept.",
         },
+        {
+          field: "new",
+          required: false,
+          limits:
+            "true only (omit when not new); kept and never sent; required on at least one Concept when planning 2 or 3",
+          meaning: "Marks a Concept that tries something new.",
+        },
       ],
     });
 
     expect(brief.data).toMatchObject({
       conceptCount: 3,
-      writeInstructions: "Write 3 Concepts, each in its own JSON file.",
+      writeInstructions:
+        'Write 3 Concepts, each in its own JSON file. At least one must try something new with "new": true.',
       conceptShape: [
         {
           field: "caption",
@@ -257,6 +266,13 @@ describe("meme brief command and multi-archetype composition", () => {
           required: false,
           limits: "1 to 2000 characters; kept and never sent",
           meaning: "Optional extra note for the person reviewing the Concept.",
+        },
+        {
+          field: "new",
+          required: false,
+          limits:
+            "true only (omit when not new); kept and never sent; required on at least one Concept when planning 2 or 3",
+          meaning: "Marks a Concept that tries something new.",
         },
       ],
     });
