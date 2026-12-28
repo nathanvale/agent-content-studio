@@ -238,14 +238,15 @@ export class Catalogue {
   }
 
   guid(feed: FeedName, id: ArtifactKey): Loaded<EpisodeGuid> {
-    return this.load(this.guidPath(feed, id), (raw) => {
-      const parsed = EpisodeGuid.parse(textOf(raw, "guid") ?? "");
-      return parsed.ok &&
-        textOf(raw, "feed") === feed.text &&
-        textOf(raw, "artifactKey") === id.text
-        ? parsed.value
-        : undefined;
-    });
+    const record = this.load(
+      this.guidPath(feed, id),
+      parseGuidRecord,
+      (value) =>
+        value.feed.text === feed.text && value.artifactKey.text === id.text,
+    );
+    return record.kind === "found"
+      ? { kind: "found", value: record.value.guid }
+      : record;
   }
   createGuid(
     feed: FeedName,

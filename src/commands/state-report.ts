@@ -11,6 +11,7 @@ import { loadedState } from "../shared/loaded-state.ts";
 import { decideGuid } from "../episode/rules.ts";
 import type { Catalogue, Loaded } from "../catalogue/catalogue.ts";
 import { causes } from "./causes.ts";
+import { findPublishable } from "./episode-checks.ts";
 import { reportIdentity, stateUnreadableStation } from "./stations.ts";
 
 function foundOnly<T, R>(
@@ -31,36 +32,51 @@ type ListedCatalogue = Extract<
   { readonly kind: "listed" }
 >;
 
+type ListedEpisode = Extract<
+  ListedCatalogue["episodes"][number],
+  { readonly kind: "found" }
+>["value"];
+
+function restoreAdvice(catalogue: Catalogue, episode: ListedEpisode): string {
+  if (episode.stage === "withdrawn")
+    return "nothing needs doing because a withdrawn Episode is never published again.";
+  const { feed, artifactKey } = episode;
+  const command = `run episode publish ${artifactKey.text} --feed ${feed.text} again to restore it`;
+  const checked = findPublishable(catalogue, artifactKey.text, feed.text);
+  return checked.ok
+    ? `${command}.`
+    : `publish refuses for now: ${checked.message} After that, ${command}.`;
+}
+
 function guidFaults(catalogue: Catalogue, listed: ListedCatalogue): string[] {
   const issues: string[] = [];
-  for (const item of listed.guids) {
-    if (item.kind === "unreadable")
-      issues.push(
-        `${item.reason}. Check the Feed and repair or remove this guid record in user state by hand.`,
-      );
-  }
+  const heldByEpisode = new Set<string>();
   for (const item of listed.episodes) {
     if (item.kind !== "found") continue;
     const episode = item.value;
-    const decision = decideGuid(
-      catalogue.guid(episode.feed, episode.artifactKey),
-      episode.guid,
-    );
-    const recordPath = `episodes/${episode.feed.text}/${episode.artifactKey.text}.guid.json`;
-    if (decision.kind === "keep" && decision.from === "episode-record") {
-      const advice =
-        episode.stage === "withdrawn"
-          ? "nothing needs doing because a withdrawn Episode is never published again."
-          : `run episode publish ${episode.artifactKey.text} --feed ${episode.feed.text} again to restore it.`;
+    const { feed, artifactKey, guid } = episode;
+    const decision = decideGuid(catalogue.guid(feed, artifactKey), guid);
+    const recordPath = `episodes/${feed.text}/${artifactKey.text}.guid.json`;
+    if (decision.kind === "keep" && decision.from === "episode-record")
       issues.push(
-        `${recordPath} is missing for Episode ${episode.guid.text}; ${advice}`,
+        `${recordPath} is missing for Episode ${guid.text}; ${restoreAdvice(catalogue, episode)}`,
       );
-    }
     if (decision.kind === "conflict")
       issues.push(
-        `${recordPath} disagrees with episodes/${episode.feed.text}/${episode.artifactKey.text}.json: ${decision.cause}. ${decision.repair}`,
+        `${recordPath} disagrees with episodes/${feed.text}/${artifactKey.text}.json: ${decision.cause}. ${decision.repair}`,
       );
+    if (decision.kind === "unreadable") {
+      heldByEpisode.add(decision.reason);
+      issues.push(
+        `${decision.reason}. The Episode record holds guid ${guid.text}, so this guid record can be removed by hand; then run state report again for the next step.`,
+      );
+    }
   }
+  for (const item of listed.guids)
+    if (item.kind === "unreadable" && !heldByEpisode.has(item.reason))
+      issues.push(
+        `${item.reason}. The Feed may already hold this Episode and no Episode record holds its guid, so do not remove this record: check the Feed, and write back the guid the Feed shows by hand. Remove the record only when the Feed does not hold the Episode.`,
+      );
   return issues;
 }
 
