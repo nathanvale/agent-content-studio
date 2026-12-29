@@ -27,6 +27,12 @@ import {
   writeRunBytes,
 } from "./run-folder.ts";
 import { notSentRecordJson, type NotSentCauseCode } from "./not-sent-rules.ts";
+import {
+  drawRunEntryName,
+  drawRunRecordJson,
+  nextEntryName,
+  studioLock,
+} from "./studio-lock.ts";
 import { yesMatchesRequest } from "./yes-rules.ts";
 
 const jsonByteLimit = 1024 * 1024;
@@ -167,12 +173,8 @@ function loadVerifiedRequest(
 
 async function prepareRun(
   input: PictureProgramRequest,
+  next: NextRecord,
 ): Promise<PreparedRun | null> {
-  if (checkRunFolder(input.folder) !== "ok") return null;
-  const nextRead = readRunJson(input.folder, "next.json", jsonByteLimit);
-  if (nextRead.kind !== "read") return null;
-  const next = parseNextRecord(nextRead.value);
-  if (next === undefined) return null;
   const runFolder = join(input.folder, next.run.text);
   if (checkRunFolder(runFolder) !== "ok") return null;
   if (entryExists(runFolder, "sent") || entryExists(runFolder, "result.json"))
@@ -274,47 +276,71 @@ async function executeRequest(
 export async function runPictureProgram(
   input: PictureProgramRequest,
 ): Promise<number> {
-  const prepared = await prepareRun(input);
-  if (prepared === null) return exitSentNothing;
-  const { next, request, runFolder, key, referencePngs } = prepared;
-  if (entryExists(runFolder, "sent") || entryExists(runFolder, "result.json"))
-    return exitSentNothing;
-  if (input.signal.aborted) {
-    recordNotSent(runFolder, next, "stopped-before-sending", null);
-    return exitSentNothing;
+  if (checkRunFolder(input.folder) !== "ok") return exitSentNothing;
+  const locked = studioLock.takeProgram(input.folder);
+  if (locked.status !== "taken") return exitSentNothing;
+  const { lock } = locked;
+  try {
+    const nextRead = readRunJson(input.folder, nextEntryName, jsonByteLimit);
+    if (nextRead.kind !== "read") return exitSentNothing;
+    const next = parseNextRecord(nextRead.value);
+    if (next === undefined) return exitSentNothing;
+    if (
+      !tryWriteRunBytes(
+        input.folder,
+        drawRunEntryName,
+        jsonRecordBytes(drawRunRecordJson(next.run)),
+      )
+    )
+      return exitSentNothing;
+    const prepared = await prepareRun(input, next);
+    if (prepared === null) return exitSentNothing;
+    const { request, runFolder, key, referencePngs } = prepared;
+    if (entryExists(runFolder, "sent") || entryExists(runFolder, "result.json"))
+      return exitSentNothing;
+    if (input.signal.aborted) {
+      recordNotSent(runFolder, next, "stopped-before-sending", null);
+      return exitSentNothing;
+    }
+    if (!nextGoodAt(next.goodUntilMilliseconds, input.now())) {
+      recordNotSent(runFolder, next, "too-old", null);
+      return exitSentNothing;
+    }
+    if (!lock.stillHeld()) {
+      recordNotSent(runFolder, next, "lock-lost", null);
+      return exitSentNothing;
+    }
+    if (createSentBytes(runFolder) !== "created") return exitSentNothing;
+    const outgoing = programRequestFor(request, referencePngs, key);
+    const answer = await executeRequest(
+      input.call,
+      outgoing,
+      next.deadlineMilliseconds,
+      input.signal,
+    );
+    if (answer.outcome.kind === "done" && answer.pictureBytes !== null)
+      writeRunBytes(runFolder, "picture.png", answer.pictureBytes);
+    const record: ResultRecord = {
+      version: 1,
+      run: request.run,
+      requestSha256: next.requestSha256,
+      bodySha256: outgoing.bodySha256,
+      promptSha256: outgoing.promptSha256,
+      captionSha256: outgoing.captionSha256,
+      referenceSha256s: outgoing.referenceSha256s,
+      openAiRequestId: answer.openAiRequestId,
+      model: answer.model,
+      outcome: answer.outcome,
+    };
+    writeRunBytes(
+      runFolder,
+      "result.json",
+      jsonRecordBytes(resultRecordJson(record)),
+    );
+    return exitWroteResult;
+  } finally {
+    lock.release();
   }
-  if (!nextGoodAt(next.goodUntilMilliseconds, input.now())) {
-    recordNotSent(runFolder, next, "too-old", null);
-    return exitSentNothing;
-  }
-  if (createSentBytes(runFolder) !== "created") return exitSentNothing;
-  const outgoing = programRequestFor(request, referencePngs, key);
-  const answer = await executeRequest(
-    input.call,
-    outgoing,
-    next.deadlineMilliseconds,
-    input.signal,
-  );
-  if (answer.outcome.kind === "done" && answer.pictureBytes !== null)
-    writeRunBytes(runFolder, "picture.png", answer.pictureBytes);
-  const record: ResultRecord = {
-    version: 1,
-    run: request.run,
-    requestSha256: next.requestSha256,
-    bodySha256: outgoing.bodySha256,
-    promptSha256: outgoing.promptSha256,
-    captionSha256: outgoing.captionSha256,
-    referenceSha256s: outgoing.referenceSha256s,
-    openAiRequestId: answer.openAiRequestId,
-    model: answer.model,
-    outcome: answer.outcome,
-  };
-  writeRunBytes(
-    runFolder,
-    "result.json",
-    jsonRecordBytes(resultRecordJson(record)),
-  );
-  return exitWroteResult;
 }
 
 export async function runPictureProgramEntry(

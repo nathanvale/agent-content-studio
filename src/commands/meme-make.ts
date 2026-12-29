@@ -9,7 +9,12 @@ import type { Catalogue } from "../catalogue/catalogue.ts";
 import { planTextOf } from "../concept/rules.ts";
 import { storedMemeAnswerOf } from "../handed-in/answer-picture.ts";
 import { sha256Of } from "../keep/rules.ts";
-import { keepEnding, causeFrom, stateText } from "./change-ending.ts";
+import {
+  messageText,
+  keepEnding,
+  causeFrom,
+  stateText,
+} from "./change-ending.ts";
 import { resolveAnswerPicture, resolveMemePlan } from "./meme-archetype.ts";
 import {
   conceptFrom,
@@ -50,9 +55,10 @@ const identity = "agent-content-studio.meme-make";
 const rerun = "the same meme make command";
 
 function stoppedText(ending: MemeEnding): string {
-  return ending.kind === "threw"
-    ? `The change stopped: ${ending.reason}.`
-    : "A step was not confirmed.";
+  if (ending.kind === "threw") return `The change stopped: ${ending.reason}.`;
+  if (ending.kind === "answered" && ending.answer.kind === "refused")
+    return `${messageText(ending.answer.cause)}. ${messageText(ending.answer.repair)}.`;
+  return "A step was not confirmed.";
 }
 
 function nothingByCommand(kind: "draw" | "hand-in"): string {

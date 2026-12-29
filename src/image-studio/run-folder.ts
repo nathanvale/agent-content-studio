@@ -1,4 +1,4 @@
-import { chmodSync, lstatSync, mkdirSync } from "node:fs";
+import { chmodSync, lstatSync, mkdirSync, unlinkSync } from "node:fs";
 import { join } from "node:path";
 import { writeRootedFile } from "agent-cli-kernel/rooted-file";
 import { readBytes } from "../shared/read-bytes.ts";
@@ -127,4 +127,35 @@ export function readRunJson(
 
 export function jsonRecordBytes(value: unknown): Uint8Array {
   return new TextEncoder().encode(`${JSON.stringify(value, null, 2)}\n`);
+}
+
+export function removeRunEntry(folder: string, name: string): boolean {
+  try {
+    unlinkSync(join(folder, name));
+    return true;
+  } catch (error) {
+    if (errorCodeOf(error) === "ENOENT") return true;
+    return false;
+  }
+}
+
+function bytesMatch(left: Uint8Array, right: Uint8Array): boolean {
+  if (left.byteLength !== right.byteLength) return false;
+  for (let index = 0; index < left.byteLength; index += 1) {
+    if (left[index] !== right[index]) return false;
+  }
+  return true;
+}
+
+export function removeRunBytes(
+  folder: string,
+  name: string,
+  expectedBytes: Uint8Array,
+  limitBytes: number,
+): "removed" | "other-bytes" | "failed" {
+  const current = readRunBytes(folder, name, limitBytes);
+  if (current.kind === "missing") return "removed";
+  if (current.kind === "unusable") return "failed";
+  if (!bytesMatch(current.bytes, expectedBytes)) return "other-bytes";
+  return removeRunEntry(folder, name) ? "removed" : "failed";
 }

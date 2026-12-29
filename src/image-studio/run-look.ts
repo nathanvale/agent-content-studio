@@ -8,6 +8,7 @@ import {
 import type {
   HandedInImageLook,
   HandedInImageResult,
+  ImageCause,
   ImageLook,
   ImageResult,
 } from "../shared/ports.ts";
@@ -25,20 +26,36 @@ import {
   readRunBytes,
   readRunJson,
 } from "./run-folder.ts";
+import {
+  commandLockPath,
+  lockUnknownMessageFor,
+  programLockPath,
+  readDrawRun,
+  readNext,
+  type StudioLock,
+} from "./studio-lock.ts";
 
 const jsonByteLimit = 1024 * 1024;
 
 export type DrawImageLook = Exclude<ImageLook, HandedInImageLook>;
 export type DrawImageResult = Exclude<ImageResult, HandedInImageResult>;
 
-function inDoubt(causeCode: string, message: string): DrawImageLook {
+function inDoubtLook(
+  causeCode: string,
+  message: string,
+  sent: ImageCause["sent"] = true,
+): DrawImageLook {
   return {
     kind: "in-doubt",
     causeCode,
     message,
-    sent: true,
+    sent,
     paid: "unknown",
   };
+}
+
+function inDoubt(causeCode: string, message: string): DrawImageLook {
+  return inDoubtLook(causeCode, message, true);
 }
 
 function lookFromDoneResult(
@@ -174,35 +191,162 @@ function readVerifiedResult(
   return lookFromResult(runFolder, files.result, files.request);
 }
 
-export function inspectRunFolder(
+type RunFolderState =
+  | { readonly kind: "missing-root" }
+  | {
+      readonly kind: "unusable-folder";
+      readonly message: string;
+      readonly hasSent: boolean;
+    }
+  | { readonly kind: "result"; readonly answer: DrawImageLook }
+  | { readonly kind: "sent-only"; readonly runFolder: string }
+  | { readonly kind: "neither" };
+
+export function readRunFolderState(
   picturesFolder: string,
   run: RunKey,
   expectedRequestSha256?: string,
-): DrawImageLook {
+): RunFolderState {
   const rootState = checkRunFolder(picturesFolder);
-  if (rootState === "missing") return { kind: "not-sent" };
-  if (rootState === "refused")
-    return inDoubt(
-      "folder-unusable",
-      `The pictures folder ${picturesFolder} cannot be used.`,
-    );
   const runFolder = join(picturesFolder, run.text);
+  if (rootState === "missing") return { kind: "missing-root" };
+  if (rootState === "refused")
+    return {
+      kind: "unusable-folder",
+      message: `The pictures folder ${picturesFolder} cannot be used.`,
+      hasSent: entryExists(runFolder, "sent"),
+    };
   const folderState = checkRunFolder(runFolder);
-  if (folderState === "missing") return { kind: "not-sent" };
+  if (folderState === "missing") return { kind: "neither" };
   if (folderState === "refused")
-    return inDoubt(
-      "folder-unusable",
-      `The Run folder ${runFolder} cannot be used.`,
-    );
-  const hasSent = entryExists(runFolder, "sent");
+    return {
+      kind: "unusable-folder",
+      message: `The Run folder ${runFolder} cannot be used.`,
+      hasSent: entryExists(runFolder, "sent"),
+    };
   const hasResult = entryExists(runFolder, "result.json");
-  if (!hasSent && !hasResult) return { kind: "not-sent" };
-  if (!hasResult)
+  if (hasResult)
+    return {
+      kind: "result",
+      answer: readVerifiedResult(runFolder, run, expectedRequestSha256),
+    };
+  if (entryExists(runFolder, "sent")) return { kind: "sent-only", runFolder };
+  return { kind: "neither" };
+}
+
+function lookSentOnly(
+  picturesFolder: string,
+  run: RunKey,
+  runFolder: string,
+  locks: StudioLock,
+): DrawImageLook {
+  const programLock = locks.checkProgram(picturesFolder);
+  if (programLock.status === "held") {
+    const drawing = readDrawRun(picturesFolder);
+    if (drawing.kind === "unreadable" || drawing.run.text === run.text)
+      return { kind: "drawing" };
+  }
+  if (programLock.status === "unusable" || programLock.status === "unsupported")
     return inDoubt(
-      "no-result",
-      `Run ${run.text} was sent, but no result was written in ${runFolder}.`,
+      "lock-unusable",
+      lockUnknownMessageFor(
+        programLockPath(picturesFolder),
+        picturesFolder,
+        programLock,
+      ),
     );
-  return readVerifiedResult(runFolder, run, expectedRequestSha256);
+  const second = readRunFolderState(picturesFolder, run);
+  if (second.kind === "result") return second.answer;
+  if (second.kind === "unusable-folder")
+    return inDoubt("folder-unusable", second.message);
+  return inDoubt(
+    "no-result",
+    `Run ${run.text} was sent, but no result was written in ${runFolder}.`,
+  );
+}
+
+function lookByLock(
+  picturesFolder: string,
+  run: RunKey,
+  locks: StudioLock,
+  nowMilliseconds: number,
+): DrawImageLook | null {
+  const programLock = locks.checkProgram(picturesFolder);
+  const commandLock = locks.checkCommand(picturesFolder);
+  const named = readDrawRun(picturesFolder);
+  const next = readNext(picturesFolder);
+  const nextIsRun = next?.run.text === run.text;
+  const runIsNamed =
+    nextIsRun || (named.kind === "run" && named.run.text === run.text);
+  if (
+    (programLock.status === "held" &&
+      (runIsNamed || named.kind === "unreadable")) ||
+    (commandLock.status === "held" && runIsNamed) ||
+    (nextIsRun && nowMilliseconds < next.goodUntilMilliseconds)
+  )
+    return { kind: "drawing" };
+  for (const [lockPath, lock] of [
+    [programLockPath(picturesFolder), programLock],
+    [commandLockPath(picturesFolder), commandLock],
+  ] as const)
+    if (lock.status === "unusable" || lock.status === "unsupported")
+      return inDoubtLook(
+        "lock-unusable",
+        lockUnknownMessageFor(lockPath, picturesFolder, lock),
+        "unknown",
+      );
+  return null;
+}
+
+function lookNeither(
+  picturesFolder: string,
+  run: RunKey,
+  locks: StudioLock,
+  nowMilliseconds: number,
+  attempt: number,
+): DrawImageLook {
+  const lockedLook = lookByLock(picturesFolder, run, locks, nowMilliseconds);
+  if (lockedLook !== null) return lockedLook;
+  const second = readRunFolderState(picturesFolder, run);
+  if (second.kind === "missing-root" || second.kind === "neither")
+    return { kind: "not-sent" };
+  if (second.kind === "result") return second.answer;
+  if (attempt === 0)
+    return lookRunFolder(picturesFolder, run, locks, nowMilliseconds, 1);
+  return inDoubt(
+    "no-result",
+    `Run ${run.text} was sent, but its files in ${join(picturesFolder, run.text)} keep changing.`,
+  );
+}
+
+export function lookRunFolder(
+  picturesFolder: string,
+  run: RunKey,
+  locks: StudioLock,
+  nowMilliseconds: number,
+  attempt = 0,
+): DrawImageLook {
+  const first = readRunFolderState(picturesFolder, run);
+  switch (first.kind) {
+    case "missing-root":
+      return { kind: "not-sent" };
+    case "unusable-folder":
+      return inDoubtLook(
+        "folder-unusable",
+        first.message,
+        first.hasSent ? true : "unknown",
+      );
+    case "result":
+      return first.answer;
+    case "sent-only":
+      return lookSentOnly(picturesFolder, run, first.runFolder, locks);
+    case "neither":
+      return lookNeither(picturesFolder, run, locks, nowMilliseconds, attempt);
+    default: {
+      const unhandled: never = first;
+      return unhandled;
+    }
+  }
 }
 
 export function readNotSentRefusal(

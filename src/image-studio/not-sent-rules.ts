@@ -9,6 +9,7 @@ const notSentCauseCodes = [
   "too-old",
   "reference-unusable",
   "stopped-before-sending",
+  "lock-lost",
 ] as const;
 
 export type NotSentCauseCode = (typeof notSentCauseCodes)[number];
@@ -132,6 +133,13 @@ export function refusalFromNotSent(record: NotSentRecord): {
         cause: "The picture program was stopped before sending the request.",
         repair:
           "Run the same command again when you are ready to draw the picture.",
+      };
+    case "lock-lost":
+      return {
+        cause:
+          "The picture program lock was lost or replaced before sending the request.",
+        repair:
+          "Check that nothing is modifying the pictures folder, then run the same command again.",
       };
     default: {
       const unhandled: never = record.causeCode;
