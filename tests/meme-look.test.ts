@@ -259,3 +259,27 @@ test("meme look keeps one consistent stage between top-level data and tries when
     spy.mockRestore();
   }
 });
+
+test("a refusal that leaves the Run in doubt still tells the person how to put it right", async () => {
+  const imageStudio = new FakeImageStudio({
+    kind: "refused",
+    cause: "The made-up lock is damaged, so this command sent nothing.",
+    repair: "Delete the made-up lock, then run the same command again.",
+  });
+  imageStudio.look = () =>
+    Promise.resolve({
+      kind: "in-doubt",
+      causeCode: "lock-unusable",
+      message: "The made-up lock is damaged. Delete the made-up lock.",
+      sent: "unknown",
+      paid: "unknown",
+    });
+  const studio = skeleton({ imageStudio });
+  const { run, yes } = await planMeme(studio);
+  const made = await studio.run(yes);
+  expect(made).toMatchObject({ causeCode: "DOMAIN_CHANGE_UNCONFIRMED" });
+  expect(JSON.stringify(made)).toContain("Delete the made-up lock");
+  const looked = await studio.run(["meme", "look", run]);
+  expect(JSON.stringify(looked)).toContain("Delete the made-up lock");
+  expect(JSON.stringify(looked)).not.toContain("never sent again");
+});

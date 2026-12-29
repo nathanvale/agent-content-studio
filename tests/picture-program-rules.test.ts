@@ -361,6 +361,7 @@ describe("picture program generated property test", () => {
           credential: "openai-api-key",
           now: () => baseNowMilliseconds,
         });
+        rmSync(join(picturesFolder, "next.json"), { force: true });
         expect((await studio.look(run)).kind, label).toBe(
           sentBefore ? "in-doubt" : "not-sent",
         );

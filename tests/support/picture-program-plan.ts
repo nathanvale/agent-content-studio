@@ -38,6 +38,9 @@ export type FakeNetworkStep =
 export type FakeNetworkPlan = {
   readonly expectedKey: string;
   readonly steps: readonly FakeNetworkStep[];
+  readonly beforeSentReachedFile?: string | undefined;
+  readonly beforeSentHoldUntilFile?: string | undefined;
+  readonly programPidFile?: string | undefined;
 };
 
 export type RecordedRequest = {
@@ -50,6 +53,8 @@ export type RecordedRequest = {
   readonly sentExistsAtCall: boolean;
   readonly envKeys: readonly string[];
   readonly cwd: string;
+  readonly run?: string | undefined;
+  readonly pid?: number | undefined;
 };
 
 const pathCheckMilliseconds = 10;
@@ -95,6 +100,8 @@ function parseRecordedRequest(raw: unknown): RecordedRequest {
   if (Array.isArray(rawEnv))
     for (const entry of rawEnv)
       if (typeof entry === "string") envKeys.push(entry);
+  const rawRun = fieldOf(raw, "run");
+  const rawPid = fieldOf(raw, "pid");
   return {
     url: stringField(raw, "url"),
     method: stringField(raw, "method"),
@@ -105,6 +112,8 @@ function parseRecordedRequest(raw: unknown): RecordedRequest {
     sentExistsAtCall: fieldOf(raw, "sentExistsAtCall") === true,
     envKeys,
     cwd: stringField(raw, "cwd"),
+    ...(typeof rawRun === "string" ? { run: rawRun } : {}),
+    ...(typeof rawPid === "number" ? { pid: rawPid } : {}),
   };
 }
 

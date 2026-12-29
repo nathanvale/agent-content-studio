@@ -231,16 +231,22 @@ describe("B: an old or future next.json starts nothing", () => {
     h.answerWith(okPictureResponse);
     try {
       const reqCap = pictureRequestFor("run-b2-cap");
+      let stagedNextText = "";
       h.useStudioNow(() => baseNowMilliseconds);
       h.useProgramNow(() => baseNowMilliseconds);
+      h.changeBeforeProgram(() => {
+        stagedNextText = readFileSync(
+          join(h.picturesFolder, "next.json"),
+          "utf8",
+        );
+      });
       const capped = await h.studio.draw(reqCap, yesForRequest(reqCap), never);
       expect(capped.kind).toBe("done");
-      const nextParsed = parseNextRecord(
-        JSON.parse(readFileSync(join(h.picturesFolder, "next.json"), "utf8")),
-      );
+      const nextParsed = parseNextRecord(JSON.parse(stagedNextText));
       expect(nextParsed?.goodUntilMilliseconds).toBe(
         baseNowMilliseconds + nextGoodForLimit,
       );
+      h.changeBeforeProgram(() => {});
 
       const reqAhead = pictureRequestFor("run-b2-ahead");
       h.useProgramNow(() => baseNowMilliseconds - 1);

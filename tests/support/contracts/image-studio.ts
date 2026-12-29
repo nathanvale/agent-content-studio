@@ -184,8 +184,8 @@ export function drawingImageStudioContract(
       },
     );
 
-    test("looking at a run while it is drawn says drawing", async () => {
-      const { port, holdNextDraw, cleanup } = make("image");
+    async function assertLiveLook(reopened: boolean): Promise<void> {
+      const { port, reopen, holdNextDraw, cleanup } = make("image");
       try {
         const request = requestFor();
         const held = holdNextDraw();
@@ -194,10 +194,46 @@ export function drawingImageStudioContract(
           limitMilliseconds: 5000,
           what: "the picture to be sent",
         });
-        const during: DrawingImageLook = await port.look(request.run);
+        const reader = reopened ? reopen() : port;
+        if (reopened) expect(reader).not.toBe(port);
+        const during: DrawingImageLook = await reader.look(request.run);
         held.release();
         expect(during).toEqual({ kind: "drawing" });
         expect((await drawing).kind).toBe("done");
+      } finally {
+        cleanup?.();
+      }
+    }
+
+    test("looking at a run while it is drawn says drawing", () =>
+      assertLiveLook(false));
+
+    test("an Adapter opened anew over the same storage says drawing for a live Run", () =>
+      assertLiveLook(true));
+
+    test("while one Run is drawn, a second Run is refused with a cause and a repair and sends nothing, and goes through once the first is done", async () => {
+      const { port, sentCount, holdNextDraw, cleanup } = make("image");
+      try {
+        const first = requestFor("First tide");
+        const second = requestFor("Second tide");
+        const held = holdNextDraw();
+        const drawingFirst = port.draw(first, yesFor(first), never);
+        await boundedWait([held.reached], {
+          limitMilliseconds: 5000,
+          what: "the first picture to be sent",
+        });
+        const refusedSecond = await port.draw(second, yesFor(second), never);
+        expect<unknown>(refusedSecond).toEqual({
+          kind: "refused",
+          cause: someText,
+          repair: someText,
+        });
+        expect(sentCount()).toBe(1);
+        held.release();
+        expect((await drawingFirst).kind).toBe("done");
+        const drawnSecond = await port.draw(second, yesFor(second), never);
+        expect(drawnSecond.kind).toBe("done");
+        expect(sentCount()).toBe(2);
       } finally {
         cleanup?.();
       }

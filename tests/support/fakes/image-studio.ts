@@ -32,6 +32,7 @@ type Script = Exclude<DrawingImageResult, { readonly kind: "done" }>;
 type Storage = {
   readonly runs: Map<string, Held>;
   readonly sent: ImageRequest[];
+  drawingRun: string | null;
 };
 
 type Held = { readonly requestSha256: string; look: DrawingImageLook };
@@ -49,6 +50,7 @@ export class FakeImageStudio implements ImageStudioPort {
   lastYes: ImageYes | undefined;
   onSend: ((request: ImageRequest) => void) | undefined;
   onReady: (() => void) | undefined;
+  private readonly storage: Storage;
   private readonly runs: Map<string, Held>;
   private gate:
     | { readonly reached: () => void; readonly released: Promise<void> }
@@ -56,18 +58,16 @@ export class FakeImageStudio implements ImageStudioPort {
 
   constructor(
     answer?: Script,
-    storage: Storage = { runs: new Map(), sent: [] },
+    storage: Storage = { runs: new Map(), sent: [], drawingRun: null },
   ) {
     this.answer = answer;
+    this.storage = storage;
     this.runs = storage.runs;
     this.sent = storage.sent;
   }
 
   reopen(): FakeImageStudio {
-    return new FakeImageStudio(this.answer, {
-      runs: this.runs,
-      sent: this.sent,
-    });
+    return new FakeImageStudio(this.answer, this.storage);
   }
 
   holdNextDraw(): {
@@ -112,26 +112,40 @@ export class FakeImageStudio implements ImageStudioPort {
             repair: "Ask for a new run",
           };
     if (signal.aborted) return { kind: "not-sent" };
+    if (this.storage.drawingRun !== null)
+      return {
+        kind: "refused",
+        cause:
+          "Another picture command is at work, so this command sent nothing.",
+        repair:
+          "Wait for the other picture command to finish, then run the same command again. It never sends the same request twice.",
+      };
     if (this.answer?.kind === "refused" || this.answer?.kind === "not-sent")
       return this.answer;
     const held: Held = { requestSha256, look: { kind: "drawing" } };
     this.runs.set(request.run.text, held);
+    this.storage.drawingRun = request.run.text;
     this.sent.push(request);
     this.onSend?.(request);
     const gate = this.gate;
     this.gate = undefined;
-    gate?.reached();
-    await gate?.released;
-    const { run, references, ...rest } = request;
-    const sent = { ...rest, references: storedReferencesOf(references) };
-    held.look = this.answer ?? {
-      kind: "done",
-      form: "drawn",
-      image: this.imageFor(run),
-      sent,
-      usage: { usCents: 6.4, costFrom: this.costFrom },
-    };
-    return held.look;
+    try {
+      gate?.reached();
+      await gate?.released;
+      const { run, references, ...rest } = request;
+      const sent = { ...rest, references: storedReferencesOf(references) };
+      held.look = this.answer ?? {
+        kind: "done",
+        form: "drawn",
+        image: this.imageFor(run),
+        sent,
+        usage: { usCents: 6.4, costFrom: this.costFrom },
+      };
+      return held.look;
+    } finally {
+      if (this.storage.drawingRun === request.run.text)
+        this.storage.drawingRun = null;
+    }
   }
 
   private imageFor(run: RunKey): Uint8Array {

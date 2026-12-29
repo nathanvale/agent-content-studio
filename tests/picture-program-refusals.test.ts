@@ -1,5 +1,11 @@
 import { describe, expect, test } from "bun:test";
-import { chmodSync, existsSync, mkdirSync } from "node:fs";
+import {
+  chmodSync,
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  writeFileSync,
+} from "node:fs";
 import { join } from "node:path";
 import { resultFromAnswer } from "../src/image-studio/answer-rules.ts";
 import { runPictureProgramEntry } from "../src/image-studio/picture-program.ts";
@@ -66,8 +72,16 @@ test("a program that cannot write its result says so without naming a path or th
   const request = pictureRequestFor("run-no-result-1");
   const runFolder = join(h.picturesFolder, request.run.text);
   try {
+    let stagedNext: Buffer | undefined;
     h.useKey("");
+    h.changeBeforeProgram(() => {
+      stagedNext = readFileSync(join(h.picturesFolder, "next.json"));
+    });
     await h.studio.draw(request, yesForRequest(request), never);
+    if (stagedNext === undefined) throw new Error("Expected staged next.json");
+    writeFileSync(join(h.picturesFolder, "next.json"), stagedNext, {
+      mode: 0o600,
+    });
     const failure = await runPictureProgramEntry(
       () => {
         chmodSync(runFolder, 0o500);
