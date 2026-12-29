@@ -3,6 +3,7 @@ import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { builtInPacks } from "../src/commands/settings.ts";
 import { FakeStudio } from "./support/fakes/studio.ts";
+import { makePicture, planPromoteMeme } from "./support/meme.ts";
 import { makePreview, skeleton } from "./support/skeleton.ts";
 
 const guidA = "urn:uuid:0190a1b2-c3d4-7e5f-8a6b-000000000011";
@@ -342,4 +343,34 @@ describe("D1, D2, D3: the promote Plan for audio matches promote", () => {
     expect(plan.message).toContain("at most one");
     expect(plan.message).toContain("only the Studio knows");
   });
+});
+
+describe("the promote Plan for a meme matches promote", () => {
+  test.each([
+    { label: "is damaged", body: () => "{ torn" },
+    {
+      label: "names another copy",
+      body: () =>
+        JSON.stringify({ contentHash: "0".repeat(64), folder: "folder-a" }),
+    },
+  ])(
+    "promote Plan and promote give the same cause and reason when the saved Keep folder $label",
+    async ({ body }) => {
+      const studio = skeleton();
+      const key = `art-${await makePicture(studio)}`;
+      const { fingerprint, yes } = await planPromoteMeme(studio, key);
+      const folder = cataloguePath(studio, "keep-places");
+      mkdirSync(folder, { recursive: true });
+      writeFileSync(join(folder, `${fingerprint}.json`), body());
+
+      const plan = await studio.run(["artifact", "promote", "plan", key]);
+      const command = await studio.run(yes);
+      expect(command.causeCode).toBe("DOMAIN_STATE_UNREADABLE");
+      expect({ causeCode: plan.causeCode, message: plan.message }).toEqual({
+        causeCode: command.causeCode,
+        message: command.message,
+      });
+      expect(studio.fakes.keep.puts).toEqual([]);
+    },
+  );
 });

@@ -87,6 +87,7 @@ export type Concept = {
   readonly joke: Joke | null;
   readonly answers: MemeAnswer | null;
   readonly items: ConceptItems;
+  readonly new?: true;
 };
 
 export type RequestContent = {
@@ -119,6 +120,7 @@ const conceptFields = [
   "joke",
   "answers",
   "items",
+  "new",
 ];
 const itemListFields: readonly string[] = [...memeItemLists];
 const storedReferenceFields = ["role", "sha256"];
@@ -260,6 +262,18 @@ function parseConceptItems(raw: unknown): Parsed<ConceptItems> {
   };
 }
 
+function parseOptionalWhy(raw: unknown): Parsed<string | null> {
+  if (raw === undefined) return { ok: true, value: null };
+  return parseConceptText(raw, "why");
+}
+
+function parseOptionalNew(raw: unknown): Parsed<true | undefined> {
+  if (raw === undefined) return { ok: true, value: undefined };
+  return raw === true
+    ? { ok: true, value: true }
+    : refuse('has a "new" field that is not true (omit it or set it to true)');
+}
+
 export function parseConcept(raw: unknown): Parsed<Concept> {
   if (typeof raw !== "object" || raw === null || Array.isArray(raw))
     return refuse("is not one JSON object");
@@ -271,18 +285,17 @@ export function parseConcept(raw: unknown): Parsed<Concept> {
   if (!scene.ok) return scene;
   const size = sizeOf(fieldOf(raw, "size"));
   if (size === undefined) return refuse("has no size this release can ask for");
-  const rawWhy = fieldOf(raw, "why");
-  let why: string | null = null;
-  if (rawWhy !== undefined) {
-    const parsedWhy = parseConceptText(rawWhy, "why");
-    if (!parsedWhy.ok) return parsedWhy;
-    why = parsedWhy.value;
-  }
+  const why = parseOptionalWhy(fieldOf(raw, "why"));
+  if (!why.ok) return why;
   const joke = parseJoke(fieldOf(raw, "joke"));
   if (!joke.ok) return joke;
   const answers = parseMemeAnswer(fieldOf(raw, "answers"));
   if (!answers.ok) return answers;
-  if (answers.value !== null && answers.value.with === "topper" && why === null)
+  if (
+    answers.value !== null &&
+    answers.value.with === "topper" &&
+    why.value === null
+  )
     return {
       ok: false,
       cause: "The Concept topper has no why field",
@@ -290,16 +303,19 @@ export function parseConcept(raw: unknown): Parsed<Concept> {
     };
   const items = parseConceptItems(fieldOf(raw, "items"));
   if (!items.ok) return items;
+  const isNew = parseOptionalNew(fieldOf(raw, "new"));
+  if (!isNew.ok) return isNew;
   return {
     ok: true,
     value: {
       caption: caption.value,
       scene: scene.value,
       size,
-      why,
+      why: why.value,
       joke: joke.value,
       answers: answers.value,
       items: items.value,
+      ...(isNew.value === true ? { new: true as const } : {}),
     },
   };
 }

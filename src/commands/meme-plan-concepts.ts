@@ -36,6 +36,7 @@ export type MemePlanEntry = {
   readonly number: number;
   readonly conceptPath: string;
   readonly caption: string;
+  readonly isNew: boolean;
   readonly usCents: number | null;
   readonly offLimits: OffLimitsAnswer;
   readonly data: ReturnType<typeof planConceptFields>;
@@ -166,6 +167,13 @@ export function readPlanConcepts(
       concept: found.concept,
     });
   }
+  if (multiple && !loaded.some((item) => item.concept.new === true))
+    return {
+      ok: false,
+      causeCode: "DOMAIN_CONCEPT_UNREADABLE",
+      message:
+        'When planning 2 or 3 Concepts, at least one must try something new. Add "new": true to one Concept file, then run meme make plan again.',
+    };
   return { ok: true, concepts: loaded };
 }
 
@@ -202,6 +210,7 @@ export function planConceptFields(input: {
     joke: concept.joke,
     answers: answerPicture === null ? null : storedMemeAnswerOf(answerPicture),
   });
+  const newField = concept.new === true ? { new: true as const } : {};
   const answerField =
     answerPicture === null
       ? {}
@@ -245,6 +254,7 @@ export function planConceptFields(input: {
         yesCommand,
       }),
       ...answerField,
+      ...newField,
       path,
       madeWith: imageStudio.madeWith,
       digitalSourceType: imageStudio.digitalSourceType,
@@ -277,6 +287,7 @@ export function planConceptFields(input: {
       yesCommand,
     }),
     ...answerField,
+    ...newField,
     request: requestJson(request),
     cost: { kind: "estimate" as const, usCents },
     offLimits,
@@ -335,7 +346,7 @@ export function planConceptsMessage(input: {
     const listed = entries
       .map(
         (entry) =>
-          `${String(entry.number)}. ${JSON.stringify(entry.caption)} (no cost)`,
+          `${String(entry.number)}. ${JSON.stringify(entry.caption)}${entry.isNew ? " [new]" : ""} (no cost)`,
       )
       .join("; ");
     return `Plan: ${String(entries.length)} choices (handed-in, no cost): ${listed}.${styleNotice}${lensNotice}${offLimitsNotice} Pick one by running that choice's yesCommand; nothing is made or sent before that.`;
@@ -343,7 +354,7 @@ export function planConceptsMessage(input: {
   const listed = entries
     .map(
       (entry) =>
-        `${String(entry.number)}. ${JSON.stringify(entry.caption)} (estimated cost: ${String(entry.usCents ?? 0)} US cents)`,
+        `${String(entry.number)}. ${JSON.stringify(entry.caption)}${entry.isNew ? " [new]" : ""} (estimated cost: ${String(entry.usCents ?? 0)} US cents)`,
     )
     .join("; ");
   return `Plan: ${String(entries.length)} choices (${studio.capabilities.studio}): ${listed}.${styleNotice}${lensNotice}${offLimitsNotice} Pick one by running that choice's yesCommand; nothing is made or sent before that, and only the picked one is asked for.`;

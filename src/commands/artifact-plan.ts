@@ -6,7 +6,7 @@ import type { Catalogue } from "../catalogue/catalogue.ts";
 import { memeKeepPlan } from "./meme-final.ts";
 import { memeImageFinalStation } from "./meme-stations.ts";
 import { previewSource, sourceFlag } from "./make-flags.ts";
-import { findPreview, sourceOf } from "./promote-checks.ts";
+import { findPreview, pinnedFolderFor, sourceOf } from "./promote-checks.ts";
 import {
   artifactUnknownStation,
   unchangedStation,
@@ -155,6 +155,12 @@ export function artifactPromotePlan(wiring: Wiring, catalogue: Catalogue) {
             { message: meme.message, data: null, effects: unchangedEffects },
           );
         const fingerprint = meme.copy.contentHash;
+        const pinned = pinnedFolderFor(catalogue, fingerprint);
+        if (!pinned.ok)
+          return context.result(
+            { commandIdentity: promoteIdentity, causeCode: pinned.causeCode },
+            { message: pinned.message, data: null, effects: unchangedEffects },
+          );
         const legacyNote = notRecordedNote(preview.provenance.settings);
         return context.result(
           {

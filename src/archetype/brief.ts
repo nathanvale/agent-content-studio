@@ -4,6 +4,7 @@ import { warmthRule } from "../lens/rules.ts";
 import type { Lens, LensEntry } from "../lens/rules.ts";
 import type { OffLimitsBriefState } from "../off-limits/rules.ts";
 import type { PackReference } from "../pack/rules.ts";
+import type { BriefReactions } from "../reaction/rules.ts";
 import { maxReferenceImages, sceneLimitFor } from "./compose.ts";
 import { archetypeItemsOf } from "./list.ts";
 import { lensMissingRefusal } from "./rules.ts";
@@ -34,6 +35,7 @@ type JokeBrief = {
   readonly items: ReturnType<typeof archetypeItemsOf>;
   readonly warmthRule: string;
   readonly offLimits: OffLimitsBriefState;
+  readonly reactions: BriefReactions;
   readonly conceptCount: 3;
   readonly writeInstructions: string;
   readonly planInstructions: string;
@@ -78,6 +80,13 @@ function conceptShapeFor(
       limits: `1 to ${String(textLimit)} characters; kept and never sent`,
       meaning: "Optional extra note for the person reviewing the Concept.",
     },
+    {
+      field: "new",
+      required: false,
+      limits:
+        "true only (omit when not new); kept and never sent; required on at least one Concept when planning 2 or 3",
+      meaning: "Marks a Concept that tries something new.",
+    },
   ];
 }
 
@@ -86,6 +95,7 @@ export function buildJokeBrief(
   rawArchetypes: readonly unknown[],
   rawPacks: readonly unknown[],
   offLimits: OffLimitsBriefState,
+  reactions: BriefReactions,
 ): { readonly ok: true; readonly value: JokeBrief } | ArchetypeRefused {
   const { delivery, trick } = composed.lenses;
   if (delivery === null)
@@ -122,8 +132,10 @@ export function buildJokeBrief(
       items: archetypeItemsOf(composed),
       warmthRule,
       offLimits,
+      reactions,
       conceptCount: 3,
-      writeInstructions: "Write 3 Concepts, each in its own JSON file.",
+      writeInstructions:
+        'Write 3 Concepts, each in its own JSON file. At least one must try something new with "new": true.',
       planInstructions:
         "Pass every Concept file to one meme make plan command (repeat --concept for each file, up to 3).",
       coldRead:

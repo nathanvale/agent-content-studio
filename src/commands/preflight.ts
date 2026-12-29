@@ -64,26 +64,16 @@ function keepFrom(
 
 function resolveKeepAdapter(
   adapter: Ports["keep"],
-  programs: Pick<ProgramsCapability, "inspect" | "domain">,
-  effect: KeepEffect,
+  programs: {
+    readonly inspect: ProgramsCapability["inspect"];
+    readonly write: ProgramsCapability["inspect"];
+  },
 ):
   | { readonly ok: true; readonly port: KeepPort }
   | CauseRefused<"DOMAIN_ADAPTER_MISSING" | "DOMAIN_KEEP_REFUSED"> {
   switch (adapter.kind) {
     case "per-run":
-      return keepFrom(
-        adapter.make({
-          inspect: programs.inspect,
-          write: (request) =>
-            effect.current === undefined
-              ? Promise.reject(
-                  new Error(
-                    "The Keep Port writes to Drive only inside the keep.copy effect.",
-                  ),
-                )
-              : programs.domain(effect.current).start(request),
-        }),
-      );
+      return keepFrom(adapter.make(programs));
     case "client":
       return keepFrom(adapter.make());
     case "ready":
@@ -112,19 +102,90 @@ export async function stepResult<T>(
   }
 }
 
+export function keepInspectFor(
+  adapter: Ports["keep"],
+  inspect: ProgramsCapability["inspect"],
+):
+  | { readonly ok: true; readonly port: KeepPort }
+  | CauseRefused<"DOMAIN_ADAPTER_MISSING" | "DOMAIN_KEEP_REFUSED"> {
+  return resolveKeepAdapter(adapter, {
+    inspect,
+    write: () =>
+      Promise.reject(
+        new Error("A read-only Keep check never writes to Drive."),
+      ),
+  });
+}
+
+type KeepReadyTarget = {
+  readonly folder: string | undefined;
+  readonly contentHash: string | undefined;
+};
+
+type KeepRefusedReadiness = Extract<
+  Awaited<ReturnType<KeepPort["ready"]>>,
+  { readonly kind: "refused" }
+>;
+
+export function keepReadyRefusal(
+  readiness: KeepRefusedReadiness,
+  target: KeepReadyTarget,
+  settingFolder: string | undefined,
+): string {
+  const { folder, contentHash } = target;
+  if (
+    folder === undefined ||
+    contentHash === undefined ||
+    folder === settingFolder ||
+    readiness.folderProblem === undefined
+  )
+    return `${readiness.cause}. ${readiness.repair}`;
+  let problem: string;
+  switch (readiness.folderProblem) {
+    case "missing":
+      problem = "is missing in Drive";
+      break;
+    case "not-folder":
+      problem = "is not a Drive folder";
+      break;
+    case "read-only":
+      problem = "is not writable by this account";
+      break;
+    case "in-bin":
+      problem = "is in Drive's bin";
+      break;
+    default: {
+      const unhandled: never = readiness.folderProblem;
+      return unhandled;
+    }
+  }
+  return `This copy was started in the pinned Keep folder ${folder}, which ${problem}; changing the keep-folder Setting does not move it. Bring folder ${folder} back or give this account access to it; or, when it is gone for good, check Drive for an unfinished folder named ${contentHash}, then move catalogue/keep-places/${contentHash}.json under the state folder aside and run this command again.`;
+}
+
 export async function keepFor(
   adapter: Ports["keep"],
   programs: Pick<ProgramsCapability, "inspect" | "domain">,
   effect: KeepEffect,
+  target?: KeepReadyTarget,
 ): Promise<
   | { readonly ok: true; readonly port: KeepPort }
   | CauseRefused<
       "DOMAIN_ADAPTER_MISSING" | "DOMAIN_KEEP_REFUSED" | "DOMAIN_STEP_FAILED"
     >
 > {
-  const resolved = resolveKeepAdapter(adapter, programs, effect);
+  const resolved = resolveKeepAdapter(adapter, {
+    inspect: programs.inspect,
+    write: (request) =>
+      effect.current === undefined
+        ? Promise.reject(
+            new Error(
+              "The Keep Port writes to Drive only inside the keep.copy effect.",
+            ),
+          )
+        : programs.domain(effect.current).start(request),
+  });
   if (!resolved.ok) return resolved;
-  const looked = await stepResult(() => resolved.port.ready());
+  const looked = await stepResult(() => resolved.port.ready(target?.folder));
   if (!looked.ok) return looked;
   const readiness = looked.value;
   return readiness.kind === "ready"
@@ -132,7 +193,11 @@ export async function keepFor(
     : {
         ok: false,
         causeCode: "DOMAIN_KEEP_REFUSED",
-        message: `${readiness.cause}. ${readiness.repair}`,
+        message: keepReadyRefusal(
+          readiness,
+          target ?? { folder: undefined, contentHash: undefined },
+          resolved.port.keepFolder,
+        ),
       };
 }
 

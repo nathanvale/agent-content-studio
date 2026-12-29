@@ -30,7 +30,7 @@ import {
   unchangedRefusal,
 } from "./preflight.ts";
 
-import { findPreview, sourceOf } from "./promote-checks.ts";
+import { findPreview, pinnedFolderFor, sourceOf } from "./promote-checks.ts";
 import { jobRecordStations } from "./job-record-stations.ts";
 import {
   adapterStation,
@@ -283,6 +283,8 @@ export function artifactPromote(
         signal: context.signal,
       });
       if (!inputs.ok) return refuse(inputs.causeCode, inputs.message);
+      const pinned = pinnedFolderFor(catalogue, inputs.contentHash);
+      if (!pinned.ok) return refuse(pinned.causeCode, pinned.message);
       const keepEffect: Parameters<typeof keepFor>[2] = {
         current: undefined,
       };
@@ -290,6 +292,7 @@ export function artifactPromote(
         wiring.ports.keep,
         context.programs,
         keepEffect,
+        { folder: pinned.folder, contentHash: inputs.contentHash },
       );
       if (!keep.ok) return refuse(keep.causeCode, keep.message);
       const start = await inputs.start();

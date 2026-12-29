@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { DriveKeep } from "../src/drive/keep.ts";
+import { keepCopyFor } from "../src/keep/rules.ts";
 import { RecordedDrive, keepFolder } from "./support/fakes/drive.ts";
 
 const madeUpAccount = "made-up@example.com";
@@ -42,9 +43,10 @@ describe("the drive Keep Adapter checks the keep-folder's write access at ready"
           "The keep-folder Setting names a Drive folder this account can only read",
         repair:
           "Ask the folder's owner to give this account edit access, or set the keep-folder Setting to a Drive folder this account can write, then run this command again.",
+        folderProblem: "read-only",
       },
       writable: { kind: "ready" },
-      fields: "id,name,mimeType,capabilities/canAddChildren",
+      fields: "id,name,mimeType,trashed,capabilities/canAddChildren",
     });
   });
 
@@ -120,7 +122,14 @@ describe("the drive Keep Adapter checks the keep-folder's write access at ready"
       write: noWrite,
       stage: new RecordedDrive().stage,
     });
-    const refusal = await keep.find("0".repeat(64)).then(
+    const copy = keepCopyFor({
+      kind: "audio-overview",
+      artifact: "art-run-ready",
+      bytes: new TextEncoder().encode("made-up audio bytes"),
+      sourceText: "# Made up\n",
+      provenance: { sourceName: "made-up.md" },
+    });
+    const refusal = await keep.find(copy).then(
       () => "resolved",
       (error: unknown) =>
         error instanceof Error ? error.message : String(error),

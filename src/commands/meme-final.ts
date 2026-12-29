@@ -141,6 +141,7 @@ export function memeImageFinal(
   if (yes !== planned.copy.contentHash) return yesMismatch(key);
   return {
     ok: true,
+    contentHash: planned.copy.contentHash,
     start: () =>
       Promise.resolve({
         ok: true,

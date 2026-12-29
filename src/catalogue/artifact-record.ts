@@ -36,6 +36,8 @@ import type {
   ResolvedSetting,
   ResolvedSettings,
 } from "../settings/rules.ts";
+import { parseKept } from "./kept-record.ts";
+import type { KeptRecord } from "./kept-record.ts";
 import { textOf } from "./store.ts";
 
 type SourceProvenance = {
@@ -76,11 +78,6 @@ type HandedInMemeProvenance = {
 };
 
 type MemeImageProvenance = DrawnMemeProvenance | HandedInMemeProvenance;
-
-type KeptRecord = {
-  readonly name: string;
-  readonly contentHash: string;
-};
 
 type AudioOverviewParts = {
   readonly kind: "audio-overview";
@@ -240,13 +237,6 @@ function parseSourceProvenance(raw: unknown): SourceProvenance | undefined {
   );
   if (!sourceName || !sourceSha256 || !studio || !settings) return undefined;
   return { sourceName, sourceSha256, studio, settings };
-}
-
-function parseKept(raw: unknown): KeptRecord | null | undefined {
-  if (raw === null) return null;
-  const name = textOf(raw, "name");
-  const contentHash = textOf(raw, "contentHash");
-  return name && contentHash ? { name, contentHash } : undefined;
 }
 
 function parseAudioOverview(raw: unknown): AudioOverviewParts | undefined {

@@ -88,3 +88,23 @@ export function sourceOf(
     `The Source snapshot of ${key.text} cannot be read from user state, or its SHA-256 differs from the one recorded with the Preview. Restore the snapshot, or make a new Preview in a new Run with artifact make (leave out --run).`,
   );
 }
+
+export function pinnedFolderFor(
+  catalogue: Catalogue,
+  contentHash: string | undefined,
+):
+  | { readonly ok: true; readonly folder: string | undefined }
+  | CauseRefused<"DOMAIN_STATE_UNREADABLE"> {
+  if (contentHash === undefined) return { ok: true, folder: undefined };
+  const place = catalogue.keepPlace(contentHash);
+  if (place.kind === "unreadable")
+    return {
+      ok: false,
+      causeCode: "DOMAIN_STATE_UNREADABLE",
+      message: place.reason,
+    };
+  return {
+    ok: true,
+    folder: place.kind === "found" ? place.value.folder : undefined,
+  };
+}

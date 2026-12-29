@@ -73,7 +73,11 @@ describe(`the drive Keep Adapter over ${RecordedDrive.provisional ? "provisional
       }))
       .sort(byPath);
     expect({ kept, bagParent: bag?.parent, onDrive }).toEqual({
-      kept: { name: copy.contentHash, contentHash: copy.contentHash },
+      kept: {
+        name: copy.contentHash,
+        contentHash: copy.contentHash,
+        place: bag?.id ?? "",
+      },
       bagParent: keepFolder,
       onDrive: copy.files
         .map((file) => ({
@@ -111,12 +115,18 @@ describe(`the drive Keep Adapter over ${RecordedDrive.provisional ? "provisional
     expect(await refusalOf(keep.put(copy))).toMatch(
       /Drive's md5Checksum for data\/audio\.m4a is f{32}, and the local copy's MD5 is [0-9a-f]{32}\. Run the same artifact promote command again/,
     );
-    expect(await keep.find(copy.contentHash)).toBeUndefined();
+    expect(await keep.find(copy)).toBeUndefined();
     wrong.heal();
     const before = wrong.calls.length;
-    expect(await keep.put(copy)).toEqual({
+    const kept = await keep.put(copy);
+    expect({
+      name: kept.name,
+      contentHash: kept.contentHash,
+      hasPlace: kept.place.length > 0,
+    }).toEqual({
       name: copy.contentHash,
       contentHash: copy.contentHash,
+      hasPlace: true,
     });
     expect({
       again: wrong.calls
@@ -152,21 +162,21 @@ describe(`the drive Keep Adapter over ${RecordedDrive.provisional ? "provisional
         .filter((entry) => entry.name.startsWith("manifest"))
         .map((entry) => entry.name);
     expect({
-      found: await driveKeep(drive).find(copy.contentHash),
+      found: await driveKeep(drive).find(copy),
       names: names(),
     }).toEqual({ found: undefined, names: ["manifest-sha256.txt.pending"] });
     drive.heal();
     const before = drive.calls.length;
-    await driveKeep(drive).put(copy);
+    const kept = await driveKeep(drive).put(copy);
     expect({
-      found: await driveKeep(drive).find(copy.contentHash),
+      found: await driveKeep(drive).find(copy),
       names: names(),
       writes: drive.calls
         .slice(before)
         .filter(([, verb]) => verb === "upload" || verb === "rename")
         .map(([, verb, , flag]) => `${verb ?? ""} ${flag ?? ""}`),
     }).toEqual({
-      found: { name: copy.contentHash, contentHash: copy.contentHash },
+      found: kept,
       names: ["manifest-sha256.txt"],
       writes: ["upload --replace", "rename manifest-sha256.txt"],
     });
@@ -180,39 +190,39 @@ describe(`the drive Keep Adapter over ${RecordedDrive.provisional ? "provisional
     expect(await refusalOf(driveKeep(drive).put(copy))).toMatch(
       /^Drive rate limited the Keep Port/,
     );
-    expect(await driveKeep(drive).find(copy.contentHash)).toBeUndefined();
+    expect(await driveKeep(drive).find(copy)).toBeUndefined();
     const before = drive.calls.length;
-    await driveKeep(drive).put(copy);
+    const kept = await driveKeep(drive).put(copy);
     expect({
-      found: await driveKeep(drive).find(copy.contentHash),
+      found: await driveKeep(drive).find(copy),
       writes: drive.calls
         .slice(before)
         .filter(([, verb]) => verb === "upload" || verb === "rename")
         .map(([, verb]) => verb),
     }).toEqual({
-      found: { name: copy.contentHash, contentHash: copy.contentHash },
+      found: kept,
       writes: ["rename"],
     });
   });
 
-  test("a trashed bag, or a bag whose manifest is trashed, is not kept", async () => {
+  test("a trashed finished bag, or a bag whose manifest is trashed, is refused and leaves Drive unchanged", async () => {
     const drive = new RecordedDrive();
     const copy = madeUpCopy();
     await driveKeep(drive).put(copy);
+    const writesBefore = drive.writes.length;
     for (const entry of drive.entries.values())
       if (entry.name === copy.contentHash) entry.trashed = true;
-    const trashedBag = await driveKeep(drive).find(copy.contentHash);
-    await driveKeep(drive).put(copy);
-    const live = [...drive.entries.values()].find(
-      (entry) => entry.name === copy.contentHash && entry.trashed !== true,
-    );
+    const trashedBag = await refusalOf(driveKeep(drive).find(copy));
+    const putTrashedBag = await refusalOf(driveKeep(drive).put(copy));
     for (const entry of drive.entries.values())
-      if (entry.parent === live?.id && entry.name === "manifest-sha256.txt")
-        entry.trashed = true;
-    expect({
-      trashedBag,
-      trashedManifest: await driveKeep(drive).find(copy.contentHash),
-    }).toEqual({ trashedBag: undefined, trashedManifest: undefined });
+      if (entry.name === copy.contentHash) entry.trashed = false;
+    for (const entry of drive.entries.values())
+      if (entry.name === "manifest-sha256.txt") entry.trashed = true;
+    const trashedManifest = await refusalOf(driveKeep(drive).find(copy));
+    expect(trashedBag).toMatch(/in Drive's bin/);
+    expect(putTrashedBag).toMatch(/in Drive's bin/);
+    expect(trashedManifest).toMatch(/manifest-sha256\.txt.*in Drive's bin/);
+    expect(drive.writes.length).toBe(writesBefore);
   });
 
   test("keeping the same copy again changes nothing on Drive", async () => {
@@ -226,11 +236,13 @@ describe(`the drive Keep Adapter over ${RecordedDrive.provisional ? "provisional
     expect({
       again,
       writesAfter: drive.writes.length,
-      asked: drive.calls.slice(before).map(([, verb]) => verb),
+      askedOnlyReads: drive.calls
+        .slice(before)
+        .every(([, verb]) => verb === "search" || verb === "get"),
     }).toEqual({
       again: first,
       writesAfter: writes,
-      asked: ["search", "search"],
+      askedOnlyReads: true,
     });
   });
 
@@ -240,20 +252,28 @@ describe(`the drive Keep Adapter over ${RecordedDrive.provisional ? "provisional
     expect(await refusalOf(driveKeep(drive).put(copy))).toMatch(
       /Drive rate limited the Keep Port \(Error: googleapi: Error 429: Rate Limit Exceeded, rateLimitExceeded\)\. Wait a minute, then run the same artifact promote command again/,
     );
-    expect(await driveKeep(drive).find(copy.contentHash)).toBeUndefined();
+    expect(await driveKeep(drive).find(copy)).toBeUndefined();
     const kept = await driveKeep(drive).put(copy);
     const uploaded = drive.calls
       .filter(([, verb]) => verb === "upload")
       .map((call) => call.at(-3));
     expect({
-      kept,
-      found: await driveKeep(drive).find(copy.contentHash),
+      kept: {
+        name: kept.name,
+        contentHash: kept.contentHash,
+        hasPlace: kept.place.length > 0,
+      },
+      found: await driveKeep(drive).find(copy),
       uploaded,
       bags: [...drive.entries.values()].filter(
         (entry) => entry.name === copy.contentHash,
       ).length,
     }).toEqual({
-      kept: { name: copy.contentHash, contentHash: copy.contentHash },
+      kept: {
+        name: copy.contentHash,
+        contentHash: copy.contentHash,
+        hasPlace: true,
+      },
       found: kept,
       uploaded: [
         "bagit.txt",
@@ -300,6 +320,7 @@ describe(`the drive Keep Adapter over ${RecordedDrive.provisional ? "provisional
           "Drive has no folder with the keep-folder Setting's ID (Google API error (404 notFound): File not found: made-up-missing-01)",
         repair:
           "Set the keep-folder Setting to the ID of a Drive folder this gog account can write, then run this command again.",
+        folderProblem: "missing",
       },
       { kind: "ready" },
     ]);
@@ -378,6 +399,7 @@ describe(`the drive Keep Adapter over ${RecordedDrive.provisional ? "provisional
       cause: "The keep-folder Setting names a Drive item that is not a folder",
       repair:
         "Set the keep-folder Setting to the ID of a Drive folder this gog account can write, then run this command again.",
+      folderProblem: "not-folder",
     });
   });
 
@@ -395,7 +417,7 @@ describe(`the drive Keep Adapter over ${RecordedDrive.provisional ? "provisional
       write: noWrite,
       stage: new RecordedDrive().stage,
     });
-    expect(await refusalOf(keep.find("a".repeat(64)))).toContain(
+    expect(await refusalOf(keep.find(madeUpCopy()))).toContain(
       "gog listed a Drive item without a text id and name, or with a malformed md5Checksum. Record the gog fixtures again with bun run record:drive",
     );
   });

@@ -57,6 +57,7 @@ describe("multi-choice off-limits Plan answers and exact messages", () => {
       scene: "A crab sits beside a closed umbrella on bright sand.",
       size: "1536x1024",
       items: { characters: ["crab"], props: ["beach-umbrella"] },
+      new: true,
     } as const;
 
     const joined = skeleton({ packs: packsWithOffLimits });
@@ -93,7 +94,7 @@ describe("multi-choice off-limits Plan answers and exact messages", () => {
       { status: "no-match" },
     ]);
     expect(choiceTwoPlan.message).toBe(
-      `Plan: 3 choices (fake-image-studio): 1. "${baseA.caption}" (estimated cost: 7 US cents); 2. "Too much ${secretSubject}. It was toast." (estimated cost: 5 US cents); 3. "${baseC.caption}" (estimated cost: 6 US cents). No Lens was picked, so the joke was not checked. Warning: choice 2 touches a subject on the off-limits list (in caption, scene); you decide whether to pick it. Pick one by running that choice's yesCommand; nothing is made or sent before that, and only the picked one is asked for.`,
+      `Plan: 3 choices (fake-image-studio): 1. "${baseA.caption}" (estimated cost: 7 US cents); 2. "Too much ${secretSubject}. It was toast." (estimated cost: 5 US cents); 3. "${baseC.caption}" [new] (estimated cost: 6 US cents). No Lens was picked, so the joke was not checked. Warning: choice 2 touches a subject on the off-limits list (in caption, scene); you decide whether to pick it. Pick one by running that choice's yesCommand; nothing is made or sent before that, and only the picked one is asked for.`,
     );
 
     const bothDirections = skeleton({ packs: packsWithOffLimits });
@@ -156,7 +157,7 @@ describe("multi-choice off-limits Plan answers and exact messages", () => {
     ]);
     expect(cleanPlan.causeCode).toBe("SUCCESS_UNCHANGED");
     expect(cleanPlan.message).toBe(
-      `Plan: 2 choices (fake-image-studio): 1. "${baseA.caption}" (estimated cost: 7 US cents); 2. "${baseC.caption}" (estimated cost: 6 US cents). No Lens was picked, so the joke was not checked. No subject on the off-limits list was found. Pick one by running that choice's yesCommand; nothing is made or sent before that, and only the picked one is asked for.`,
+      `Plan: 2 choices (fake-image-studio): 1. "${baseA.caption}" (estimated cost: 7 US cents); 2. "${baseC.caption}" [new] (estimated cost: 6 US cents). No Lens was picked, so the joke was not checked. No subject on the off-limits list was found. Pick one by running that choice's yesCommand; nothing is made or sent before that, and only the picked one is asked for.`,
     );
 
     const brokenUser = skeleton({ packs: packsWithOffLimits });
@@ -206,7 +207,7 @@ describe("multi-choice off-limits Plan answers and exact messages", () => {
       },
     ]);
     expect(brokenPlan.message).toBe(
-      `Plan: 3 choices (fake-image-studio): 1. "${baseA.caption}" (estimated cost: 7 US cents); 2. "${baseB.caption}" (estimated cost: 5 US cents); 3. "${baseC.caption}" (estimated cost: 6 US cents). No Lens was picked, so the joke was not checked. Off-limits list was not checked (${expectedReason}); repair ${settingsPath}. Warning: choice 3 touches a subject on a Pack off-limits list (in scene); you decide whether to pick it. Pick one by running that choice's yesCommand; nothing is made or sent before that, and only the picked one is asked for.`,
+      `Plan: 3 choices (fake-image-studio): 1. "${baseA.caption}" (estimated cost: 7 US cents); 2. "${baseB.caption}" (estimated cost: 5 US cents); 3. "${baseC.caption}" [new] (estimated cost: 6 US cents). No Lens was picked, so the joke was not checked. Off-limits list was not checked (${expectedReason}); repair ${settingsPath}. Warning: choice 3 touches a subject on a Pack off-limits list (in scene); you decide whether to pick it. Pick one by running that choice's yesCommand; nothing is made or sent before that, and only the picked one is asked for.`,
     );
   });
 });

@@ -42,6 +42,7 @@ const sampleConcepts = [
       target: ["both"],
       benign: "Everyone forgets to open the umbrella.",
     },
+    new: true,
   },
 ] as const;
 
@@ -216,6 +217,7 @@ describe("multi-concept meme make plan refusal prefixes and why-only duplicates"
         characters: ["crab"],
         props: ["sandcastle-bucket"],
       },
+      new: true,
     });
     const accepted = await studio.run([
       "meme",

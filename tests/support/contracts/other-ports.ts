@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { EpisodeGuid, FeedName } from "../../../src/episode/rules.ts";
-import { keepCopyFor } from "../../../src/keep/rules.ts";
+import { keepCheckEntriesOf, keepCopyFor } from "../../../src/keep/rules.ts";
 import type {
   CredentialsPort,
   KeepPort,
@@ -169,8 +169,17 @@ export function keepContract(adapter: string, make: () => KeepPort): void {
       const first = await keep.put(copy);
       const again = await keep.put(copy);
       expect(again).toEqual(first);
-      expect(await keep.find(hash)).toEqual(first);
-      expect(await keep.find("f".repeat(64))).toBeUndefined();
+      expect(await keep.find(copy)).toEqual(first);
+      expect(
+        await keep.find({ ...copy, contentHash: "f".repeat(64) }),
+      ).toBeUndefined();
+      expect(
+        await keep.check({
+          contentHash: hash,
+          entries: keepCheckEntriesOf(copy),
+          place: first.place,
+        }),
+      ).toEqual({ kind: "valid", place: first.place });
     });
   });
 }
