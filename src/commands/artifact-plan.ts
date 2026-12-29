@@ -1,20 +1,23 @@
 import { command, emptyInput, unchangedEffects } from "agent-cli-kernel";
 import type { commonCauses } from "agent-cli-kernel";
-import { artifactKinds } from "../artifact/rules.ts";
+import { artifactKinds, requestKeyFor } from "../artifact/rules.ts";
 import { draftProfile } from "../settings/rules.ts";
 import type { Catalogue } from "../catalogue/catalogue.ts";
 import { memeKeepPlan } from "./meme-final.ts";
 import { memeImageFinalStation } from "./meme-stations.ts";
 import { previewSource, sourceFlag } from "./make-flags.ts";
-import { findPreview } from "./promote-checks.ts";
+import { findPreview, pinnedFolderFor, sourceOf } from "./promote-checks.ts";
 import {
   artifactUnknownStation,
   unchangedStation,
   notPreviewStation,
   packStation,
+  settingsChangedStation,
+  sourceChangedStation,
   sourceStation,
   stateUnreadableStation,
 } from "./stations.ts";
+import { planRecordedJob } from "./studio-job.ts";
 import type { Wiring } from "./wiring.ts";
 
 const makeIdentity = "agent-content-studio.artifact-make-plan";
@@ -131,6 +134,8 @@ export function artifactPromotePlan(wiring: Wiring, catalogue: Catalogue) {
       memeImageFinalStation(promoteIdentity),
       stateUnreadableStation(promoteIdentity),
       packStation(promoteIdentity),
+      sourceChangedStation(promoteIdentity),
+      settingsChangedStation(promoteIdentity),
     ],
     run: (input, context) => {
       const checked = findPreview(catalogue, wiring.packs, input.artifact);
@@ -150,6 +155,12 @@ export function artifactPromotePlan(wiring: Wiring, catalogue: Catalogue) {
             { message: meme.message, data: null, effects: unchangedEffects },
           );
         const fingerprint = meme.copy.contentHash;
+        const pinned = pinnedFolderFor(catalogue, fingerprint);
+        if (!pinned.ok)
+          return context.result(
+            { commandIdentity: promoteIdentity, causeCode: pinned.causeCode },
+            { message: pinned.message, data: null, effects: unchangedEffects },
+          );
         const legacyNote = notRecordedNote(preview.provenance.settings);
         return context.result(
           {
@@ -185,21 +196,60 @@ export function artifactPromotePlan(wiring: Wiring, catalogue: Catalogue) {
           },
         );
       }
+      const snapshot = sourceOf(catalogue, preview);
+      if (!snapshot.ok)
+        return context.result(
+          { commandIdentity: promoteIdentity, causeCode: snapshot.causeCode },
+          { message: snapshot.message, data: null, effects: unchangedEffects },
+        );
+      const jobPlan = planRecordedJob(catalogue, {
+        requestKey: requestKeyFor(key.text, "final"),
+        sourceSha256: snapshot.source.sha256,
+        settings,
+      });
+      if (jobPlan.kind === "refused")
+        return context.result(
+          { commandIdentity: promoteIdentity, causeCode: jobPlan.causeCode },
+          { message: jobPlan.message, data: null, effects: unchangedEffects },
+        );
       const legacyNote = notRecordedNote(preview.provenance.settings);
+      const audioPlan =
+        jobPlan.kind === "resume"
+          ? {
+              message: `Plan: resume Studio Job ${jobPlan.jobKey.text} to make ${key.text} final, then the Keep Port keeps its copy.${legacyNote}`,
+              studioCalls: [`wait for Studio Job ${jobPlan.jobKey.text}`],
+              quota: { studioJobs: 0 },
+              job: jobPlan.jobKey.text,
+            }
+          : jobPlan.kind === "uncertain"
+            ? {
+                message: `Plan: an earlier run stopped while asking the Studio for a Job for ${key.text}, and only the Studio knows if it exists; at most one new Studio Job will be spent, then the Keep Port keeps its copy.${legacyNote}`,
+                studioCalls: [
+                  "check the Studio for an existing Job, or create one audio Job",
+                  "wait for the Job",
+                ],
+                quota: { studioJobsAtMost: 1 },
+              }
+            : {
+                message: `${plan.finalText(key)}${legacyNote}`,
+                studioCalls: plan.studioCalls,
+                quota: plan.quota,
+              };
       return context.result(
         {
           commandIdentity: promoteIdentity,
           causeCode: "SUCCESS_UNCHANGED" satisfies keyof typeof commonCauses,
         },
         {
-          message: `${plan.finalText(key)}${legacyNote}`,
+          message: audioPlan.message,
           data: {
             artifact: key.text,
             settings,
-            studioCalls: plan.studioCalls,
+            ...("job" in audioPlan ? { job: audioPlan.job } : {}),
+            studioCalls: audioPlan.studioCalls,
             keepCalls: plan.keepCalls,
             keepSettings,
-            quota: plan.quota,
+            quota: audioPlan.quota,
           },
           effects: unchangedEffects,
         },

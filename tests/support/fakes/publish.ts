@@ -10,6 +10,7 @@ type Script = {
   readonly failWithSecret?: boolean;
   readonly answerAddress?: string;
   readonly listedAddress?: string;
+  readonly onHasFeed?: () => void;
   readonly onPublish?: () => void;
 };
 
@@ -28,6 +29,7 @@ export class FakePublish implements PublishPort {
   }
   hasFeed(feed: FeedName): Promise<boolean> {
     this.calls.push(`hasFeed ${feed.text}`);
+    this.script.onHasFeed?.();
     return Promise.resolve(this.feeds.has(feed.text));
   }
   publish(

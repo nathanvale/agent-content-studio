@@ -47,33 +47,20 @@ export function episodePublishPlan(catalogue: Catalogue) {
           { commandIdentity: identity, causeCode: checked.causeCode },
           { message: checked.message, data: null, effects: unchangedEffects },
         );
-      const guid = catalogue.guid(checked.feed, checked.artifact.key);
-      if (guid.kind === "unreadable")
-        return context.result(
-          {
-            commandIdentity: identity,
-            causeCode: "DOMAIN_STATE_UNREADABLE",
-          },
-          {
-            message: `${guid.reason}. The guid record of ${checked.artifact.key.text} in Feed ${checked.feed.text} cannot be read, so no Plan can say which guid publish keeps.`,
-            data: null,
-            effects: unchangedEffects,
-          },
-        );
       return context.result(
         {
           commandIdentity: identity,
           causeCode: "SUCCESS_UNCHANGED" satisfies keyof typeof commonCauses,
         },
         {
-          message: `Plan: publish ${checked.artifact.key.text} to Feed ${checked.feed.text}.`,
+          message: `Plan: publish ${checked.artifact.key.text} to Feed ${checked.feed.text}. Sign-in, the Feed and the Credential are checked only at publish.`,
           data: {
             artifact: checked.artifact.key.text,
             feed: checked.feed.text,
             settings: checked.artifact.provenance.settings,
             guid:
-              guid.kind === "found"
-                ? { kind: "kept", guid: guid.value.text }
+              checked.guid.kind === "keep"
+                ? { kind: "kept", guid: checked.guid.guid.text }
                 : { kind: "minted at publish" },
             publishCalls: [
               "lease the Publish Credential",

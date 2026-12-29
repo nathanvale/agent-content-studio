@@ -1,5 +1,11 @@
 import { artifactKinds } from "../artifact/rules.ts";
-import { FeedName, decideEpisodePublish } from "../episode/rules.ts";
+import {
+  FeedName,
+  decideEpisodePublish,
+  decideGuid,
+} from "../episode/rules.ts";
+import type { EpisodeGuid } from "../episode/rules.ts";
+import { sha256Of } from "../keep/rules.ts";
 import { artifactIn } from "../catalogue/catalogue.ts";
 import type { AudioOverviewRecord } from "../catalogue/artifact-record.ts";
 import type { Catalogue } from "../catalogue/catalogue.ts";
@@ -21,11 +27,21 @@ export const feedFlag = {
   },
 } as const;
 
+type ReadyGuid =
+  | {
+      readonly kind: "keep";
+      readonly guid: EpisodeGuid;
+      readonly from: "guid-record" | "episode-record";
+    }
+  | { readonly kind: "mint" };
+
 type Publishable =
   | {
       readonly ok: true;
       readonly artifact: AudioOverviewRecord;
       readonly feed: FeedName;
+      readonly guid: ReadyGuid;
+      readonly audio: Uint8Array;
     }
   | CauseRefused<
       | "DOMAIN_ARTIFACT_UNKNOWN"
@@ -82,9 +98,40 @@ export function findPublishable(
       causeCode: "DOMAIN_EPISODE_WITHDRAWN",
       message: `${episodeDecided.cause}. ${episodeDecided.repair}`,
     };
+  const guidDecision = decideGuid(
+    catalogue.guid(feed.value, artifact.key),
+    episode.kind === "found" ? episode.value.guid : null,
+  );
+  if (guidDecision.kind === "unreadable")
+    return {
+      ok: false,
+      causeCode: "DOMAIN_STATE_UNREADABLE",
+      message: `${guidDecision.reason}. The guid record of ${feed.value.text}/${artifact.key.text} cannot be read.`,
+    };
+  if (guidDecision.kind === "conflict")
+    return {
+      ok: false,
+      causeCode: "DOMAIN_STATE_UNREADABLE",
+      message: `${guidDecision.cause}. ${guidDecision.repair}`,
+    };
+  const audio = catalogue.readBytes(catalogue.audioPath(artifact.key, "final"));
+  if (audio.kind === "unreadable")
+    return {
+      ok: false,
+      causeCode: "DOMAIN_STATE_UNREADABLE",
+      message: `The final audio of ${artifact.key.text} is unreadable: ${audio.reason}`,
+    };
+  if (audio.kind !== "read" || sha256Of(audio.bytes) !== artifact.audioSha256)
+    return {
+      ok: false,
+      causeCode: "DOMAIN_STATE_UNREADABLE",
+      message: `The final audio of ${artifact.key.text} cannot be read from user state, or its SHA-256 differs from the one recorded with the final Artifact. Restore the audio, or promote a new Preview.`,
+    };
   return {
     ok: true,
     artifact,
     feed: feed.value,
+    guid: guidDecision,
+    audio: audio.bytes,
   };
 }

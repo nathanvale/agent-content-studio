@@ -49,6 +49,24 @@ type EpisodeRecord = {
   readonly audioAddress: string;
 };
 
+type GuidRecord = {
+  readonly feed: FeedName;
+  readonly artifactKey: ArtifactKey;
+  readonly guid: EpisodeGuid;
+};
+
+function parseGuidRecord(raw: unknown): GuidRecord | undefined {
+  const feed = FeedName.parse(textOf(raw, "feed") ?? "");
+  const artifactKey = ArtifactKey.parse(textOf(raw, "artifactKey") ?? "");
+  const guid = EpisodeGuid.parse(textOf(raw, "guid") ?? "");
+  if (!feed.ok || !artifactKey.ok || !guid.ok) return undefined;
+  return {
+    feed: feed.value,
+    artifactKey: artifactKey.value,
+    guid: guid.value,
+  };
+}
+
 function parseEpisode(raw: unknown): EpisodeRecord | undefined {
   const feed = FeedName.parse(textOf(raw, "feed") ?? "");
   const artifactKey = ArtifactKey.parse(textOf(raw, "artifactKey") ?? "");
@@ -114,7 +132,7 @@ export class Catalogue {
   private load<T>(
     path: string,
     parse: (raw: unknown) => T | undefined,
-    belongs: (value: T) => boolean = () => true,
+    belongs: (value: T) => boolean,
   ): Loaded<T> {
     const read = readCatalogueJson(this.root, path);
     if (read.kind !== "read") return read;
@@ -229,14 +247,15 @@ export class Catalogue {
   }
 
   guid(feed: FeedName, id: ArtifactKey): Loaded<EpisodeGuid> {
-    return this.load(this.guidPath(feed, id), (raw) => {
-      const parsed = EpisodeGuid.parse(textOf(raw, "guid") ?? "");
-      return parsed.ok &&
-        textOf(raw, "feed") === feed.text &&
-        textOf(raw, "artifactKey") === id.text
-        ? parsed.value
-        : undefined;
-    });
+    const record = this.load(
+      this.guidPath(feed, id),
+      parseGuidRecord,
+      (value) =>
+        value.feed.text === feed.text && value.artifactKey.text === id.text,
+    );
+    return record.kind === "found"
+      ? { kind: "found", value: record.value.guid }
+      : record;
   }
   createGuid(
     feed: FeedName,
@@ -313,6 +332,7 @@ export class Catalogue {
         readonly jobs: readonly Loaded<JobRecord>[];
         readonly artifacts: readonly Loaded<ArtifactRecord>[];
         readonly episodes: readonly Loaded<EpisodeRecord>[];
+        readonly guids: readonly Loaded<GuidRecord>[];
       }
     | {
         readonly kind: "unlisted";
@@ -324,6 +344,8 @@ export class Catalogue {
       name: string,
       parse: (raw: unknown) => T | undefined,
       pathOf: (value: T) => string,
+      match: (entry: string) => boolean = (entry) =>
+        entry.endsWith(".json") && !entry.endsWith(".guid.json"),
     ): Promise<Loaded<T>[] | string> => {
       const folder = join(this.root, name);
       const entries = await readdir(folder, { recursive: true }).catch(
@@ -336,9 +358,7 @@ export class Catalogue {
       );
       if (typeof entries === "string") return entries;
       return entries
-        .filter(
-          (entry) => entry.endsWith(".json") && !entry.endsWith(".guid.json"),
-        )
+        .filter(match)
         .toSorted()
         .map((entry) => {
           const path = join(folder, entry);
@@ -366,7 +386,14 @@ export class Catalogue {
       this.episodePath(episode.feed, episode.artifactKey),
     );
     if (typeof episodes === "string") return unlisted("episodes", episodes);
-    return { kind: "listed", jobs, artifacts, episodes };
+    const guids = await records(
+      "episodes",
+      parseGuidRecord,
+      (record) => this.guidPath(record.feed, record.artifactKey),
+      (entry) => entry.endsWith(".guid.json"),
+    );
+    if (typeof guids === "string") return unlisted("episodes", guids);
+    return { kind: "listed", jobs, artifacts, episodes, guids };
   }
 }
 
