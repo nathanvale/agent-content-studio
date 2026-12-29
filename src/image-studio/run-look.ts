@@ -1,3 +1,4 @@
+import { existsSync } from "node:fs";
 import { join } from "node:path";
 import type { RunKey } from "../artifact/rules.ts";
 import { sha256Of } from "../keep/rules.ts";
@@ -214,7 +215,7 @@ export function readRunFolderState(
     return {
       kind: "unusable-folder",
       message: `The pictures folder ${picturesFolder} cannot be used.`,
-      hasSent: entryExists(runFolder, "sent"),
+      hasSent: existsSync(join(runFolder, "sent")),
     };
   const folderState = checkRunFolder(runFolder);
   if (folderState === "missing") return { kind: "neither" };
@@ -222,7 +223,7 @@ export function readRunFolderState(
     return {
       kind: "unusable-folder",
       message: `The Run folder ${runFolder} cannot be used.`,
-      hasSent: entryExists(runFolder, "sent"),
+      hasSent: existsSync(join(runFolder, "sent")),
     };
   const hasResult = entryExists(runFolder, "result.json");
   if (hasResult)
@@ -311,11 +312,22 @@ function lookNeither(
   if (second.kind === "missing-root" || second.kind === "neither")
     return { kind: "not-sent" };
   if (second.kind === "result") return second.answer;
+  if (second.kind === "unusable-folder") return lookUnusableFolder(second);
   if (attempt === 0)
     return lookRunFolder(picturesFolder, run, locks, nowMilliseconds, 1);
   return inDoubt(
     "no-result",
     `Run ${run.text} was sent, but its files in ${join(picturesFolder, run.text)} keep changing.`,
+  );
+}
+
+function lookUnusableFolder(
+  state: Extract<RunFolderState, { readonly kind: "unusable-folder" }>,
+): DrawImageLook {
+  return inDoubtLook(
+    "folder-unusable",
+    state.message,
+    state.hasSent ? true : "unknown",
   );
 }
 
@@ -331,11 +343,7 @@ export function lookRunFolder(
     case "missing-root":
       return { kind: "not-sent" };
     case "unusable-folder":
-      return inDoubtLook(
-        "folder-unusable",
-        first.message,
-        first.hasSent ? true : "unknown",
-      );
+      return lookUnusableFolder(first);
     case "result":
       return first.answer;
     case "sent-only":

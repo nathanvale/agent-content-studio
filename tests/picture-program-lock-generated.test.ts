@@ -108,8 +108,8 @@ async function assertLookInvariants(
 ): Promise<void> {
   const liveDrawingRun = readLiveDrawingRun(picturesFolder);
   for (const req of runs) {
-    const looked = await studio.look(req.run);
     const hasSent = existsSync(join(picturesFolder, req.run.text, "sent"));
+    const looked = await studio.look(req.run);
     if (hasSent && looked.kind === "not-sent")
       throw new Error(
         `Seed ${String(seed)} step ${stepLabel}: Run ${req.run.text} has sent but look answered not-sent`,

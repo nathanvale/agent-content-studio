@@ -19,6 +19,8 @@ import {
 } from "agent-cli-kernel/file-lock";
 import { stateWords } from "../src/commands/meme-state.ts";
 import { PictureProgramStudio } from "../src/image-studio/image-studio.ts";
+import { lookRunFolder } from "../src/image-studio/run-look.ts";
+import { studioLock } from "../src/image-studio/studio-lock.ts";
 import { runPictureProgram } from "../src/image-studio/picture-program.ts";
 import { resultRecordJson } from "../src/image-studio/result-rules.ts";
 import {
@@ -444,3 +446,39 @@ describe("picture program lock rules and guarantees", () => {
     }
   });
 });
+
+test.each([0, 1])(
+  "a Run folder swapped for a file during look %i is never called sent",
+  async (attempt) => {
+    const h = createLockSetup("acs-one-swapped-");
+    try {
+      const request = lockRequestFor("run-swapped");
+      const runFolder = join(h.picturesFolder, request.run.text);
+      const locks = {
+        ...studioLock,
+        checkProgram: () => {
+          writeFileSync(runFolder, "");
+          return { status: "free" as const };
+        },
+      };
+      const swapped = {
+        kind: "in-doubt",
+        causeCode: "folder-unusable",
+        message: `The Run folder ${runFolder} cannot be used.`,
+        sent: "unknown",
+      };
+      const look = () =>
+        lookRunFolder(
+          h.picturesFolder,
+          request.run,
+          locks,
+          Date.now(),
+          attempt,
+        );
+      expect(look()).toMatchObject(swapped);
+      expect(look()).toMatchObject(swapped);
+    } finally {
+      await h.cleanup();
+    }
+  },
+);

@@ -1,4 +1,4 @@
-import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { RunKey } from "../../src/artifact/rules.ts";
 import type { ImageRequest, ImageSize } from "../../src/concept/rules.ts";
@@ -141,10 +141,12 @@ async function runWorker(configPath: string): Promise<void> {
     );
     if (config.sentWhenAnsweredFile !== undefined)
       writeFileSync(config.sentWhenAnsweredFile, String(sentWhenAnswered));
+    const unfinishedFile = `${config.resultFile}.tmp`;
     writeFileSync(
-      config.resultFile,
+      unfinishedFile,
       `${JSON.stringify(serializeResult(answer))}\n`,
     );
+    renameSync(unfinishedFile, config.resultFile);
   } finally {
     process.off("SIGTERM", stop);
   }

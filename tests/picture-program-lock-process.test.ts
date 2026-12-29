@@ -25,10 +25,7 @@ import {
   waitLockNotHeld,
   waitUntil,
 } from "./support/picture-program-lock-setup.ts";
-import {
-  readRecordedRequests,
-  waitForPath,
-} from "./support/picture-program-plan.ts";
+import { readRecordedRequests } from "./support/picture-program-plan.ts";
 import { never, yesForRequest } from "./support/picture-program-setup.ts";
 
 describe("one picture at a time across real processes", () => {
@@ -46,7 +43,7 @@ describe("one picture at a time across real processes", () => {
       const firstReq = lockRequestFor("run-p1-first", "First caption");
       const secondReq = lockRequestFor("run-p1-second", "Second caption");
       const cmdA = h.spawnCommand({ request: firstReq });
-      await waitForPath(reachedFile);
+      await waitUntil(() => existsSync(reachedFile), "the marker file", 4000);
       const cmdB = h.spawnCommand({ request: secondReq });
       await cmdB.exited;
       const resultB = cmdB.readResult();
@@ -99,7 +96,7 @@ describe("one picture at a time across real processes", () => {
       });
       const req = lockRequestFor("run-p2-same", "Same run");
       const cmdA = h.spawnCommand({ request: req });
-      await waitForPath(reachedFile);
+      await waitUntil(() => existsSync(reachedFile), "the marker file", 4000);
       const cmdB = h.spawnCommand({ request: req });
       await cmdB.exited;
       expect(cmdB.readResult()).toEqual({ kind: "drawing" });
@@ -152,7 +149,7 @@ describe("one picture at a time across real processes", () => {
       const firstReq = lockRequestFor("run-p3-first", "Survives command kill");
       const secondReq = lockRequestFor("run-p3-second", "Other run");
       const cmdA = h.spawnCommand({ request: firstReq });
-      await waitForPath(reachedFile);
+      await waitUntil(() => existsSync(reachedFile), "the marker file", 4000);
       const programPid = h.readPidFile(programPidFile);
       cmdA.kill("SIGKILL");
       await cmdA.exited;
@@ -194,7 +191,7 @@ describe("one picture at a time across real processes", () => {
       });
       const req = lockRequestFor("run-p4-kill-after-sent", "After sent");
       const cmd = h.spawnCommand({ request: req });
-      await waitForPath(reachedFile);
+      await waitUntil(() => existsSync(reachedFile), "the marker file", 4000);
       const programPid = h.readPidFile(programPidFile);
       const studio = h.makeStudio();
       expect(await studio.look(req.run)).toEqual({ kind: "drawing" });
@@ -235,7 +232,11 @@ describe("one picture at a time across real processes", () => {
       });
       const req = lockRequestFor("run-p5-kill-before-sent", "Before sent");
       const cmd = h.spawnCommand({ request: req });
-      await waitForPath(beforeSentReachedFile);
+      await waitUntil(
+        () => existsSync(beforeSentReachedFile),
+        "the marker file",
+        4000,
+      );
       const programPid = h.readPidFile(programPidFile);
       expect(existsSync(join(h.picturesFolder, req.run.text, "sent"))).toBe(
         false,
@@ -314,7 +315,7 @@ describe("one picture at a time across real processes", () => {
       const exited = new Promise<void>((resolveExit) => {
         child.once("exit", () => resolveExit());
       });
-      await waitForPath(reachedFile);
+      await waitUntil(() => existsSync(reachedFile), "the marker file", 4000);
       const lockPath = join(h.picturesFolder, "program.lock");
       expect(checkFileLock(lockPath)).toEqual({ status: "held" });
       expect(takeFileLock(lockPath)).toEqual({ status: "held" });
