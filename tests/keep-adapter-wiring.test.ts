@@ -57,7 +57,8 @@ function fakeClientKeepAdapter(stateRoot: string): {
           return keep.ready();
         },
         put: (copy) => keep.put(copy),
-        find: (contentHash) => keep.find(contentHash),
+        find: (copy) => keep.find(copy),
+        check: (target) => keep.check(target),
       };
       return { ok: true, value: port };
     },
@@ -91,9 +92,9 @@ describe("per-run wiring for a Keep Adapter that runs no program", () => {
         sourceText: "# Made up\n",
         provenance: { sourceName: "made-up.md" },
       });
-      const beforePut = await wired.port.find(copy.contentHash);
+      const beforePut = await wired.port.find(copy);
       const kept = await wired.port.put(copy);
-      const afterPut = await wired.port.find(copy.contentHash);
+      const afterPut = await wired.port.find(copy);
       expect({
         programCalls,
         makeArgCounts: state.makeArgCounts,
@@ -108,8 +109,16 @@ describe("per-run wiring for a Keep Adapter that runs no program", () => {
         readyCalls: 1,
         received: { folder: keepFolder, account: madeUpAccount },
         beforePut: undefined,
-        kept: { name: copy.name, contentHash: copy.contentHash },
-        afterPut: { name: copy.name, contentHash: copy.contentHash },
+        kept: {
+          name: copy.name,
+          contentHash: copy.contentHash,
+          place: `fake-place-${copy.contentHash.slice(0, 12)}`,
+        },
+        afterPut: {
+          name: copy.name,
+          contentHash: copy.contentHash,
+          place: `fake-place-${copy.contentHash.slice(0, 12)}`,
+        },
       });
     } finally {
       rmSync(home, { recursive: true });

@@ -234,7 +234,7 @@ describe("the drive Keep Adapter in the composition root", () => {
         ].sort(),
         staged: staged.length,
         left: staged.filter((path) => existsSync(path)),
-        found: await made.value.find(copy.contentHash),
+        found: (await made.value.find(copy))?.contentHash,
       }).toEqual({
         executables: ["/made-up/bin/gog"],
         flags: [`--account ${madeUpAccount} --json --no-input`],
@@ -247,7 +247,7 @@ describe("the drive Keep Adapter in the composition root", () => {
         ],
         staged: 5,
         left: [],
-        found: { name: copy.contentHash, contentHash: copy.contentHash },
+        found: copy.contentHash,
       });
     } finally {
       rmSync(home, { recursive: true });

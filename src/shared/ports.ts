@@ -6,7 +6,11 @@ import type {
   RequestContent,
 } from "../concept/rules.ts";
 import type { EpisodeGuid, FeedName } from "../episode/rules.ts";
-import type { KeepCopy } from "../keep/rules.ts";
+import type {
+  KeepCheckAnswer,
+  KeepCheckTarget,
+  KeepCopy,
+} from "../keep/rules.ts";
 import type { Parsed } from "../pack/rules.ts";
 import type { Job, SignInState, StudioSettings } from "../studio/rules.ts";
 
@@ -186,6 +190,7 @@ export interface PublishPort {
 type KeptCopy = {
   readonly name: string;
   readonly contentHash: string;
+  readonly place: string;
 };
 
 type KeepCapabilities = {
@@ -195,19 +200,24 @@ type KeepCapabilities = {
   readonly bagIt: boolean;
 };
 
+type KeepFolderProblem = "missing" | "not-folder" | "read-only" | "in-bin";
+
 type KeepReadiness =
   | { readonly kind: "ready" }
   | {
       readonly kind: "refused";
       readonly cause: string;
       readonly repair: string;
+      readonly folderProblem?: KeepFolderProblem;
     };
 
 export interface KeepPort {
   readonly capabilities: KeepCapabilities;
-  ready(): Promise<KeepReadiness>;
-  put(copy: KeepCopy): Promise<KeptCopy>;
-  find(contentHash: string): Promise<KeptCopy | undefined>;
+  readonly keepFolder?: string;
+  ready(folder?: string): Promise<KeepReadiness>;
+  put(copy: KeepCopy, folder?: string): Promise<KeptCopy>;
+  find(copy: KeepCopy): Promise<KeptCopy | undefined>;
+  check(target: KeepCheckTarget): Promise<KeepCheckAnswer>;
 }
 
 export type Adapter<P> =

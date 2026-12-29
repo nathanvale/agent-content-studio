@@ -21,8 +21,11 @@ type GogAnswer =
 type DriveItem = {
   readonly id: string;
   readonly name: string;
+  readonly mimeType: string | undefined;
   readonly folder: boolean;
   readonly md5: string | undefined;
+  readonly sha256: string | undefined;
+  readonly trashed: boolean | undefined;
   readonly writeAccess: WriteAccess;
 };
 
@@ -165,6 +168,8 @@ function itemOf(raw: unknown): DriveItem | undefined {
   const name = fieldOf(raw, "name");
   const mimeType = fieldOf(raw, "mimeType");
   const md5 = fieldOf(raw, "md5Checksum");
+  const sha256 = fieldOf(raw, "sha256Checksum");
+  const trashed = fieldOf(raw, "trashed");
   const capabilities = fieldOf(raw, "capabilities");
   if (typeof id !== "string" || id === "" || typeof name !== "string")
     return undefined;
@@ -173,11 +178,21 @@ function itemOf(raw: unknown): DriveItem | undefined {
     (typeof md5 !== "string" || !/^[0-9a-f]{32}$/.test(md5))
   )
     return undefined;
+  if (
+    sha256 !== undefined &&
+    (typeof sha256 !== "string" || !/^[0-9a-f]{64}$/.test(sha256))
+  )
+    return undefined;
+  if (mimeType !== undefined && typeof mimeType !== "string") return undefined;
+  if (trashed !== undefined && typeof trashed !== "boolean") return undefined;
   return {
     id,
     name,
+    mimeType,
     folder: mimeType === folderType,
     md5,
+    sha256,
+    trashed,
     writeAccess: writeAccessOf(capabilities),
   };
 }
@@ -209,6 +224,34 @@ export function parseDrive(raw: unknown): Parsed<readonly DriveItem[]> {
     : { ok: true, value: [single] };
 }
 
+export function parseDriveList(
+  raw: unknown,
+  limit = 100,
+): Parsed<{
+  readonly items: readonly DriveItem[];
+  readonly incomplete: boolean;
+}> {
+  const parsed = parseDrive(raw);
+  if (!parsed.ok) return parsed;
+  if (parsed.value.some((item) => item.mimeType === undefined))
+    return refuse("gog listed a Drive item without a mimeType", shapeRepair);
+  const hasMore = fieldOf(raw, "has_more");
+  const nextPage = fieldOf(raw, "nextPageToken");
+  if (
+    !(hasMore === undefined || typeof hasMore === "boolean") ||
+    !(nextPage === undefined || typeof nextPage === "string")
+  )
+    return refuse(
+      "gog answered a Drive search with a has_more that is not true or false, or a nextPageToken that is not text",
+      shapeRepair,
+    );
+  const incomplete =
+    parsed.value.length >= limit ||
+    hasMore === true ||
+    (nextPage !== undefined && nextPage !== "");
+  return { ok: true, value: { items: parsed.value, incomplete } };
+}
+
 export function decideKeepFolder(
   item: DriveItem | undefined,
   notFolderRepair: string,
@@ -217,6 +260,11 @@ export function decideKeepFolder(
     return refuse(
       "The keep-folder Setting names a Drive item that is not a folder",
       notFolderRepair,
+    );
+  if (item.trashed === true)
+    return refuse(
+      "The keep-folder Setting names a Drive folder that is in Drive's bin",
+      "Restore that folder from Drive's bin, or set the keep-folder Setting to a live Drive folder this account can write, then run this command again.",
     );
   switch (item.writeAccess) {
     case "writable":

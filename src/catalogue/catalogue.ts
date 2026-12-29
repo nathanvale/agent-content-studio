@@ -8,6 +8,8 @@ import type { StudioSettings } from "../studio/rules.ts";
 import { fieldOf } from "../pack/rules.ts";
 import { artifactJson, parseArtifact } from "./artifact-record.ts";
 import type { ArtifactRecord } from "./artifact-record.ts";
+import { keepPlaceJson, parseKeepPlace } from "./kept-record.ts";
+import type { KeepPlace } from "./kept-record.ts";
 import { parseRun, runJson } from "./run-record.ts";
 import type { RunRecord } from "./run-record.ts";
 import {
@@ -25,7 +27,11 @@ export type { ArtifactRecord } from "./artifact-record.ts";
 export type Loaded<T> =
   | { readonly kind: "found"; readonly value: T }
   | { readonly kind: "missing" }
-  | { readonly kind: "unreadable"; readonly reason: string };
+  | {
+      readonly kind: "unreadable";
+      readonly reason: string;
+      readonly path?: string;
+    };
 
 type JobRecord = {
   readonly requestKey: string;
@@ -160,6 +166,9 @@ export class Catalogue {
   private episodePath(feed: FeedName, id: ArtifactKey): string {
     return join(this.root, "episodes", feed.text, `${id.text}.json`);
   }
+  private keepPlacePath(contentHash: string): string {
+    return join(this.root, "keep-places", `${contentHash}.json`);
+  }
 
   job(requestKey: string): Loaded<JobRecord> {
     return this.load(
@@ -263,6 +272,21 @@ export class Catalogue {
     );
   }
 
+  keepPlace(contentHash: string): Loaded<KeepPlace> {
+    return this.load(
+      this.keepPlacePath(contentHash),
+      parseKeepPlace,
+      (record) => record.contentHash === contentHash,
+    );
+  }
+  createKeepPlace(record: KeepPlace): Promise<"created" | "exists"> {
+    return createCatalogueBytes(
+      this.root,
+      this.keepPlacePath(record.contentHash),
+      jsonBytes(keepPlaceJson(record)),
+    );
+  }
+
   async folderNames(folder: "runs" | "artifacts"): Promise<
     | { readonly kind: "listed"; readonly names: readonly string[] }
     | {
@@ -318,7 +342,14 @@ export class Catalogue {
         .toSorted()
         .map((entry) => {
           const path = join(folder, entry);
-          return this.load(path, parse, (value) => pathOf(value) === path);
+          const loaded = this.load(
+            path,
+            parse,
+            (value) => pathOf(value) === path,
+          );
+          return loaded.kind === "unreadable"
+            ? { ...loaded, path: entry }
+            : loaded;
         });
     };
     const unlisted = (folder: string, code: string) =>

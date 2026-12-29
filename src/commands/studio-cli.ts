@@ -18,6 +18,8 @@ import { memeReactionPlan } from "./meme-reaction-plan.ts";
 import { doctor } from "./doctor.ts";
 import { episodePublishPlan } from "./episode-plan.ts";
 import { episodePublish } from "./episode-publish.ts";
+import { keepCheck } from "./keep-check.ts";
+import { keepRecord } from "./keep-record.ts";
 import { setup } from "./setup.ts";
 import { setupPlan } from "./setup-plan.ts";
 import { reportIdentity } from "./stations.ts";
@@ -47,6 +49,8 @@ export function studioCli(wiring: Wiring) {
       memeReactionPlan(wiring, catalogue),
       episodePublish(state, wiring, catalogue),
       episodePublishPlan(catalogue),
+      keepCheck(wiring, catalogue),
+      keepRecord(state, wiring, catalogue),
       stateReport(state, catalogue),
       doctor(wiring),
       setup(state, wiring),

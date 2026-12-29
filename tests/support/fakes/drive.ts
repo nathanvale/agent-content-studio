@@ -27,16 +27,21 @@ type OutputName =
 type DriveEntry = {
   readonly id: string;
   name: string;
-  readonly parent: string;
+  parent: string;
   readonly folder: boolean;
   md5: string | undefined;
+  sha256?: string | undefined;
   trashed?: boolean;
   canAddChildren?: boolean;
 };
 
 type Script = {
   readonly signedOut?: boolean;
+  readonly offline?: boolean;
+  readonly rateLimited?: boolean;
   readonly readOnlyFolder?: boolean;
+  readonly omitSha256?: boolean;
+  readonly omitMd5?: boolean;
   readonly rateLimitUploads?: readonly number[];
   readonly wrongMd5For?: readonly string[];
   readonly rateLimitGetsOf?: readonly string[];
@@ -109,6 +114,10 @@ function md5Of(bytes: Uint8Array): string {
   return createHash("md5").update(bytes).digest("hex");
 }
 
+function sha256Of(bytes: Uint8Array): string {
+  return createHash("sha256").update(bytes).digest("hex");
+}
+
 function flagAfter(args: readonly string[], flag: string): string | undefined {
   const at = args.indexOf(flag);
   return at < 0 ? undefined : args[at + 1];
@@ -151,7 +160,11 @@ export class RecordedDrive {
 
   get writes(): string[][] {
     return this.calls.filter(
-      ([, verb]) => verb === "upload" || verb === "mkdir" || verb === "rename",
+      ([, verb]) =>
+        verb === "upload" ||
+        verb === "mkdir" ||
+        verb === "rename" ||
+        verb === "download",
     );
   }
 
@@ -188,12 +201,25 @@ export class RecordedDrive {
     this.calls.push([...args]);
     if (this.script.signedOut === true)
       return Promise.resolve(this.outputs["signed-out"]);
+    if (this.script.offline === true)
+      return Promise.resolve({
+        kind: "exited",
+        exitCode: 1,
+        stdout: "",
+        stderr: "dial tcp: lookup www.googleapis.com: no such host\n",
+      });
+    if (this.script.rateLimited === true)
+      return Promise.resolve(this.outputs["rate-limited"]);
     const [, verb] = args;
     switch (verb) {
       case "get":
-        return Promise.resolve(this.get(args[2] ?? ""));
+        return Promise.resolve(
+          this.get(args[2] ?? "", flagAfter(args, "--fields")),
+        );
       case "search":
-        return Promise.resolve(this.search(args[2] ?? ""));
+        return Promise.resolve(
+          this.search(args[2] ?? "", Number(flagAfter(args, "--max") ?? "100")),
+        );
       case "mkdir":
         return Promise.resolve(
           this.made(args[2] ?? "", flagAfter(args, "--parent") ?? ""),
@@ -210,8 +236,13 @@ export class RecordedDrive {
     }
   };
 
-  private shaped(template: Recorded, entries: readonly DriveEntry[]): Recorded {
+  private shaped(
+    template: Recorded,
+    entries: readonly DriveEntry[],
+    fields?: string,
+  ): Recorded {
     const recorded: unknown = JSON.parse(template.stdout);
+    const wanted = new Set(fields === undefined ? [] : fields.split(","));
     const fill = (shape: unknown, entry: DriveEntry) => {
       const filled: Record<string, unknown> = {
         ...fieldsOf(shape),
@@ -220,8 +251,18 @@ export class RecordedDrive {
         mimeType: entry.folder ? folderType : "application/octet-stream",
       };
       if (entry.folder || entry.md5 === undefined) delete filled.md5Checksum;
-      else if (Object.hasOwn(filled, "md5Checksum"))
+      else if (
+        Object.hasOwn(filled, "md5Checksum") ||
+        wanted.has("md5Checksum")
+      )
         filled.md5Checksum = entry.md5;
+      if (
+        !entry.folder &&
+        entry.sha256 !== undefined &&
+        wanted.has("sha256Checksum")
+      )
+        filled.sha256Checksum = entry.sha256;
+      if (wanted.has("trashed")) filled.trashed = entry.trashed === true;
       return filled;
     };
     const listOf = (items: unknown) =>
@@ -248,7 +289,7 @@ export class RecordedDrive {
     };
   }
 
-  private get(id: string): Recorded {
+  private get(id: string, fields?: string): Recorded {
     const entry = this.entries.get(id);
     if (entry === undefined) return this.outputs["get-missing"];
     if (this.rateLimitGets.delete(entry.name))
@@ -258,19 +299,25 @@ export class RecordedDrive {
         ? this.outputs["get-folder-read-only"]
         : this.outputs["get-folder"]
       : this.outputs["get-file"];
-    return this.shaped(template, [entry]);
+    return this.shaped(template, [entry], fields);
   }
 
-  private search(query: string): Recorded {
+  private search(query: string, max: number): Recorded {
     const parent = /'([^']+)' in parents/.exec(query)?.[1];
     const name = /name = '([^']+)'/.exec(query)?.[1];
-    const live = query.includes("trashed = false");
-    const found = [...this.entries.values()].filter(
-      (entry) =>
-        entry.parent === parent &&
-        (name === undefined || entry.name === name) &&
-        !(live && entry.trashed === true),
-    );
+    const foldersOnly = query.includes(`mimeType = '${folderType}'`);
+    const liveOnly = query.includes("trashed = false");
+    const trashedOnly = query.includes("trashed = true");
+    const found = [...this.entries.values()]
+      .filter(
+        (entry) =>
+          (parent === undefined || entry.parent === parent) &&
+          (name === undefined || entry.name === name) &&
+          (!foldersOnly || entry.folder) &&
+          !(liveOnly && entry.trashed === true) &&
+          !(trashedOnly && entry.trashed !== true),
+      )
+      .slice(0, max);
     return found.length === 0
       ? this.outputs["search-empty"]
       : this.shaped(this.outputs["search-found"], found);
@@ -313,7 +360,14 @@ export class RecordedDrive {
       folder: false,
       md5: undefined,
     };
-    entry.md5 = this.wrongMd5.has(entry.name) ? "f".repeat(32) : md5Of(bytes);
+    entry.md5 =
+      this.script.omitMd5 === true
+        ? undefined
+        : this.wrongMd5.has(entry.name)
+          ? "f".repeat(32)
+          : md5Of(bytes);
+    entry.sha256 =
+      this.script.omitSha256 === true ? undefined : sha256Of(bytes);
     this.entries.set(entry.id, entry);
     return this.shaped(this.outputs.upload, [entry]);
   }
