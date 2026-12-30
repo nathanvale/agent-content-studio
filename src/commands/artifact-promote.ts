@@ -1,5 +1,5 @@
 import { changing, emptyInput, unchangedEffects } from "agent-cli-kernel";
-import type { commonCauses } from "agent-cli-kernel";
+import type { commonCauses, ProgramsCapability } from "agent-cli-kernel";
 import type { stateAddon } from "agent-cli-kernel/addons/state";
 import { artifactKinds, requestKeyFor } from "../artifact/rules.ts";
 import type { AudioOverviewRecord } from "../catalogue/artifact-record.ts";
@@ -185,12 +185,17 @@ async function promote(
   return ending;
 }
 
+type StudioPrograms = {
+  readonly inspect: ProgramsCapability["inspect"];
+};
+
 function audioFinal(
   wiring: Wiring,
   plan: Pick<
     AudioPlan,
     "catalogue" | "preview" | "settings" | "timeoutSeconds" | "signal"
-  >,
+  > &
+    StudioPrograms,
 ): FinalPlan {
   const { catalogue, preview, settings } = plan;
   const snapshot = sourceOf(catalogue, preview);
@@ -200,7 +205,7 @@ function audioFinal(
   return {
     ok: true,
     start: async () => {
-      const start = await startStudio(wiring.ports, catalogue, {
+      const start = await startStudio(wiring.ports, plan.inspect, catalogue, {
         requestKey,
         sourceSha256: source.sha256,
         settings,
@@ -228,10 +233,11 @@ function finalPlan(
   plan: Pick<
     AudioPlan,
     "catalogue" | "settings" | "timeoutSeconds" | "signal"
-  > & {
-    readonly preview: ArtifactRecord;
-    readonly yes: string | undefined;
-  },
+  > &
+    StudioPrograms & {
+      readonly preview: ArtifactRecord;
+      readonly yes: string | undefined;
+    },
 ): FinalPlan {
   const { preview, yes } = plan;
   switch (preview.kind) {
@@ -375,6 +381,7 @@ export function artifactPromote(
         yes: input["--yes"],
         timeoutSeconds: input["--timeout"],
         signal: context.signal,
+        inspect: context.programs.inspect,
       });
       if (!inputs.ok) return refuse(inputs.causeCode, inputs.message);
       const pinned = pinnedFolderFor(catalogue, inputs.contentHash);

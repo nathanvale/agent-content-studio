@@ -200,6 +200,26 @@ describe("scripts/record-studio-checks.ts, with a made-up nlm only", () => {
     ).toEqual([]);
   });
 
+  test("the recorded nlm outputs this repository keeps hold no address but the made-up one, no long token and no private path", () => {
+    const recorded = Object.entries(
+      new Object(outputsIn(fixtureFolder)),
+    ).filter(([, output]) => fieldOf(output, "recorded") === true);
+    expect(
+      recorded.map(([name, output]) => [
+        name,
+        leaksIn(
+          JSON.stringify([
+            fieldOf(output, "stdout"),
+            fieldOf(output, "stderr"),
+          ]),
+        ),
+      ]),
+    ).toEqual([
+      ["signed-in", []],
+      ["rejected-session", []],
+    ]);
+  });
+
   test("a profile nlm cannot find is refused with a fixed reason and the exit code, never the profile name nlm printed", () => {
     const place = madeUpNlm({
       stdout: `✗ Authentication failed: Profile not found: ${madeUpProfile}\nRun 'nlm login' to create a profile.\n`,
