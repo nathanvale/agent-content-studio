@@ -2,6 +2,7 @@ import { ArtifactKey } from "../artifact/rules.ts";
 import type { Catalogue } from "../catalogue/catalogue.ts";
 import {
   checkCataloguePath,
+  isPartialPathOf,
   listPartialPathsFor,
 } from "../catalogue/remove.ts";
 import { listReactionPaths } from "../reaction/remove.ts";
@@ -24,18 +25,23 @@ type Stopped = {
   readonly studioDone: boolean;
 };
 
+function partialsStill(
+  root: string,
+  path: string,
+  planned: readonly string[],
+): readonly string[] {
+  const listed = listPartialPathsFor(root, path);
+  return listed.ok
+    ? listed.paths
+    : planned.filter((entry) => isPartialPathOf(path, entry));
+}
+
 function stateStill(root: string, path: string, planned: readonly string[]) {
   const main = checkCataloguePath(root, path);
-  const temps = listPartialPathsFor(root, path);
   const isThere =
     main.kind === "present" ||
     (main.kind === "refused" && planned.includes(path));
-  return [
-    ...(isThere ? [path] : []),
-    ...(temps.ok
-      ? temps.paths
-      : planned.filter((entry) => entry !== path && entry.startsWith(path))),
-  ];
+  return [...(isThere ? [path] : []), ...partialsStill(root, path, planned)];
 }
 
 function reactionsStill(stopped: Stopped, entry: ActiveTryPlan) {
@@ -100,7 +106,6 @@ function filesStill(
     stopped.catalogue.artifactPath(key),
     entry.artifactPath === null ? [] : [entry.artifactPath],
   );
-  const partials = listPartialPathsFor(root, entry.runPath);
   return [
     ...itemsAt("reactions", "Reaction note", reactionsStill(stopped, entry)),
     ...itemsAt("user-state", "User state file", state),
@@ -108,7 +113,7 @@ function filesStill(
     ...itemsAt(
       "run-record",
       "Part-written Run record",
-      partials.ok ? partials.paths : [],
+      partialsStill(root, entry.runPath, entry.stateFilePaths),
     ),
   ];
 }

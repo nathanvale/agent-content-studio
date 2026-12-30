@@ -102,6 +102,15 @@ export function checkCataloguePath(root: string, path: string): PathCheck {
   }
 }
 
+const partialPrefixOf = (path: string) => `.${basename(path)}.tmp-`;
+
+export function isPartialPathOf(path: string, candidate: string): boolean {
+  return (
+    dirname(candidate) === dirname(path) &&
+    basename(candidate).startsWith(partialPrefixOf(path))
+  );
+}
+
 export function listPartialPathsFor(
   root: string,
   path: string,
@@ -113,7 +122,7 @@ export function listPartialPathsFor(
   if (chain.kind === "missing") return { ok: true, paths: [] };
   if (chain.kind === "refused")
     return { ok: false, path: chain.path, reason: chain.reason };
-  const prefix = `.${basename(path)}.tmp-`;
+  const prefix = partialPrefixOf(path);
   try {
     const entries = readdirSync(folder).toSorted();
     const matches: string[] = [];
