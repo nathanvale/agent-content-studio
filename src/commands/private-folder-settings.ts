@@ -1,12 +1,13 @@
-import { realpathSync } from "node:fs";
+import { lstatSync, realpathSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { reactionsFolder } from "../reaction/folder-check.ts";
+import { codeOf, reactionsFolder } from "../reaction/folder-check.ts";
 import type { ReactionFolderBlock } from "../reaction/folder-check.ts";
 import {
   isPathInFolder,
   privateFolderExample,
   privateFolderInCheckoutRefusal,
   privateFolderInCopyRefusal,
+  privateFolderUnreadableRefusal,
   reactionsInCheckoutRefusal,
   resolvePrivateFolderSetting,
 } from "../settings/private-folder.ts";
@@ -36,22 +37,45 @@ function nearestRealPath(target: string): string {
   }
 }
 
-function isRepositoryCopy(folder: string): boolean {
-  const read = readBytes(folder, "package.json", packageFileLimitBytes);
-  return (
-    read.kind === "read" &&
-    repositoryName.test(Buffer.from(read.bytes).toString("latin1"))
-  );
+type CopyCheck = "copy" | "other" | "cannot-tell";
+
+function mayBeThere(path: string): boolean {
+  try {
+    return lstatSync(path, { throwIfNoEntry: false }) !== undefined;
+  } catch (error) {
+    const code = codeOf(error);
+    return code !== "EACCES" && code !== "ENOTDIR";
+  }
 }
 
-function repositoryCopyAround(target: string): string | null {
+function copyCheck(folder: string): CopyCheck {
+  const read = readBytes(folder, "package.json", packageFileLimitBytes);
+  if (read.kind === "read")
+    return repositoryName.test(Buffer.from(read.bytes).toString("latin1"))
+      ? "copy"
+      : "other";
+  return read.kind !== "missing" && mayBeThere(join(folder, "package.json"))
+    ? "cannot-tell"
+    : "other";
+}
+
+function repositoryCopyRefusal(
+  target: string,
+  where: string,
+): Extract<PrivateFolderSetting, { readonly status: "unusable" }> | null {
   let current = target;
-  while (!isRepositoryCopy(current)) {
+  for (;;) {
+    const check = copyCheck(current);
+    if (check === "copy") return privateFolderInCopyRefusal(where, current);
+    if (check === "cannot-tell")
+      return privateFolderUnreadableRefusal(
+        where,
+        join(current, "package.json"),
+      );
     const parent = dirname(current);
     if (parent === current) return null;
     current = parent;
   }
-  return current;
 }
 
 export function readPrivateFolderSetting(
@@ -78,9 +102,7 @@ export function readPrivateFolderSetting(
   const reactions = nearestRealPath(join(resolved.path, reactionsFolder));
   if (isPathInFolder(reactions, realCheckout))
     return reactionsInCheckoutRefusal(where);
-  const copy = repositoryCopyAround(reactions);
-  if (copy !== null) return privateFolderInCopyRefusal(where, copy);
-  return resolved;
+  return repositoryCopyRefusal(reactions, where) ?? resolved;
 }
 
 export function privateFolderSettingRefusal(

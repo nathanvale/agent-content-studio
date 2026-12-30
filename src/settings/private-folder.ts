@@ -106,3 +106,14 @@ export function privateFolderInCopyRefusal(
     repairWithExample(where),
   );
 }
+
+export function privateFolderUnreadableRefusal(
+  where: string,
+  file: string,
+): Extract<PrivateFolderSetting, { readonly status: "unusable" }> {
+  return unusable(
+    where,
+    `The ${privateFolderSetting} Setting in ${where} may be inside a copy of this tool's repository: ${file} cannot be read as a regular file, so there is no way to tell`,
+    `Make ${file} a regular file your user can read, or move it away. Or choose another folder: ${repairWithExample(where)}`,
+  );
+}

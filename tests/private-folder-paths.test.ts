@@ -96,6 +96,56 @@ describe("a private folder never leads into the checkout", () => {
     rmSync(base, { recursive: true, force: true });
   });
 
+  test("a folder whose package.json is there but cannot be read is refused, naming that file", () => {
+    const base = testFolder("acs-private-unclear-");
+    const checkout = join(base, "checkout");
+    const project = join(base, "project");
+    const notes = join(project, "notes");
+    const file = join(project, "package.json");
+    const elsewhere = join(base, "elsewhere.json");
+    mkdirSync(checkout);
+    mkdirSync(notes, { recursive: true });
+    writeFileSync(elsewhere, '{ "name": "agent-content-studio" }');
+    const refused = () => {
+      const read = settingFor(base, checkout, notes);
+      expect(read.status).toBe("unusable");
+      if (read.status === "unusable") {
+        expect(read.cause).toContain(`${file} cannot be read`);
+        expect(read.repair).toContain(`Make ${file} a regular file`);
+      }
+      rmSync(file, { recursive: true });
+    };
+    writeFileSync(file, "{}");
+    chmodSync(file, 0o000);
+    refused();
+    symlinkSync(elsewhere, file);
+    refused();
+    symlinkSync(join(base, "nowhere"), file);
+    refused();
+    mkdirSync(file);
+    refused();
+    writeFileSync(file, " ".repeat(1024 * 1024 + 1));
+    refused();
+    expect(settingFor(base, checkout, notes).status).toBe("set");
+    rmSync(base, { recursive: true, force: true });
+  });
+
+  test("a parent folder that cannot be listed and holds no package.json is still allowed", () => {
+    const base = testFolder("acs-private-quiet-");
+    const checkout = join(base, "checkout");
+    const quiet = join(base, "quiet");
+    const notes = join(quiet, "notes");
+    mkdirSync(checkout);
+    mkdirSync(notes, { recursive: true });
+    chmodSync(quiet, 0o311);
+    try {
+      expect(settingFor(base, checkout, notes).status).toBe("set");
+    } finally {
+      chmodSync(quiet, 0o700);
+      rmSync(base, { recursive: true, force: true });
+    }
+  });
+
   test("a checkout named through a link is still recognised", () => {
     const base = testFolder("acs-private-way-");
     const checkout = join(base, "checkout");
