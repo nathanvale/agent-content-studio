@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { existsSync } from "node:fs";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { sha256Of } from "../src/keep/rules.ts";
 import { PictureProgramStudio } from "../src/image-studio/image-studio.ts";
@@ -193,8 +193,16 @@ test("a termination signal after sending ends the request and leaves the Run in 
   const h = pictureProgramSetup();
   try {
     const request = pictureRequestFor("run-signal-001");
+    let stagedNext: Buffer | undefined;
     h.useKey("");
+    h.changeBeforeProgram(() => {
+      stagedNext = readFileSync(join(h.picturesFolder, "next.json"));
+    });
     await h.studio.draw(request, yesForRequest(request), never);
+    if (stagedNext === undefined) throw new Error("Expected staged next.json");
+    writeFileSync(join(h.picturesFolder, "next.json"), stagedNext, {
+      mode: 0o600,
+    });
     const listenersBefore = process.listeners("SIGTERM");
     const code = await runPictureProgramEntry(
       (_url, init) => {

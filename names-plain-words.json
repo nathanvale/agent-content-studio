@@ -186,6 +186,11 @@
       "approved": "PR #30: owner approved in review, 2026-12-19"
     },
     {
+      "word": "lock",
+      "reason": "agent-cli-kernel's word for the file lock that lets one picture be drawn at a time, as in takeFileLock.",
+      "approved": "Owner approved in chat for issue #64, 2026-12-30"
+    },
+    {
       "word": "make",
       "reason": "Command verb of artifact make; the user-visible command name.",
       "approved": "PR #30: owner approved in review, 2026-12-19"

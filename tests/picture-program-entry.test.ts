@@ -182,7 +182,7 @@ writeFileSync("preload-ran.txt", "yes");
       expect(ran.exitCode, ran.stderr.toString()).toBe(3);
       expect(ran.stdout.toString()).toBe("");
       expect(ran.stderr.toString()).toBe("");
-      expect(readdirSync(emptyFolder)).toEqual([]);
+      expect(readdirSync(emptyFolder)).toEqual(["program.lock"]);
     } finally {
       rmSync(root, { recursive: true, force: true });
     }

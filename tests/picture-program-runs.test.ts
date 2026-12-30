@@ -191,8 +191,9 @@ describe("picture program lifecycle, concurrency and deadlines", () => {
         const request = makeRequest(`run-stage-00${String(stage)}`, stage);
         writeRunStage(picturesFolder, request, stage);
         const looked = await studio.look(request.run);
+        const unfinishedKind = stage <= 4 ? "drawing" : "in-doubt";
         const expectedKind =
-          stage <= 4 ? "not-sent" : stage <= 6 ? "in-doubt" : "done";
+          stage <= 2 ? "not-sent" : stage <= 6 ? unfinishedKind : "done";
         expect(looked.kind).toBe(expectedKind);
         if (stage >= 5) {
           const beforeCount = readRecordedRequests(planFolder).length;

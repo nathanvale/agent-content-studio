@@ -32,6 +32,21 @@ const paidWords: Readonly<Record<ImageCause["paid"], string>> = {
   unknown: "Nobody knows yet whether it was paid for",
 };
 
+function sentWords(sent: ImageCause["sent"]): string {
+  switch (sent) {
+    case true:
+      return "The request was sent";
+    case false:
+      return "The request was not sent";
+    case "unknown":
+      return "Nobody knows yet whether the request was sent";
+    default: {
+      const unhandled: never = sent;
+      return unhandled;
+    }
+  }
+}
+
 function troubled(
   opening: string,
   trouble: ImageCause,
@@ -41,7 +56,7 @@ function troubled(
   const { causeCode, sent, paid } = trouble;
   const message = messageText(trouble.message);
   return {
-    message: `${opening}: ${message}. The request was ${sent ? "sent" : "not sent"}. ${paidWords[paid]}. ${repair}`,
+    message: `${opening}: ${message}. ${sentWords(sent)}. ${paidWords[paid]}. ${repair}`,
     cause: { causeCode, message, sent, paid, repair },
     usage,
   };
@@ -92,7 +107,9 @@ export function stateWords(run: RunKey, answer: ImageResult): StateWords {
       return troubled(
         `Run ${run.text} is in doubt`,
         answer,
-        "It is never sent again. Look at the image Studio's own usage page before you start a new Run with meme make plan.",
+        answer.sent === "unknown"
+          ? `When that is put right, run meme look ${run.text} again.`
+          : "It is never sent again. Look at the image Studio's own usage page before you start a new Run with meme make plan.",
       );
     case "blocked":
       return troubled(

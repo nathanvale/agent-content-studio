@@ -61,29 +61,56 @@ function loadPlan(planFolder: string): FakeNetworkPlan {
   const expectedKey = optionalString(raw, "expectedKey") ?? "";
   const rawSteps = fieldOf(raw, "steps");
   const steps = Array.isArray(rawSteps) ? rawSteps.map(parseStep) : [];
-  return { expectedKey, steps };
+  return {
+    expectedKey,
+    steps,
+    beforeSentReachedFile: optionalString(raw, "beforeSentReachedFile"),
+    beforeSentHoldUntilFile: optionalString(raw, "beforeSentHoldUntilFile"),
+    programPidFile: optionalString(raw, "programPidFile"),
+  };
 }
 
-function nextStepIndex(planFolder: string): number {
-  const logPath = join(planFolder, "requests.jsonl");
-  if (!existsSync(logPath)) return 0;
-  const lines = readFileSync(logPath, "utf8")
-    .split("\n")
-    .filter((line) => line !== "");
-  return lines.length;
+function currentRunInWorkingFolder(): string | undefined {
+  for (const name of ["drawing.json", "next.json"]) {
+    const filePath = join(process.cwd(), name);
+    if (!existsSync(filePath)) continue;
+    try {
+      const parsed: unknown = JSON.parse(readFileSync(filePath, "utf8"));
+      const run = fieldOf(parsed, "run");
+      if (typeof run === "string") return run;
+    } catch {
+      continue;
+    }
+  }
+  return undefined;
 }
 
 function sentExistsInWorkingFolder(): boolean {
-  const nextPath = join(process.cwd(), "next.json");
-  if (!existsSync(nextPath)) return false;
-  try {
-    const parsed: unknown = JSON.parse(readFileSync(nextPath, "utf8"));
-    const run = fieldOf(parsed, "run");
-    if (typeof run !== "string") return false;
-    return existsSync(join(process.cwd(), run, "sent"));
-  } catch {
-    return false;
-  }
+  const run = currentRunInWorkingFolder();
+  return run !== undefined && existsSync(join(process.cwd(), run, "sent"));
+}
+
+function makeTestNow(planFolder: string): () => number {
+  let heldOnce = false;
+  return () => {
+    const plan = loadPlan(planFolder);
+    if (!heldOnce && plan.beforeSentReachedFile !== undefined) {
+      heldOnce = true;
+      if (plan.programPidFile !== undefined)
+        writeFileSync(plan.programPidFile, `${String(process.pid)}\n`);
+      writeFileSync(plan.beforeSentReachedFile, `${String(process.pid)}\n`);
+      if (plan.beforeSentHoldUntilFile !== undefined) {
+        const waitBuffer = new Int32Array(new SharedArrayBuffer(4));
+        const deadline = Date.now() + 10_000;
+        while (
+          !existsSync(plan.beforeSentHoldUntilFile) &&
+          Date.now() < deadline
+        )
+          Atomics.wait(waitBuffer, 0, 0, 10);
+      }
+    }
+    return Date.now();
+  };
 }
 
 function makeDropDuringResponse(status: number, partialBody: string): Response {
@@ -126,6 +153,15 @@ function headerValue(
   return headers === undefined ? null : new Headers(headers).get(name);
 }
 
+function nextStepIndex(planFolder: string): number {
+  const logPath = join(planFolder, "requests.jsonl");
+  if (!existsSync(logPath)) return 0;
+  const lines = readFileSync(logPath, "utf8")
+    .split("\n")
+    .filter((line) => line !== "");
+  return lines.length;
+}
+
 function makeFakeCall(planFolder: string): ProgramCall {
   return async (url, init) => {
     const plan = loadPlan(planFolder);
@@ -144,6 +180,7 @@ function makeFakeCall(planFolder: string): ProgramCall {
       ]),
     );
     const bodyText = typeof init.body === "string" ? init.body : "";
+    const run = currentRunInWorkingFolder();
     const record: RecordedRequest = {
       url,
       method: init.method ?? "GET",
@@ -154,13 +191,17 @@ function makeFakeCall(planFolder: string): ProgramCall {
       sentExistsAtCall: sentExistsInWorkingFolder(),
       envKeys: Object.keys(process.env).toSorted(),
       cwd: process.cwd(),
+      ...(run === undefined ? {} : { run }),
+      pid: process.pid,
     };
     appendFileSync(
       join(planFolder, "requests.jsonl"),
       `${JSON.stringify(record)}\n`,
     );
+    if (plan.programPidFile !== undefined)
+      writeFileSync(plan.programPidFile, `${String(process.pid)}\n`);
     if ("reachedFile" in step && step.reachedFile !== undefined)
-      writeFileSync(step.reachedFile, "reached\n");
+      writeFileSync(step.reachedFile, `${String(process.pid)}\n`);
     if ("holdUntilFile" in step && step.holdUntilFile !== undefined)
       await waitForPath(step.holdUntilFile, init.signal);
     switch (step.kind) {
@@ -197,5 +238,10 @@ if (import.meta.main) {
   const planFolder = process.argv[2];
   if (planFolder === undefined) process.exitCode = 3;
   else
-    process.exitCode = await runPictureProgramEntry(makeFakeCall(planFolder));
+    process.exitCode = await runPictureProgramEntry(
+      makeFakeCall(planFolder),
+      undefined,
+      undefined,
+      makeTestNow(planFolder),
+    );
 }

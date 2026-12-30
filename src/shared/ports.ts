@@ -65,7 +65,7 @@ export type ImageYes = {
 export type ImageCause = {
   readonly causeCode: string;
   readonly message: string;
-  readonly sent: boolean;
+  readonly sent: boolean | "unknown";
   readonly paid: "yes" | "no" | "unknown";
 };
 

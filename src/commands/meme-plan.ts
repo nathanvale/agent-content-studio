@@ -2,12 +2,6 @@ import { command, emptyInput, unchangedEffects } from "agent-cli-kernel";
 import type { commonCauses } from "agent-cli-kernel";
 import type { LensCheckKind } from "../archetype/compose.ts";
 import { styleArchetypesIn } from "../archetype/rules.ts";
-import type { RunKey } from "../artifact/rules.ts";
-import {
-  nextRunNumber,
-  parseMemeRun,
-  memeRunKeyFor,
-} from "../artifact/run-numbers.ts";
 import type { Catalogue } from "../catalogue/catalogue.ts";
 import type { ImageStudioPort } from "../shared/ports.ts";
 import {
@@ -19,11 +13,7 @@ import {
   resolveAnswerPicture,
   resolveMemePlan,
 } from "./meme-archetype.ts";
-import {
-  memePlanFlags,
-  memeRunFrom,
-  resolveImageRunStudio,
-} from "./meme-flags.ts";
+import { memePlanFlags, resolveImageRunStudio } from "./meme-flags.ts";
 import {
   planConceptFields,
   planConceptMessage,
@@ -31,7 +21,12 @@ import {
   readPlanConcepts,
 } from "./meme-plan-concepts.ts";
 import type { MemePlanEntry } from "./meme-plan-concepts.ts";
-import { listMemeRunNames } from "./meme-state.ts";
+import {
+  resolveTryAgain,
+  tryAgainState,
+  type TryAgainData,
+  type TryAgainPlan,
+} from "./meme-plan-try-again.ts";
 import {
   answerPictureStation,
   archetypeRefusedStation,
@@ -55,88 +50,13 @@ import type { Wiring } from "./wiring.ts";
 
 const identity = "agent-content-studio.meme-make-plan";
 
-type TryAgainPlan = {
-  readonly nextRun: RunKey;
-  readonly askedBy: string;
-  readonly tryAgain: {
-    readonly meme: string;
-    readonly number: number;
-    readonly from: string;
-  };
-};
-
-async function resolveTryAgain(
-  catalogue: Catalogue,
-  rawFrom: string,
-  conceptCount: number,
-): Promise<
-  | { readonly ok: true; readonly value: TryAgainPlan }
-  | CauseRefused<
-      | "DOMAIN_CONCEPT_UNREADABLE"
-      | "DOMAIN_RUN_KEY_INVALID"
-      | "DOMAIN_RUN_UNKNOWN"
-      | "DOMAIN_STATE_UNREADABLE"
-    >
-> {
-  if (conceptCount !== 1)
-    return {
-      ok: false,
-      causeCode: "DOMAIN_CONCEPT_UNREADABLE",
-      message: `--try-again takes exactly one --concept (got ${String(conceptCount)}).`,
-    };
-  const parsed = memeRunFrom(rawFrom);
-  if (!parsed.ok) return parsed;
-  const fromRun = parsed.run;
-  const record = catalogue.run(fromRun);
-  if (record.kind === "missing")
-    return {
-      ok: false,
-      causeCode: "DOMAIN_RUN_UNKNOWN",
-      message: `No meme Run ${fromRun.text} is in user state.`,
-    };
-  if (record.kind === "unreadable")
-    return {
-      ok: false,
-      causeCode: "DOMAIN_STATE_UNREADABLE",
-      message: record.reason,
-    };
-  const listed = await listMemeRunNames(catalogue);
-  if (!listed.ok) return listed;
-  const fromTry = parseMemeRun(fromRun);
-  const number = nextRunNumber({
-    meme: fromTry.meme,
-    runNames: listed.runs,
-    artifactNames: listed.artifacts,
-    floor: fromTry.number,
-  });
-  const nextKey = memeRunKeyFor(fromTry.meme, number);
-  if (!nextKey.ok)
-    return {
-      ok: false,
-      causeCode: "DOMAIN_RUN_KEY_INVALID",
-      message: `${nextKey.cause}. ${nextKey.repair}`,
-    };
-  return {
-    ok: true,
-    value: {
-      nextRun: nextKey.value,
-      askedBy: record.value.askedBy,
-      tryAgain: {
-        meme: fromTry.meme.text,
-        number,
-        from: fromRun.text,
-      },
-    },
-  };
-}
-
 function singlePlanMessage(input: {
   readonly data: MemePlanEntry["data"];
   readonly studioName: string | null;
   readonly styleNotice: string;
   readonly lensNotice: string;
   readonly offLimitsNotice: string;
-  readonly tryAgain: TryAgainPlan["tryAgain"] | null;
+  readonly tryAgain: TryAgainData | null;
 }): string {
   const {
     data,
@@ -156,15 +76,17 @@ function singlePlanMessage(input: {
     tryAgain !== null && tryAgain.number >= 4
       ? " After three tries, consider changing the words in the Concept."
       : "";
+  const earlierTryNote =
+    tryAgain?.note === undefined ? "" : ` ${tryAgain.note}`;
   if ("path" in data) {
     if (tryAgain === null)
       return `Plan: Run ${data.run} takes a handed-in ${data.size} picture at ${data.path} (made with ${data.madeWith}, source type ${data.digitalSourceType}). Nothing will be sent and there is no cost.${newNote}${answerNotice}${styleNotice}${lensNotice}${offLimitsNotice} If the folder is not there yet, run the yesCommand once to create it; then save the PNG at ${data.path} and run the yesCommand again.`;
-    return `Plan (try ${String(tryAgain.number)} of ${tryAgain.meme}): Run ${data.run} takes a handed-in ${data.size} picture at ${data.path} (made with ${data.madeWith}, source type ${data.digitalSourceType}). Earlier tries stay as they are. Nothing will be sent and there is no cost.${newNote}${answerNotice}${styleNotice}${lensNotice}${offLimitsNotice}${wordsNote} Run the yesCommand once first, and only then save the PNG at ${data.path} and run the yesCommand again.`;
+    return `Plan (try ${String(tryAgain.number)} of ${tryAgain.meme}): Run ${data.run} takes a handed-in ${data.size} picture at ${data.path} (made with ${data.madeWith}, source type ${data.digitalSourceType}). Earlier tries stay as they are. Nothing will be sent and there is no cost.${newNote}${answerNotice}${styleNotice}${lensNotice}${offLimitsNotice}${wordsNote}${earlierTryNote} Run the yesCommand once first, and only then save the PNG at ${data.path} and run the yesCommand again.`;
   }
   const studioLabel = studioName ?? "the image Studio";
   if (tryAgain === null)
     return `Plan: Run ${data.run} asks ${studioLabel} for one ${data.quality} ${data.size} picture. Estimated cost: ${String(data.cost.usCents)} US cents; the real cost is known once it is drawn.${newNote}${answerNotice}${styleNotice}${lensNotice}${offLimitsNotice} Nothing is sent until you say yes with meme make.`;
-  return `Plan (try ${String(tryAgain.number)} of ${tryAgain.meme}): Run ${data.run} asks ${studioLabel} for one ${data.quality} ${data.size} picture. Earlier tries stay as they are. Estimated cost: ${String(data.cost.usCents)} US cents; the real cost is known once it is drawn.${newNote}${answerNotice}${styleNotice}${lensNotice}${offLimitsNotice}${wordsNote} Nothing is sent until you say yes with meme make.`;
+  return `Plan (try ${String(tryAgain.number)} of ${tryAgain.meme}): Run ${data.run} asks ${studioLabel} for one ${data.quality} ${data.size} picture. Earlier tries stay as they are. Estimated cost: ${String(data.cost.usCents)} US cents; the real cost is known once it is drawn.${newNote}${answerNotice}${styleNotice}${lensNotice}${offLimitsNotice}${wordsNote}${earlierTryNote} Nothing is sent until you say yes with meme make.`;
 }
 
 function noStyleNote(
@@ -329,7 +251,7 @@ function singlePlanPayload(input: {
   readonly studio: ImageStudioPort;
   readonly styleNotice: string;
   readonly lensNotice: string;
-  readonly tryAgain: TryAgainPlan["tryAgain"] | null;
+  readonly tryAgain: TryAgainData | null;
 }):
   | {
       readonly ok: true;
@@ -337,7 +259,7 @@ function singlePlanPayload(input: {
       readonly data:
         | MemePlanEntry["data"]
         | (MemePlanEntry["data"] & {
-            readonly tryAgain: TryAgainPlan["tryAgain"];
+            readonly tryAgain: TryAgainData;
           });
     }
   | CauseRefused<"DOMAIN_HAND_IN_INVALID"> {
@@ -472,12 +394,16 @@ export function memeMakePlan(wiring: Wiring, catalogue: Catalogue) {
           },
         );
       }
+      const tryAgainData =
+        tryAgainPlan === null
+          ? null
+          : await tryAgainState(tryAgainPlan, studio.port);
       const single = singlePlanPayload({
         first,
         studio: studio.port,
         styleNotice,
         lensNotice,
-        tryAgain: tryAgainPlan?.tryAgain ?? null,
+        tryAgain: tryAgainData,
       });
       if (!single.ok) return refuse(single.causeCode, single.message);
       return context.result(
