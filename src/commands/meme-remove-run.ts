@@ -74,21 +74,14 @@ function collectRemainingLeft(
   doneRuns: ReadonlySet<string>,
   left: LeftPlaceItem[],
 ): void {
-  const seen = new Set(left.map((entry) => `${entry.place}:${entry.path}`));
-  for (const entry of tries) {
-    if (!doneRuns.has(entry.run.text)) {
-      const key = `run-record:${entry.runPath}`;
-      if (!seen.has(key)) {
-        seen.add(key);
-        left.push({
-          place: "run-record",
-          run: entry.run.text,
-          path: entry.runPath,
-          detail: "Run record still active (removal not finished)",
-        });
-      }
-    }
-  }
+  for (const { run, runPath } of tries)
+    if (!doneRuns.has(run.text))
+      left.push({
+        place: "run-record",
+        run: run.text,
+        path: runPath,
+        detail: "Run record still active (removal not finished)",
+      });
 }
 
 async function settleOpenTries(
