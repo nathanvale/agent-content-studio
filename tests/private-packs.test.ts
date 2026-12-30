@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { existsSync, readFileSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { sha256Of } from "../src/keep/rules.ts";
 import {
@@ -16,6 +16,7 @@ import {
   namesIn,
   pickRaincoat,
   hiddenDetail,
+  memePack,
   privateFolderWith,
   privateLooks,
   privateMeaning,
@@ -84,6 +85,21 @@ describe("private Packs and Archetypes in use", () => {
     expect(saved.some((bytes) => bytes.includes(privateLooks))).toBe(true);
     for (const text of [hiddenDetail, privateMeaning, privateFolder])
       expect(saved.some((bytes) => bytes.includes(text))).toBe(false);
+    const kept = studio.fakes.keep.puts.flatMap(({ name, files }) => [
+      Buffer.from(name),
+      ...files.map(({ bytes }) => Buffer.from(bytes)),
+    ]);
+    const asked = studio.fakes.imageStudio.sent.flatMap(
+      ({ prompt, references: pictures }) => [
+        Buffer.from(prompt),
+        ...pictures.map(({ bytes }) => Buffer.from(bytes)),
+      ],
+    );
+    for (const parts of [kept, asked]) {
+      expect(parts.some((bytes) => bytes.includes(privateLooks))).toBe(true);
+      for (const text of [hiddenDetail, privateMeaning, privateFolder])
+        expect(parts.some((bytes) => bytes.includes(text))).toBe(false);
+    }
     const references = listIn(plan.data, "references");
     expect(references).toHaveLength(2);
     const sent = fieldIn(references[1], "sha256");
@@ -141,11 +157,48 @@ describe("a broken private folder leaves other work alone", () => {
     }
   });
 
-  test("reading never writes to the private folder", async () => {
+  test("planning, making and promoting never change the private folder", async () => {
     const privateFolder = privateFolderWith();
-    const before = collectAllFiles(privateFolder).toSorted();
-    await planMeme(skeleton({ privateFolder }), raincoatConcept, pickRaincoat);
-    expect(collectAllFiles(privateFolder).toSorted()).toEqual(before);
-    expect(existsSync(join(privateFolder, "reactions"))).toBe(false);
+    const contents = () =>
+      collectAllFiles(privateFolder)
+        .toSorted()
+        .map((path) => [path, sha256Of(readFileSync(path))]);
+    const before = contents();
+    const studio = skeleton({ privateFolder });
+    await setTestSpendingCap(studio.stateRoot);
+    const { run, yes } = await planMeme(studio, raincoatConcept, pickRaincoat);
+    const made = await studio.run(yes);
+    expect(made.causeCode, made.message).toBe("SUCCESS_COMPLETED");
+    const promoted = await promoteMeme(studio, `art-${run}`);
+    expect(promoted.causeCode, promoted.message).toBe("SUCCESS_COMPLETED");
+    expect(contents()).toEqual(before);
+  });
+
+  test("a private style picture is recorded by the fingerprint of what was sent", async () => {
+    const privateFolder = privateFolderWith(
+      {
+        "raincoat-cast@1.json": raincoatPack,
+        "own-style@1.json": memePack("own-style", {
+          style: {
+            rules: "soft pencil",
+            image: { file: "raincoat.png", sha256: sha256Of(privatePicture) },
+          },
+        }),
+      },
+      {
+        "raincoat-ink@1.json": {
+          ...raincoatArchetype,
+          packs: ["own-style@1", "raincoat-cast@1"],
+        },
+      },
+    );
+    const { plan } = await planMeme(
+      skeleton({ privateFolder }),
+      raincoatConcept,
+      pickRaincoat,
+    );
+    const sent = fieldIn(listIn(plan.data, "references")[0], "sha256");
+    expect(sent).not.toBe(sha256Of(privatePicture));
+    expect(fieldIn(fieldIn(plan.data, "style"), "imageSha256")).toBe(sent);
   });
 });

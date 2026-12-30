@@ -4,6 +4,7 @@ import type { MemeItemList, PackReference } from "../pack/rules.ts";
 import {
   RefusedArchetype,
   byText,
+  findArchetypeByName,
   parseArchetype,
   plainArchetypeOf,
   resolveArchetypes,
@@ -67,9 +68,35 @@ function brokenPacksIn(rawPacks: readonly unknown[]): readonly BrokenPack[] {
   );
 }
 
+const unnamedArchetype = "(unnamed)";
+
 function rawArchetypeNameOf(raw: unknown): string {
   const name = fieldOf(raw, "name");
-  return typeof name === "string" && name.trim() !== "" ? name : "(unnamed)";
+  return typeof name === "string" && name.trim() !== ""
+    ? name
+    : unnamedArchetype;
+}
+
+function splitByName(rawArchetypes: readonly unknown[]): {
+  readonly single: readonly unknown[];
+  readonly sharedNames: readonly BrokenArchetype[];
+} {
+  const names = rawArchetypes.map(rawArchetypeNameOf);
+  const shared = new Set(
+    names.filter(
+      (name, index) =>
+        name !== unnamedArchetype && names.indexOf(name) !== index,
+    ),
+  );
+  return {
+    single: rawArchetypes.filter((raw) => !shared.has(rawArchetypeNameOf(raw))),
+    sharedNames: [...shared].flatMap((name) => {
+      const found = findArchetypeByName(name, rawArchetypes);
+      return found.ok
+        ? []
+        : [{ name, cause: found.cause, repair: found.repair }];
+    }),
+  };
 }
 
 export function archetypeItemsOf(
@@ -127,8 +154,9 @@ export function inspectArchetypes(
   readonly brokenPacks: readonly BrokenPack[];
 } {
   const archetypes: ArchetypeListing[] = [];
-  const broken: BrokenArchetype[] = [];
-  for (const raw of rawArchetypes) {
+  const { single, sharedNames } = splitByName(rawArchetypes);
+  const broken: BrokenArchetype[] = [...sharedNames];
+  for (const raw of single) {
     const rawName = rawArchetypeNameOf(raw);
     if (plainArchetypeOf(rawName) && !(raw instanceof RefusedArchetype))
       continue;

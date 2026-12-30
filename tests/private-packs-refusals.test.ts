@@ -17,9 +17,11 @@ import {
   memePack,
   privateFolderWith,
   raincoatArchetype,
+  raincoatConcept,
   raincoatPack,
   writePrivateFile,
 } from "./support/private-packs.ts";
+import { writeConcept } from "./support/meme.ts";
 import { skeleton } from "./support/skeleton.ts";
 import { testFolder } from "./support/test-folder.ts";
 
@@ -75,6 +77,24 @@ describe("a private folder that cannot be used says which way", () => {
     },
   );
 
+  test("a missing folder is named wherever only the built-in Archetypes are offered", async () => {
+    const studio = skeleton({ privateFolder: missing() });
+    const concept = writeConcept(studio, raincoatConcept);
+    const plain = writeConcept(skeleton());
+    const plan = ["meme", "make", "plan", "--concept"];
+    for (const argv of [
+      [...plan, plain],
+      [...plan, concept],
+      [...plan, concept, "--archetype", "beach-ink"],
+      ["meme", "brief", "--archetype", "beach-ink"],
+    ]) {
+      const answer = await studio.run(argv);
+      expect(answer.message, argv.join(" ")).toContain(
+        "The private folder is missing",
+      );
+    }
+  });
+
   test("a Setting that cannot be used names the settings file and never the value", async () => {
     const studio = skeleton({
       privateFolder: () => ({
@@ -85,7 +105,9 @@ describe("a private folder that cannot be used says which way", () => {
       }),
     });
     const listed = await studio.run(["archetype", "list"]);
-    expect(listed.message).toContain("Correct private-folder in settings.json");
+    expect(listed.message).toContain(
+      "Check that settings.json is one JSON object",
+    );
     expect(JSON.stringify(listed)).not.toContain(secretWord);
   });
 });
@@ -102,6 +124,19 @@ describe("a private Pack or Archetype that cannot be used is refused by name", (
       memePack("raincoat-cast", { "off-limits": [secretWord, 4] }),
       "check its off-limits",
     ],
+    [
+      "wrong lens",
+      memePack("raincoat-cast", { lens: { slot: secretWord } }),
+      "check its lens",
+    ],
+    [
+      "wrong style",
+      memePack("raincoat-cast", {
+        style: { rules: "", [secretWord]: secretWord },
+      }),
+      "check its style",
+    ],
+    ["no settings", memePack("raincoat-cast", null), "check its settings"],
     [
       "unknown setting",
       memePack("raincoat-cast", { [secretWord]: secretWord }),
@@ -158,13 +193,13 @@ describe("a private Pack or Archetype that cannot be used is refused by name", (
           renameSync(path, `${path}.moved`);
           symlinkSync(`${path}.moved`, path);
         },
-        "is not a regular file of at most 256 KiB",
+        "is not a regular file of at most 256 KiB with no symbolic or hard link",
       ],
       [
         (path) => {
           writeFileSync(path, " ".repeat(256 * 1024 + 1));
         },
-        "is not a regular file of at most 256 KiB",
+        "is not a regular file of at most 256 KiB with no symbolic or hard link",
       ],
       [
         (path) => {
@@ -184,6 +219,26 @@ describe("a private Pack or Archetype that cannot be used is refused by name", (
       expect(refused.message).not.toContain(secretWord);
       expect(refused.message).not.toContain(folder);
     }
+  });
+
+  test("a file ending in capital JSON is listed as badly named", async () => {
+    const listed = await listFor(
+      privateFolderWith({ "raincoat-cast@1.JSON": raincoatPack }, {}),
+    );
+    expect(namesIn(listed.data, "brokenPacks", "reference")).toEqual([
+      "(file name is not name@version.json)",
+    ]);
+  });
+
+  test("two versions of one private Archetype are listed once, as broken", async () => {
+    const listed = await listFor(
+      privateFolderWith(undefined, {
+        "raincoat-ink@1.json": raincoatArchetype,
+        "raincoat-ink@2.json": { ...raincoatArchetype, version: 2 },
+      }),
+    );
+    expect(namesIn(listed.data, "broken")).toEqual(["raincoat-ink"]);
+    expect(namesIn(listed.data, "archetypes")).toHaveLength(4);
   });
 
   test("a badly named file is counted without showing its name", async () => {
@@ -308,7 +363,7 @@ describe("private pictures", () => {
           renameSync(path, `${path}.moved`);
           symlinkSync(`${path}.moved`, path);
         },
-        "is unreadable",
+        "is not a regular file of at most 20 MiB with no symbolic or hard link",
       ],
       [
         "locked",

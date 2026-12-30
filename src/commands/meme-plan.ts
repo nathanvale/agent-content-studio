@@ -10,6 +10,7 @@ import {
 } from "../off-limits/rules.ts";
 import {
   archetypeNamesOf,
+  folderProblemNote,
   resolveAnswerPicture,
   resolveMemePlan,
 } from "./meme-archetype.ts";
@@ -211,7 +212,9 @@ function buildPlanEntries(input: {
         ),
       };
     styleNotice =
-      composed.style === null ? noStyleNote(packs.archetypes, packs.packs) : "";
+      composed.style === null
+        ? `${noStyleNote(packs.archetypes, packs.packs)}${folderProblemNote(packs)}`
+        : "";
     lensNotice = lensCheckNote(composed.lensCheck);
     const offLimits = checkConceptOffLimits(
       item.concept,

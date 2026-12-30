@@ -194,9 +194,9 @@ function readOneReferenceImage(
     case "refused":
       return refusePack(
         place.mustStripDetails
-          ? "is unreadable"
+          ? "is not a regular file of at most 20 MiB with no symbolic or hard link"
           : `is unreadable (${read.message})`,
-        `Place a regular PNG file (not a symbolic link) at ${shownFile} for Pack ${image.pack}.`,
+        `Place a regular PNG file (not a symbolic link${place.mustStripDetails ? ", not a hard link, at most 20 MiB" : ""}) at ${shownFile} for Pack ${image.pack}.`,
       );
     case "read": {
       const actualSha256 = sha256Of(read.bytes);
@@ -226,6 +226,16 @@ function readOneReferenceImage(
   }
 }
 
+function sentStyle(
+  style: ResolvedMeme["style"],
+  views: readonly PlannedReferenceView[],
+): ResolvedMeme["style"] {
+  const sent = views.find(({ role }) => role === "style");
+  return style === null || sent === undefined
+    ? style
+    : { ...style, imageSha256: sent.sha256 };
+}
+
 export function resolveMemePlan(
   given: MemePacks,
   run: RunKey,
@@ -249,7 +259,7 @@ export function resolveMemePlan(
     return {
       ok: false,
       causeCode: archetypeComposeCause(composed.kind),
-      message: `${composed.cause}. ${composed.repair}`,
+      message: `${composed.cause}. ${composed.repair}${folderProblemNote(given)}`,
     };
   const references: ImageReference[] = [];
   const referenceViews: PlannedReferenceView[] = [];
@@ -261,7 +271,10 @@ export function resolveMemePlan(
   }
   return {
     ok: true,
-    composed: composed.value,
+    composed: {
+      ...composed.value,
+      style: sentStyle(composed.value.style, referenceViews),
+    },
     request: requestFor(
       run,
       concept,

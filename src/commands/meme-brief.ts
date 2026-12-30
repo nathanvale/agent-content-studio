@@ -21,7 +21,7 @@ import type {
 import { privateFolderExample } from "../settings/private-folder.ts";
 import type { PrivateFolderSetting } from "../settings/private-folder.ts";
 import { parseStrictJson } from "../shared/strict-text.ts";
-import { resolveArchetypeNames } from "./meme-archetype.ts";
+import { folderProblemNote, resolveArchetypeNames } from "./meme-archetype.ts";
 import { memePacksOf } from "./private-packs.ts";
 import { briefArchetypeFlag } from "./meme-flags.ts";
 import { briefArchetypeRefusedStation } from "./meme-stations.ts";
@@ -349,7 +349,7 @@ export function memeBrief(wiring: Wiring, catalogue: Catalogue) {
           brief.kind === "pack"
             ? "DOMAIN_PACK_UNREADABLE"
             : "DOMAIN_ARCHETYPE_INVALID",
-          `${brief.cause}. ${brief.repair}`,
+          `${brief.cause}. ${brief.repair}${folderProblemNote(packs)}`,
         );
       const names = brief.value.archetypes
         .map((entry) => entry.name)

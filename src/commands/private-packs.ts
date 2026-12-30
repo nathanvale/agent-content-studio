@@ -92,7 +92,7 @@ function namesIn(folder: string, part: FolderPart): Parsed<readonly string[]> {
         `Make it a real folder, ${lookAgain}.`,
       );
     const names = readdirSync(join(folder, part)).filter(
-      (name) => !name.startsWith(".") && name.endsWith(".json"),
+      (name) => !name.startsWith(".") && name.toLowerCase().endsWith(".json"),
     );
     return names.length > fileCountLimit
       ? refuse(
@@ -132,7 +132,9 @@ function privateFile(
   fileName: string,
 ): PrivateFile {
   const noun = part === packsPart ? "Pack" : "Archetype";
-  const reference = parsePackReference(fileName.slice(0, -5)) ?? null;
+  const reference = fileName.endsWith(".json")
+    ? (parsePackReference(fileName.slice(0, -5)) ?? null)
+    : null;
   const problem = (why: string): PrivateFile => ({
     reference,
     read: unreadable(noun, reference ?? unnamedFile, why),
@@ -148,7 +150,7 @@ function privateFile(
       return problem(`cannot be read (${read.code})`);
     case "refused":
       return problem(
-        `is not a regular file of at most ${String(fileByteLimit / 1024)} KiB`,
+        `is not a regular file of at most ${String(fileByteLimit / 1024)} KiB with no symbolic or hard link`,
       );
     case "read": {
       const json = parseStrictJson(read.bytes);
@@ -173,6 +175,12 @@ function packProblemPart(raw: unknown): string {
   );
   if (!parseMemePack({ ...header, settings: {} }).ok)
     return "its $schema or packFormat";
+  if (
+    typeof settings !== "object" ||
+    settings === null ||
+    Array.isArray(settings)
+  )
+    return "its settings";
   const list = memeSettingsFields.find((field) => {
     const value = fieldOf(settings, field);
     return (
@@ -187,11 +195,11 @@ function packProblemPart(raw: unknown): string {
 
 function privatePack(
   { reference, read }: PrivateFile,
-  shipped: ReadonlySet<string>,
+  builtIn: ReadonlySet<string>,
 ): unknown {
   const name = reference ?? unnamedFile;
   if (!read.ok) return new RefusedPack(name, read);
-  if (shipped.has(name))
+  if (builtIn.has(name))
     return new RefusedPack(
       name,
       refuse(
@@ -213,12 +221,12 @@ function privatePack(
 
 function privateArchetype(
   { reference, read }: PrivateFile,
-  shippedNames: ReadonlySet<string>,
+  builtInNames: ReadonlySet<string>,
   loadedPacks: ReadonlySet<string>,
 ): unknown {
   const name = reference?.replace(/@\d+$/, "") ?? unnamedFile;
   if (!read.ok) return new RefusedArchetype(name, read);
-  if (shippedNames.has(name) || plainArchetypeOf(name))
+  if (builtInNames.has(name) || plainArchetypeOf(name))
     return new RefusedArchetype(
       name,
       refuse(
@@ -248,14 +256,14 @@ function privateArchetype(
       );
 }
 
-function shippedArchetypes(raw: readonly unknown[]): readonly Archetype[] {
+function builtInArchetypesOf(raw: readonly unknown[]): readonly Archetype[] {
   return raw.flatMap((entry) => {
     const parsed = parseArchetype(entry);
     return parsed.ok ? [parsed.value] : [];
   });
 }
 
-function checkedShippedArchetype(
+function checkedBuiltInArchetype(
   raw: unknown,
   privateOnly: ReadonlySet<string>,
 ): unknown {
@@ -289,20 +297,20 @@ function withPrivateFiles(
   packNames: readonly string[],
   archetypeNames: readonly string[],
 ): MemePacks {
-  const shipped = packReferencesIn(wiring.packs);
+  const builtIn = packReferencesIn(wiring.packs);
   const files = packNames.map((name) => privateFile(folder, packsPart, name));
-  const packs = files.map((file) => privatePack(file, shipped));
+  const packs = files.map((file) => privatePack(file, builtIn));
   const references = new Set(
     files.flatMap(({ reference }) => (reference === null ? [] : [reference])),
   );
-  const shippedNames = new Set(
-    shippedArchetypes(wiring.archetypes).map(({ name }) => name),
+  const builtInNames = new Set(
+    builtInArchetypesOf(wiring.archetypes).map(({ name }) => name),
   );
   const archetypes = archetypeNames.map((name) =>
     privateArchetype(
       privateFile(folder, archetypesPart, name),
-      shippedNames,
-      new Set([...shipped, ...references]),
+      builtInNames,
+      new Set([...builtIn, ...references]),
     ),
   );
   const refusedNames = new Set(
@@ -311,21 +319,16 @@ function withPrivateFiles(
     ),
   );
   const privateOnly = new Set(
-    [...references].filter((reference) => !shipped.has(reference)),
+    [...references].filter((reference) => !builtIn.has(reference)),
   );
   return {
     archetypes: [
       ...wiring.archetypes
         .filter((raw) => !refusedNames.has(String(fieldOf(raw, "name"))))
-        .map((raw) => checkedShippedArchetype(raw, privateOnly)),
+        .map((raw) => checkedBuiltInArchetype(raw, privateOnly)),
       ...archetypes,
     ],
-    packs: [
-      ...wiring.packs.filter((raw) =>
-        [...packReferencesIn([raw])].every((name) => !references.has(name)),
-      ),
-      ...packs,
-    ],
+    packs: [...wiring.packs, ...packs],
     packsFolder: wiring.packsFolder,
     privatePacks: { folder, references },
     folderProblem: null,
@@ -334,7 +337,7 @@ function withPrivateFiles(
 
 export function memePacksOf(wiring: PackWiring): MemePacks {
   const { archetypes, packs, packsFolder } = wiring;
-  const shippedOnly = (folderProblem: Refused | null): MemePacks => ({
+  const builtInOnly = (folderProblem: Refused | null): MemePacks => ({
     archetypes,
     packs,
     packsFolder,
@@ -344,21 +347,21 @@ export function memePacksOf(wiring: PackWiring): MemePacks {
   const setting = wiring.privateFolder();
   switch (setting.status) {
     case "not-set":
-      return shippedOnly(null);
+      return builtInOnly(null);
     case "unusable":
-      return shippedOnly(
+      return builtInOnly(
         refuse(
-          "The private-folder Setting cannot be used, so no private Pack was used",
-          `Correct private-folder in ${setting.where}: it names an existing folder outside this repository by its absolute path, ${lookAgain}.`,
+          `The private-folder Setting in ${setting.where} cannot be used, so no private Pack was used`,
+          `Check that ${setting.where} is one JSON object your user can read, and that private-folder in it names an existing folder, outside every copy of this repository, by its absolute path. Run meme brief --archetype dry-wit to see the exact cause.`,
         ),
       );
     case "set": {
       const root = rootProblem(setting.path);
-      if (root !== null) return shippedOnly(root);
+      if (root !== null) return builtInOnly(root);
       const packNames = namesIn(setting.path, packsPart);
-      if (!packNames.ok) return shippedOnly(packNames);
+      if (!packNames.ok) return builtInOnly(packNames);
       const archetypeNames = namesIn(setting.path, archetypesPart);
-      if (!archetypeNames.ok) return shippedOnly(archetypeNames);
+      if (!archetypeNames.ok) return builtInOnly(archetypeNames);
       return withPrivateFiles(
         wiring,
         setting.path,
