@@ -1,3 +1,4 @@
+import type { RunKey } from "../artifact/rules.ts";
 import {
   refusedSpending,
   unreadableSpending,
@@ -145,14 +146,16 @@ export function resetSpending<R extends SpendingRunRecord>(input: {
   );
 }
 
-export function writeRunWithSpendingLock<R extends SpendingRunRecord>(input: {
+export function changeRunWithSpendingLock<R extends SpendingRunRecord>(input: {
   readonly catalogue: SpendingCatalogue<R>;
   readonly clock: SpendingClock;
   readonly signal: AbortSignal;
-  readonly record: R;
+  readonly run: RunKey;
+  readonly change: (latest: R) => R;
 }): Promise<SpendingResult<true>> {
+  const { catalogue, run } = input;
   return withSpendingLock(
-    input.catalogue.root,
+    catalogue.root,
     input.clock,
     input.signal,
     async (lock) => {
@@ -163,8 +166,13 @@ export function writeRunWithSpendingLock<R extends SpendingRunRecord>(input: {
           message:
             "Spending lock was lost before writing the Run record. Run this command again.",
         };
+      const latest = catalogue.run(run);
+      if (latest.kind !== "found")
+        return unreadableSpending(
+          `Run record catalogue/runs/${run.text}.json could not be read under the spending lock.`,
+        );
       try {
-        await input.catalogue.writeRun(input.record);
+        await catalogue.writeRun(input.change(latest.value));
         return { ok: true, value: true };
       } catch (error) {
         const cause = error instanceof Error ? error.message : String(error);

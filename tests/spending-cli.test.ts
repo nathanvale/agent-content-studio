@@ -393,11 +393,10 @@ describe("spending CLI commands and meme make integration", () => {
     expect(first.causeCode, first.message).toBe("SUCCESS_COMPLETED");
 
     const unsentBack = cat.run(unsentKey);
-    expect(unsentBack.kind).toBe("found");
-    if (unsentBack.kind === "found" && unsentBack.value.kind === "active") {
-      expect(unsentBack.value.spending?.ending).toBeNull();
-      expect(unsentBack.value.spending?.reserveCost).toBe(70_000);
-    }
+    if (unsentBack.kind !== "found" || unsentBack.value.kind !== "active")
+      throw new Error("The unsent Run is not active.");
+    expect(unsentBack.value.spending?.ending).toBeNull();
+    expect(unsentBack.value.spending?.reserveCost).toBe(70_000);
   });
 
   test("promise 12: two labels add up apart and share one cap", async () => {

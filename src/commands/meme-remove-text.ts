@@ -172,6 +172,15 @@ export async function artifactRemoveRefusal(
   );
 }
 
+export function handedInPlaceOf(run: string, path: string): LeftPlaceItem {
+  return {
+    place: "hand-in",
+    run,
+    path,
+    detail: `Handed-in picture for ${run} left where you put it`,
+  };
+}
+
 export function formatRemoveUnchanged(report: RemoveReport): string {
   const what = report.onlyThisTry
     ? `Run ${report.target}`

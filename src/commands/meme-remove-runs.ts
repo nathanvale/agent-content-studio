@@ -1,3 +1,4 @@
+import { existsSync } from "node:fs";
 import { ArtifactKey, requestKeyFor } from "../artifact/rules.ts";
 import type { RunKey } from "../artifact/rules.ts";
 import { memeRunsFromNames, parseMemeRun } from "../artifact/run-numbers.ts";
@@ -44,6 +45,7 @@ type LeftTryPlan = {
   readonly number: number;
   readonly record: LeftRunRecord;
   readonly runPath: string;
+  readonly handedInPath: string | null;
 };
 
 export type RemoveTryPlan = ActiveTryPlan | LeftTryPlan;
@@ -88,6 +90,7 @@ function removeDigestOf(input: {
             run: entry.run.text,
             left: false,
             imageSha256: entry.artifact?.imageSha256 ?? null,
+            reactions: entry.reactionPaths,
             driveCopy:
               entry.driveCopy === null
                 ? null
@@ -172,6 +175,13 @@ export function stateCandidatesFor(
   ];
 }
 
+function handedInPathOf(wiring: Wiring, run: RunKey): string | null {
+  const studio = wiring.ports.imageStudio;
+  return studio.kind === "ready" && studio.port.capabilities.kind === "hand-in"
+    ? handedInPathFor(studio.port.capabilities.folder, run)
+    : null;
+}
+
 function inspectActiveTry(
   wiring: Wiring,
   catalogue: Catalogue,
@@ -232,11 +242,7 @@ function inspectActiveTry(
       message: artCheck.reason,
     };
   const handedInPath =
-    record.imageStudio.kind === "hand-in" &&
-    wiring.ports.imageStudio.kind === "ready" &&
-    wiring.ports.imageStudio.port.capabilities.kind === "hand-in"
-      ? handedInPathFor(wiring.ports.imageStudio.port.capabilities.folder, run)
-      : null;
+    record.imageStudio.kind === "hand-in" ? handedInPathOf(wiring, run) : null;
   return {
     ok: true,
     plan: {
@@ -271,12 +277,20 @@ function findMemeMarks(
         causeCode: "DOMAIN_STATE_UNREADABLE",
         message: loaded.reason,
       };
-    if (
-      loaded.kind === "found" &&
-      loaded.value.kind === "active" &&
-      loaded.value.removeMark !== undefined
-    )
-      marks.push(loaded.value.removeMark);
+    if (loaded.kind !== "found" || loaded.value.kind !== "active") continue;
+    const { removeMark } = loaded.value;
+    if (removeMark === undefined) continue;
+    const { meme } = parseMemeRun(candidate);
+    const other = removeMark.runs.find(
+      (run) => parseMemeRun(run).meme.text !== meme.text,
+    );
+    if (other !== undefined)
+      return {
+        ok: false,
+        causeCode: "DOMAIN_STATE_UNREADABLE",
+        message: `Run record catalogue/runs/${candidate.text}.json is damaged: its removal of ${meme.text} names ${other.text}, which is another meme. Nothing was removed. Repair that record, then run the command again.`,
+      };
+    marks.push(removeMark);
   }
   return { ok: true, marks };
 }
@@ -300,6 +314,12 @@ function checkAudioRefusal(
       message: `Only memes can be removed; ${run.text} belongs to an ${art.value.kind} Artifact.`,
     };
   const job = catalogue.job(requestKeyFor(run.text, "preview"));
+  if (job.kind === "unreadable")
+    return {
+      ok: false,
+      causeCode: "DOMAIN_STATE_UNREADABLE",
+      message: job.reason,
+    };
   if (job.kind === "found")
     return {
       ok: false,
@@ -361,7 +381,12 @@ function inspectTry(
   if (record.kind === "active")
     return inspectActiveTry(wiring, catalogue, run, number, record, mark);
   const runPath = catalogue.runPath(run);
-  return { ok: true, plan: { kind: "left", run, number, record, runPath } };
+  const picture = handedInPathOf(wiring, run);
+  const handedInPath = picture !== null && existsSync(picture) ? picture : null;
+  return {
+    ok: true,
+    plan: { kind: "left", run, number, record, runPath, handedInPath },
+  };
 }
 
 function unfinishedCopiesOf(

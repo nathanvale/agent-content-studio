@@ -92,6 +92,17 @@ function parseUnfinishedCopies(
   return copies;
 }
 
+function scopeFits(
+  runs: readonly RunKey[],
+  target: RunKey,
+  onlyThisTry: boolean,
+): boolean {
+  return (
+    runs.some((run) => run.text === target.text) &&
+    (!onlyThisTry || runs.length === 1)
+  );
+}
+
 function parseRemoveMark(raw: unknown): MemeRemovePlan | undefined {
   if (unknownFieldOf(raw, removeMarkFields) !== undefined) return undefined;
   const yes = sha256TextOf(fieldOf(raw, "yes"));
@@ -106,7 +117,8 @@ function parseRemoveMark(raw: unknown): MemeRemovePlan | undefined {
     runs.length === 0 ||
     unfinishedCopies === undefined ||
     !target.ok ||
-    typeof onlyThisTry !== "boolean"
+    typeof onlyThisTry !== "boolean" ||
+    !scopeFits(runs, target.value, onlyThisTry)
     ? undefined
     : { yes, runs, target: target.value, onlyThisTry, unfinishedCopies };
 }

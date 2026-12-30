@@ -1,6 +1,6 @@
 import type { ProgramsCapability, RecordedEffect } from "agent-cli-kernel";
 import type { ImageStudioPort, KeepPort } from "../shared/ports.ts";
-import type { RemoveEffect } from "./meme-remove-places.ts";
+import type { RemoveEffect } from "./meme-remove-step.ts";
 import type { ActiveTryPlan } from "./meme-remove-runs.ts";
 import { runMatchesStudio } from "./meme-state.ts";
 import { adapterFor, keepFor, stepResult } from "./preflight.ts";

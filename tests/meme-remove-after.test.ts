@@ -217,6 +217,9 @@ describe("meme remove promises 12 to 14, 16, 17", () => {
       expect(readFileSync(expectedPath)).toEqual(Buffer.from(pngBytes));
       expect(done.message).toContain(expectedPath);
       expect(done.message).not.toContain("OpenAI's own copy");
+      const again = await studio.run(rp.yes);
+      expect(again.causeCode, again.message).toBe("SUCCESS_UNCHANGED");
+      expect(again.message).toContain(expectedPath);
 
       const rawRun: unknown = JSON.parse(
         readFileSync(

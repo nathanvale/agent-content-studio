@@ -12,7 +12,7 @@ import { causes } from "./causes.ts";
 import { causeFrom, keepEnding, stateText } from "./change-ending.ts";
 import { runArgument } from "./meme-flags.ts";
 import { keepForRemove, studioForRemove } from "./meme-remove-checks.ts";
-import { removeEffects, type RemoveEffect } from "./meme-remove-places.ts";
+import { removeEffects, type RemoveEffect } from "./meme-remove-step.ts";
 import { oneTryFlag } from "./meme-remove-plan.ts";
 import { runMemeRemove, type RemoveEnding } from "./meme-remove-run.ts";
 import {

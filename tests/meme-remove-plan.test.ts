@@ -258,8 +258,8 @@ describe("meme remove promises 1 to 5", () => {
 
       const monthAfter = await studio.run(["spending", "show"]);
       expect(monthAfter.causeCode).toBe("SUCCESS_UNCHANGED");
-      expect(Reflect.get(Object(monthAfter.data), "totalCost")).toBe(
-        Reflect.get(Object(monthBefore.data), "totalCost"),
+      expect(Reflect.get(Object(monthAfter.data), "totalUsCents")).toBe(
+        Reflect.get(Object(monthBefore.data), "totalUsCents"),
       );
       expect(Reflect.get(Object(monthAfter.data), "byLabel")).toEqual(
         Reflect.get(Object(monthBefore.data), "byLabel"),

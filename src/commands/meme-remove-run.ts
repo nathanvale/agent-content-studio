@@ -1,7 +1,8 @@
 import type { RecordedEffect } from "agent-cli-kernel";
 import type { Catalogue } from "../catalogue/catalogue.ts";
+import type { MemeRemovePlan } from "../catalogue/run-record.ts";
 import type { ImageStudioPort, KeepPort } from "../shared/ports.ts";
-import { writeRunWithSpendingLock } from "../spending/change.ts";
+import { changeRunWithSpendingLock } from "../spending/change.ts";
 import { settleSpending } from "../spending/store.ts";
 import { checkDrawRefusal } from "./meme-remove-checks.ts";
 import {
@@ -10,11 +11,14 @@ import {
   removeAllReactions,
   removeAllStatePaths,
   removeAllStudioRuns,
-  removeEffects,
   writeLeftRunRecords,
+} from "./meme-remove-places.ts";
+import {
+  recordRemoveStep,
+  removeEffects,
   type RemoveEffect,
   type RemoveTransaction,
-} from "./meme-remove-places.ts";
+} from "./meme-remove-step.ts";
 import {
   inspectRemoveRuns,
   type ActiveTryPlan,
@@ -22,6 +26,7 @@ import {
   type RemoveRunsPlan,
 } from "./meme-remove-runs.ts";
 import {
+  handedInPlaceOf,
   otherPlacesList,
   type LeftPlaceItem,
   type RefusedPlace,
@@ -100,71 +105,56 @@ async function settleOpenTries(
     });
     return null;
   }
-  let failed: RefusedPlace | null = null;
-  await transaction.record(
-    "remove.1-settle",
-    async () => {
-      for (const entry of openTries) {
-        const spending = entry.record.spending;
-        if (spending === undefined) continue;
-        const looked = await input.studio.look(entry.run);
-        if (looked.kind === "drawing") {
-          failed = {
+  const { catalogue, studio } = input;
+  return recordRemoveStep(transaction, {
+    effect: "remove.1-settle",
+    place: "spending",
+    run: openTries[0]?.run.text ?? "",
+    work: async () => {
+      for (const { run, record } of openTries) {
+        if (record.spending === undefined) continue;
+        const looked = await studio.look(run);
+        const answer =
+          looked.kind === "drawing" ? null : spendingAnswerOf(looked);
+        if (answer === null)
+          return {
             place: "image-studio",
-            run: entry.run.text,
-            cause: `Run ${entry.run.text} is currently being drawn`,
+            run: run.text,
+            cause: `Run ${run.text} cannot be settled while the image Studio answers ${looked.kind}`,
             repair:
-              "Wait for it to finish drawing, then run the same meme remove command again.",
+              "Run meme look, then run the same meme remove command again.",
           };
-          return { ok: false as const };
-        }
-        const answer = spendingAnswerOf(looked);
-        if (answer === null) {
-          failed = {
-            place: "spending",
-            run: entry.run.text,
-            cause: `Run ${entry.run.text} cannot be settled from studio state ${looked.kind}`,
-            repair:
-              "Run meme look and then run the same meme remove command again.",
-          };
-          return { ok: false as const };
-        }
         const settled = await settleSpending({
-          catalogue: input.catalogue,
+          catalogue,
           clock: input.wiring.clock,
           signal: input.signal,
-          run: entry.run,
-          cost: spending.reserveCost,
+          run,
+          cost: record.spending.reserveCost,
           answer,
         });
-        if (!settled.ok) {
-          failed = {
+        if (!settled.ok)
+          return {
             place: "spending",
-            run: entry.run.text,
+            run: run.text,
             cause: settled.message,
             repair: "Run the same meme remove command again.",
           };
-          return { ok: false as const };
-        }
       }
-      return { ok: true as const };
+      return null;
     },
-    (result) => {
-      return Promise.resolve(
-        result.ok &&
-          openTries.every((entry) => {
-            const back = input.catalogue.run(entry.run);
-            return (
-              back.kind === "found" &&
-              (back.value.kind === "left" ||
-                back.value.spending === undefined ||
-                back.value.spending.ending !== null)
-            );
-          }),
-      );
+    notConfirmed: () => {
+      const still = openTries.find(({ run }) => {
+        const back = catalogue.run(run);
+        return (
+          back.kind !== "found" ||
+          (back.value.kind === "active" && back.value.spending?.ending === null)
+        );
+      });
+      return still === undefined
+        ? undefined
+        : `The spending reservation of ${still.run.text} is still open`;
     },
-  );
-  return failed;
+  });
 }
 
 async function writeAnchorMark(
@@ -174,64 +164,73 @@ async function writeAnchorMark(
   anchor: ActiveTryPlan,
 ): Promise<RefusedPlace | null> {
   const { catalogue, wiring, signal } = input;
-  const failed = {
-    place: "run-record",
-    run: anchor.run.text,
-    path: anchor.runPath,
-    cause: `Could not confirm the removal marker on ${anchor.runPath}`,
-    repair: "Run the same meme remove command again.",
+  const { run, runPath } = anchor;
+  const isMarked = () => {
+    const back = catalogue.run(run);
+    return (
+      back.kind === "found" &&
+      back.value.kind === "active" &&
+      back.value.removeMark?.yes === fresh.fingerprint
+    );
   };
-  const latest = catalogue.run(anchor.run);
-  if (latest.kind !== "found" || latest.value.kind !== "active") return failed;
-  if (latest.value.removeMark?.yes === fresh.fingerprint) {
+  if (isMarked()) {
     await transaction.notNeeded({
       effect: "remove.2-mark",
       reason: "The removal marker is already recorded.",
     });
     return null;
   }
-  const record = {
-    ...latest.value,
-    removeMark: {
-      yes: fresh.fingerprint,
-      runs: fresh.tries.map((entry) => entry.run),
-      target: fresh.target,
-      onlyThisTry: fresh.onlyThisTry,
-      unfinishedCopies: fresh.unfinishedCopies,
-    },
+  const removeMark: MemeRemovePlan = {
+    yes: fresh.fingerprint,
+    runs: fresh.tries.map((entry) => entry.run),
+    target: fresh.target,
+    onlyThisTry: fresh.onlyThisTry,
+    unfinishedCopies: fresh.unfinishedCopies,
   };
-  let confirmed = false;
-  await transaction.record(
-    "remove.2-mark",
-    () =>
-      writeRunWithSpendingLock({
+  return recordRemoveStep(transaction, {
+    effect: "remove.2-mark",
+    place: "run-record",
+    run: run.text,
+    work: async () => {
+      const written = await changeRunWithSpendingLock({
         catalogue,
         clock: wiring.clock,
         signal,
-        record,
-      }),
-    (written) => {
-      if (!written.ok) return Promise.resolve(false);
-      const back = catalogue.run(anchor.run);
-      confirmed =
-        back.kind === "found" &&
-        back.value.kind === "active" &&
-        back.value.removeMark?.yes === fresh.fingerprint;
-      return Promise.resolve(confirmed);
+        run,
+        change: (latest) =>
+          latest.kind === "active" ? { ...latest, removeMark } : latest,
+      });
+      return written.ok
+        ? null
+        : {
+            place: "run-record",
+            run: run.text,
+            path: runPath,
+            cause: written.message,
+            repair: "Run the same meme remove command again.",
+          };
     },
-  );
-  return confirmed ? null : failed;
+    notConfirmed: () =>
+      isMarked()
+        ? undefined
+        : `Could not confirm the removal marker on ${runPath}`,
+  });
 }
 
 function leftPlacesOf(tries: RemoveRunsPlan["tries"]): LeftPlaceItem[] {
-  return tries
-    .filter((entry) => entry.kind === "left")
-    .map((entry) => ({
+  return tries.flatMap((entry) => {
+    if (entry.kind === "active") return [];
+    const { run, runPath, handedInPath } = entry;
+    const shrunk = {
       place: "run-record",
-      run: entry.run.text,
-      path: entry.runPath,
-      detail: `Shrunk Run record for ${entry.run.text}`,
-    }));
+      run: run.text,
+      path: runPath,
+      detail: `Shrunk Run record for ${run.text}`,
+    };
+    return handedInPath === null
+      ? [shrunk]
+      : [shrunk, handedInPlaceOf(run.text, handedInPath)];
+  });
 }
 
 type FreshPlan =

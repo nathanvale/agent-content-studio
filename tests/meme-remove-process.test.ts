@@ -216,11 +216,10 @@ describe("meme remove real-process coordination (promises 8 P and 9 P)", () => {
       const r2Key = RunKey.parse(p2.run);
       if (!r2Key.ok) throw new Error("Expected key");
       const finalR2 = cat.run(r2Key.value);
-      expect(finalR2.kind).toBe("found");
-      if (finalR2.kind === "found" && finalR2.value.kind === "active") {
-        expect(finalR2.value.spending?.ending).toBe("done");
-        expect(finalR2.value.spending?.settleCost).toBeGreaterThan(0);
-      }
+      if (finalR2.kind !== "found" || finalR2.value.kind !== "active")
+        throw new Error("The second try is not active before its removal.");
+      expect(finalR2.value.spending?.ending).toBe("done");
+      expect(finalR2.value.spending?.settleCost).toBeGreaterThan(0);
 
       const plannedAfter = await planRemove(setupStudio, p1.run);
       const removedAfter = await setupStudio.run(plannedAfter.yes);
@@ -228,11 +227,10 @@ describe("meme remove real-process coordination (promises 8 P and 9 P)", () => {
         "SUCCESS_COMPLETED",
       );
       const shrunkR2 = cat.run(r2Key.value);
-      expect(shrunkR2.kind).toBe("found");
-      if (shrunkR2.kind === "found" && shrunkR2.value.kind === "left") {
-        expect(shrunkR2.value.spending?.cost).toBeGreaterThan(0);
-        expect(shrunkR2.value.spending?.ending).toBe("done");
-      }
+      if (shrunkR2.kind !== "found" || shrunkR2.value.kind !== "left")
+        throw new Error("The second try did not shrink.");
+      expect(shrunkR2.value.spending?.cost).toBeGreaterThan(0);
+      expect(shrunkR2.value.spending?.ending).toBe("done");
     } finally {
       rmSync(setupStudio.home, { recursive: true, force: true });
       rmSync(sharedState, { recursive: true, force: true });

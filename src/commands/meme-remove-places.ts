@@ -12,41 +12,22 @@ import {
   removeReactionPaths,
 } from "../reaction/remove.ts";
 import type { ImageStudioPort, KeepPort } from "../shared/ports.ts";
-import { writeRunWithSpendingLock } from "../spending/change.ts";
+import { changeRunWithSpendingLock } from "../spending/change.ts";
 import type { ActiveTryPlan } from "./meme-remove-runs.ts";
 import { stateCandidatesFor } from "./meme-remove-runs.ts";
 import {
+  recordRemoveStep,
+  type RemoveEffect,
+  type RemoveTransaction,
+} from "./meme-remove-step.ts";
+import {
   driveBinEndDay,
+  handedInPlaceOf,
   type LeftPlaceItem,
   type RefusedPlace,
   type RemovePlaceItem,
 } from "./meme-remove-text.ts";
 import type { Wiring } from "./wiring.ts";
-
-export const removeEffects = [
-  "remove.1-settle",
-  "remove.2-mark",
-  "remove.3-keep",
-  "remove.4-reactions",
-  "remove.5-studio",
-  "remove.6-state",
-  "remove.7-artifact",
-  "remove.8-run",
-] as const;
-
-export type RemoveEffect = (typeof removeEffects)[number];
-
-export type RemoveTransaction = {
-  record<T>(
-    effect: RemoveEffect,
-    operation: (recorded: RecordedEffect<RemoveEffect>) => Promise<T>,
-    readBack: (result: T) => Promise<boolean>,
-  ): Promise<T>;
-  notNeeded(input: {
-    readonly effect: RemoveEffect;
-    readonly reason: string;
-  }): Promise<void>;
-};
 
 export async function binAllDriveCopies(
   transaction: RemoveTransaction,
@@ -77,10 +58,11 @@ export async function binAllDriveCopies(
         "Check the Keep Port setup, then run the same meme remove command again.",
     };
   }
-  let failed: RefusedPlace | null = null;
-  await transaction.record(
-    "remove.3-keep",
-    async (recorded) => {
+  return recordRemoveStep(transaction, {
+    effect: "remove.3-keep",
+    place: "drive",
+    run: input.targetRaw,
+    work: async (recorded) => {
       input.keepEffect.current = recorded;
       try {
         for (const entry of withDrive) {
@@ -124,27 +106,25 @@ export async function binAllDriveCopies(
               });
               break;
             case "refused":
-              failed = {
+              return {
                 place: "drive",
                 run: entry.run.text,
                 cause: answer.cause,
                 repair: answer.repair,
               };
-              return { ok: false as const };
             default: {
               const unhandled: never = answer;
               return unhandled;
             }
           }
         }
-        return { ok: true as const };
+        return null;
       } finally {
         input.keepEffect.current = undefined;
       }
     },
-    (result) => Promise.resolve(result.ok),
-  );
-  return failed;
+    notConfirmed: () => undefined,
+  });
 }
 
 export async function removeAllReactions(
@@ -160,48 +140,44 @@ export async function removeAllReactions(
     });
     return null;
   }
-  let failed: RefusedPlace | null = null;
-  await transaction.record<{ readonly ok: boolean }>(
-    "remove.4-reactions",
-    () => {
-      for (const entry of activeTries) {
-        const res = removeReactionPaths(
-          privateFolder,
-          ArtifactKey.forRun(entry.run),
-        );
-        if (!res.ok) {
-          failed = {
+  const keyed = activeTries.map(({ run }) => ({
+    run: run.text,
+    key: ArtifactKey.forRun(run),
+  }));
+  return recordRemoveStep(transaction, {
+    effect: "remove.4-reactions",
+    place: "reactions",
+    run: keyed[0]?.run ?? "",
+    work: () => {
+      for (const { run, key } of keyed) {
+        const answer = removeReactionPaths(privateFolder, key);
+        if (!answer.ok)
+          return Promise.resolve({
             place: "reactions",
-            run: entry.run.text,
-            path: res.path,
-            cause: res.cause,
-            repair: res.repair,
-          };
-          return Promise.resolve({ ok: false as const });
-        }
-        for (const path of res.paths) {
+            run,
+            path: answer.path,
+            cause: answer.cause,
+            repair: answer.repair,
+          });
+        for (const path of answer.paths)
           removed.push({
             place: "reactions",
-            run: entry.run.text,
+            run,
             path,
             detail: `Reaction note ${path}`,
           });
-        }
       }
-      return Promise.resolve({ ok: true as const });
+      return Promise.resolve(null);
     },
-    (result) =>
-      Promise.resolve(
-        result.ok &&
-          activeTries.every((entry) =>
-            isReactionPathsMissing(
-              privateFolder,
-              ArtifactKey.forRun(entry.run),
-            ),
-          ),
-      ),
-  );
-  return failed;
+    notConfirmed: () => {
+      const still = keyed.find(
+        ({ key }) => !isReactionPathsMissing(privateFolder, key),
+      );
+      return still === undefined
+        ? undefined
+        : `A Reaction note for ${still.run} is still in ${privateFolder}`;
+    },
+  });
 }
 
 export async function removeAllStudioRuns(
@@ -211,11 +187,12 @@ export async function removeAllStudioRuns(
   removed: RemovePlaceItem[],
   left: LeftPlaceItem[],
 ): Promise<RefusedPlace | null> {
-  let failed: RefusedPlace | null = null;
   const clearedNoLeft: ActiveTryPlan[] = [];
-  await transaction.record(
-    "remove.5-studio",
-    async () => {
+  return recordRemoveStep(transaction, {
+    effect: "remove.5-studio",
+    place: "image-studio",
+    run: activeTries[0]?.run.text ?? "",
+    work: async () => {
       for (const entry of activeTries) {
         const answer = await studio.remove(entry.run);
         switch (answer.kind) {
@@ -238,54 +215,46 @@ export async function removeAllStudioRuns(
           case "missing":
             break;
           case "left":
-            left.push({
-              place: "hand-in",
-              run: entry.run.text,
-              path: answer.path,
-              detail: `Handed-in picture for ${entry.run.text} left where you put it`,
-            });
+            left.push(handedInPlaceOf(entry.run.text, answer.path));
             break;
           case "busy":
-            failed = {
+            return {
               place: "image-studio",
               run: entry.run.text,
               cause: answer.cause,
               repair: answer.repair,
             };
-            return { ok: false as const };
           case "refused":
-            failed = {
+            return {
               place: "image-studio",
               run: entry.run.text,
               path: answer.path,
               cause: answer.cause,
               repair: answer.repair,
             };
-            return { ok: false as const };
           default: {
             const unhandled: never = answer;
             return unhandled;
           }
         }
       }
-      return { ok: true as const };
+      return null;
     },
-    async (result) => {
-      if (!result.ok) return false;
-      if (studio.capabilities.kind !== "draw") return true;
-      for (const entry of clearedNoLeft) {
-        const looked = await studio.look(entry.run);
-        if (looked.kind !== "not-sent") return false;
+    notConfirmed: async () => {
+      if (studio.capabilities.kind !== "draw") return undefined;
+      for (const { run } of clearedNoLeft) {
+        const looked = await studio.look(run);
+        if (looked.kind !== "not-sent")
+          return `The image Studio still answers ${looked.kind} for ${run.text}`;
       }
-      return true;
+      return undefined;
     },
-  );
-  return failed;
+  });
 }
 
 type CatalogueTarget = { readonly run: string; readonly path: string };
 
-async function removeCatalogueTargets(
+function removeCatalogueTargets(
   transaction: RemoveTransaction,
   catalogue: Catalogue,
   targets: readonly CatalogueTarget[],
@@ -296,42 +265,36 @@ async function removeCatalogueTargets(
     readonly label: string;
   },
 ): Promise<RefusedPlace | null> {
-  let failed: RefusedPlace | null = null;
-  await transaction.record<{ readonly ok: boolean }>(
-    what.effect,
-    () => {
-      for (const target of targets) {
-        const answer = removeCataloguePath(catalogue.root, target.path);
-        if (!answer.ok) {
-          failed = {
-            place: what.place,
-            run: target.run,
+  const { effect, place, label } = what;
+  return recordRemoveStep(transaction, {
+    effect,
+    place,
+    run: targets[0]?.run ?? "",
+    work: () => {
+      for (const { run, path } of targets) {
+        const answer = removeCataloguePath(catalogue.root, path);
+        if (!answer.ok)
+          return Promise.resolve({
+            place,
+            run,
             path: answer.path,
             cause: answer.cause,
             repair: answer.repair,
-          };
-          return Promise.resolve({ ok: false as const });
-        }
-        for (const path of answer.paths) {
-          removed.push({
-            place: what.place,
-            run: target.run,
-            path,
-            detail: `${what.label} ${path}`,
           });
-        }
+        for (const gone of answer.paths)
+          removed.push({ place, run, path: gone, detail: `${label} ${gone}` });
       }
-      return Promise.resolve({ ok: true as const });
+      return Promise.resolve(null);
     },
-    (result) =>
-      Promise.resolve(
-        result.ok &&
-          targets.every((target) =>
-            isCataloguePathMissing(catalogue.root, target.path),
-          ),
-      ),
-  );
-  return failed;
+    notConfirmed: () => {
+      const still = targets.find(
+        ({ path }) => !isCataloguePathMissing(catalogue.root, path),
+      );
+      return still === undefined
+        ? undefined
+        : `${label} ${still.path} is still there`;
+    },
+  });
 }
 
 export function removeAllStatePaths(
@@ -384,86 +347,68 @@ export async function writeLeftRunRecords(
   left: LeftPlaceItem[],
   doneRuns: Set<string>,
 ): Promise<RefusedPlace | null> {
-  let failed: RefusedPlace | null = null;
-  await transaction.record(
-    "remove.8-run",
-    async () => {
-      for (const entry of orderedTries) {
-        const latest = input.catalogue.run(entry.run);
-        if (latest.kind !== "found") {
-          failed = {
+  const { catalogue } = input;
+  return recordRemoveStep(transaction, {
+    effect: "remove.8-run",
+    place: "run-record",
+    run: orderedTries[0]?.run.text ?? "",
+    work: async () => {
+      for (const { run, runPath } of orderedTries) {
+        const refused = (path: string, cause: string, repair: string) => ({
+          place: "run-record",
+          run: run.text,
+          path,
+          cause,
+          repair,
+        });
+        const partials = removePartialPathsFor(catalogue.root, runPath);
+        if (!partials.ok)
+          return refused(partials.path, partials.cause, partials.repair);
+        for (const path of partials.paths)
+          removed.push({
             place: "run-record",
-            run: entry.run.text,
-            path: entry.runPath,
-            cause: `Run record ${entry.runPath} could not be read before shrinking`,
-            repair: "Run the same meme remove command again.",
-          };
-          return { ok: false as const };
-        }
-        if (latest.value.kind === "active") {
-          const partials = removePartialPathsFor(
-            input.catalogue.root,
-            entry.runPath,
-          );
-          if (!partials.ok) {
-            failed = {
-              place: "run-record",
-              run: entry.run.text,
-              path: partials.path,
-              cause: partials.cause,
-              repair: partials.repair,
-            };
-            return { ok: false as const };
-          }
-          for (const path of partials.paths)
-            removed.push({
-              place: "run-record",
-              run: entry.run.text,
-              path,
-              detail: `Part-written Run record ${path}`,
-            });
-          const shrunk = leftRunRecordOf(latest.value);
-          const written = await writeRunWithSpendingLock({
-            catalogue: input.catalogue,
-            clock: input.wiring.clock,
-            signal: input.signal,
-            record: shrunk,
+            run: run.text,
+            path,
+            detail: `Part-written Run record ${path}`,
           });
-          if (!written.ok) {
-            failed = {
-              place: "run-record",
-              run: entry.run.text,
-              path: entry.runPath,
-              cause: written.message,
-              repair: "Run the same meme remove command again.",
-            };
-            return { ok: false as const };
-          }
-        }
-        doneRuns.add(entry.run.text);
+        const written = await changeRunWithSpendingLock({
+          catalogue,
+          clock: input.wiring.clock,
+          signal: input.signal,
+          run,
+          change: (latest) =>
+            latest.kind === "active" ? leftRunRecordOf(latest) : latest,
+        });
+        if (!written.ok)
+          return refused(
+            runPath,
+            written.message,
+            "Run the same meme remove command again.",
+          );
+        doneRuns.add(run.text);
         removed.push({
           place: "run-record",
-          run: entry.run.text,
-          path: entry.runPath,
-          detail: `Run record for ${entry.run.text} shrunk to removal marker`,
+          run: run.text,
+          path: runPath,
+          detail: `Run record for ${run.text} shrunk to removal marker`,
         });
         left.push({
           place: "run-record",
-          run: entry.run.text,
-          path: entry.runPath,
-          detail: `Shrunk Run record for ${entry.run.text}`,
+          run: run.text,
+          path: runPath,
+          detail: `Shrunk Run record for ${run.text}`,
         });
       }
-      return { ok: true as const };
+      return null;
     },
-    (result) =>
-      Promise.resolve(
-        result.ok &&
-          orderedTries.every((entry) => {
-            const back = input.catalogue.run(entry.run);
-            return back.kind === "found" && back.value.kind === "left";
-          }),
-      ),
-  );
-  return failed;
+    notConfirmed: () => {
+      const still = orderedTries.find(({ run }) => {
+        const back = catalogue.run(run);
+        return back.kind !== "found" || back.value.kind !== "left";
+      });
+      return still === undefined
+        ? undefined
+        : `Run record ${still.runPath} did not shrink`;
+    },
+  });
 }
