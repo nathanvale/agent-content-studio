@@ -110,7 +110,11 @@ export type ReactionIssue = {
 };
 
 export type BriefReactions =
-  | { readonly status: "no-private-folder" }
+  | {
+      readonly status: "no-private-folder";
+      readonly path: string;
+      readonly repair: string;
+    }
   | {
       readonly status: "setting-unusable";
       readonly path: string;

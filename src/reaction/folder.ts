@@ -58,7 +58,7 @@ type FolderReady = {
 function checkReactionsSubfolder(
   privateFolder: string,
   realPrivateFolder: string,
-): ReactionFolderRefused | FolderReady {
+): NamedFolderRefused | FolderReady {
   const reactionsPath = join(realPrivateFolder, reactionsFolder);
   const displayReactionsPath = join(privateFolder, reactionsFolder);
   let reactionsStat;
@@ -109,10 +109,22 @@ function checkReactionsSubfolder(
   }
 }
 
+type NamedFolderRefused = Exclude<
+  ReactionFolderRefused,
+  { readonly status: "no-private-folder" }
+>;
+
 function checkPrivateFolder(
   privateFolder: string | null,
 ): ReactionFolderRefused | FolderReady {
-  if (privateFolder === null) return { status: "no-private-folder" };
+  return privateFolder === null
+    ? { status: "no-private-folder" }
+    : checkNamedFolder(privateFolder);
+}
+
+function checkNamedFolder(
+  privateFolder: string,
+): NamedFolderRefused | FolderReady {
   let rootStat;
   try {
     rootStat = statSync(privateFolder);
@@ -232,7 +244,7 @@ type DamagedArtifactFact = {
 };
 
 type ReactionsRead =
-  | ReactionFolderRefused
+  | NamedFolderRefused
   | {
       readonly status: "read";
       readonly reactions: readonly Reaction[];
@@ -308,11 +320,11 @@ function readOneReactionEntry(
 }
 
 export function readReactions(
-  privateFolder: string | null,
+  privateFolder: string,
   imageSha256ByArtifact: ReadonlyMap<string, string>,
   damagedArtifacts: ReadonlyMap<string, DamagedArtifactFact> = new Map(),
 ): ReactionsRead {
-  const folder = checkPrivateFolder(privateFolder);
+  const folder = checkNamedFolder(privateFolder);
   if (folder.status !== "ready") return folder;
   if (!folder.reactionsExist)
     return {

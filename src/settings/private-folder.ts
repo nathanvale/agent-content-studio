@@ -85,3 +85,13 @@ export function privateFolderInCheckoutRefusal(
     repairWithExample(where),
   );
 }
+
+export function reactionsInCheckoutRefusal(
+  where: string,
+): Extract<PrivateFolderSetting, { readonly status: "unusable" }> {
+  return unusable(
+    where,
+    `The ${privateFolderSetting} Setting in ${where} would save Reactions inside this tool's repository checkout`,
+    repairWithExample(where),
+  );
+}

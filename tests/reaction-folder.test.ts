@@ -58,9 +58,15 @@ describe("meme reaction private folder safety", () => {
       "dry-wit",
     ]);
     expect(nullBrief.causeCode).toBe("SUCCESS_UNCHANGED");
+    const settingsPath = join(nullStudio.stateRoot, "settings.json");
+    const example = '{ "private-folder": "/path/to/private-studio" }';
     expect(fieldIn(nullBrief.data, "reactions")).toEqual({
       status: "no-private-folder",
+      path: settingsPath,
+      repair: `To set one, add ${example} to ${settingsPath}, naming an existing folder outside this repository.`,
     });
+    expect(nullBrief.message).toContain(settingsPath);
+    expect(nullBrief.message).toContain(example);
 
     const missingPath = join(testFolder("acs-react-miss-"), "absent");
     const missingStudio = skeleton({ privateFolder: missingPath });

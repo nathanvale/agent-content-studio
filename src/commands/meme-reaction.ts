@@ -258,13 +258,16 @@ export function memeReaction(
             await transaction.record(
               "reaction.write",
               () => {
-                const written = writeReaction(freshSetting.path, record);
+                const written = writeReaction(
+                  freshRead.realPrivateFolder,
+                  record,
+                );
                 if (!written.ok) throw new Error(written.reason);
                 return Promise.resolve(true);
               },
               () => {
                 const back = readReactionSlot({
-                  privateFolder: freshSetting.path,
+                  privateFolder: freshRead.realPrivateFolder,
                   artifact: freshArtifact.artifact.key,
                   imageSha256: freshArtifact.artifact.imageSha256,
                   slot,

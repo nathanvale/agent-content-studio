@@ -1,11 +1,12 @@
 import { realpathSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { codeOf } from "../reaction/folder-check.ts";
+import { reactionsFolder } from "../reaction/folder-check.ts";
 import type { ReactionFolderBlock } from "../reaction/folder-check.ts";
 import {
   isPathInFolder,
   privateFolderExample,
   privateFolderInCheckoutRefusal,
+  reactionsInCheckoutRefusal,
   resolvePrivateFolderSetting,
 } from "../settings/private-folder.ts";
 import type { PrivateFolderSetting } from "../settings/private-folder.ts";
@@ -17,21 +18,14 @@ const privateFolderWords = {
   rerun: "this command again",
 } as const;
 
-function realPathOrAncestor(
-  target: string,
-):
-  | { readonly kind: "resolved"; readonly realPath: string }
-  | { readonly kind: "unreadable" } {
+function nearestRealPath(target: string): string {
   let current = target;
   for (;;) {
     try {
-      return { kind: "resolved", realPath: realpathSync(current) };
+      return realpathSync(current);
     } catch (error) {
-      const code = codeOf(error);
-      if (code !== "ENOENT" && code !== "ENOTDIR")
-        return { kind: "unreadable" };
       const parent = dirname(current);
-      if (parent === current) return { kind: "unreadable" };
+      if (parent === current) throw error;
       current = parent;
     }
   }
@@ -55,12 +49,12 @@ export function readPrivateFolderSetting(
   );
   if (resolved.status !== "set") return resolved;
   const realCheckout = realpathSync(checkout);
-  const candidate = realPathOrAncestor(resolved.path);
-  if (
-    candidate.kind === "resolved" &&
-    isPathInFolder(candidate.realPath, realCheckout)
-  )
-    return privateFolderInCheckoutRefusal(layer.value.where);
+  const { where } = layer.value;
+  if (isPathInFolder(nearestRealPath(resolved.path), realCheckout))
+    return privateFolderInCheckoutRefusal(where);
+  const reactions = nearestRealPath(join(resolved.path, reactionsFolder));
+  if (isPathInFolder(reactions, realCheckout))
+    return reactionsInCheckoutRefusal(where);
   return resolved;
 }
 

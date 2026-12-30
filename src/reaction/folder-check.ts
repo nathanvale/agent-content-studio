@@ -1,5 +1,12 @@
-import { accessSync, constants, lstatSync, statSync } from "node:fs";
-import { dirname, join } from "node:path";
+import {
+  accessSync,
+  constants,
+  lstatSync,
+  readlinkSync,
+  realpathSync,
+  statSync,
+} from "node:fs";
+import { dirname, join, resolve } from "node:path";
 
 export const reactionsFolder = "reactions";
 
@@ -58,18 +65,44 @@ function folderBlock(
   }
 }
 
+function isLink(path: string): boolean {
+  return lstatSync(path, { throwIfNoEntry: false })?.isSymbolicLink() === true;
+}
+
+function blockBehindLink(
+  block: ReactionFolderBlock,
+  needs: "open" | "all",
+): ReactionFolderBlock {
+  if (block.kind !== "no-permission" || !isLink(block.path)) return block;
+  const target = resolve(
+    realpathSync(dirname(block.path)),
+    readlinkSync(block.path),
+  );
+  const behind = firstBlock(target, needs);
+  return behind?.kind === "no-permission" ? behind : block;
+}
+
+function firstBlock(
+  path: string,
+  needs: "open" | "all",
+): ReactionFolderBlock | null {
+  for (const folder of foldersDownTo(path)) {
+    const folderNeeds = folder === path ? needs : "open";
+    const block = folderBlock(folder, folderNeeds);
+    if (block !== null) return blockBehindLink(block, folderNeeds);
+  }
+  return null;
+}
+
 export function reactionFolderBlock(
   privateFolder: string,
 ): ReactionFolderBlock | null {
-  for (const folder of foldersDownTo(dirname(privateFolder))) {
-    const block = folderBlock(folder, "open");
-    if (block !== null)
-      return block.kind === "missing"
-        ? { kind: "missing", path: privateFolder }
-        : block;
-  }
-  const own = folderBlock(privateFolder, "all");
-  if (own !== null) return own;
-  const reactions = folderBlock(join(privateFolder, reactionsFolder), "all");
-  return reactions?.kind === "no-permission" ? reactions : null;
+  const folder = resolve(privateFolder);
+  const block = firstBlock(folder, "all");
+  if (block !== null)
+    return block.kind === "missing" ? { ...block, path: folder } : block;
+  const reactionsPath = join(folder, reactionsFolder);
+  if (isLink(reactionsPath)) return null;
+  const reactions = folderBlock(reactionsPath, "all");
+  return reactions?.kind === "missing" ? null : reactions;
 }
