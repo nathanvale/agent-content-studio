@@ -23,7 +23,15 @@ import {
 } from "./meme-flags.ts";
 import { runMeme, runBlock } from "./meme-run.ts";
 import type { MemeEnding } from "./meme-run.ts";
+import {
+  preflightDrawSpending,
+  spendingMessageAfterMake,
+} from "./meme-spending.ts";
 import { artifactState, stateWords } from "./meme-state.ts";
+import {
+  spendingRefusedStation,
+  spendingUnreadableStation,
+} from "./spending-stations.ts";
 import {
   answerPictureStation,
   archetypeRefusedStation,
@@ -55,6 +63,8 @@ const identity = "agent-content-studio.meme-make";
 const rerun = "the same meme make command";
 
 function stoppedText(ending: MemeEnding): string {
+  if (ending.kind === "refused")
+    return `${ending.message} No picture was asked for.`;
   if (ending.kind === "threw") return `The change stopped: ${ending.reason}.`;
   if (ending.kind === "answered" && ending.answer.kind === "refused")
     return `${messageText(ending.answer.cause)}. ${messageText(ending.answer.repair)}.`;
@@ -106,6 +116,9 @@ type ReadyToAsk =
       | "DOMAIN_RUN_LABEL_CHANGED"
       | "DOMAIN_STATE_UNREADABLE"
       | "DOMAIN_IMAGE_EARLY"
+      | "DOMAIN_SPENDING_REFUSED"
+      | "DOMAIN_SPENDING_UNREADABLE"
+      | "DOMAIN_CHANGE_HELD"
     >;
 
 async function readyToAsk(
@@ -173,9 +186,21 @@ async function readyToAsk(
     ...next,
     askedBy: given.askedBy,
   });
-  return blocked === null
+  if (blocked !== null)
+    return {
+      ok: false,
+      causeCode: blocked.causeCode,
+      message: blocked.message,
+    };
+  const spending = await preflightDrawSpending({
+    wiring,
+    catalogue,
+    studio: next.studio,
+    request: next.request,
+  });
+  return spending.ok
     ? { ok: true, ...next }
-    : { ok: false, causeCode: blocked.causeCode, message: blocked.message };
+    : { ok: false, causeCode: spending.causeCode, message: spending.message };
 }
 
 function previewMessage(saved: MemeImageRecord, number: number): string {
@@ -248,7 +273,13 @@ export function memeMake(
     },
     capabilities: {},
     effectClass: "external",
-    effects: ["image.ask", "meme.begin", "record.preview"],
+    effects: [
+      "image.ask",
+      "meme.begin",
+      "record.preview",
+      "spending.reserve",
+      "spending.settle",
+    ],
     ifNoResult: state.descriptor.ifNoResult,
     heldLockCause: "DOMAIN_CHANGE_HELD",
     unresolvedCaseCause: "DOMAIN_RUN_UNRESOLVED",
@@ -267,6 +298,8 @@ export function memeMake(
       runRecordStation(identity),
       runLabelStation(identity),
       handedInImageStation(identity),
+      spendingRefusedStation(identity),
+      spendingUnreadableStation(identity),
       stateUnreadableStation(identity),
       stepStation(identity),
       ...memeEndingStations(identity),
@@ -289,6 +322,8 @@ export function memeMake(
           | "DOMAIN_RUN_USED"
           | "DOMAIN_RUN_LABEL_CHANGED"
           | "DOMAIN_IMAGE_EARLY"
+          | "DOMAIN_SPENDING_REFUSED"
+          | "DOMAIN_SPENDING_UNREADABLE"
           | "DOMAIN_STATE_UNREADABLE"
           | "DOMAIN_STEP_FAILED"
           | "DOMAIN_CHANGE_HELD"
@@ -328,6 +363,7 @@ export function memeMake(
             runMeme(transaction, {
               ...ready,
               catalogue,
+              clock: wiring.clock,
               askedBy: input["--asked-by"],
               signal: context.signal,
             }),
@@ -364,12 +400,19 @@ export function memeMake(
           },
         );
       }
+      const spendingNotice = await spendingMessageAfterMake({
+        wiring,
+        catalogue,
+        studio,
+        run,
+        pictureSaved: ending.kind === "saved",
+      });
       if (proof.transactionState === "unknown") {
         const unknown = unknownOutcome(run, ending, unfinished);
         return context.result(
           { commandIdentity: identity, causeCode: unknown.causeCode },
           {
-            message: unknown.message,
+            message: `${unknown.message}${spendingNotice}`,
             data: null,
             transaction: proof,
             ...facts,
@@ -380,7 +423,7 @@ export function memeMake(
         return context.result(
           { commandIdentity: identity, causeCode: "DOMAIN_IMAGE_NOT_DRAWN" },
           {
-            message: answerText(run, ending) ?? unfinished,
+            message: `${answerText(run, ending) ?? unfinished}${spendingNotice}`,
             data: null,
             transaction: proof,
             ...facts,
@@ -394,7 +437,7 @@ export function memeMake(
           causeCode: "SUCCESS_COMPLETED" satisfies keyof typeof commonCauses,
         },
         {
-          message: previewMessage(saved, parsedTry.number),
+          message: `${previewMessage(saved, parsedTry.number)}${spendingNotice}`,
           data: {
             run: run.text,
             askedBy: saved.provenance.askedBy,

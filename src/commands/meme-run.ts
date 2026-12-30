@@ -22,21 +22,13 @@ import type {
 } from "../shared/ports.ts";
 import { completedFrom } from "./change-ending.ts";
 import type { EndingCause, NotRun } from "./change-ending.ts";
+import { reserveDrawSpending, settleDrawSpending } from "./meme-spending.ts";
+import type { MemeSpendingChange } from "./meme-spending.ts";
 import { findRun, listMemeRunNames, runMatchesStudio } from "./meme-state.ts";
+import type { SpendingClock } from "../spending/rules.ts";
+import type { SpendingErrorCode } from "../spending/store.ts";
 
 const defaultAskedBy = "me";
-
-type MemeRecorder = {
-  record<T>(
-    effect: "meme.begin" | "image.ask" | "record.preview",
-    operation: () => Promise<T>,
-    readBack: (result: T) => Promise<boolean>,
-  ): Promise<T>;
-  notNeeded(input: {
-    readonly effect: "record.preview";
-    readonly reason: string;
-  }): Promise<void>;
-};
 
 type RunRefused = {
   readonly kind: "refused";
@@ -44,7 +36,8 @@ type RunRefused = {
     | "DOMAIN_RUN_USED"
     | "DOMAIN_RUN_LABEL_CHANGED"
     | "DOMAIN_STATE_UNREADABLE"
-    | "DOMAIN_IMAGE_EARLY";
+    | "DOMAIN_IMAGE_EARLY"
+    | SpendingErrorCode;
   readonly message: string;
 };
 
@@ -60,6 +53,7 @@ type MemePlan = {
   readonly studio: ImageStudioPort;
   readonly imageStudio: ImageRunStudio;
   readonly catalogue: Catalogue;
+  readonly clock: SpendingClock;
   readonly composed: ResolvedMeme;
   readonly request: ImageRequest;
   readonly requestSha256: string;
@@ -215,7 +209,7 @@ export async function runBlock(
 }
 
 async function recordRun(
-  transaction: MemeRecorder,
+  transaction: MemeSpendingChange,
   plan: MemePlan,
 ): Promise<RunRecord | null> {
   const { catalogue, request, requestSha256, imageStudio } = plan;
@@ -317,7 +311,7 @@ function provenanceFor(
 }
 
 async function savePreview(
-  transaction: MemeRecorder,
+  transaction: MemeSpendingChange,
   plan: MemePlan,
   askedBy: string,
   answer: Extract<ImageResult, { readonly kind: "done" }>,
@@ -399,14 +393,28 @@ function originalReturnedAnswer(
 }
 
 export async function runMeme(
-  transaction: MemeRecorder,
+  transaction: MemeSpendingChange,
   plan: MemePlan,
 ): Promise<MemeEnding> {
-  const { studio, catalogue, request, signal } = plan;
+  const { studio, catalogue, clock, request, signal } = plan;
   const blocked = await runBlock(catalogue, plan);
   if (blocked !== null) return blocked;
   const record = await recordRun(transaction, plan);
   if (record === null) return { kind: "unrecorded" };
+  const prepared = await reserveDrawSpending({
+    transaction,
+    catalogue,
+    clock,
+    studio,
+    request,
+    signal,
+  });
+  if (!prepared.ok)
+    return {
+      kind: "refused",
+      causeCode: prepared.causeCode,
+      message: prepared.message,
+    };
   const seen = { stands: false };
   const answer = await transaction.record<ImageResult>(
     "image.ask",
@@ -416,6 +424,17 @@ export async function runMeme(
       return seen.stands;
     },
   );
+  await settleDrawSpending({
+    transaction,
+    catalogue,
+    clock,
+    studio,
+    run: request.run,
+    request,
+    answer,
+    isFresh: prepared.isFresh,
+    signal,
+  });
   if (!seen.stands || answer.kind === "drawing" || answer.kind === "waiting")
     return { kind: "answered", answer };
   if (answer.kind === "done") {

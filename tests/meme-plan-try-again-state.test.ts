@@ -3,7 +3,13 @@ import { rmSync } from "node:fs";
 import { join } from "node:path";
 import { HandedInImageStudio } from "../src/handed-in/image-studio.ts";
 import { readBytes } from "../src/shared/read-bytes.ts";
-import { fieldIn, handInFlags, textIn, writeConcept } from "./support/meme.ts";
+import {
+  fieldIn,
+  handInFlags,
+  setTestSpendingCap,
+  textIn,
+  writeConcept,
+} from "./support/meme.ts";
 import { skeleton } from "./support/skeleton.ts";
 import { testFolder } from "./support/test-folder.ts";
 
@@ -16,6 +22,7 @@ const sampleConcept = {
 describe("meme make plan --try-again on in-doubt and drawing Runs", () => {
   test("Promise 13: warns on in-doubt and drawing without changing digest, and never asks a hand-in image Studio", async () => {
     const doubtStudio = skeleton();
+    await setTestSpendingCap(doubtStudio.stateRoot);
     doubtStudio.fakes.imageStudio.answer = {
       kind: "in-doubt",
       causeCode: "no-answer",
@@ -60,6 +67,7 @@ describe("meme make plan --try-again on in-doubt and drawing Runs", () => {
     expect(textIn(doubtTryAgain, "note")).toMatch(/usage page/i);
 
     const cleanStudio = skeleton();
+    await setTestSpendingCap(cleanStudio.stateRoot);
     const cleanConceptPath = writeConcept(cleanStudio, sampleConcept);
     const cleanPlan1 = await cleanStudio.run([
       "meme",
@@ -88,6 +96,7 @@ describe("meme make plan --try-again on in-doubt and drawing Runs", () => {
     );
 
     const drawingStudio = skeleton();
+    await setTestSpendingCap(drawingStudio.stateRoot);
     const drawingConceptPath = writeConcept(drawingStudio, sampleConcept);
     const dPlan1 = await drawingStudio.run([
       "meme",

@@ -7,8 +7,12 @@ import {
   writeFileSync,
 } from "node:fs";
 import { join } from "node:path";
+import { Catalogue } from "../../src/catalogue/catalogue.ts";
 import { HandedInImageStudio } from "../../src/handed-in/image-studio.ts";
 import { readBytes } from "../../src/shared/read-bytes.ts";
+import { changeSpendingCap } from "../../src/spending/change.ts";
+import { parseCapCost } from "../../src/spending/cost.ts";
+import { readSpendingCapState } from "../../src/spending/store.ts";
 import { createPictureBytes } from "./picture-bytes.ts";
 import { skeleton } from "./skeleton.ts";
 
@@ -75,7 +79,36 @@ export async function planMeme(
   };
 }
 
+export async function setTestSpendingCap(
+  catalogueOrStateRoot: Catalogue | string,
+  usd = "100.00",
+): Promise<void> {
+  const catalogue =
+    typeof catalogueOrStateRoot === "string"
+      ? new Catalogue(join(catalogueOrStateRoot, "catalogue"))
+      : catalogueOrStateRoot;
+  const parsed = parseCapCost(usd);
+  if (!parsed.ok) throw new Error(parsed.message);
+  const clock = {
+    now: () => 0,
+    wait: () => Promise.resolve(),
+    timeZone: "UTC",
+  };
+  const current = await readSpendingCapState({ catalogue, clock });
+  const oldCap = current.ok ? current.value.cap : null;
+  if (oldCap === parsed.value) return;
+  const changed = await changeSpendingCap({
+    catalogue,
+    clock,
+    signal: new AbortController().signal,
+    newCap: parsed.value,
+    oldCap,
+  });
+  if (!changed.ok) throw new Error(changed.message);
+}
+
 export async function makePicture(studio: MemeStudio): Promise<string> {
+  await setTestSpendingCap(studio.stateRoot);
   const { run, yes } = await planMeme(studio);
   expect(await studio.run(yes)).toMatchObject({
     causeCode: "SUCCESS_COMPLETED",
@@ -151,6 +184,7 @@ export async function promoteMeme(studio: MemeStudio, artifact: string) {
 }
 
 export async function makeFinalMeme(studio: MemeStudio, caption: string) {
+  await setTestSpendingCap(studio.stateRoot);
   const { run, yes } = await planMeme(studio, { ...madeUpConcept, caption });
   const made = await studio.run(yes);
   expect(made.causeCode, made.message).toBe("SUCCESS_COMPLETED");

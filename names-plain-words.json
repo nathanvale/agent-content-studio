@@ -41,6 +41,11 @@
       "approved": "PR #30: owner approved in review, 2026-12-19"
     },
     {
+      "word": "cap",
+      "reason": "Plain word for the most a person lets one month cost.",
+      "approved": "Owner approved in chat for issue #68, 2026-12-30"
+    },
+    {
       "word": "catalogue",
       "reason": "Plain English for the local record of Jobs, Artifacts and Episodes under XDG_STATE_HOME; storage is an Avoid word for Keep and Publish.",
       "approved": "PR #30: owner approved in review, 2026-12-19"
@@ -206,6 +211,11 @@
       "approved": "PR #30: owner approved in review, 2026-12-19"
     },
     {
+      "word": "month",
+      "reason": "Plain calendar word, as in the monthly cap.",
+      "approved": "Owner approved in chat for issue #68, 2026-12-30"
+    },
+    {
       "word": "not",
       "reason": "Plain English negation, as in notPreviewStation.",
       "approved": "PR #30: owner approved in review, 2026-12-19"
@@ -266,6 +276,16 @@
       "approved": "PR #30: owner approved in review, 2026-12-19"
     },
     {
+      "word": "reserve",
+      "reason": "Plain verb for setting a try's cost aside before it is sent.",
+      "approved": "Owner approved in chat for issue #68, 2026-12-30"
+    },
+    {
+      "word": "reset",
+      "reason": "Plain verb for starting pictures again after three failures.",
+      "approved": "Owner approved in chat for issue #68, 2026-12-30"
+    },
+    {
       "word": "resolve",
       "reason": "Plain English verb for working out each Setting's value across Layers.",
       "approved": "PR #30: owner approved in review, 2026-12-19"
@@ -276,6 +296,11 @@
       "approved": "PR #30: owner approved in review, 2026-12-19"
     },
     {
+      "word": "settle",
+      "reason": "Plain verb for replacing a set-aside cost with the real one.",
+      "approved": "Owner approved in chat for issue #68, 2026-12-30"
+    },
+    {
       "word": "sha256",
       "reason": "SHA-256 hash name (FIPS 180-4), as in sha256Of and the Artifact provenance's sourceSha256.",
       "approved": "PR #30: owner approved in review, 2026-12-19"
@@ -284,6 +309,11 @@
       "word": "skeleton",
       "reason": "Plain English for the in-process CLI built from fakes for tests.",
       "approved": "PR #30: owner approved in review, 2026-12-19"
+    },
+    {
+      "word": "spending",
+      "reason": "Plain word for what drawn pictures cost, as in the spending commands.",
+      "approved": "Owner approved in chat for issue #68, 2026-12-30"
     },
     {
       "word": "stage",

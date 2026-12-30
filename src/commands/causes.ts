@@ -49,6 +49,8 @@ export const causes = {
   DOMAIN_IMAGE_EARLY: nextRow,
   DOMAIN_REACTION_FOLDER: nextRow,
   DOMAIN_REACTION_INVALID: nextRow,
+  DOMAIN_SPENDING_REFUSED: nextRow,
+  DOMAIN_SPENDING_UNREADABLE: nextRow,
   DOMAIN_SETUP_CHECK_FAILED: {
     ...commonCauses.DOMAIN_PRECONDITION_UNMET,
     carriesData: true,

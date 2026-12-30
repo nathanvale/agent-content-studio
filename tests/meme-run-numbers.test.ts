@@ -12,6 +12,7 @@ import {
   madeUpConcept,
   planMeme,
   promoteMeme,
+  setTestSpendingCap,
   stringListIn,
   textIn,
 } from "./support/meme.ts";
@@ -176,10 +177,20 @@ async function stepPlan(state: PropertyState, step: number): Promise<string> {
 }
 
 function expectedYesCause(
+  state: PropertyState,
   entry: TryModel | undefined,
   planned: PlannedTry,
-): "SUCCESS_COMPLETED" | "DOMAIN_STATE_UNREADABLE" | "DOMAIN_RUN_USED" {
-  if (entry === undefined) return "SUCCESS_COMPLETED";
+):
+  | "SUCCESS_COMPLETED"
+  | "DOMAIN_STATE_UNREADABLE"
+  | "DOMAIN_RUN_USED"
+  | "DOMAIN_SPENDING_UNREADABLE" {
+  if (entry === undefined) {
+    const anyRunDamaged = [...state.byRun.values()].some(
+      (item) => item.runRecord !== "present",
+    );
+    return anyRunDamaged ? "DOMAIN_SPENDING_UNREADABLE" : "SUCCESS_COMPLETED";
+  }
   if (entry.runRecord === "damaged") return "DOMAIN_STATE_UNREADABLE";
   if (entry.runRecord === "missing") return "DOMAIN_RUN_USED";
   if (planned.fingerprint !== entry.fingerprint) return "DOMAIN_RUN_USED";
@@ -191,7 +202,7 @@ async function stepYes(state: PropertyState, step: number): Promise<string> {
   const planned = pick(state.next, state.pendingPlans);
   if (planned === undefined) return "";
   const entry = state.byRun.get(planned.run);
-  const expected = expectedYesCause(entry, planned);
+  const expected = expectedYesCause(state, entry, planned);
   const res = await state.studio.run(planned.yes);
   const tag = `seed=${String(state.seed)} step=${String(step)} run=${planned.run} ${res.message}`;
   expect(res.causeCode, tag).toBe(expected);
@@ -308,6 +319,7 @@ async function runRandomStep(
 
 async function runSeed(seed: number): Promise<void> {
   const studio = skeleton();
+  await setTestSpendingCap(studio.stateRoot);
   const state: PropertyState = {
     seed,
     next: makeRng(seed),

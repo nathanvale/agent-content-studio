@@ -238,6 +238,13 @@ export class Catalogue {
       jsonBytes(runJson(record)),
     );
   }
+  writeRun(record: RunRecord): Promise<void> {
+    return writeCatalogueBytes(
+      this.root,
+      this.runPath(record.run),
+      jsonBytes(runJson(record)),
+    );
+  }
 
   readBytes(path: string): BytesRead {
     return readCatalogueBytes(this.root, path);

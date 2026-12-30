@@ -8,6 +8,7 @@ import {
   madeUpConcept,
   planMeme,
   planPromoteMeme,
+  setTestSpendingCap,
 } from "./support/meme.ts";
 import { skeleton } from "./support/skeleton.ts";
 
@@ -62,6 +63,7 @@ function hasKey(value: unknown, key: string): boolean {
 describe("A1: an ordinary meme with no answers is byte-for-byte unchanged", () => {
   test("produces the exact base-commit yes, preview record, Keep hash and data without answers", async () => {
     const studio = skeleton();
+    await setTestSpendingCap(studio.stateRoot);
     const planned = await planMeme(studio, madeUpConcept);
     expect(planned.fingerprint).toBe(ordinaryYes);
     expect(hasKey(planned.plan.data, "answers")).toBe(false);
@@ -96,6 +98,7 @@ describe("A12, 3 Concepts, --try-again and prompt-injection filename", () => {
     ["a damaged fingerprint", '"originalSha256": "', '"originalSha256": "x'],
   ])("A12: a saved answer with %s is unreadable", async (_, from, to) => {
     const studio = skeleton();
+    await setTestSpendingCap(studio.stateRoot);
     writeFileSync(join(studio.home, "orig.jpg"), pictureFixture("jpeg", 12));
     const planned = await planMeme(studio, {
       ...madeUpConcept,
@@ -189,6 +192,7 @@ describe("A12, 3 Concepts, --try-again and prompt-injection filename", () => {
 
   test("--try-again works from an answer and from an ordinary meme to an answer", async () => {
     const studio = skeleton();
+    await setTestSpendingCap(studio.stateRoot);
     writeFileSync(join(studio.home, "orig.jpg"), pictureFixture("jpeg", 30));
 
     const firstAnswer = await planMeme(studio, {

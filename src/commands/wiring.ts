@@ -10,6 +10,7 @@ import type { Ports } from "../shared/ports.ts";
 type Clock = {
   now(): number;
   wait(milliseconds: number, signal: AbortSignal): Promise<void>;
+  readonly timeZone: string;
 };
 
 type Prompt = {

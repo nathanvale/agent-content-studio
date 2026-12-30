@@ -22,6 +22,9 @@ import { keepCheck } from "./keep-check.ts";
 import { keepRecord } from "./keep-record.ts";
 import { setup } from "./setup.ts";
 import { setupPlan } from "./setup-plan.ts";
+import { spendingCap, spendingCapPlan } from "./spending-cap.ts";
+import { spendingReset, spendingResetPlan } from "./spending-reset.ts";
+import { spendingMonth } from "./spending-month.ts";
 import { reportIdentity } from "./stations.ts";
 import { stateReport } from "./state-report.ts";
 import type { Wiring } from "./wiring.ts";
@@ -55,6 +58,11 @@ export function studioCli(wiring: Wiring) {
       doctor(wiring),
       setup(state, wiring),
       setupPlan(wiring),
+      spendingMonth(wiring, catalogue),
+      spendingCapPlan(wiring, catalogue),
+      spendingCap(state, wiring, catalogue),
+      spendingResetPlan(wiring, catalogue),
+      spendingReset(state, wiring, catalogue),
     ],
     causes,
     state: state.descriptor,

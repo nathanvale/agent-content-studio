@@ -16,6 +16,7 @@ import {
   planMeme,
   promoteMeme,
   samplePng,
+  setTestSpendingCap,
   stringListIn,
   textIn,
 } from "./support/meme.ts";
@@ -25,6 +26,7 @@ describe("F1 and F2: orphan artifact files block reuse, partial saves resume, an
   test("F1: a yes cannot take a try 2 number whose preview or final picture is still in artifacts/ after both records are removed", async () => {
     for (const stage of ["preview", "final"] as const) {
       const studio = skeleton();
+      await setTestSpendingCap(studio.stateRoot);
       const p1 = await planMeme(studio, madeUpConcept);
       expect((await studio.run(p1.yes)).causeCode).toBe("SUCCESS_COMPLETED");
 
@@ -142,6 +144,7 @@ describe("F1 and F2: orphan artifact files block reuse, partial saves resume, an
 
   test("F1: a Run whose own record exists and stopped part way through saving still finishes with its own yes", async () => {
     const studio = skeleton();
+    await setTestSpendingCap(studio.stateRoot);
     const p1 = await planMeme(studio, madeUpConcept);
     expect((await studio.run(p1.yes)).causeCode).toBe("SUCCESS_COMPLETED");
 

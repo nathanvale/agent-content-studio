@@ -3,12 +3,17 @@ import { existsSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { HandedInImageStudio } from "../src/handed-in/image-studio.ts";
 import { readBytes } from "../src/shared/read-bytes.ts";
-import { aSha256, madeUpConcept, textIn, textWith } from "./support/meme.ts";
+import {
+  aSha256,
+  fieldIn,
+  listIn,
+  madeUpConcept,
+  setTestSpendingCap,
+  stringListIn,
+  textIn,
+  textWith,
+} from "./support/meme.ts";
 import { skeleton } from "./support/skeleton.ts";
-
-function fieldIn(value: unknown, key: string): unknown {
-  return Reflect.get(Object(value), key);
-}
 
 function keysOf(value: unknown): readonly string[] {
   return typeof value === "object" && value !== null ? Object.keys(value) : [];
@@ -18,16 +23,6 @@ function entriesOf(value: unknown): readonly (readonly [string, unknown])[] {
   return typeof value === "object" && value !== null
     ? Object.entries(value)
     : [];
-}
-
-function listIn(value: unknown, key: string): readonly unknown[] {
-  const found = fieldIn(value, key);
-  if (!Array.isArray(found)) throw new Error(`Expected array at ${key}.`);
-  return found;
-}
-
-function stringListIn(value: unknown, key: string): readonly string[] {
-  return listIn(value, key).map(String);
 }
 
 function writeNamedConcept(
@@ -126,9 +121,12 @@ describe("meme make plan with 1, 2, 3 and 4 Concepts", () => {
       "request",
       "cost",
       "offLimits",
+      "spending",
     ]);
     const drawWithoutOffLimits = Object.fromEntries(
-      entriesOf(drawPlan.data).filter(([key]) => key !== "offLimits"),
+      entriesOf(drawPlan.data).filter(
+        ([key]) => key !== "offLimits" && key !== "spending",
+      ),
     );
     const drawRun = textIn(drawPlan.data, "run");
     const drawFp = textIn(drawPlan.data, "fingerprint");
@@ -238,7 +236,7 @@ describe("meme make plan with 1, 2, 3 and 4 Concepts", () => {
     ]);
     expect(twoPlan.causeCode).toBe("SUCCESS_UNCHANGED");
     expect(listIn(twoPlan.data, "choices")).toHaveLength(2);
-    expect(studio.fakes.imageStudio.calls).toEqual([]);
+    expect(studio.fakes.imageStudio.calls).toEqual(["look run-test-1"]);
 
     const threePlan = await studio.run([
       "meme",
@@ -254,7 +252,10 @@ describe("meme make plan with 1, 2, 3 and 4 Concepts", () => {
       "beach-ink",
     ]);
     expect(threePlan.causeCode).toBe("SUCCESS_UNCHANGED");
-    expect(studio.fakes.imageStudio.calls).toEqual([]);
+    expect(studio.fakes.imageStudio.calls).toEqual([
+      "look run-test-1",
+      "look run-test-3",
+    ]);
     expect(existsSync(studio.stateRoot)).toBe(false);
     const choices = listIn(threePlan.data, "choices");
     expect(choices).toHaveLength(3);
@@ -276,9 +277,10 @@ describe("meme make plan with 1, 2, 3 and 4 Concepts", () => {
       expect(fieldIn(choice, "offLimits")).toEqual({ status: "not-set" });
     }
     expect(threePlan.message).toBe(
-      `Plan: 3 choices (fake-image-studio): 1. "${threeConcepts[0].caption}" (estimated cost: 7 US cents); 2. "${threeConcepts[1].caption}" (estimated cost: 5 US cents); 3. "${threeConcepts[2].caption}" [new] (estimated cost: 6 US cents). No Lens was picked, so the joke was not checked. No off-limits list is set, so nothing was checked against one. Pick one by running that choice's yesCommand; nothing is made or sent before that, and only the picked one is asked for.`,
+      `Plan: 3 choices (fake-image-studio): 1. "${threeConcepts[0].caption}" (estimated cost: 7 US cents); 2. "${threeConcepts[1].caption}" (estimated cost: 5 US cents); 3. "${threeConcepts[2].caption}" [new] (estimated cost: 6 US cents). No Lens was picked, so the joke was not checked. No off-limits list is set, so nothing was checked against one. Pick one by running that choice's yesCommand; nothing is made or sent before that, and only the picked one is asked for. Spending: No monthly spending cap is set, so no picture can be drawn. Run spending cap plan --usd <amount> to set a cap first.`,
     );
 
+    await setTestSpendingCap(studio.stateRoot);
     const pickTwo = stringListIn(choices[1], "yesCommand");
     const made = await studio.run(pickTwo);
     expect(made.causeCode).toBe("SUCCESS_COMPLETED");
@@ -484,13 +486,13 @@ describe("meme make plan with 1, 2, 3 and 4 Concepts", () => {
     const mutated = await studio.run(pickTwo);
     expect(mutated.causeCode).toBe("DOMAIN_YES_MISMATCH");
     expect(existsSync(studio.stateRoot)).toBe(false);
-    expect(studio.fakes.imageStudio.calls).toEqual([]);
+    expect(studio.fakes.imageStudio.calls).toEqual(["look run-test-1"]);
 
     writeFileSync(first, JSON.stringify(threeConcepts[2]));
     writeFileSync(second, JSON.stringify(threeConcepts[0]));
     const swapped = await studio.run(pickTwo);
     expect(swapped.causeCode).toBe("DOMAIN_YES_MISMATCH");
     expect(existsSync(studio.stateRoot)).toBe(false);
-    expect(studio.fakes.imageStudio.calls).toEqual([]);
+    expect(studio.fakes.imageStudio.calls).toEqual(["look run-test-1"]);
   });
 });

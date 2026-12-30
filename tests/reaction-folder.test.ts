@@ -15,6 +15,7 @@ import {
   madeUpConcept,
   makeFinalMeme,
   planMeme,
+  setTestSpendingCap,
   stringListIn,
   textIn,
 } from "./support/meme.ts";
@@ -392,6 +393,7 @@ describe("meme reaction private folder safety", () => {
 
   test("item 5: with no private folder, meme reaction plan on a Preview refuses missing private folder first", async () => {
     const studio = skeleton({ privateFolder: null });
+    await setTestSpendingCap(studio.stateRoot);
     const { run: previewRun, yes: previewYes } = await planMeme(studio, {
       ...madeUpConcept,
       caption: "Preview without private folder crab",

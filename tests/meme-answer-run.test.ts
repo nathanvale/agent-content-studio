@@ -23,6 +23,7 @@ import { FakeKeep } from "./support/fakes/keep.ts";
 import {
   fieldIn,
   handInFlags,
+  setTestSpendingCap,
   madeUpConcept,
   planMeme,
   planPromoteMeme,
@@ -171,6 +172,7 @@ describe("A7 & A8: whole answer journeys never keep or send the original", () =>
   test("A8: drawing Studio request never carries with, original name, fingerprint or original bytes", async () => {
     const fake = new FakeImageStudio();
     const studio = skeleton({ imageStudio: fake });
+    await setTestSpendingCap(studio.stateRoot);
     const originalName = "secret-original-77.jpg";
     const originalBytes = pictureFixture("jpeg", 77);
     const originalSha = sha256Of(originalBytes);
@@ -320,6 +322,7 @@ describe("generated class test over cover/topper, picture types and changes betw
         concept,
       });
 
+      if (damage === "none") await setTestSpendingCap(studio.stateRoot);
       const made = await studio.run(planned.yes);
       const label = `seed=${String(seed)} trial=${String(trial)} with=${withKind} picture=${pictureKind} damage=${damage}`;
       if (damage === "none") {

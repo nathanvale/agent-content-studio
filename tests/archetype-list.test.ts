@@ -404,6 +404,21 @@ describe("finished prompt and Plan output for built-in Archetypes", () => {
       fingerprint: aSha256,
       cost: { kind: "estimate", usCents: 7 },
       offLimits: { status: "not-set" },
+      spending: {
+        month: "1970-01",
+        capUsd: null,
+        capUsCents: null,
+        spentUsCents: 0,
+        heldUsCents: 0,
+        totalUsCents: 0,
+        byLabel: [],
+        day: "1970-01-01",
+        dayCount: 0,
+        dayLimit: 20,
+        stopped: false,
+        wouldRefuse:
+          "No monthly spending cap is set, so no picture can be drawn. Run spending cap plan --usd <amount> to set a cap first.",
+      },
       yesCommand: [
         "meme",
         "make",

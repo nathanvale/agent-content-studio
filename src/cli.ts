@@ -63,6 +63,7 @@ const { contract, setup } = studioCli({
         if (!signal.aborted) throw error;
       }
     },
+    timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
   },
   mint: {
     runKey: () =>

@@ -11,6 +11,7 @@ import {
   makePicture,
   planMeme,
   promoteMeme,
+  setTestSpendingCap,
   textIn,
   textWith,
   writeConcept,
@@ -47,6 +48,21 @@ describe("a written Concept becomes an approved, kept picture with no terminal",
       fingerprint: aSha256,
       cost: { kind: "estimate", usCents: 7 },
       offLimits: { status: "not-set" },
+      spending: {
+        month: "1970-01",
+        capUsd: null,
+        capUsCents: null,
+        spentUsCents: 0,
+        heldUsCents: 0,
+        totalUsCents: 0,
+        byLabel: [],
+        day: "1970-01-01",
+        dayCount: 0,
+        dayLimit: 20,
+        stopped: false,
+        wouldRefuse:
+          "No monthly spending cap is set, so no picture can be drawn. Run spending cap plan --usd <amount> to set a cap first.",
+      },
       yesCommand: [
         "meme",
         "make",
@@ -60,8 +76,9 @@ describe("a written Concept becomes an approved, kept picture with no terminal",
     });
     expect(plan.message).toContain("Estimated cost: 7 US cents");
     expect(existsSync(studio.stateRoot)).toBe(false);
-    expect(studio.fakes.imageStudio.calls).toEqual([]);
+    expect(studio.fakes.imageStudio.calls).toEqual([`look ${run}`]);
 
+    await setTestSpendingCap(studio.stateRoot);
     const made = await studio.run([...yes, "--asked-by", "sam-example"]);
     const preview = {
       run,
@@ -181,7 +198,7 @@ describe("a yes starts only the request it was given for", () => {
     expect(await studio.run(make(run, "").slice(0, -2))).toMatchObject({
       causeCode: "USAGE_INVALID_INVOCATION",
     });
-    expect(studio.fakes.imageStudio.calls).toEqual([]);
+    expect(studio.fakes.imageStudio.calls).toEqual([`look ${run}`]);
     expect(existsSync(studio.stateRoot)).toBe(false);
   });
 
@@ -189,6 +206,7 @@ describe("a yes starts only the request it was given for", () => {
     const studio = skeleton({
       imageStudio: new FakeImageStudio({ kind: "not-sent" }),
     });
+    await setTestSpendingCap(studio.stateRoot);
     const { path, run, yes } = await planMeme(studio);
     await studio.run(yes);
     studio.fakes.imageStudio.answer = undefined;
@@ -240,6 +258,7 @@ describe("a yes starts only the request it was given for", () => {
 
   test("saying the same yes twice sends one request, and the second command speaks only for itself", async () => {
     const studio = skeleton();
+    await setTestSpendingCap(studio.stateRoot);
     const { yes } = await planMeme(studio);
     await studio.run(yes);
     const second = await studio.run(yes);
@@ -280,6 +299,7 @@ describe("a yes starts only the request it was given for", () => {
 describe("who asked is recorded and never sent", () => {
   test("the whole outgoing request is the one shown, with no label in it, and the run is recorded before it is sent", async () => {
     const studio = skeleton();
+    await setTestSpendingCap(studio.stateRoot);
     const { plan, run, fingerprint, yes } = await planMeme(studio);
     const recorded: unknown[] = [];
     studio.fakes.imageStudio.onSend = () => {
@@ -293,6 +313,15 @@ describe("who asked is recorded and never sent", () => {
         requestSha256: fingerprint,
         askedBy: "sam-example",
         imageStudio: { kind: "studio", studio: "fake-image-studio" },
+        spending: {
+          order: 1,
+          day: "1970-01-01",
+          month: "1970-01",
+          reserved: 70_000,
+          settled: null,
+          ending: null,
+          causeCode: null,
+        },
       },
     ]);
     const sent = studio.fakes.imageStudio.sent.map((request) => ({
@@ -314,6 +343,7 @@ describe("who asked is recorded and never sent", () => {
         repair: "Install it",
       }),
     });
+    await setTestSpendingCap(studio.stateRoot);
     const { yes } = await planMeme(studio);
     await studio.run([...yes, "--asked-by", "sam-example"]);
     studio.fakes.imageStudio.answer = undefined;
@@ -346,6 +376,7 @@ describe("who asked is recorded and never sent", () => {
 
 test("why it is funny is kept with the Concept, and is in neither the request nor its fingerprint", async () => {
   const studio = skeleton();
+  await setTestSpendingCap(studio.stateRoot);
   const why = "The umbrella is smaller than the crab";
   const { plan, path, yes, run } = await planMeme(studio, {
     ...madeUpConcept,

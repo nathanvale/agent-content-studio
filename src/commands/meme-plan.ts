@@ -27,6 +27,7 @@ import {
   type TryAgainData,
   type TryAgainPlan,
 } from "./meme-plan-try-again.ts";
+import { spendingPlanSummary } from "./meme-spending.ts";
 import {
   answerPictureStation,
   archetypeRefusedStation,
@@ -287,6 +288,72 @@ function singlePlanPayload(input: {
   };
 }
 
+async function planSuccessOutput(input: {
+  readonly wiring: Wiring;
+  readonly catalogue: Catalogue;
+  readonly studio: ImageStudioPort;
+  readonly entries: readonly MemePlanEntry[];
+  readonly first: MemePlanEntry;
+  readonly firstRun: Parameters<typeof spendingPlanSummary>[0]["run"];
+  readonly styleNotice: string;
+  readonly lensNotice: string;
+  readonly tryAgainPlan: TryAgainPlan | null;
+}) {
+  const {
+    wiring,
+    catalogue,
+    studio,
+    entries,
+    first,
+    firstRun,
+    styleNotice,
+    lensNotice,
+    tryAgainPlan,
+  } = input;
+  const maxUsCents =
+    studio.capabilities.kind === "draw"
+      ? Math.max(...entries.map((entry) => entry.usCents ?? 0))
+      : null;
+  const spending = await spendingPlanSummary({
+    wiring,
+    catalogue,
+    studio,
+    run: firstRun,
+    usCents: maxUsCents,
+  });
+  const spendingField =
+    spending.data === null ? {} : { spending: spending.data };
+  if (entries.length > 1)
+    return {
+      ok: true as const,
+      message: `${planConceptsMessage({ entries, studio, styleNotice, lensNotice })}${spending.notice}`,
+      data: {
+        choices: entries.map((entry) => ({
+          number: entry.number,
+          concept: entry.conceptPath,
+          ...entry.data,
+          new: entry.isNew,
+        })),
+        ...spendingField,
+      },
+    };
+  const tryAgainData =
+    tryAgainPlan === null ? null : await tryAgainState(tryAgainPlan, studio);
+  const single = singlePlanPayload({
+    first,
+    studio,
+    styleNotice,
+    lensNotice,
+    tryAgain: tryAgainData,
+  });
+  if (!single.ok) return single;
+  return {
+    ok: true as const,
+    message: `${single.message}${spending.notice}`,
+    data: { ...single.data, ...spendingField },
+  };
+}
+
 export function memeMakePlan(wiring: Wiring, catalogue: Catalogue) {
   return command({
     identity,
@@ -365,55 +432,30 @@ export function memeMakePlan(wiring: Wiring, catalogue: Catalogue) {
       });
       if (!built.ok) return refuse(built.causeCode, built.message);
       const { entries, styleNotice, lensNotice } = built;
-      const multiple = entries.length > 1;
       const first = entries[0];
-      if (first === undefined)
+      const firstConcept = loaded.concepts[0];
+      if (first === undefined || firstConcept === undefined)
         return refuse("DOMAIN_CONCEPT_UNREADABLE", "No Concept was given.");
-      if (multiple) {
-        return context.result(
-          {
-            commandIdentity: identity,
-            causeCode: "SUCCESS_UNCHANGED" satisfies keyof typeof commonCauses,
-          },
-          {
-            message: planConceptsMessage({
-              entries,
-              studio: studio.port,
-              styleNotice,
-              lensNotice,
-            }),
-            data: {
-              choices: entries.map((entry) => ({
-                number: entry.number,
-                concept: entry.conceptPath,
-                ...entry.data,
-                new: entry.isNew,
-              })),
-            },
-            effects: unchangedEffects,
-          },
-        );
-      }
-      const tryAgainData =
-        tryAgainPlan === null
-          ? null
-          : await tryAgainState(tryAgainPlan, studio.port);
-      const single = singlePlanPayload({
-        first,
+      const rendered = await planSuccessOutput({
+        wiring,
+        catalogue,
         studio: studio.port,
+        entries,
+        first,
+        firstRun: firstConcept.run,
         styleNotice,
         lensNotice,
-        tryAgain: tryAgainData,
+        tryAgainPlan,
       });
-      if (!single.ok) return refuse(single.causeCode, single.message);
+      if (!rendered.ok) return refuse(rendered.causeCode, rendered.message);
       return context.result(
         {
           commandIdentity: identity,
           causeCode: "SUCCESS_UNCHANGED" satisfies keyof typeof commonCauses,
         },
         {
-          message: single.message,
-          data: single.data,
+          message: rendered.message,
+          data: rendered.data,
           effects: unchangedEffects,
         },
       );

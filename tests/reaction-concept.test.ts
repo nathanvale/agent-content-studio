@@ -8,6 +8,7 @@ import {
   madeUpConcept,
   planMeme,
   promoteMeme,
+  setTestSpendingCap,
   stringListIn,
   textIn,
 } from "./support/meme.ts";
@@ -145,6 +146,7 @@ describe("Concept new label and image Studio isolation", () => {
   test("E1: recorded Reaction words never reach image Studio request, plan, run record, catalogue, journal, or Keep copy", async () => {
     const privateFolder = testFolder("acs-react-e1-");
     const studio = skeleton({ privateFolder });
+    await setTestSpendingCap(studio.stateRoot);
     const first = await planMeme(studio, {
       ...madeUpConcept,
       caption: "First umbrella crab",

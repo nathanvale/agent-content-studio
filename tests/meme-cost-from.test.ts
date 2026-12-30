@@ -9,7 +9,7 @@ import {
 import { stateWords, studioState } from "../src/commands/meme-state.ts";
 import { fieldOf } from "../src/pack/rules.ts";
 import { FakeImageStudio } from "./support/fakes/image-studio.ts";
-import { planMeme } from "./support/meme.ts";
+import { planMeme, setTestSpendingCap } from "./support/meme.ts";
 import { skeleton } from "./support/skeleton.ts";
 
 describe("E: costFrom estimate says about, real cost does not, and old records open unchanged", () => {
@@ -17,6 +17,7 @@ describe("E: costFrom estimate says about, real cost does not, and old records o
     const estimateFake = new FakeImageStudio();
     estimateFake.costFrom = "estimate";
     const estimateStudio = skeleton({ imageStudio: estimateFake });
+    await setTestSpendingCap(estimateStudio.stateRoot);
     const estPlan = await planMeme(estimateStudio);
     const estMade = await estimateStudio.run(estPlan.yes);
     expect(estMade.causeCode, estMade.message).toBe("SUCCESS_COMPLETED");
@@ -52,6 +53,7 @@ describe("E: costFrom estimate says about, real cost does not, and old records o
     const realFake = new FakeImageStudio();
     realFake.costFrom = "usage";
     const realStudio = skeleton({ imageStudio: realFake });
+    await setTestSpendingCap(realStudio.stateRoot);
     const realPlan = await planMeme(realStudio);
     const realMade = await realStudio.run(realPlan.yes);
     expect(realMade.causeCode, realMade.message).toBe("SUCCESS_COMPLETED");
