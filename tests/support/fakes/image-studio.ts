@@ -62,6 +62,7 @@ export class FakeImageStudio implements ImageStudioPort {
   onReady: (() => void) | undefined;
   onRemove: ((run: RunKey) => void) | undefined;
   removeAnswer: ImageRemoveAnswer | undefined;
+  readonly lostRuns = new Set<string>();
   private readonly storage: Storage;
   private readonly runs: Map<string, Held>;
   private gate:
@@ -76,6 +77,11 @@ export class FakeImageStudio implements ImageStudioPort {
     this.storage = storage;
     this.runs = storage.runs;
     this.sent = storage.sent;
+  }
+
+  loseRun(run: string): void {
+    this.runs.delete(run);
+    this.lostRuns.add(run);
   }
 
   reopen(): FakeImageStudio {
@@ -97,6 +103,10 @@ export class FakeImageStudio implements ImageStudioPort {
     return Promise.resolve(
       this.runs.get(run.text)?.look ?? { kind: "not-sent" },
     );
+  }
+
+  hasRunFolder(run: RunKey): Promise<boolean> {
+    return Promise.resolve(!this.lostRuns.has(run.text));
   }
 
   busy(): Promise<ImageStudioHeld> {

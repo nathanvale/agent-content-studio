@@ -10,7 +10,7 @@ import { storedMemeAnswerOf } from "../handed-in/answer-picture.ts";
 import { sha256Of } from "../keep/rules.ts";
 import { keepEnding, causeFrom, stateText } from "./change-ending.ts";
 import { resolveAnswerPicture, resolveMemePlan } from "./meme-archetype.ts";
-import { endPartialMake } from "./partial-ending.ts";
+import { endMakeChange } from "./end-change.ts";
 import {
   conceptFrom,
   memeMakeConstraints,
@@ -43,7 +43,7 @@ import {
   answerPictureStation,
   archetypeRefusedStation,
   conceptStation,
-  partialEndingStation,
+  endChangeStation,
   handedInFlagsStation,
   handedInImageStation,
   imageStudioStation,
@@ -229,7 +229,7 @@ export function memeMake(
     unresolvedCaseCause: "DOMAIN_RUN_UNRESOLVED",
     stations: [
       successStation(identity, "The Preview picture is saved."),
-      partialEndingStation(identity),
+      endChangeStation(identity),
       runUnknownStation(identity),
       conceptStation(identity),
       answerPictureStation(identity),
@@ -283,7 +283,7 @@ export function memeMake(
           { message, data: null, effects: unchangedEffects },
         );
       if (input["--give-up"] === true) {
-        const ended = await endPartialMake(
+        const ended = await endMakeChange(
           {
             state,
             capability: context.state,

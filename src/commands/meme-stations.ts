@@ -212,7 +212,7 @@ export function runLabelStation<const I extends string>(identity: I) {
   });
 }
 
-export function partialEndingStation<const I extends string>(identity: I) {
+export function endChangeStation<const I extends string>(identity: I) {
   return unchangedStation(
     identity,
     "With --give-up, the earlier unfinished change was closed, or there was none. No picture was asked for, and nothing was uploaded or deleted.",

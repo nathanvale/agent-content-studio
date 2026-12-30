@@ -151,6 +151,7 @@ export interface ImageStudioPort {
     signal: AbortSignal,
   ): Promise<ImageResult>;
   remove(run: RunKey): Promise<ImageRemoveAnswer>;
+  hasRunFolder(run: RunKey): Promise<boolean>;
   busy(): Promise<ImageStudioHeld>;
 }
 

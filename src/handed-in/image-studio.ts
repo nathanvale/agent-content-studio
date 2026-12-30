@@ -86,6 +86,10 @@ export class HandedInImageStudio implements ImageStudioPort {
     return Promise.resolve(this.inspect(run));
   }
 
+  hasRunFolder(_run: RunKey): Promise<boolean> {
+    return Promise.resolve(false);
+  }
+
   busy(): Promise<ImageStudioHeld> {
     return Promise.resolve({ busy: false });
   }

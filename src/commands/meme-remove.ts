@@ -11,7 +11,7 @@ import type { Catalogue } from "../catalogue/catalogue.ts";
 import { causes } from "./causes.ts";
 import { causeFrom, keepEnding, stateText } from "./change-ending.ts";
 import { runArgument } from "./meme-flags.ts";
-import { partialRepair } from "./meme-remove-partial.ts";
+import { endChangeRepair } from "./meme-remove-change.ts";
 import { keepForRemove, studioForRuns } from "./meme-remove-checks.ts";
 import { removeEffects, type RemoveEffect } from "./meme-remove-step.ts";
 import { oneTryFlag } from "./meme-remove-plan.ts";
@@ -260,7 +260,12 @@ export function memeRemove(
       );
       if (outcome.kind !== "ran") {
         const refused = coordinationCause(outcome);
-        const repair = await partialRepair(state, outcome, plan.meme);
+        const repair = await endChangeRepair(
+          state,
+          outcome,
+          plan.target,
+          plan.onlyThisTry,
+        );
         return refuse(
           refused.causeCode,
           `Nothing was removed for ${plan.target.text}. ${refused.message}${repair}`,

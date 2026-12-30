@@ -35,7 +35,7 @@ import {
   type RemovePlaceItem,
   type RemoveReport,
 } from "./meme-remove-text.ts";
-import { spendingAnswerOf } from "./spending-look.ts";
+import { spendingAnswerWithFolder } from "./spending-look.ts";
 import type { Wiring } from "./wiring.ts";
 
 export type RemoveEnding =
@@ -104,7 +104,9 @@ async function settleOpenTries(
         if (record.spending === undefined) continue;
         const looked = await studio.look(run);
         const answer =
-          looked.kind === "drawing" ? null : spendingAnswerOf(looked);
+          looked.kind === "drawing"
+            ? null
+            : await spendingAnswerWithFolder(studio, run, looked);
         if (answer === null)
           return {
             place: "image-studio",

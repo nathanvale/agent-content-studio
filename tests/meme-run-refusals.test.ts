@@ -140,6 +140,7 @@ describe("P4 and P5: early picture on try 2+ is refused before and inside the lo
           },
           look: (run) => inner.look(run),
           draw: (request, yes, signal) => inner.draw(request, yes, signal),
+          hasRunFolder: (run: RunKey) => inner.hasRunFolder(run),
           busy: () => inner.busy(),
           remove: (run) => inner.remove(run),
         };

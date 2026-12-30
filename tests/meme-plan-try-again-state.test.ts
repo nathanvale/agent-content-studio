@@ -151,6 +151,8 @@ describe("meme make plan --try-again on in-doubt and drawing Runs", () => {
           yes: Parameters<HandedInImageStudio["draw"]>[1],
           signal: Parameters<HandedInImageStudio["draw"]>[2],
         ) => realHandIn.draw(request, yes, signal),
+        hasRunFolder: (run: Parameters<HandedInImageStudio["look"]>[0]) =>
+          realHandIn.hasRunFolder(run),
         busy: () => realHandIn.busy(),
         remove: (run: Parameters<HandedInImageStudio["remove"]>[0]) =>
           realHandIn.remove(run),

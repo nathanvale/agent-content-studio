@@ -108,6 +108,32 @@ describe("giving up on a drawing with no clear answer", () => {
     rmSync(studio.home, { recursive: true, force: true });
   });
 
+  test("a removal of one try is never pointed at the whole meme", async () => {
+    const imageStudio = new FakeImageStudio();
+    const studio = skeleton({ imageStudio });
+    const first = await makePicture(studio);
+    const second = await planMeme(studio, madeUpConcept, [
+      "--try-again",
+      first,
+    ]);
+    imageStudio.answer = noClearAnswer;
+    await studio.run(second.yes);
+    const removal = await planRemove(studio, second.run, true);
+    const refused = await studio.run(removal.yes);
+    const next = `meme remove plan ${second.run} --only-this-try`;
+    expect(refused.message).toContain(`--give-up, then run ${next}.`);
+    const gaveUp = await studio.run([
+      "meme",
+      "make",
+      "--run",
+      second.run,
+      "--give-up",
+    ]);
+    expect(gaveUp.message).toContain("To remove only this try");
+    expect(gaveUp.message).toContain("To remove the whole meme");
+    rmSync(studio.home, { recursive: true, force: true });
+  });
+
   test("while the picture is still being drawn, giving up and removing both refuse and change nothing", async () => {
     const imageStudio = new FakeImageStudio();
     const studio = skeleton({ imageStudio });
@@ -149,6 +175,35 @@ describe("giving up on a drawing cut off after it was sent", () => {
     const held = await studio.run(["spending", "show"]);
     expect(fieldIn(held.data, "heldUsCents")).toBe(7);
     await studio.run(["meme", "make", "--run", made.run, "--give-up"]);
+    const done = await studio.run((await planRemove(studio, made.run)).yes);
+    expect(done.causeCode, done.message).toBe("SUCCESS_COMPLETED");
+    const month = await studio.run(["spending", "show"]);
+    expect(fieldIn(month.data, "totalUsCents")).toBe(7);
+    rmSync(studio.home, { recursive: true, force: true });
+  });
+});
+
+describe("giving up when the image Studio has lost its files", () => {
+  test("a cost that may have been paid still counts, and is said, after the meme is removed", async () => {
+    const imageStudio = new FakeImageStudio(noClearAnswer);
+    const studio = skeleton({ imageStudio });
+    await setTestSpendingCap(studio.stateRoot);
+    const made = await planMeme(studio);
+    const draw = imageStudio.draw.bind(imageStudio);
+    imageStudio.draw = async (request, yes, signal) => {
+      await draw(request, yes, signal);
+      throw new Error("Made-up cut-off");
+    };
+    await studio.run(made.yes);
+    imageStudio.loseRun(made.run);
+    const gaveUp = await studio.run([
+      "meme",
+      "make",
+      "--run",
+      made.run,
+      "--give-up",
+    ]);
+    expect(gaveUp.message).toContain("may still have been paid for");
     const done = await studio.run((await planRemove(studio, made.run)).yes);
     expect(done.causeCode, done.message).toBe("SUCCESS_COMPLETED");
     const month = await studio.run(["spending", "show"]);

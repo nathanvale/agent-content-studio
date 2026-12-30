@@ -15,10 +15,11 @@ function giveUpCommand(commandIdentity: string, artifact: string): string {
   }
 }
 
-export async function partialRepair(
+export async function endChangeRepair(
   state: State,
   outcome: { readonly kind: string; readonly operationId?: string },
-  meme: RunKey,
+  target: RunKey,
+  onlyThisTry: boolean,
 ): Promise<string> {
   if (outcome.kind !== "unresolved-case") return "";
   const report = state.report();
@@ -35,9 +36,10 @@ export async function partialRepair(
     typeof artifact === "string"
       ? giveUpCommand(entry.commandIdentity, artifact)
       : "";
-  const where = typeof artifact === "string" ? artifact : meme.text;
+  const where = typeof artifact === "string" ? artifact : target.text;
+  const plan = `meme remove plan ${target.text}${onlyThisTry ? " --only-this-try" : ""}`;
   const finish = ` It is an earlier ${earlier} for ${where}. To finish it, run that same ${earlier} command again.`;
   return giveUp === ""
-    ? `${finish} Then run meme remove plan ${meme.text} for a fresh yes.`
-    : `${finish} To give up on it, run ${giveUp}, then run meme remove plan ${meme.text}.`;
+    ? `${finish} Then run ${plan} for a fresh yes.`
+    : `${finish} To give up on it, run ${giveUp}, then run ${plan}.`;
 }

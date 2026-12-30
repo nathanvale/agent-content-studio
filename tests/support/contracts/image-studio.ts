@@ -130,6 +130,7 @@ export function drawingImageStudioContract(
         const drawn = await port.draw(request, yesFor(request), never);
         if (drawn.kind !== "done" || drawn.form !== "drawn")
           throw new Error(`Got ${drawn.kind}.`);
+        expect(await port.hasRunFolder(request.run)).toBe(true);
         expect([...drawn.image.slice(0, 8)]).toEqual(pngSignature);
         expect(drawn.sent).toEqual({
           caption: request.caption,

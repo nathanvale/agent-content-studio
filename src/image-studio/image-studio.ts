@@ -123,6 +123,12 @@ export class PictureProgramStudio implements ImageStudioPort {
     );
   }
 
+  hasRunFolder(run: RunKey): Promise<boolean> {
+    return Promise.resolve(
+      checkRunFolder(join(this.picturesFolder, run.text)) !== "missing",
+    );
+  }
+
   busy(): Promise<ImageStudioHeld> {
     const commandCheck = this.locks.checkCommand(this.picturesFolder);
     if (commandCheck.status === "held")

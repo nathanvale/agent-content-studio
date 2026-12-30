@@ -15,7 +15,7 @@ import type {
 } from "./artifact-final.ts";
 import { artifactKeyArgument } from "./artifact-plan.ts";
 import { memeImageFinal } from "./meme-final.ts";
-import { endPartialPromote } from "./partial-ending.ts";
+import { endPromoteChange } from "./end-change.ts";
 import {
   promoteConstraints,
   promoteEndingFlag,
@@ -23,7 +23,7 @@ import {
 } from "./meme-flags.ts";
 import { artifactRemoveRefusal } from "./meme-remove-text.ts";
 import {
-  partialEndingStation,
+  endChangeStation,
   memeImageFinalStation,
   promoteNotImageStation,
   promotePlanRefusedStation,
@@ -286,7 +286,7 @@ export function artifactPromote(
         identity,
         "The Artifact is final and the Keep Port holds its copy.",
       ),
-      partialEndingStation(identity),
+      endChangeStation(identity),
       artifactUnknownStation(identity),
       notPreviewStation(identity),
       memeImageFinalStation(identity),
@@ -342,7 +342,7 @@ export function artifactPromote(
           { message, data: null, effects: unchangedEffects },
         );
       if (input["--give-up"] === true) {
-        const ended = await endPartialPromote(
+        const ended = await endPromoteChange(
           {
             state,
             capability: context.state,

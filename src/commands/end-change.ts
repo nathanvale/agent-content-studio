@@ -10,6 +10,7 @@ import { studioForRuns } from "./meme-remove-checks.ts";
 import { artifactRemoveRefusal, runRemoveRefusal } from "./meme-remove-text.ts";
 import { coordinationCause, stepResult } from "./preflight.ts";
 import type { CauseRefused } from "./preflight.ts";
+import { spendingAnswerWithFolder } from "./spending-look.ts";
 import type { Wiring } from "./wiring.ts";
 
 type OldChange<Effect extends string> = {
@@ -81,12 +82,15 @@ async function costSentence(
   | CauseRefused<"DOMAIN_STEP_FAILED">
 > {
   if (record.spending === undefined) return { ok: true, text: "" };
-  const looked = await stepResult(() => studio.look(record.run));
-  if (!looked.ok) return looked;
+  const { run } = record;
+  const answer = await stepResult(async () =>
+    spendingAnswerWithFolder(studio, run, await studio.look(run)),
+  );
+  if (!answer.ok) return answer;
   return {
     ok: true,
     text:
-      looked.value.kind === "not-sent"
+      answer.value?.kind === "not-sent"
         ? ""
         : " A picture may still have been paid for, and any cost still counts against the monthly cap. Once the meme is removed, that picture cannot be fetched.",
   };
@@ -139,7 +143,7 @@ async function runToGiveUp(
   }
 }
 
-export async function endPartialMake<Effect extends string>(
+export async function endMakeChange<Effect extends string>(
   change: OldChange<Effect>,
   wiring: Wiring,
   catalogue: Catalogue,
@@ -157,14 +161,14 @@ export async function endPartialMake<Effect extends string>(
   if (!studio.ok) return studio;
   const cost = await costSentence(studio.port, record);
   if (!cost.ok) return cost;
-  const remove = `To remove it, run meme remove plan ${run}.`;
+  const remove = `To remove the whole meme, run meme remove plan ${run}. To remove only this try, add --only-this-try.`;
   return closeOldChange(change, ArtifactKey.forRun(record.run), {
-    gaveUp: `Gave up on ${run}. Nothing was sent, drawn or deleted.${cost.text} ${remove}`,
+    gaveUp: `Gave up on ${run}. This command sent, drew and deleted nothing.${cost.text} ${remove}`,
     none: `Run ${run} has no unfinished meme make, so nothing changed. ${remove}`,
   });
 }
 
-export async function endPartialPromote<Effect extends string>(
+export async function endPromoteChange<Effect extends string>(
   change: OldChange<Effect>,
   catalogue: Catalogue,
   rawArtifact: string,
@@ -181,9 +185,9 @@ export async function endPartialPromote<Effect extends string>(
     } as const;
   const removal = await artifactRemoveRefusal(catalogue, artifact);
   if (removal !== null) return removal;
-  const remove = `To remove the meme, run meme remove plan ${key.slice("art-".length)}.`;
+  const remove = `To remove the whole meme, run meme remove plan ${key.slice("art-".length)}. To remove only this try, add --only-this-try.`;
   return closeOldChange(change, artifact.key, {
-    gaveUp: `Gave up on approving ${key}. Nothing was uploaded, approved or deleted. Part of its copy may already be in Drive. ${remove}`,
+    gaveUp: `Gave up on approving ${key}. This command uploaded, approved and deleted nothing. Part of its copy may already be in Drive, or still arrive if the upload program is running. ${remove}`,
     none: `${key} has no unfinished artifact promote, so nothing changed. ${remove}`,
   });
 }
