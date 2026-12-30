@@ -62,10 +62,18 @@ how an Artifact was composed; its Artifact kind says what it is. See also
 Artifact, Archetype, Plain Archetype and Keep copy.
 _Avoid_: media type, file type (for an artifact kind)
 
+**Check brief**:
+What Content Studio gives a fresh agent so it can compare an infographic's
+Preview with its Outline, or with its Source when it has no Outline. The check
+warns and never blocks. A Joke brief comes before Concepts are written; a Check
+brief comes after a picture is made. See also Joke brief, Outline and Preview.
+_Avoid_: review, test (for a check brief)
+
 **Concept**:
 One written idea for a meme, before any picture is made: its captions, what the
 picture shows, the Pack items it uses and why it is funny. The person's agent
-writes Concepts and the person picks one. See also Lens.
+writes Concepts and the person picks one. An infographic has an Outline instead.
+See also Lens and Outline.
 _Avoid_: draft, prompt (for a concept)
 
 **Content Studio**:
@@ -115,6 +123,12 @@ request. It is a Preview until the person approves it. See also Artifact,
 Preview, Provenance and Studio.
 _Avoid_: upload, import (for a handed-in picture)
 
+**In doubt**:
+The state of a Run whose request may have reached the Studio, when nobody can
+tell what came of it. The request is never sent again, and any cost still
+counts. A Run that failed is not in doubt. See also Run and Studio.
+_Avoid_: unknown, lost (for a Run in doubt)
+
 **Job**:
 One generation that a Studio queues, from queued to running to completed or
 failed. A Job can outlive the command that started it: after a crash, the Job
@@ -125,8 +139,8 @@ _Avoid_: task, operation (for a job)
 **Joke brief**:
 What Content Studio gives the person's agent before it writes Concepts: the Lens
 rules with their examples, the Pack items it may use, the Warmth rule and the
-shape of a Concept. It holds no Concept of its own. See also Concept, Lens and
-Warmth rule.
+shape of a Concept. It holds no Concept of its own. See also Check brief,
+Concept, Lens and Warmth rule.
 _Avoid_: prompt, template (for a joke brief)
 
 **Keep**:
@@ -158,6 +172,12 @@ rename it, because the Keep Port finds it by the ID that Setting holds. Keep
 copies are part of a Keep folder. See also Keep, Keep copy, Archetype and Setup.
 _Avoid_: vault (for the keep folder)
 
+**Key message**:
+The one sentence an infographic must get across. It also names that infographic
+wherever it is listed. It is part of an Outline when there is one. See also
+Outline.
+_Avoid_: title, headline (for a key message)
+
 **Keyed list**:
 A list Setting whose items each carry a Merge key, so a higher Layer or an
 Overlay can override one item, or remove it with a Remove marker, without
@@ -176,7 +196,7 @@ _Avoid_: scope, level, tier (for a layer)
 A kind of Pack that teaches one way of being funny: a book, its author, one
 grounding line and written rules, such as dry wit or puns. A Lens is either a
 delivery (how the joke is said) or a trick (the wordplay), and a meme has one
-delivery and at most one trick. See also Concept.
+delivery and at most one trick. See also Concept and Joke brief.
 _Avoid_: tone, persona, studio archetype (for a lens)
 
 **Merge key**:
@@ -190,7 +210,7 @@ _Avoid_: id, slug (for a merge key)
 **Notebook**:
 A collection of Sources in one Account that the NotebookLM Studio generates
 Artifacts from. A Notebook is known only within its Account; image Studios have
-no Notebook.
+no Notebook. See also Source and Account.
 _Avoid_: project, workspace (for a notebook)
 
 **Off-limits list**:
@@ -198,6 +218,13 @@ The subjects a person never wants joked about, kept in private user state. A Pac
 may add to it and never remove from it. A match is a warning, never a refusal,
 and no message shows what is on the list. See also Warmth rule.
 _Avoid_: deny list, blocklist
+
+**Outline**:
+The key message, one to three takeaways and the layout for one infographic,
+written before it is drawn. A takeaway is one short point with a picture to
+match. The person's agent writes the Outline from the Source. Not a Concept,
+which is an idea for a meme. See also Concept, Key message and Source.
+_Avoid_: plan, prompt (for an outline)
 
 **Overlay**:
 A kind of Pack built on one base Pack: it inherits the base's Settings and may
@@ -236,14 +263,16 @@ _Avoid_: dry run, simulation (for a plan)
 **Port**:
 One purposeful conversation between this tool and an outside system, named by
 what it is for. The Ports are Studio, Sign-in, Credentials, Publish and Keep;
-the Feed is not a Port. Each Port has one or more Adapters. See also Adapter.
+the Feed is not a Port. The Studio Port is a family of three, one each for
+audio, images and infographics. Each Port has one or more Adapters. See also
+Adapter and Studio.
 _Avoid_: integration, interface (for a port)
 
 **Preview**:
 An Artifact at the preview stage: one made under a Profile marked draft to check
-it cheaply, or any picture an image Studio makes or the person hands in, until
-the person approves it.
-A Preview never reaches a Feed; Promote moves it to final.
+it cheaply, or any infographic, any picture an image Studio makes or any the
+person hands in, until the person approves it. A Preview never reaches a Feed;
+Promote moves it to final. See also Check brief and Promote.
 _Avoid_: draft artifact (for a preview); test episode (write "Episode in a test
 Feed")
 
@@ -255,20 +284,21 @@ marked draft makes Previews. See also Profile (NotebookLM).
 _Avoid_: preset (a run override, for a profile), mode, template (for a profile)
 
 **Promote**:
-Move a Preview to the final stage. An image Preview becomes final exactly as it
-is, even one made under a draft Profile, because a new one would differ. Any
-other Preview is generated again from its Provenance, with the Layers resolved
-again without the draft Profile, so every value that Profile overrode returns.
-See also Preview and Remake.
+Move a Preview to the final stage. An image or infographic Preview becomes final
+exactly as it is, even one made under a draft Profile, because a new one would
+differ. Any other Preview is generated again from its Provenance, with the
+Layers resolved again without the draft Profile, so every value that Profile
+overrode returns. See also Preview and Remake.
 _Avoid_: publish (for promoting a preview), finalise (for promote)
 
 **Provenance**:
 The record of what made an Artifact: its Sources, or for an image Studio its
-prompt and reference images with their Reference roles; its Archetypes; its Pack
-references; its Run Settings; and its Studio. Remake generates again from it,
-and so does Promote, except for an image. A remake is close, not exact: a Studio
-can change after the Artifact was made. Remake uses the Keep Port's copy of the
-Artifact's inputs. See also Artifact, Keep, Pack reference and Remake.
+prompt and reference images with their Reference roles; an infographic's Outline
+if it has one; its Archetypes; its Pack references; its Run Settings; and its
+Studio. Remake generates again from it, and so does Promote, except for an image
+or infographic. A remake is close, not exact: a Studio can change after the
+Artifact was made. Remake uses the Keep Port's copy of the Artifact's inputs.
+See also Artifact, Keep, Pack reference and Remake.
 _Avoid_: lockfile, metadata (for provenance)
 
 **Publish**:
@@ -310,11 +340,11 @@ Remake and Withdraw.
 _Avoid_: republish, update, re-upload (for replace)
 
 **Run**:
-One piece of work the person asks for, named by a Run key, that makes at most one
-Artifact. Giving the same Run key again resumes the Run. A Plan may give the key,
-but the Run starts only when a make command records it. For a meme, one try is
-one Run, and another try is a new Run. Its flags and its Profile form the Run
-Layer.
+One piece of work the person asks for, named by a Run key, that makes at most
+one Artifact. Giving the same Run key again resumes the Run. A Plan may give the
+key, but the Run starts only when a make command records it. For a meme, one try
+is one Run, and another try is a new Run. Its flags and its Profile form the Run
+Layer. See also In doubt.
 _Avoid_: session, execution (for a run)
 
 **Series**:
@@ -345,17 +375,19 @@ and Google client.
 _Avoid_: auth, authentication, login (the act, for sign-in)
 
 **Source**:
-One item added to a Notebook for the NotebookLM Studio, such as a spec, notes or
-a web page, known by its ID within that Notebook.
+The text an Artifact is made from, such as a spec, notes or a web page. The
+NotebookLM Studio holds it as an item in a Notebook, known by its ID within that
+Notebook. Another Studio may never receive it, as when an infographic is drawn
+from its Outline. See also Notebook and Outline.
 _Avoid_: document, file, input (for a source)
 
 **Studio**:
-A service that makes Artifacts from a request, behind the Studio Port:
-NotebookLM from a Notebook's Sources, image Studios from a prompt and reference
-images. Each Studio declares what it can do, such as which Reference roles or a
-transparent background it supports, and refuses a Setting it cannot honour as
-unsupported. Not Content Studio, which is this tool. See also Content Studio and
-Reference role.
+A service that makes Artifacts from a request, behind a Studio Port: NotebookLM
+from a Notebook's Sources, image Studios from a prompt and reference images. An
+infographic can come from either. Each Studio declares what it can do, such as
+which Reference roles or a transparent background it supports, and refuses a
+Setting it cannot honour as unsupported. Not Content Studio, which is this tool.
+See also Content Studio and Reference role.
 _Avoid_: provider, backend, engine (for a studio)
 
 **Warmth rule**:
