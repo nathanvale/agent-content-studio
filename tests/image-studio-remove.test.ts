@@ -1,8 +1,16 @@
 import { expect, test } from "bun:test";
-import { chmodSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import {
+  chmodSync,
+  existsSync,
+  readdirSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { join } from "node:path";
 import { RunKey } from "../src/artifact/rules.ts";
 import { PictureProgramStudio } from "../src/image-studio/image-studio.ts";
+import { removeRunFolder } from "../src/image-studio/run-remove.ts";
+import { studioLock } from "../src/image-studio/studio-lock.ts";
 import { FakeCredentials } from "./support/fakes/credentials.ts";
 import { testFolder } from "./support/test-folder.ts";
 
@@ -30,5 +38,37 @@ test("clearing a Run also clears its part-written pointers, and keeps another Ru
   expect(
     readdirSync(picturesFolder).filter((name) => name.includes(".tmp-")),
   ).toEqual([".next.json.tmp-other"]);
+  rmSync(picturesFolder, { recursive: true, force: true });
+});
+
+test("the drawing program cannot start while a Run is being cleared", () => {
+  const picturesFolder = testFolder("image-studio-remove-lock-");
+  chmodSync(picturesFolder, 0o700);
+  const run = RunKey.parse("moon");
+  if (!run.ok) throw new Error(run.cause);
+  const pointer = join(picturesFolder, ".next.json.tmp-own");
+  writeFileSync(pointer, '{"run":"moon"}', { mode: 0o600 });
+  const steps: string[] = [];
+  const answer = removeRunFolder(picturesFolder, run.value, {
+    ...studioLock,
+    takeProgram: (folder) => {
+      const taken = studioLock.takeProgram(folder);
+      if (taken.status !== "taken") return taken;
+      steps.push("taken");
+      return {
+        ...taken,
+        lock: {
+          ...taken.lock,
+          release: () => {
+            steps.push(existsSync(pointer) ? "too early" : "released");
+            taken.lock.release();
+          },
+        },
+      };
+    },
+  });
+  expect(answer.kind).toBe("cleared");
+  expect(steps).toEqual(["taken", "released"]);
+  expect(studioLock.checkProgram(picturesFolder).status).toBe("free");
   rmSync(picturesFolder, { recursive: true, force: true });
 });

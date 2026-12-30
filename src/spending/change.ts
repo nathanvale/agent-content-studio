@@ -169,7 +169,9 @@ export function changeRunWithSpendingLock<R extends SpendingRunRecord>(input: {
       const latest = catalogue.run(run);
       if (latest.kind !== "found")
         return unreadableSpending(
-          `Run record catalogue/runs/${run.text}.json could not be read under the spending lock.`,
+          latest.kind === "unreadable"
+            ? latest.reason
+            : `Run record catalogue/runs/${run.text}.json is missing.`,
         );
       try {
         await catalogue.writeRun(input.change(latest.value));

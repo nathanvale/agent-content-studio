@@ -161,7 +161,7 @@ function notFinishedMessage(
 ): string {
   if (ending.kind === "stopped") return formatRemoveMessage(ending.report);
   const reason = ending.kind === "threw" ? `: ${ending.reason}` : "";
-  return `Removal of ${plan.target.text} is not finished${reason}.${stateNote(reason)} Finish with: ${plan.yesCommand.join(" ")}.`;
+  return `Removal of ${plan.target.text} is not finished${reason}.${stateNote(reason)} Finish with: ${plan.yesCommand.join(" ")}`;
 }
 
 export function memeRemove(

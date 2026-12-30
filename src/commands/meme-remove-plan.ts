@@ -36,7 +36,10 @@ function tryPlanView(entry: RemoveTryPlan) {
       userState: [],
       artifactRecord: null,
       runRecord: entry.runPath,
-      leftBehind: [entry.runPath],
+      leftBehind: [
+        entry.runPath,
+        ...(entry.handedInPath === null ? [] : [entry.handedInPath]),
+      ],
     };
   }
   const studioPlace =

@@ -391,6 +391,7 @@ export async function inspectRemoveRuns(
     target,
     onlyThisTry ? [target] : allMemeRuns,
     onlyThisTry,
+    wiring.privateFolder,
   );
   if (!scope.ok) return scope;
   const { activeMark } = scope;

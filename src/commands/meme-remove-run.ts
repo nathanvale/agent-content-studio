@@ -189,6 +189,7 @@ async function writeAnchorMark(
     target: fresh.target,
     onlyThisTry: fresh.onlyThisTry,
     unfinishedCopies: fresh.unfinishedCopies,
+    privateFolder: wiring.privateFolder,
   };
   return recordRemoveStep(transaction, {
     effect: "remove.2-mark",

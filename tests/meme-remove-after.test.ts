@@ -220,6 +220,8 @@ describe("meme remove promises 12 to 14, 16, 17", () => {
       const again = await studio.run(rp.yes);
       expect(again.causeCode, again.message).toBe("SUCCESS_UNCHANGED");
       expect(again.message).toContain(expectedPath);
+      const replanned = await planRemove(studio, p.run);
+      expect(JSON.stringify(replanned.res.data)).toContain(expectedPath);
 
       const rawRun: unknown = JSON.parse(
         readFileSync(

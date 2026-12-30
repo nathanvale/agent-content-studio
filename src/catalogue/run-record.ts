@@ -22,6 +22,7 @@ export type MemeRemovePlan = {
   readonly target: RunKey;
   readonly onlyThisTry: boolean;
   readonly unfinishedCopies: readonly UnfinishedCopy[];
+  readonly privateFolder: string | null;
 };
 
 export type ActiveRunRecord = {
@@ -59,6 +60,7 @@ const removeMarkFields = [
   "target",
   "onlyThisTry",
   "unfinishedCopies",
+  "privateFolder",
 ];
 
 function parseRunKeys(raw: unknown): readonly RunKey[] | undefined {
@@ -112,7 +114,9 @@ function parseRemoveMark(raw: unknown): MemeRemovePlan | undefined {
   const unfinishedCopies = parseUnfinishedCopies(
     fieldOf(raw, "unfinishedCopies"),
   );
+  const privateFolder = fieldOf(raw, "privateFolder");
   return yes === undefined ||
+    (privateFolder !== null && typeof privateFolder !== "string") ||
     runs === undefined ||
     runs.length === 0 ||
     unfinishedCopies === undefined ||
@@ -120,7 +124,14 @@ function parseRemoveMark(raw: unknown): MemeRemovePlan | undefined {
     typeof onlyThisTry !== "boolean" ||
     !scopeFits(runs, target.value, onlyThisTry)
     ? undefined
-    : { yes, runs, target: target.value, onlyThisTry, unfinishedCopies };
+    : {
+        yes,
+        runs,
+        target: target.value,
+        onlyThisTry,
+        unfinishedCopies,
+        privateFolder,
+      };
 }
 
 function parseLeftRun(raw: unknown): LeftRunRecord | undefined {
@@ -203,6 +214,7 @@ export function runJson(record: RunRecord): unknown {
             runs: record.removeMark.runs.map((entry) => entry.text),
             target: record.removeMark.target.text,
             onlyThisTry: record.removeMark.onlyThisTry,
+            privateFolder: record.removeMark.privateFolder,
             unfinishedCopies: record.removeMark.unfinishedCopies.map(
               ({ run, contentHash }) => ({ run: run.text, contentHash }),
             ),

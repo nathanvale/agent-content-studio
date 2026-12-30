@@ -203,7 +203,7 @@ export function removeRunFolder(
     };
   }
   try {
-    const progLock = locks.checkProgram(picturesFolder);
+    const progLock = locks.takeProgram(picturesFolder);
     if (progLock.status === "held")
       return {
         kind: "busy",
@@ -221,9 +221,13 @@ export function removeRunFolder(
         repair: problem.repair,
       };
     }
-    const pointers = clearPointerFiles(picturesFolder, run);
-    if (!pointers.ok) return refusedBy(pointers);
-    return emptyRunFolder(join(picturesFolder, run.text), pointers.changed);
+    try {
+      const pointers = clearPointerFiles(picturesFolder, run);
+      if (!pointers.ok) return refusedBy(pointers);
+      return emptyRunFolder(join(picturesFolder, run.text), pointers.changed);
+    } finally {
+      progLock.lock.release();
+    }
   } finally {
     cmdLock.lock.release();
   }

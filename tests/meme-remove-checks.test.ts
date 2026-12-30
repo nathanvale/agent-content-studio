@@ -37,6 +37,7 @@ function recordWith(runs: readonly string[], onlyThisTry: boolean) {
       target: run,
       onlyThisTry,
       unfinishedCopies: [{ run, contentHash: "c".repeat(64) }],
+      privateFolder: null,
     },
   });
 }
@@ -109,6 +110,7 @@ describe("a removal checks before it goes on", () => {
         target: runKey(run),
         onlyThisTry: false,
         unfinishedCopies: [],
+        privateFolder: null,
       },
     });
     const before = snapshotTree(catalogue.root);
@@ -129,6 +131,36 @@ describe("a removal checks before it goes on", () => {
     const refused = await studio.run(planned.yes);
     expect(refused.causeCode, refused.message).toBe("DOMAIN_YES_MISMATCH");
     expect(snapshotTree(privateFolder)).toEqual(before);
+    rmSync(studio.home, { recursive: true, force: true });
+    rmSync(privateFolder, { recursive: true, force: true });
+  });
+
+  test("a removal that began with one private folder will not finish with another", async () => {
+    const privateFolder = testFolder("remove-folder-change-");
+    const studio = skeleton({ privateFolder });
+    const { run } = await makeApprovedMeme(studio);
+    const catalogue = new Catalogue(join(studio.stateRoot, "catalogue"));
+    const planned = await planRemove(studio, run);
+    const found = catalogue.run(runKey(run));
+    if (found.kind !== "found" || found.value.kind !== "active")
+      throw new Error("The Run record is not active.");
+    await catalogue.writeRun({
+      ...found.value,
+      removeMark: {
+        yes: planned.fingerprint,
+        runs: [runKey(run)],
+        target: runKey(run),
+        onlyThisTry: false,
+        unfinishedCopies: [],
+        privateFolder: "/made-up/earlier",
+      },
+    });
+    const before = snapshotTree(catalogue.root);
+    const refused = await studio.run(planned.yes);
+    expect(refused.causeCode, refused.message).toBe("DOMAIN_RUN_USED");
+    expect(refused.message).toContain("/made-up/earlier");
+    expect(refused.message.endsWith(planned.fingerprint)).toBe(true);
+    expect(snapshotTree(catalogue.root)).toEqual(before);
     rmSync(studio.home, { recursive: true, force: true });
     rmSync(privateFolder, { recursive: true, force: true });
   });

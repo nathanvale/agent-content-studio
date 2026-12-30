@@ -44,6 +44,7 @@ export function runsForRemove(
   target: RunKey,
   requestedRuns: readonly RunKey[],
   onlyThisTry: boolean,
+  privateFolder: string | null,
 ):
   | {
       readonly ok: true;
@@ -57,7 +58,13 @@ export function runsForRemove(
   const activeMark =
     covering.find((mark) => mark.onlyThisTry === onlyThisTry) ?? null;
   if (activeMark !== null)
-    return { ok: true, runs: activeMark.runs, activeMark };
+    return (
+      folderChangeRefusal(activeMark, privateFolder) ?? {
+        ok: true,
+        runs: activeMark.runs,
+        activeMark,
+      }
+    );
   const [other] = onlyThisTry ? covering : marks;
   return other === undefined
     ? { ok: true, runs: requestedRuns, activeMark: null }
@@ -66,6 +73,22 @@ export function runsForRemove(
         causeCode: "DOMAIN_RUN_USED",
         message: `A removal is already in progress for ${other.target.text}. Finish it first with: ${formatRemoveCommand(other)}`,
       };
+}
+
+function folderChangeRefusal(
+  mark: MemeRemovePlan,
+  privateFolder: string | null,
+): CauseRefused<"DOMAIN_RUN_USED"> | null {
+  if (mark.privateFolder === privateFolder) return null;
+  const before =
+    mark.privateFolder === null
+      ? "no private folder set"
+      : `the private folder ${mark.privateFolder}`;
+  return {
+    ok: false,
+    causeCode: "DOMAIN_RUN_USED",
+    message: `The removal of ${mark.target.text} began with ${before}, and that Setting has changed, so its Reactions could be missed. Set it back, then finish with: ${formatRemoveCommand(mark)}`,
+  };
 }
 
 export function leftRunsText(

@@ -155,7 +155,7 @@ export function memeRemoveRefusal(
   });
   for (const record of records)
     if (record.kind === "active" && record.removeMark?.onlyThisTry === false)
-      return `Meme ${meme.text} is being removed. Finish it with: ${formatRemoveCommand(record.removeMark)}.`;
+      return `Meme ${meme.text} is being removed. Finish it with: ${formatRemoveCommand(record.removeMark)}`;
   return records.length > 0 && records.every((record) => record.kind === "left")
     ? `Meme ${meme.text} was removed, so no new try can be made from it.`
     : null;
@@ -226,7 +226,7 @@ export function formatRemoveMessage(report: RemoveReport): string {
       report.failedPlace.path === undefined
         ? `${report.failedPlace.place} for ${report.failedPlace.run}`
         : `${report.failedPlace.place} (${report.failedPlace.path}) for ${report.failedPlace.run}`;
-    return `Removal stopped at ${where}: ${report.failedPlace.cause}. ${report.failedPlace.repair} ${removedPart} ${leftPart}${warningPart} ${cannotReachPart} Finish with: ${report.yesCommand.join(" ")}.`;
+    return `Removal stopped at ${where}: ${report.failedPlace.cause}. ${report.failedPlace.repair} ${removedPart} ${leftPart}${warningPart} ${cannotReachPart} Finish with: ${report.yesCommand.join(" ")}`;
   }
   return `${removedPart} ${leftPart}${warningPart} ${cannotReachPart}`;
 }
