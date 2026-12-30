@@ -65,6 +65,18 @@ function invokeJson(entry: string, home: string, ...argv: readonly string[]) {
   };
 }
 
+function briefWithPlaceholderHome(brief: unknown, home: string): unknown {
+  expect(textIn(fieldIn(brief, "reactions"), "path")).toBe(
+    join(home, "state", "agent-content-studio", "settings.json"),
+  );
+  return JSON.parse(
+    JSON.stringify(brief).replaceAll(
+      JSON.stringify(home).slice(1, -1),
+      "/test-home",
+    ),
+  );
+}
+
 describe("subprocess journey through src/cli.ts and dist/agent-content-studio.mjs", () => {
   const expectedPrompt = [
     "A crab watches a slice of toast on a towel under an umbrella.",
@@ -169,7 +181,7 @@ describe("subprocess journey through src/cli.ts and dist/agent-content-studio.mj
     expect(promotePlan.causeCode).toBe("SUCCESS_UNCHANGED");
 
     return {
-      brief: brief.data,
+      brief: briefWithPlaceholderHome(brief.data, home),
       normalizedPlan: {
         caption: fieldIn(planned.data, "caption"),
         scene: fieldIn(planned.data, "scene"),
@@ -260,7 +272,7 @@ describe("subprocess journey through src/cli.ts and dist/agent-content-studio.mj
       );
       expect(promotePlan.causeCode).toBe("SUCCESS_UNCHANGED");
       return {
-        brief: brief.data,
+        brief: briefWithPlaceholderHome(brief.data, home),
         finishedPrompt: textIn(planned.data, "finishedPrompt"),
         joke: fieldIn(planned.data, "joke"),
         why: fieldIn(planned.data, "why"),

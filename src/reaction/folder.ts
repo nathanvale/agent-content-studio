@@ -11,16 +11,11 @@ import { writeRootedFile } from "agent-cli-kernel/rooted-file";
 import { ArtifactKey } from "../artifact/rules.ts";
 import { readBytes } from "../shared/read-bytes.ts";
 import { parseStrictJson } from "../shared/strict-text.ts";
+import { codeOf, reactionsFolder } from "./folder-check.ts";
 import { parseReaction, reactionToJson } from "./rules.ts";
 import type { Reaction, ReactionIssue, ReactionSlot } from "./rules.ts";
 
 const reactionByteLimit = 64 * 1024;
-const reactionsSubfolder = "reactions";
-
-function codeOf(error: unknown): string | undefined {
-  const code: unknown = Reflect.get(Object(error), "code");
-  return typeof code === "string" ? code : undefined;
-}
 
 function reactionFileName(artifact: ArtifactKey, slot: ReactionSlot): string {
   return `${artifact.text}.${slot}.json`;
@@ -63,9 +58,9 @@ type FolderReady = {
 function checkReactionsSubfolder(
   privateFolder: string,
   realPrivateFolder: string,
-): ReactionFolderRefused | FolderReady {
-  const reactionsPath = join(realPrivateFolder, reactionsSubfolder);
-  const displayReactionsPath = join(privateFolder, reactionsSubfolder);
+): NamedFolderRefused | FolderReady {
+  const reactionsPath = join(realPrivateFolder, reactionsFolder);
+  const displayReactionsPath = join(privateFolder, reactionsFolder);
   let reactionsStat;
   try {
     reactionsStat = lstatSync(reactionsPath);
@@ -114,10 +109,22 @@ function checkReactionsSubfolder(
   }
 }
 
+type NamedFolderRefused = Exclude<
+  ReactionFolderRefused,
+  { readonly status: "no-private-folder" }
+>;
+
 function checkPrivateFolder(
   privateFolder: string | null,
 ): ReactionFolderRefused | FolderReady {
-  if (privateFolder === null) return { status: "no-private-folder" };
+  return privateFolder === null
+    ? { status: "no-private-folder" }
+    : checkNamedFolder(privateFolder);
+}
+
+function checkNamedFolder(
+  privateFolder: string,
+): NamedFolderRefused | FolderReady {
   let rootStat;
   try {
     rootStat = statSync(privateFolder);
@@ -149,17 +156,14 @@ function checkPrivateFolder(
   }
 }
 
-export function checkReactionFolder(
-  privateFolder: string | null,
-): ReactionFolderRefused | { readonly status: "ready" } {
-  const folder = checkPrivateFolder(privateFolder);
-  return folder.status === "ready" ? { status: "ready" } : folder;
-}
-
 type SingleReactionRead =
   | ReactionFolderRefused
-  | { readonly status: "missing" }
-  | { readonly status: "found"; readonly reaction: Reaction };
+  | { readonly status: "missing"; readonly realPrivateFolder: string }
+  | {
+      readonly status: "found";
+      readonly reaction: Reaction;
+      readonly realPrivateFolder: string;
+    };
 
 export function readReactionSlot(input: {
   readonly privateFolder: string | null;
@@ -169,17 +173,18 @@ export function readReactionSlot(input: {
 }): SingleReactionRead {
   const folder = checkPrivateFolder(input.privateFolder);
   if (folder.status !== "ready") return folder;
-  if (!folder.reactionsExist) return { status: "missing" };
+  if (!folder.reactionsExist)
+    return { status: "missing", realPrivateFolder: folder.realPrivateFolder };
   const fileName = reactionFileName(input.artifact, input.slot);
-  const displayPath = join(folder.privateFolder, reactionsSubfolder, fileName);
+  const displayPath = join(folder.privateFolder, reactionsFolder, fileName);
   const read = readBytes(
     folder.privateFolder,
-    join(reactionsSubfolder, fileName),
+    join(reactionsFolder, fileName),
     reactionByteLimit,
   );
   switch (read.kind) {
     case "missing":
-      return { status: "missing" };
+      return { status: "missing", realPrivateFolder: folder.realPrivateFolder };
     case "locked":
     case "unopened":
       return {
@@ -220,7 +225,11 @@ export function readReactionSlot(input: {
           path: displayPath,
           reason: "Reaction file picture SHA-256 does not match",
         };
-      return { status: "found", reaction: parsed.value };
+      return {
+        status: "found",
+        reaction: parsed.value,
+        realPrivateFolder: folder.realPrivateFolder,
+      };
     }
     default: {
       const unhandled: never = read;
@@ -235,7 +244,7 @@ type DamagedArtifactFact = {
 };
 
 type ReactionsRead =
-  | ReactionFolderRefused
+  | NamedFolderRefused
   | {
       readonly status: "read";
       readonly reactions: readonly Reaction[];
@@ -262,7 +271,7 @@ function readOneReactionEntry(
   imageSha256ByArtifact: ReadonlyMap<string, string>,
   damagedArtifacts: ReadonlyMap<string, DamagedArtifactFact>,
 ): EntryOutcome {
-  const displayPath = join(privateFolder, reactionsSubfolder, entry);
+  const displayPath = join(privateFolder, reactionsFolder, entry);
   const parsedName = parseReactionFileName(entry);
   if (parsedName === undefined)
     return {
@@ -280,7 +289,7 @@ function readOneReactionEntry(
   });
   const read = readBytes(
     privateFolder,
-    join(reactionsSubfolder, entry),
+    join(reactionsFolder, entry),
     reactionByteLimit,
   );
   if (read.kind === "missing") return { kind: "skip" };
@@ -311,11 +320,11 @@ function readOneReactionEntry(
 }
 
 export function readReactions(
-  privateFolder: string | null,
+  privateFolder: string,
   imageSha256ByArtifact: ReadonlyMap<string, string>,
   damagedArtifacts: ReadonlyMap<string, DamagedArtifactFact> = new Map(),
 ): ReactionsRead {
-  const folder = checkPrivateFolder(privateFolder);
+  const folder = checkNamedFolder(privateFolder);
   if (folder.status !== "ready") return folder;
   if (!folder.reactionsExist)
     return {
@@ -383,7 +392,7 @@ type ReactionWriteResult =
 function ensureReactionsFolder(
   folder: FolderReady,
 ): { readonly ok: true } | { readonly ok: false; readonly reason: string } {
-  const reactionsPath = join(folder.realPrivateFolder, reactionsSubfolder);
+  const reactionsPath = join(folder.realPrivateFolder, reactionsFolder);
   if (!folder.reactionsExist) {
     try {
       mkdirSync(reactionsPath, { mode: 0o700 });
@@ -421,7 +430,7 @@ export function writeReaction(
     return {
       ok: false,
       kind: "refused",
-      reason: "this release has no private folder yet",
+      reason: "no private folder is set",
     };
   if (folder.status === "folder-missing")
     return {
@@ -435,6 +444,12 @@ export function writeReaction(
       kind: "refused",
       reason: `${folder.path} is not readable (${folder.reason})`,
     };
+  if (folder.realPrivateFolder !== folder.privateFolder)
+    return {
+      ok: false,
+      kind: "refused",
+      reason: `private folder ${folder.privateFolder} now leads to ${folder.realPrivateFolder}`,
+    };
   const ready = ensureReactionsFolder(folder);
   if (!ready.ok) return { ok: false, kind: "refused", reason: ready.reason };
 
@@ -446,7 +461,7 @@ export function writeReaction(
   );
   const written = writeRootedFile(
     folder.privateFolder,
-    join(reactionsSubfolder, fileName),
+    join(reactionsFolder, fileName),
     bytes,
     { mode: 0o600 },
   );

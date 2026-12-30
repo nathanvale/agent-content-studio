@@ -1,10 +1,12 @@
+import { join } from "node:path";
 import { command, emptyInput, unchangedEffects } from "agent-cli-kernel";
 import type { commonCauses } from "agent-cli-kernel";
 import { ArtifactKey } from "../artifact/rules.ts";
 import type { RunKey } from "../artifact/rules.ts";
 import type { MemeImageRecord } from "../catalogue/artifact-record.ts";
 import type { Catalogue } from "../catalogue/catalogue.ts";
-import { checkReactionFolder, readReactionSlot } from "../reaction/folder.ts";
+import { reactionFolderBlock } from "../reaction/folder-check.ts";
+import { readReactionSlot } from "../reaction/folder.ts";
 import type { ReactionFolderRefused } from "../reaction/folder.ts";
 import {
   parseReactionWords,
@@ -27,6 +29,10 @@ import {
   runUnknownStation,
 } from "./meme-stations.ts";
 import type { CauseRefused } from "./preflight.ts";
+import {
+  folderBlockRefusal,
+  privateFolderSettingRefusal,
+} from "./private-folder-settings.ts";
 import { stateUnreadableStation, unchangedStation } from "./stations.ts";
 import type { Wiring } from "./wiring.ts";
 
@@ -186,26 +192,26 @@ function parseReactionFlags(
 
 export function reactionFolderRefusal(
   problem: ReactionFolderRefused,
+  where: string,
 ): CauseRefused<"DOMAIN_REACTION_FOLDER"> {
   switch (problem.status) {
     case "no-private-folder":
       return {
         ok: false,
         causeCode: "DOMAIN_REACTION_FOLDER",
-        message:
-          "This release has no private folder yet, so nothing was recorded.",
+        message: `No private folder is set in ${where}, so nothing was recorded.`,
       };
     case "folder-missing":
       return {
         ok: false,
         causeCode: "DOMAIN_REACTION_FOLDER",
-        message: `The private folder ${problem.path} is missing, so nothing was recorded.`,
+        message: `The private folder ${problem.path} is missing, so nothing was recorded. Create that folder or update private-folder in ${where}, then run this command again.`,
       };
     case "not-readable":
       return {
         ok: false,
         causeCode: "DOMAIN_REACTION_FOLDER",
-        message: `${problem.path} is not readable (${problem.reason}), so nothing was recorded.`,
+        message: `${problem.path} is not readable (${problem.reason}), so nothing was recorded. Repair or move away what is at that path, then run this command again.`,
       };
     default: {
       const unhandled: never = problem;
@@ -325,6 +331,7 @@ type ReadyReactionPlan = {
   readonly current: ReactionValue | null;
   readonly next: ReactionValue;
   readonly fingerprint: string;
+  readonly privateFolder: string;
 };
 
 export type ReactionPlanCause =
@@ -342,12 +349,15 @@ export function resolveReactionPlan(
 ): ReadyReactionPlan | CauseRefused<ReactionPlanCause> {
   const flags = parseReactionFlags(input);
   if (!flags.ok) return flags;
-  const folder = checkReactionFolder(wiring.privateFolder);
-  if (folder.status !== "ready") return reactionFolderRefusal(folder);
+  const setting = wiring.privateFolder();
+  if (setting.status !== "set") return privateFolderSettingRefusal(setting);
+  const where = join(wiring.stateRoot, "settings.json");
+  const block = reactionFolderBlock(setting.path);
+  if (block !== null) return folderBlockRefusal(block, where);
   const meme = findReactionMeme(catalogue, input.run);
   if (!meme.ok) return meme;
   const currentRead = readReactionSlot({
-    privateFolder: wiring.privateFolder,
+    privateFolder: setting.path,
     artifact: meme.artifact.key,
     imageSha256: meme.artifact.imageSha256,
     slot: flags.value.slot,
@@ -357,12 +367,13 @@ export function resolveReactionPlan(
     currentRead.status === "folder-missing" ||
     currentRead.status === "not-readable"
   )
-    return reactionFolderRefusal(currentRead);
+    return reactionFolderRefusal(currentRead, where);
   const current =
     currentRead.status === "found"
       ? reactionValueOf(currentRead.reaction)
       : null;
   const fingerprint = reactionPlanSha256Of({
+    privateFolder: currentRead.realPrivateFolder,
     artifact: meme.artifact.key,
     imageSha256: meme.artifact.imageSha256,
     current,
@@ -376,6 +387,7 @@ export function resolveReactionPlan(
     current,
     next: flags.value.next,
     fingerprint,
+    privateFolder: currentRead.realPrivateFolder,
   };
 }
 
@@ -407,7 +419,8 @@ export function memeReactionPlan(wiring: Wiring, catalogue: Catalogue) {
           { commandIdentity: planIdentity, causeCode: prepared.causeCode },
           { message: prepared.message, data: null, effects: unchangedEffects },
         );
-      const { run, artifact, current, next, fingerprint } = prepared;
+      const { run, artifact, current, next, fingerprint, privateFolder } =
+        prepared;
       const yesCommand = yesCommandFor(run, next, fingerprint);
       return context.result(
         {
@@ -415,13 +428,14 @@ export function memeReactionPlan(wiring: Wiring, catalogue: Catalogue) {
           causeCode: "SUCCESS_UNCHANGED" satisfies keyof typeof commonCauses,
         },
         {
-          message: `Plan: record ${reactionSummaryOf(next)} for ${run.text}. Run the yesCommand to save it; nothing was recorded.`,
+          message: `Plan: record ${reactionSummaryOf(next)} for ${run.text} in the private folder ${privateFolder}. Run the yesCommand to save it; nothing was recorded.`,
           data: {
             run: run.text,
             artifact: artifact.key.text,
             imageSha256: artifact.imageSha256,
             current: reactionViewOf(current),
             next: reactionViewOf(next),
+            privateFolder,
             fingerprint,
             yesCommand,
           },

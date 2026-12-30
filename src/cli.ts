@@ -14,6 +14,7 @@ import {
   googleClientQuestion,
   keepProgram,
 } from "./commands/keep-wiring.ts";
+import { readPrivateFolderSetting } from "./commands/private-folder-settings.ts";
 import { programFind } from "./commands/program-find.ts";
 import { studioCli } from "./commands/studio-cli.ts";
 import { studioSignInChecksFor } from "./commands/studio-wiring.ts";
@@ -51,7 +52,7 @@ const ports = {
 
 const { contract, setup } = studioCli({
   stateRoot,
-  privateFolder: null,
+  privateFolder: () => readPrivateFolderSetting(stateRoot, checkout),
   workingFolder: process.cwd(),
   ports,
   clock: {

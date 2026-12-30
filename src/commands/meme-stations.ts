@@ -291,7 +291,7 @@ export function handedInImageStation<const I extends string>(identity: I) {
 
 export function reactionFolderStation<const I extends string>(identity: I) {
   const repair =
-    "Use a release with a readable private folder, or repair the named Reaction file, then run this command again.";
+    "Set private-folder in your user settings.json to an existing readable folder outside this repository, or repair the named folder or Reaction file, then run this command again.";
   return station(causes, {
     ...words(
       identity,

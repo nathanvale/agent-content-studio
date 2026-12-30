@@ -5,6 +5,7 @@ import type {
   ProgramRun,
   Question,
 } from "../doctor/rules.ts";
+import type { PrivateFolderSetting } from "../settings/private-folder.ts";
 import type { Ports } from "../shared/ports.ts";
 
 type Clock = {
@@ -25,7 +26,7 @@ type Mint = {
 
 export type Wiring = {
   readonly stateRoot: string;
-  readonly privateFolder: string | null;
+  readonly privateFolder: () => PrivateFolderSetting;
   readonly workingFolder: string;
   readonly ports: Ports;
   readonly clock: Clock;
