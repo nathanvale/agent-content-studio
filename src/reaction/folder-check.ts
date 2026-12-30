@@ -3,7 +3,6 @@ import {
   constants,
   lstatSync,
   readlinkSync,
-  realpathSync,
   statSync,
 } from "node:fs";
 import { dirname, isAbsolute, join, resolve } from "node:path";
@@ -69,16 +68,9 @@ function isLink(path: string): boolean {
   return lstatSync(path, { throwIfNoEntry: false })?.isSymbolicLink() === true;
 }
 
-function linkTarget(path: string): string | null {
-  try {
-    const target = readlinkSync(path).replace(/(?<=.)\/+$/u, "");
-    return isAbsolute(target)
-      ? target
-      : `${realpathSync(dirname(path))}/${target}`;
-  } catch (error) {
-    if (codeOf(error) === "EACCES") return null;
-    throw error;
-  }
+function linkTarget(path: string): string {
+  const target = readlinkSync(path).replace(/(?<=.)\/+$/u, "");
+  return isAbsolute(target) ? target : `${dirname(path)}/${target}`;
 }
 
 function blockBehindLink(
@@ -86,9 +78,7 @@ function blockBehindLink(
   needs: "open" | "all",
 ): ReactionFolderBlock {
   if (block.kind !== "no-permission" || !isLink(block.path)) return block;
-  const target = linkTarget(block.path);
-  if (target === null) return block;
-  const behind = firstBlock(target, needs);
+  const behind = firstBlock(linkTarget(block.path), needs);
   return behind?.kind === "no-permission" ? behind : block;
 }
 

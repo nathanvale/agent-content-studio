@@ -297,11 +297,22 @@ describe("a refusal names the path to mend", () => {
     const link = join(unlisted, "link");
     mkdirSync(join(locked, "studio"), { recursive: true });
     mkdirSync(unlisted);
+    const relative = join(unlisted, "relative");
     symlinkSync(join(locked, "studio"), link);
+    symlinkSync("../locked/studio", relative);
     chmodSync(locked, 0o600);
     chmodSync(unlisted, 0o311);
     try {
-      expect(reactionFolderBlock(link)?.kind).toBe("no-permission");
+      expect(reactionFolderBlock(link)).toEqual({
+        kind: "no-permission",
+        path: locked,
+        needs: "open",
+      });
+      expect(reactionFolderBlock(relative)).toEqual({
+        kind: "no-permission",
+        path: `${unlisted}/../locked`,
+        needs: "open",
+      });
     } finally {
       chmodSync(unlisted, 0o700);
       chmodSync(locked, 0o700);
