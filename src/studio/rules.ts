@@ -59,12 +59,12 @@ export function decideSignIn(state: SignInState): Parsed<"signed-in"> {
     case "expired":
       return refuse(
         "The Studio Account's sign-in expired",
-        `Run ${setupCommand} to sign in to the Studio again, then run this command again.`,
+        `Run ${setupCommand} at this Mac's own screen, or through screen sharing, to sign in to the Studio again, then run this command again.`,
       );
     case "signed-out":
       return refuse(
         "No Studio Account is signed in",
-        `Run ${setupCommand} to sign in to the Studio, then run this command again.`,
+        `Run ${setupCommand} at this Mac's own screen, or through screen sharing, to sign in to the Studio, then run this command again.`,
       );
     default: {
       const unhandled: never = state;

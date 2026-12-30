@@ -2,12 +2,15 @@ import { describe, expect, setDefaultTimeout, test } from "bun:test";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { studioSignInFor } from "../src/commands/studio-wiring.ts";
+import type { ProgramRun } from "../src/doctor/rules.ts";
+import type { SignInState } from "../src/studio/rules.ts";
 import { studioSignIn } from "../src/studio/sign-in-answer.ts";
 import { signInContract } from "./support/contracts/other-ports.ts";
 import {
   HandMadeStudioCheck,
   otherAccount,
   studioAccount,
+  studioSignInOutput,
 } from "./support/fakes/studio-checks.ts";
 import type { SignInOutput } from "./support/fakes/studio-checks.ts";
 import { fakeNlm } from "./support/fakes/studio-nlm.ts";
@@ -90,13 +93,17 @@ describe("the notebooklm Sign-in Adapter reads nlm login --check", () => {
   });
 });
 
-function studioOver(output: SignInOutput, settings: object) {
+function stateWith(settings: object): string {
   const state = join(testFolder("notebooklm-sign-in-"), "state");
   mkdirSync(state);
   writeFileSync(join(state, "settings.json"), JSON.stringify(settings));
+  return state;
+}
+
+function studioOver(output: SignInOutput, settings: object) {
   const nlm = fakeNlm({ check: output });
   const adapter = studioSignInFor(
-    state,
+    stateWith(settings),
     foundAt(nlm.nlm),
     { timeoutMilliseconds: 10_000 },
     {},
@@ -137,11 +144,84 @@ describe("artifact make and promote over the notebooklm Sign-in Adapter", () => 
       exitCode: 3,
       causeCode: "DOMAIN_SIGN_IN_NEEDED",
       message:
-        "The Studio Account's sign-in expired. Run agent-content-studio setup to sign in to the Studio again, then run this command again.",
+        "The Studio Account's sign-in expired. Run agent-content-studio setup at this Mac's own screen, or through screen sharing, to sign in to the Studio again, then run this command again.",
       repairAction:
-        "Run agent-content-studio setup to sign in to the Studio Account again, then run this command again.",
+        "Run agent-content-studio setup at this Mac's own screen, or through screen sharing, to sign in to the Studio Account again, then run this command again.",
     });
     expect(await studio.fakes.studio.activeJobs()).toEqual([]);
+  });
+
+  test("a missing sign-in is refused with the repair that signs in", async () => {
+    const { studio } = studioOver("signed-out", signedIn);
+    const refused = await studio.run([
+      "artifact",
+      "make",
+      "--source",
+      studio.note,
+    ]);
+    expect(refused).toMatchObject({
+      causeCode: "DOMAIN_SIGN_IN_NEEDED",
+      message:
+        "No Studio Account is signed in. Run agent-content-studio setup at this Mac's own screen, or through screen sharing, to sign in to the Studio, then run this command again.",
+    });
+  });
+
+  test("a sign-in that expires after the Preview stops promote before a second Job", async () => {
+    const answers: SignInState[] = [
+      { kind: "signed-in", account: studioAccount },
+      { kind: "expired" },
+    ];
+    const studio = skeleton({
+      signInAdapter: {
+        kind: "per-run",
+        module: "notebooklm",
+        make: () => ({
+          check: () => Promise.resolve(answers.shift() ?? { kind: "expired" }),
+        }),
+      },
+    });
+    const made = await studio.run([
+      "artifact",
+      "make",
+      "--source",
+      studio.note,
+    ]);
+    expect(made, made.message).toMatchObject({ exitCode: 0 });
+    expect(
+      await studio.run(["artifact", "promote", "art-run-test-1"]),
+    ).toMatchObject({ exitCode: 3, causeCode: "DOMAIN_SIGN_IN_NEEDED" });
+    expect(await studio.fakes.studio.activeJobs()).toEqual([]);
+  });
+
+  test("nlm is asked with its hidden browser sign-in turned off and a 10-second limit", async () => {
+    const requests: Parameters<ProgramRun>[0][] = [];
+    const adapter = studioSignInFor(
+      stateWith(signedIn),
+      foundAt("/made-up/nlm"),
+      undefined,
+      { NOTEBOOKLM_DISABLE_HEADLESS_REFRESH: "0" },
+    );
+    if (adapter.kind !== "per-run") throw new Error("Not a per-run Adapter.");
+    const answer = await adapter
+      .make((request) => {
+        requests.push(request);
+        return Promise.resolve({
+          kind: "ran",
+          ...studioSignInOutput("signed-in"),
+          exitCode: 0,
+          terminationConfirmed: true,
+          outputTruncated: false,
+        });
+      })
+      .check();
+    expect(answer).toMatchObject({ kind: "signed-in" });
+    expect(requests).toMatchObject([
+      {
+        args: ["login", "--check"],
+        environment: { NOTEBOOKLM_DISABLE_HEADLESS_REFRESH: "1" },
+        timeoutMilliseconds: 10_000,
+      },
+    ]);
   });
 
   test("being offline is not called an expired sign-in, and no Job starts", async () => {
