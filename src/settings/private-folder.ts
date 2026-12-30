@@ -95,3 +95,14 @@ export function reactionsInCheckoutRefusal(
     repairWithExample(where),
   );
 }
+
+export function privateFolderInCopyRefusal(
+  where: string,
+  copy: string,
+): Extract<PrivateFolderSetting, { readonly status: "unusable" }> {
+  return unusable(
+    where,
+    `The ${privateFolderSetting} Setting in ${where} would save Reactions inside ${copy}, a copy of this tool's repository`,
+    repairWithExample(where),
+  );
+}

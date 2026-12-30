@@ -444,6 +444,12 @@ export function writeReaction(
       kind: "refused",
       reason: `${folder.path} is not readable (${folder.reason})`,
     };
+  if (folder.realPrivateFolder !== folder.privateFolder)
+    return {
+      ok: false,
+      kind: "refused",
+      reason: `private folder ${folder.privateFolder} now leads to ${folder.realPrivateFolder}`,
+    };
   const ready = ensureReactionsFolder(folder);
   if (!ready.ok) return { ok: false, kind: "refused", reason: ready.reason };
 

@@ -69,15 +69,22 @@ function isLink(path: string): boolean {
   return lstatSync(path, { throwIfNoEntry: false })?.isSymbolicLink() === true;
 }
 
+function linkTarget(path: string): string | null {
+  try {
+    return resolve(realpathSync(dirname(path)), readlinkSync(path));
+  } catch (error) {
+    if (codeOf(error) === "EACCES") return null;
+    throw error;
+  }
+}
+
 function blockBehindLink(
   block: ReactionFolderBlock,
   needs: "open" | "all",
 ): ReactionFolderBlock {
   if (block.kind !== "no-permission" || !isLink(block.path)) return block;
-  const target = resolve(
-    realpathSync(dirname(block.path)),
-    readlinkSync(block.path),
-  );
+  const target = linkTarget(block.path);
+  if (target === null) return block;
   const behind = firstBlock(target, needs);
   return behind?.kind === "no-permission" ? behind : block;
 }

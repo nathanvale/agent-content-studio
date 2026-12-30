@@ -6,12 +6,17 @@ import {
   isPathInFolder,
   privateFolderExample,
   privateFolderInCheckoutRefusal,
+  privateFolderInCopyRefusal,
   reactionsInCheckoutRefusal,
   resolvePrivateFolderSetting,
 } from "../settings/private-folder.ts";
 import type { PrivateFolderSetting } from "../settings/private-folder.ts";
+import { readBytes } from "../shared/read-bytes.ts";
 import { settingsLayerFrom } from "./keep-settings.ts";
 import type { CauseRefused } from "./preflight.ts";
+
+const repositoryName = /"name"\s*:\s*"agent-content-studio"/u;
+const packageFileLimitBytes = 1024 * 1024;
 
 const privateFolderWords = {
   example: privateFolderExample,
@@ -29,6 +34,24 @@ function nearestRealPath(target: string): string {
       current = parent;
     }
   }
+}
+
+function isRepositoryCopy(folder: string): boolean {
+  const read = readBytes(folder, "package.json", packageFileLimitBytes);
+  return (
+    read.kind === "read" &&
+    repositoryName.test(Buffer.from(read.bytes).toString("latin1"))
+  );
+}
+
+function repositoryCopyAround(target: string): string | null {
+  let current = target;
+  while (!isRepositoryCopy(current)) {
+    const parent = dirname(current);
+    if (parent === current) return null;
+    current = parent;
+  }
+  return current;
 }
 
 export function readPrivateFolderSetting(
@@ -55,6 +78,8 @@ export function readPrivateFolderSetting(
   const reactions = nearestRealPath(join(resolved.path, reactionsFolder));
   if (isPathInFolder(reactions, realCheckout))
     return reactionsInCheckoutRefusal(where);
+  const copy = repositoryCopyAround(reactions);
+  if (copy !== null) return privateFolderInCopyRefusal(where, copy);
   return resolved;
 }
 
