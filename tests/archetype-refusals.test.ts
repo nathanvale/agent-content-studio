@@ -278,7 +278,8 @@ describe("Archetype, Pack, item and image refusals happen in the Plan and create
     expect(firstItem.causeCode).toBe("DOMAIN_PACK_UNREADABLE");
     expect(firstItem.message).toContain("alpha-items@1");
     expect(firstItem.message).toContain("beta-items@1");
-    expect(firstItem.message).toContain("hat");
+    expect(firstItem.message).toContain("props");
+    expect(firstItem.message).not.toContain("hat");
     expect(secondItem.message).toBe(firstItem.message);
   });
 

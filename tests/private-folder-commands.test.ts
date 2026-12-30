@@ -220,6 +220,7 @@ describe("private-folder command refusals, fingerprint, and Setup preservation",
         },
       });
       const raceMeme = await makeFinalMeme(raceStudio, "In-tx switch crab");
+      calls = 0;
       const racePlan = await raceStudio.run([
         "meme",
         "reaction",

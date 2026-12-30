@@ -32,7 +32,8 @@ import {
 import { sha256Of } from "../keep/rules.ts";
 import { readBytes } from "../shared/read-bytes.ts";
 import type { CauseRefused } from "./preflight.ts";
-import type { Wiring } from "./wiring.ts";
+import { packsPart } from "./private-packs.ts";
+import type { MemePacks } from "./private-packs.ts";
 
 type PlannedReferenceView = {
   readonly role: ReferenceRole;
@@ -72,6 +73,12 @@ function archetypeComposeCause(
   }
 }
 
+export function folderProblemNote({ folderProblem }: MemePacks): string {
+  return folderProblem === null
+    ? ""
+    : ` ${folderProblem.cause}. ${folderProblem.repair}`;
+}
+
 export function archetypeNamesOf(
   names: readonly string[] | undefined,
 ): readonly string[] {
@@ -80,7 +87,7 @@ export function archetypeNamesOf(
 }
 
 export function resolveArchetypeNames(
-  wiring: Pick<Wiring, "archetypes" | "packs">,
+  given: MemePacks,
   names: readonly string[],
   kind: ArchetypeFindKind = "optional",
 ):
@@ -89,7 +96,7 @@ export function resolveArchetypeNames(
   const uniqueNames = archetypeNamesOf(names);
   const loaded: Archetype[] = [];
   for (const name of uniqueNames) {
-    const found = findArchetypeByName(name, wiring.archetypes, kind);
+    const found = findArchetypeByName(name, given.archetypes, kind);
     if (!found.ok)
       return {
         ok: false,
@@ -97,7 +104,7 @@ export function resolveArchetypeNames(
           found.kind === "pack"
             ? "DOMAIN_PACK_UNREADABLE"
             : "DOMAIN_ARCHETYPE_INVALID",
-        message: `${found.cause}. ${found.repair}`,
+        message: `${found.cause}. ${found.repair}${folderProblemNote(given)}`,
       };
     loaded.push(found.value);
   }
@@ -108,7 +115,7 @@ export function resolveArchetypeNames(
       causeCode: "DOMAIN_ARCHETYPE_INVALID",
       message: "No Archetype was given. Pass at least one --archetype.",
     };
-  const built = resolveArchetypes([first, ...rest], wiring.packs);
+  const built = resolveArchetypes([first, ...rest], given.packs);
   if (!built.ok)
     return {
       ok: false,
@@ -121,9 +128,40 @@ export function resolveArchetypeNames(
   return { ok: true, composed: built.value };
 }
 
+type ImagePlace = {
+  readonly folder: string;
+  readonly file: string;
+  readonly shownPath: string;
+  readonly what: string;
+  readonly shownFile: string;
+  readonly mustStripDetails: boolean;
+};
+
+function imagePlaceOf(image: PlanImage, given: MemePacks): ImagePlace {
+  if (given.privatePacks?.references.has(image.pack) === true) {
+    const file = join(packsPart, image.file);
+    return {
+      folder: given.privatePacks.folder,
+      file,
+      shownPath: file,
+      what: `Private Pack ${image.pack} ${image.role} image`,
+      shownFile: `the ${image.role} image`,
+      mustStripDetails: true,
+    };
+  }
+  return {
+    folder: given.packsFolder,
+    file: image.file,
+    shownPath: join(resolve(given.packsFolder), image.file),
+    what: `Pack ${image.pack} ${image.owner} image ${image.file}`,
+    shownFile: image.file,
+    mustStripDetails: false,
+  };
+}
+
 function readOneReferenceImage(
   image: PlanImage,
-  packsFolder: string,
+  place: ImagePlace,
 ):
   | {
       readonly ok: true;
@@ -131,57 +169,54 @@ function readOneReferenceImage(
       readonly view: PlannedReferenceView;
     }
   | CauseRefused<"DOMAIN_PACK_UNREADABLE"> {
+  const { what, shownFile } = place;
   const refusePack = (
     cause: string,
     repair: string,
   ): CauseRefused<"DOMAIN_PACK_UNREADABLE"> => ({
     ok: false,
     causeCode: "DOMAIN_PACK_UNREADABLE",
-    message: `${cause}. ${repair}`,
+    message: `${what} ${cause}. ${repair}`,
   });
-  const read = readBytes(packsFolder, image.file, pictureByteLimit);
+  const read = readBytes(place.folder, place.file, pictureByteLimit);
   switch (read.kind) {
     case "missing":
       return refusePack(
-        `Pack ${image.pack} ${image.owner} image ${image.file} is missing`,
-        `Restore ${image.file} in the packs folder for Pack ${image.pack}.`,
+        "is missing",
+        `Restore ${shownFile} in the packs folder for Pack ${image.pack}.`,
       );
     case "locked":
     case "unopened":
       return refusePack(
-        `Pack ${image.pack} ${image.owner} image ${image.file} is unreadable (${read.code})`,
-        `Check permissions and disk access for ${image.file} in Pack ${image.pack}.`,
+        `is unreadable (${read.code})`,
+        `Check permissions and disk access for ${shownFile} in Pack ${image.pack}.`,
       );
     case "refused":
       return refusePack(
-        `Pack ${image.pack} ${image.owner} image ${image.file} is unreadable (${read.message})`,
-        `Place a regular PNG file (not a symbolic link) at ${image.file} for Pack ${image.pack}.`,
+        place.mustStripDetails
+          ? "is unreadable"
+          : `is unreadable (${read.message})`,
+        `Place a regular PNG file (not a symbolic link) at ${shownFile} for Pack ${image.pack}.`,
       );
     case "read": {
       const actualSha256 = sha256Of(read.bytes);
       if (actualSha256 !== image.sha256)
         return refusePack(
-          `Pack ${image.pack} ${image.owner} image ${image.file} has a different fingerprint (${actualSha256}, expected ${image.sha256})`,
-          `Restore the matching ${image.file} or update the SHA-256 in Pack ${image.pack}.`,
+          `has a different fingerprint (${actualSha256}, expected ${image.sha256})`,
+          `Restore the matching ${shownFile} or update the SHA-256 in Pack ${image.pack}.`,
         );
       const checked = parsePictureBytes(read.bytes);
       if (!checked.ok)
         return refusePack(
-          `Pack ${image.pack} ${image.owner} image ${image.file} is not a PNG (${checked.cause})`,
-          `Replace ${image.file} in Pack ${image.pack} with a valid PNG picture.`,
+          `is not a PNG (${checked.cause})`,
+          `Replace ${shownFile} in Pack ${image.pack} with a valid PNG picture.`,
         );
+      const bytes = place.mustStripDetails ? checked.value : read.bytes;
+      const sha256 = sha256Of(bytes);
       return {
         ok: true,
-        reference: {
-          role: image.role,
-          sha256: image.sha256,
-          bytes: read.bytes,
-        },
-        view: {
-          role: image.role,
-          sha256: image.sha256,
-          path: join(resolve(packsFolder), image.file),
-        },
+        reference: { role: image.role, sha256, bytes },
+        view: { role: image.role, sha256, path: place.shownPath },
       };
     }
     default: {
@@ -192,7 +227,7 @@ function readOneReferenceImage(
 }
 
 export function resolveMemePlan(
-  wiring: Pick<Wiring, "archetypes" | "packs" | "packsFolder">,
+  given: MemePacks,
   run: RunKey,
   concept: Concept,
   archetypeNames: readonly string[] | undefined,
@@ -200,15 +235,15 @@ export function resolveMemePlan(
   const uniqueNames = archetypeNamesOf(archetypeNames);
   let composedArchetype: ResolvedArchetype | null = null;
   if (uniqueNames.length > 0) {
-    const built = resolveArchetypeNames(wiring, uniqueNames);
+    const built = resolveArchetypeNames(given, uniqueNames);
     if (!built.ok) return built;
     composedArchetype = built.composed;
   }
   const composed = resolveMeme(
     composedArchetype,
     concept,
-    wiring.archetypes,
-    wiring.packs,
+    given.archetypes,
+    given.packs,
   );
   if (!composed.ok)
     return {
@@ -219,7 +254,7 @@ export function resolveMemePlan(
   const references: ImageReference[] = [];
   const referenceViews: PlannedReferenceView[] = [];
   for (const image of composed.value.plannedImages) {
-    const loaded = readOneReferenceImage(image, wiring.packsFolder);
+    const loaded = readOneReferenceImage(image, imagePlaceOf(image, given));
     if (!loaded.ok) return loaded;
     references.push(loaded.reference);
     referenceViews.push(loaded.view);

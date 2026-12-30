@@ -249,6 +249,8 @@ describe("archetype list", () => {
         },
       ],
       broken: [],
+      brokenPacks: [],
+      privateFolder: { status: "not-set" },
     });
   });
 

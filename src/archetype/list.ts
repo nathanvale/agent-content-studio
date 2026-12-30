@@ -1,7 +1,8 @@
 import type { Lens } from "../lens/rules.ts";
-import { fieldOf, memeItemLists } from "../pack/rules.ts";
+import { RefusedPack, fieldOf, memeItemLists } from "../pack/rules.ts";
 import type { MemeItemList, PackReference } from "../pack/rules.ts";
 import {
+  RefusedArchetype,
   byText,
   parseArchetype,
   plainArchetypeOf,
@@ -45,6 +46,26 @@ type BrokenArchetype = {
   readonly cause: string;
   readonly repair: string;
 };
+
+type BrokenPack = {
+  readonly reference: string;
+  readonly cause: string;
+  readonly repair: string;
+};
+
+function brokenPacksIn(rawPacks: readonly unknown[]): readonly BrokenPack[] {
+  return rawPacks.flatMap((raw) =>
+    raw instanceof RefusedPack
+      ? [
+          {
+            reference: raw.reference,
+            cause: raw.refused.cause,
+            repair: raw.refused.repair,
+          },
+        ]
+      : [],
+  );
+}
 
 function rawArchetypeNameOf(raw: unknown): string {
   const name = fieldOf(raw, "name");
@@ -103,12 +124,14 @@ export function inspectArchetypes(
 ): {
   readonly archetypes: readonly ArchetypeListing[];
   readonly broken: readonly BrokenArchetype[];
+  readonly brokenPacks: readonly BrokenPack[];
 } {
   const archetypes: ArchetypeListing[] = [];
   const broken: BrokenArchetype[] = [];
   for (const raw of rawArchetypes) {
     const rawName = rawArchetypeNameOf(raw);
-    if (plainArchetypeOf(rawName)) continue;
+    if (plainArchetypeOf(rawName) && !(raw instanceof RefusedArchetype))
+      continue;
     const parsed = parseArchetype(raw);
     if (!parsed.ok) {
       broken.push({
@@ -149,5 +172,6 @@ export function inspectArchetypes(
       byText(left.name, right.name),
     ),
     broken: broken.toSorted((left, right) => byText(left.name, right.name)),
+    brokenPacks: brokenPacksIn(rawPacks),
   };
 }

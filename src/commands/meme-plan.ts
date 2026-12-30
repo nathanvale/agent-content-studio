@@ -27,6 +27,7 @@ import {
   type TryAgainData,
   type TryAgainPlan,
 } from "./meme-plan-try-again.ts";
+import { memePacksOf } from "./private-packs.ts";
 import { spendingPlanSummary } from "./meme-spending.ts";
 import {
   answerPictureStation,
@@ -167,6 +168,7 @@ function buildPlanEntries(input: {
   const { wiring, loaded, archetypeNames, studio, imageStudio, askedBy } =
     input;
   const archetypeArgs = archetypeNames.flatMap((name) => ["--archetype", name]);
+  const packs = memePacksOf(wiring);
   const userOffLimits = readStateOffLimits(wiring.stateRoot);
   const multiple = loaded.length > 1;
   const entries: MemePlanEntry[] = [];
@@ -174,7 +176,7 @@ function buildPlanEntries(input: {
   let lensNotice = "";
   for (const item of loaded) {
     const planned = resolveMemePlan(
-      wiring,
+      packs,
       item.run,
       item.concept,
       archetypeNames,
@@ -209,9 +211,7 @@ function buildPlanEntries(input: {
         ),
       };
     styleNotice =
-      composed.style === null
-        ? noStyleNote(wiring.archetypes, wiring.packs)
-        : "";
+      composed.style === null ? noStyleNote(packs.archetypes, packs.packs) : "";
     lensNotice = lensCheckNote(composed.lensCheck);
     const offLimits = checkConceptOffLimits(
       item.concept,

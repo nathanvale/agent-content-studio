@@ -60,7 +60,7 @@ export type MemePack = {
 const knownPackFormat = 1;
 const packSchema = `urn:agent-content-studio:pack-format:${String(knownPackFormat)}`;
 const packNamePattern = /^[a-z][a-z0-9-]{0,63}$/;
-const memeSettingsFields = [
+export const memeSettingsFields: readonly string[] = [
   "style",
   "lens",
   "off-limits",
@@ -146,11 +146,23 @@ function rawPackReferenceOf(raw: unknown): PackReference | undefined {
     : undefined;
 }
 
+export class RefusedPack {
+  readonly reference: string;
+  readonly refused: Refused;
+  constructor(reference: string, refused: Refused) {
+    this.reference = reference;
+    this.refused = refused;
+  }
+}
+
 export function findRawPack(
   reference: PackReference,
   rawPacks: readonly unknown[],
   archetype: string,
 ): Parsed<unknown> {
+  for (const raw of rawPacks)
+    if (raw instanceof RefusedPack && raw.reference === reference)
+      return raw.refused;
   const matches = rawPacks.filter(
     (raw) => rawPackReferenceOf(raw) === reference,
   );

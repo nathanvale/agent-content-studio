@@ -48,6 +48,7 @@ const baseCannotReach: readonly string[] = [
   "the other person's phone",
   "backups such as Time Machine",
   "Git history of the private folder",
+  "Reactions in a private folder this tool used before",
   "files copied elsewhere",
   "temporary files on this Mac from an upload that was cut off",
   "the files the person made the meme from",

@@ -22,6 +22,7 @@ import { privateFolderExample } from "../settings/private-folder.ts";
 import type { PrivateFolderSetting } from "../settings/private-folder.ts";
 import { parseStrictJson } from "../shared/strict-text.ts";
 import { resolveArchetypeNames } from "./meme-archetype.ts";
+import { memePacksOf } from "./private-packs.ts";
 import { briefArchetypeFlag } from "./meme-flags.ts";
 import { briefArchetypeRefusedStation } from "./meme-stations.ts";
 import { readStateOffLimits } from "./off-limits-settings.ts";
@@ -315,8 +316,9 @@ export function memeBrief(wiring: Wiring, catalogue: Catalogue) {
           { commandIdentity: identity, causeCode },
           { message, data: null, effects: unchangedEffects },
         );
+      const packs = memePacksOf(wiring);
       const composed = resolveArchetypeNames(
-        wiring,
+        packs,
         input["--archetype"],
         "required",
       );
@@ -337,8 +339,8 @@ export function memeBrief(wiring: Wiring, catalogue: Catalogue) {
       );
       const brief = buildJokeBrief(
         composed.composed,
-        wiring.archetypes,
-        wiring.packs,
+        packs.archetypes,
+        packs.packs,
         offLimits,
         reactions,
       );

@@ -86,6 +86,7 @@ describe("private folder refusals whose repair works", () => {
       },
     });
     const meme = await makeFinalMeme(studio, "Late lock crab");
+    calls = 0;
     try {
       const plan = await studio.run([
         "meme",

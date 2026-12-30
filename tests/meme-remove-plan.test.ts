@@ -115,6 +115,9 @@ describe("meme remove promises 1 to 5", () => {
       expect(done.message).toContain("messages already sent");
       expect(done.message).toContain("Time Machine");
       expect(done.message).toContain("Git history of the private folder");
+      expect(done.message).toContain(
+        "Reactions in a private folder this tool used before",
+      );
       expect(done.message.toLowerCase()).not.toContain("erased");
       expect(done.message.toLowerCase()).not.toContain("everywhere");
       expect(done.message.toLowerCase()).not.toContain("nothing is left");
