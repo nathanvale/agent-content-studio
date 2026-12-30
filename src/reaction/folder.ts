@@ -151,15 +151,23 @@ function checkPrivateFolder(
 
 export function checkReactionFolder(
   privateFolder: string | null,
-): ReactionFolderRefused | { readonly status: "ready" } {
+):
+  | ReactionFolderRefused
+  | { readonly status: "ready"; readonly realPrivateFolder: string } {
   const folder = checkPrivateFolder(privateFolder);
-  return folder.status === "ready" ? { status: "ready" } : folder;
+  return folder.status === "ready"
+    ? { status: "ready", realPrivateFolder: folder.realPrivateFolder }
+    : folder;
 }
 
 type SingleReactionRead =
   | ReactionFolderRefused
-  | { readonly status: "missing" }
-  | { readonly status: "found"; readonly reaction: Reaction };
+  | { readonly status: "missing"; readonly realPrivateFolder: string }
+  | {
+      readonly status: "found";
+      readonly reaction: Reaction;
+      readonly realPrivateFolder: string;
+    };
 
 export function readReactionSlot(input: {
   readonly privateFolder: string | null;
@@ -169,7 +177,8 @@ export function readReactionSlot(input: {
 }): SingleReactionRead {
   const folder = checkPrivateFolder(input.privateFolder);
   if (folder.status !== "ready") return folder;
-  if (!folder.reactionsExist) return { status: "missing" };
+  if (!folder.reactionsExist)
+    return { status: "missing", realPrivateFolder: folder.realPrivateFolder };
   const fileName = reactionFileName(input.artifact, input.slot);
   const displayPath = join(folder.privateFolder, reactionsSubfolder, fileName);
   const read = readBytes(
@@ -179,7 +188,7 @@ export function readReactionSlot(input: {
   );
   switch (read.kind) {
     case "missing":
-      return { status: "missing" };
+      return { status: "missing", realPrivateFolder: folder.realPrivateFolder };
     case "locked":
     case "unopened":
       return {
@@ -220,7 +229,11 @@ export function readReactionSlot(input: {
           path: displayPath,
           reason: "Reaction file picture SHA-256 does not match",
         };
-      return { status: "found", reaction: parsed.value };
+      return {
+        status: "found",
+        reaction: parsed.value,
+        realPrivateFolder: folder.realPrivateFolder,
+      };
     }
     default: {
       const unhandled: never = read;
@@ -421,7 +434,7 @@ export function writeReaction(
     return {
       ok: false,
       kind: "refused",
-      reason: "this release has no private folder yet",
+      reason: "no private folder is set",
     };
   if (folder.status === "folder-missing")
     return {

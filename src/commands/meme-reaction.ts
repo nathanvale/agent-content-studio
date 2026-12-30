@@ -1,3 +1,4 @@
+import { join } from "node:path";
 import {
   changing,
   emptyInput,
@@ -31,6 +32,7 @@ import {
   runUnknownStation,
 } from "./meme-stations.ts";
 import { coordinationCause } from "./preflight.ts";
+import { privateFolderSettingRefusal } from "./private-folder-settings.ts";
 import {
   coordinationStations,
   repairAction,
@@ -189,8 +191,17 @@ export function memeReaction(
                 causeCode: freshArtifact.causeCode,
                 message: freshArtifact.message,
               };
+            const freshSetting = wiring.privateFolder();
+            if (freshSetting.status !== "set") {
+              const problem = privateFolderSettingRefusal(freshSetting);
+              return {
+                kind: "refused",
+                causeCode: problem.causeCode,
+                message: problem.message,
+              };
+            }
             const freshRead = readReactionSlot({
-              privateFolder: wiring.privateFolder,
+              privateFolder: freshSetting.path,
               artifact: freshArtifact.artifact.key,
               imageSha256: freshArtifact.artifact.imageSha256,
               slot,
@@ -200,7 +211,10 @@ export function memeReaction(
               freshRead.status === "folder-missing" ||
               freshRead.status === "not-readable"
             ) {
-              const problem = reactionFolderRefusal(freshRead);
+              const problem = reactionFolderRefusal(
+                freshRead,
+                join(wiring.stateRoot, "settings.json"),
+              );
               return {
                 kind: "refused",
                 causeCode: problem.causeCode,
@@ -212,6 +226,7 @@ export function memeReaction(
                 ? reactionValueOf(freshRead.reaction)
                 : null;
             const freshFingerprint = reactionPlanSha256Of({
+              privateFolder: freshRead.realPrivateFolder,
               artifact: freshArtifact.artifact.key,
               imageSha256: freshArtifact.artifact.imageSha256,
               current: freshCurrent,
@@ -221,7 +236,7 @@ export function memeReaction(
               return {
                 kind: "refused",
                 causeCode: "DOMAIN_YES_MISMATCH",
-                message: `Nothing was recorded for ${run.text}: the Reaction changed before this command ran. Run meme reaction plan ${run.text} for a fresh yes.`,
+                message: `Nothing was recorded for ${run.text}: the Reaction or private folder changed before this command ran. Run meme reaction plan ${run.text} for a fresh yes.`,
               };
             const record = reactionToRecord(
               freshArtifact.artifact.key,
@@ -232,13 +247,13 @@ export function memeReaction(
             await transaction.record(
               "reaction.write",
               () => {
-                const written = writeReaction(wiring.privateFolder, record);
+                const written = writeReaction(freshSetting.path, record);
                 if (!written.ok) throw new Error(written.reason);
                 return Promise.resolve(true);
               },
               () => {
                 const back = readReactionSlot({
-                  privateFolder: wiring.privateFolder,
+                  privateFolder: freshSetting.path,
                   artifact: freshArtifact.artifact.key,
                   imageSha256: freshArtifact.artifact.imageSha256,
                   slot,

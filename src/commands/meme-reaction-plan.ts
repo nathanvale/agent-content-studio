@@ -1,3 +1,4 @@
+import { join } from "node:path";
 import { command, emptyInput, unchangedEffects } from "agent-cli-kernel";
 import type { commonCauses } from "agent-cli-kernel";
 import { ArtifactKey } from "../artifact/rules.ts";
@@ -27,6 +28,7 @@ import {
   runUnknownStation,
 } from "./meme-stations.ts";
 import type { CauseRefused } from "./preflight.ts";
+import { privateFolderSettingRefusal } from "./private-folder-settings.ts";
 import { stateUnreadableStation, unchangedStation } from "./stations.ts";
 import type { Wiring } from "./wiring.ts";
 
@@ -186,26 +188,30 @@ function parseReactionFlags(
 
 export function reactionFolderRefusal(
   problem: ReactionFolderRefused,
+  where?: string,
 ): CauseRefused<"DOMAIN_REACTION_FOLDER"> {
+  const settingsLocation = where ?? "settings.json";
   switch (problem.status) {
     case "no-private-folder":
       return {
         ok: false,
         causeCode: "DOMAIN_REACTION_FOLDER",
-        message:
-          "This release has no private folder yet, so nothing was recorded.",
+        message: `No private folder is set in ${settingsLocation}, so nothing was recorded.`,
       };
     case "folder-missing":
       return {
         ok: false,
         causeCode: "DOMAIN_REACTION_FOLDER",
-        message: `The private folder ${problem.path} is missing, so nothing was recorded.`,
+        message: `The private folder ${problem.path} is missing, so nothing was recorded. Create that folder or update private-folder in ${settingsLocation}, then run this command again.`,
       };
     case "not-readable":
       return {
         ok: false,
         causeCode: "DOMAIN_REACTION_FOLDER",
-        message: `${problem.path} is not readable (${problem.reason}), so nothing was recorded.`,
+        message:
+          problem.reason === "private folder path is not a folder"
+            ? `${problem.path} is not readable (${problem.reason}), so nothing was recorded. Point private-folder in ${settingsLocation} at an existing folder (not a file), then run this command again.`
+            : `${problem.path} is not readable (${problem.reason}), so nothing was recorded. Give your user read and write permission on ${problem.path} or repair the named path, then run this command again.`,
       };
     default: {
       const unhandled: never = problem;
@@ -342,12 +348,15 @@ export function resolveReactionPlan(
 ): ReadyReactionPlan | CauseRefused<ReactionPlanCause> {
   const flags = parseReactionFlags(input);
   if (!flags.ok) return flags;
-  const folder = checkReactionFolder(wiring.privateFolder);
-  if (folder.status !== "ready") return reactionFolderRefusal(folder);
+  const setting = wiring.privateFolder();
+  if (setting.status !== "set") return privateFolderSettingRefusal(setting);
+  const where = join(wiring.stateRoot, "settings.json");
+  const folder = checkReactionFolder(setting.path);
+  if (folder.status !== "ready") return reactionFolderRefusal(folder, where);
   const meme = findReactionMeme(catalogue, input.run);
   if (!meme.ok) return meme;
   const currentRead = readReactionSlot({
-    privateFolder: wiring.privateFolder,
+    privateFolder: setting.path,
     artifact: meme.artifact.key,
     imageSha256: meme.artifact.imageSha256,
     slot: flags.value.slot,
@@ -357,12 +366,13 @@ export function resolveReactionPlan(
     currentRead.status === "folder-missing" ||
     currentRead.status === "not-readable"
   )
-    return reactionFolderRefusal(currentRead);
+    return reactionFolderRefusal(currentRead, where);
   const current =
     currentRead.status === "found"
       ? reactionValueOf(currentRead.reaction)
       : null;
   const fingerprint = reactionPlanSha256Of({
+    privateFolder: currentRead.realPrivateFolder,
     artifact: meme.artifact.key,
     imageSha256: meme.artifact.imageSha256,
     current,

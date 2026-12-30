@@ -111,6 +111,12 @@ export type ReactionIssue = {
 
 export type BriefReactions =
   | { readonly status: "no-private-folder" }
+  | {
+      readonly status: "setting-unusable";
+      readonly path: string;
+      readonly cause: string;
+      readonly repair: string;
+    }
   | { readonly status: "folder-missing"; readonly path: string }
   | {
       readonly status: "not-readable";
@@ -288,12 +294,14 @@ export function reactionValueOf(reaction: Reaction): ReactionValue {
 }
 
 export function reactionPlanSha256Of(input: {
+  readonly privateFolder: string;
   readonly artifact: ArtifactKey;
   readonly imageSha256: string;
   readonly current: ReactionValue | null;
   readonly next: ReactionValue;
 }): string {
   const payload = JSON.stringify({
+    privateFolder: input.privateFolder,
     artifact: input.artifact.text,
     imageSha256: input.imageSha256,
     current: input.current,
