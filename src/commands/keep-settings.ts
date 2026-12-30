@@ -66,7 +66,7 @@ function refusedRepair(
   }
 }
 
-function userLayerFrom(
+export function settingsLayerFrom(
   stateRoot: string,
   words: RepairWords,
 ): Parsed<{ readonly settings: unknown; readonly where: string }> {
@@ -113,7 +113,7 @@ function userLayerFrom(
 }
 
 export function keepSettingsFromState(stateRoot: string) {
-  const layer = userLayerFrom(stateRoot, keepWords);
+  const layer = settingsLayerFrom(stateRoot, keepWords);
   if (!layer.ok) return [layer, layer] as const;
   const { settings, where } = layer.value;
   return [
@@ -149,7 +149,7 @@ export function keepCheckSettings(stateRoot: string): {
   readonly folderUnset: boolean;
   readonly account: SettingRead;
 } {
-  const layer = userLayerFrom(stateRoot, keepWords);
+  const layer = settingsLayerFrom(stateRoot, keepWords);
   if (!layer.ok) {
     const unusable = { ...layer, applicability: "person" } as const;
     return { folder: unusable, folderUnset: false, account: unusable };
@@ -178,7 +178,7 @@ export function keepCheckSettings(stateRoot: string): {
 }
 
 export function studioAccountFromState(stateRoot: string): SettingRead {
-  const layer = userLayerFrom(stateRoot, studioAccountSetting);
+  const layer = settingsLayerFrom(stateRoot, studioAccountSetting);
   if (!layer.ok) return { ...layer, applicability: "person" };
   return accountRead(
     resolveStudioAccount(layer.value.settings, layer.value.where),

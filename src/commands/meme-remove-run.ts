@@ -189,7 +189,7 @@ async function writeAnchorMark(
     target: fresh.target,
     onlyThisTry: fresh.onlyThisTry,
     unfinishedCopies: fresh.unfinishedCopies,
-    privateFolder: wiring.privateFolder,
+    privateFolder: fresh.privateFolder,
   };
   return recordRemoveStep(transaction, {
     effect: "remove.2-mark",
@@ -270,7 +270,7 @@ export async function runMemeRemove(
   const checked = await freshPlanFor(input);
   if (!("plan" in checked)) return checked;
   const fresh = checked.plan;
-  const { catalogue, studio, wiring } = input;
+  const { catalogue, studio } = input;
   const activeTries: readonly ActiveTryPlan[] = fresh.tries.flatMap((entry) =>
     entry.kind === "active" ? [entry] : [],
   );
@@ -318,7 +318,7 @@ export async function runMemeRemove(
     () =>
       removeAllReactions(
         transaction,
-        wiring.privateFolder,
+        fresh.privateFolder,
         activeTries,
         removed,
       ),

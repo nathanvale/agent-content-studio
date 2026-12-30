@@ -5,6 +5,38 @@ import type { MemeRemovePlan } from "../catalogue/run-record.ts";
 import { formatRemoveCommand } from "./meme-remove-text.ts";
 import { listMemeRunNames } from "./meme-state.ts";
 import type { CauseRefused } from "./preflight.ts";
+import type { PrivateFolderSetting } from "../settings/private-folder.ts";
+
+export function privateFolderForRemove(setting: PrivateFolderSetting):
+  | {
+      readonly ok: true;
+      readonly path: string | null;
+      readonly warnings: readonly string[];
+    }
+  | CauseRefused<"DOMAIN_STATE_UNREADABLE"> {
+  switch (setting.status) {
+    case "set":
+      return { ok: true, path: setting.path, warnings: [] };
+    case "not-set":
+      return {
+        ok: true,
+        path: null,
+        warnings: [
+          `No private folder is set in ${setting.where}, so no Reactions were looked for.`,
+        ],
+      };
+    case "unusable":
+      return {
+        ok: false,
+        causeCode: "DOMAIN_STATE_UNREADABLE",
+        message: `${setting.cause}, so nothing was removed. ${setting.repair}`,
+      };
+    default: {
+      const unhandled: never = setting;
+      return unhandled;
+    }
+  }
+}
 
 export function findRemovePlans(
   catalogue: Catalogue,

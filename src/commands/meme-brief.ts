@@ -18,6 +18,8 @@ import type {
   BriefReactions,
   ReactionIssue,
 } from "../reaction/rules.ts";
+import { privateFolderExample } from "../settings/private-folder.ts";
+import type { PrivateFolderSetting } from "../settings/private-folder.ts";
 import { parseStrictJson } from "../shared/strict-text.ts";
 import { resolveArchetypeNames } from "./meme-archetype.ts";
 import { briefArchetypeFlag } from "./meme-flags.ts";
@@ -46,7 +48,9 @@ function offLimitsBriefNote(state: OffLimitsBriefState): string {
 function reactionsBriefNote(state: BriefReactions): string {
   switch (state.status) {
     case "no-private-folder":
-      return "No private folder is set in this release, so no Reactions were read.";
+      return `No private folder is set in ${state.path}, so no Reactions were read. ${state.repair}`;
+    case "setting-unusable":
+      return `The private-folder Setting is unusable (${state.cause}), so no Reactions were read. ${state.repair}`;
     case "folder-missing":
       return "The private folder is missing, so no Reactions were read.";
     case "not-readable":
@@ -215,11 +219,24 @@ function loadArtifactFact(
 }
 
 async function loadBriefReactions(
-  privateFolder: string | null,
+  setting: PrivateFolderSetting,
   catalogue: Catalogue,
   lenses: readonly LensEntry<Lens>[],
 ): Promise<BriefReactions> {
-  if (privateFolder === null) return { status: "no-private-folder" };
+  if (setting.status === "not-set")
+    return {
+      status: "no-private-folder",
+      path: setting.where,
+      repair: `To set one, add ${privateFolderExample} to ${setting.where}, naming an existing folder outside this repository.`,
+    };
+  if (setting.status === "unusable")
+    return {
+      status: "setting-unusable",
+      path: setting.where,
+      cause: setting.cause,
+      repair: setting.repair,
+    };
+  const privateFolder = setting.path;
   const probe = readReactions(privateFolder, new Map());
   if (probe.status !== "read") return probe;
   const listed = await catalogue.folderNames("artifacts");
@@ -314,7 +331,7 @@ export function memeBrief(wiring: Wiring, catalogue: Catalogue) {
       if (composed.composed.lenses.trick !== null)
         lenses.push(composed.composed.lenses.trick);
       const reactions = await loadBriefReactions(
-        wiring.privateFolder,
+        wiring.privateFolder(),
         catalogue,
         lenses,
       );

@@ -27,6 +27,7 @@ import {
 import {
   findRemovePlans,
   leftRunsText,
+  privateFolderForRemove,
   runsForRemove,
 } from "./meme-remove-plans.ts";
 import { removeYesCommand } from "./meme-remove-text.ts";
@@ -70,6 +71,7 @@ export type RemoveRunsPlan = {
   readonly fingerprint: string;
   readonly yesCommand: readonly string[];
   readonly alreadyComplete: boolean;
+  readonly privateFolder: string | null;
   readonly warnings: readonly string[];
 };
 
@@ -193,14 +195,19 @@ function handedInPathOf(wiring: Wiring, run: RunKey): string | null {
     : null;
 }
 
+type TryScope = {
+  readonly mark: MemeRemovePlan | null;
+  readonly others: readonly string[];
+  readonly privateFolder: string | null;
+};
+
 function inspectActiveTry(
   wiring: Wiring,
   catalogue: Catalogue,
   run: RunKey,
   number: number,
   record: ActiveRunRecord,
-  mark: MemeRemovePlan | null,
-  others: readonly string[],
+  scope: TryScope,
 ):
   | { readonly ok: true; readonly plan: ActiveTryPlan }
   | CauseRefused<"DOMAIN_RUN_USED" | "DOMAIN_STATE_UNREADABLE"> {
@@ -222,9 +229,15 @@ function inspectActiveTry(
       };
     artifact = loadedArtifact.value;
   }
-  const drive = driveCopyFor(catalogue, run, artifact, mark, others);
+  const drive = driveCopyFor(
+    catalogue,
+    run,
+    artifact,
+    scope.mark,
+    scope.others,
+  );
   if (!drive.ok) return drive;
-  const reactions = listReactionPaths(wiring.privateFolder, key);
+  const reactions = listReactionPaths(scope.privateFolder, key);
   if (!reactions.ok)
     return {
       ok: false,
@@ -307,8 +320,7 @@ function inspectTry(
   wiring: Wiring,
   catalogue: Catalogue,
   run: RunKey,
-  mark: MemeRemovePlan | null,
-  others: readonly string[],
+  scope: TryScope,
 ):
   | { readonly ok: true; readonly plan: RemoveTryPlan }
   | CauseRefused<"DOMAIN_RUN_USED" | "DOMAIN_STATE_UNREADABLE"> {
@@ -325,15 +337,7 @@ function inspectTry(
   const record: RunRecord = loaded.value;
   const { number } = parseMemeRun(run);
   if (record.kind === "active")
-    return inspectActiveTry(
-      wiring,
-      catalogue,
-      run,
-      number,
-      record,
-      mark,
-      others,
-    );
+    return inspectActiveTry(wiring, catalogue, run, number, record, scope);
   const runPath = catalogue.runPath(run);
   const picture = handedInPathOf(wiring, run);
   const handedInPath = picture !== null && existsSync(picture) ? picture : null;
@@ -341,6 +345,23 @@ function inspectTry(
     ok: true,
     plan: { kind: "left", run, number, record, runPath, handedInPath },
   };
+}
+
+function inspectTries(
+  wiring: Wiring,
+  catalogue: Catalogue,
+  runs: readonly RunKey[],
+  scope: TryScope,
+):
+  | { readonly ok: true; readonly tries: readonly RemoveTryPlan[] }
+  | CauseRefused<"DOMAIN_RUN_USED" | "DOMAIN_STATE_UNREADABLE"> {
+  const tries: RemoveTryPlan[] = [];
+  for (const run of runs) {
+    const inspected = inspectTry(wiring, catalogue, run, scope);
+    if (!inspected.ok) return inspected;
+    tries.push(inspected.plan);
+  }
+  return { ok: true, tries };
 }
 
 function unfinishedCopiesOf(
@@ -354,6 +375,21 @@ function unfinishedCopiesOf(
       ? []
       : [{ run, contentHash: driveCopy.contentHash }];
   });
+}
+
+function warningsFor(
+  tries: readonly RemoveTryPlan[],
+  folderWarnings: readonly string[],
+  laterTries: readonly string[],
+): readonly string[] {
+  const active = tries.filter((entry) => entry.kind === "active");
+  return [
+    ...(active.length === 0 ? [] : folderWarnings),
+    ...active.flatMap(({ driveWarning }) =>
+      driveWarning === null ? [] : [driveWarning],
+    ),
+    ...laterTries,
+  ];
 }
 
 export async function inspectRemoveRuns(
@@ -372,6 +408,8 @@ export async function inspectRemoveRuns(
   if (audioRefusal !== null) return audioRefusal;
   const listed = await listMemeRunNames(catalogue);
   if (!listed.ok) return listed;
+  const folder = privateFolderForRemove(wiring.privateFolder());
+  if (!folder.ok) return folder;
   const { meme } = parseMemeRun(target);
   const allMemeRuns = memeRunsFromNames(
     meme,
@@ -391,17 +429,17 @@ export async function inspectRemoveRuns(
     target,
     onlyThisTry ? [target] : allMemeRuns,
     onlyThisTry,
-    wiring.privateFolder,
+    folder.path,
   );
   if (!scope.ok) return scope;
   const { activeMark } = scope;
-  const tries: RemoveTryPlan[] = [];
-  const others = otherArtifactNames(listed.artifacts, scope.runs);
-  for (const run of scope.runs) {
-    const inspected = inspectTry(wiring, catalogue, run, activeMark, others);
-    if (!inspected.ok) return inspected;
-    tries.push(inspected.plan);
-  }
+  const inspected = inspectTries(wiring, catalogue, scope.runs, {
+    mark: activeMark,
+    others: otherArtifactNames(listed.artifacts, scope.runs),
+    privateFolder: folder.path,
+  });
+  if (!inspected.ok) return inspected;
+  const { tries } = inspected;
   const yes = activeMark?.yes ?? removeDigestOf({ onlyThisTry, meme, tries });
   const named = activeMark?.target ?? target;
   return {
@@ -418,14 +456,12 @@ export async function inspectRemoveRuns(
       yesCommand: removeYesCommand(named, onlyThisTry, yes),
       alreadyComplete:
         activeMark === null && tries.every((entry) => entry.kind === "left"),
-      warnings: [
-        ...tries.flatMap((entry) =>
-          entry.kind === "active" && entry.driveWarning !== null
-            ? [entry.driveWarning]
-            : [],
-        ),
-        ...(onlyThisTry ? [] : leftRunsText(allMemeRuns, scope.runs)),
-      ],
+      privateFolder: folder.path,
+      warnings: warningsFor(
+        tries,
+        folder.warnings,
+        onlyThisTry ? [] : leftRunsText(allMemeRuns, scope.runs),
+      ),
     },
   };
 }
