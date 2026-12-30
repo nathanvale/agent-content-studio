@@ -188,21 +188,20 @@ function parseReactionFlags(
 
 export function reactionFolderRefusal(
   problem: ReactionFolderRefused,
-  where?: string,
+  where: string,
 ): CauseRefused<"DOMAIN_REACTION_FOLDER"> {
-  const settingsLocation = where ?? "settings.json";
   switch (problem.status) {
     case "no-private-folder":
       return {
         ok: false,
         causeCode: "DOMAIN_REACTION_FOLDER",
-        message: `No private folder is set in ${settingsLocation}, so nothing was recorded.`,
+        message: `No private folder is set in ${where}, so nothing was recorded.`,
       };
     case "folder-missing":
       return {
         ok: false,
         causeCode: "DOMAIN_REACTION_FOLDER",
-        message: `The private folder ${problem.path} is missing, so nothing was recorded. Create that folder or update private-folder in ${settingsLocation}, then run this command again.`,
+        message: `The private folder ${problem.path} is missing, so nothing was recorded. Create that folder or update private-folder in ${where}, then run this command again.`,
       };
     case "not-readable":
       return {
@@ -210,7 +209,7 @@ export function reactionFolderRefusal(
         causeCode: "DOMAIN_REACTION_FOLDER",
         message:
           problem.reason === "private folder path is not a folder"
-            ? `${problem.path} is not readable (${problem.reason}), so nothing was recorded. Point private-folder in ${settingsLocation} at an existing folder (not a file), then run this command again.`
+            ? `${problem.path} is not readable (${problem.reason}), so nothing was recorded. Point private-folder in ${where} at an existing folder (not a file), then run this command again.`
             : `${problem.path} is not readable (${problem.reason}), so nothing was recorded. Give your user read and write permission on ${problem.path} or repair the named path, then run this command again.`,
       };
     default: {

@@ -1,3 +1,4 @@
+import { plainTextOf } from "../lens/rules.ts";
 import { fieldOf } from "../pack/rules.ts";
 
 const privateFolderSetting = "private-folder";
@@ -14,22 +15,6 @@ export type PrivateFolderSetting =
       readonly cause: string;
       readonly repair: string;
     };
-
-function isControlCharacter(code: number): boolean {
-  return (
-    code <= 0x1f ||
-    (code >= 0x7f && code <= 0x9f) ||
-    code === 0x2028 ||
-    code === 0x2029
-  );
-}
-
-function hasControlCharacter(text: string): boolean {
-  for (let index = 0; index < text.length; index += 1) {
-    if (isControlCharacter(text.charCodeAt(index))) return true;
-  }
-  return false;
-}
 
 function unusable(
   where: string,
@@ -62,18 +47,18 @@ export function resolvePrivateFolderSetting(
       `The ${privateFolderSetting} Setting in ${where} must be 1 to ${String(privateFolderPathLimit)} characters`,
       repair,
     );
-  if (hasControlCharacter(value))
-    return unusable(
-      where,
-      `The ${privateFolderSetting} Setting in ${where} contains a control character`,
-      repair,
-    );
   if (!value.startsWith("/"))
     return unusable(
       where,
       value.startsWith("~")
         ? `The ${privateFolderSetting} Setting in ${where} must be an absolute path (~ is not expanded)`
         : `The ${privateFolderSetting} Setting in ${where} must be an absolute path`,
+      repair,
+    );
+  if (plainTextOf(value, privateFolderPathLimit) === undefined)
+    return unusable(
+      where,
+      `The ${privateFolderSetting} Setting in ${where} contains a control character`,
       repair,
     );
   if (value.split("/").includes(".."))
