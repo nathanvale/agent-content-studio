@@ -60,6 +60,7 @@ describe("a private folder never leads into the checkout", () => {
     const earlier = join(base, "earlier");
     const other = join(base, "other-project");
     const nested = join(main, "nested-project");
+    const mention = join(base, "mention");
     const named = '{ "name": "agent-content-studio" }';
     for (const [folder, text] of [
       [main, named],
@@ -68,6 +69,10 @@ describe("a private folder never leads into the checkout", () => {
       [earlier, '{ "name": "agent-notebook" }'],
       [merging, `{\n"name": "agent-content-studio",\n<<<<<<< HEAD\n`],
       [nested, '{ "name": "nested" }'],
+      [
+        mention,
+        '{ "name": "mention", "author": { "name": "agent-notebook" } }',
+      ],
       [other, '{ "name": "other", "about": "agent-content-studio" }'],
     ] as const) {
       mkdirSync(join(folder, "notes"), { recursive: true });
@@ -91,11 +96,11 @@ describe("a private folder never leads into the checkout", () => {
       if (read.status === "unusable")
         expect(read.cause).toContain("copy of this tool's repository");
     }
-    const allowed = join(other, "notes");
-    expect(settingFor(base, worktree, allowed)).toEqual({
-      status: "set",
-      path: allowed,
-    });
+    for (const allowed of [join(other, "notes"), join(mention, "notes")])
+      expect(settingFor(base, worktree, allowed)).toEqual({
+        status: "set",
+        path: allowed,
+      });
     rmSync(base, { recursive: true, force: true });
   });
 
@@ -264,6 +269,25 @@ describe("a refusal names the path to mend", () => {
     }
     expect(reactionFolderBlock(link)).toBeNull();
     rmSync(base, { recursive: true, force: true });
+  });
+
+  test("a link that passes through a locked folder and back names the locked folder", () => {
+    const base = realpathSync(testFolder("acs-private-back-"));
+    const locked = join(base, "locked");
+    const link = join(base, "link");
+    mkdirSync(locked);
+    symlinkSync("locked/../link", link);
+    chmodSync(locked, 0o600);
+    try {
+      expect(reactionFolderBlock(link)).toEqual({
+        kind: "no-permission",
+        path: locked,
+        needs: "open",
+      });
+    } finally {
+      chmodSync(locked, 0o700);
+      rmSync(base, { recursive: true, force: true });
+    }
   });
 
   test("a link in a folder that cannot be listed still gets a permission refusal", () => {

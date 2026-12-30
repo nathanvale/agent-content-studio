@@ -6,7 +6,7 @@ import {
   realpathSync,
   statSync,
 } from "node:fs";
-import { dirname, join, resolve } from "node:path";
+import { dirname, isAbsolute, join, resolve } from "node:path";
 
 export const reactionsFolder = "reactions";
 
@@ -71,7 +71,10 @@ function isLink(path: string): boolean {
 
 function linkTarget(path: string): string | null {
   try {
-    return resolve(realpathSync(dirname(path)), readlinkSync(path));
+    const target = readlinkSync(path).replace(/(?<=.)\/+$/u, "");
+    return isAbsolute(target)
+      ? target
+      : `${realpathSync(dirname(path))}/${target}`;
   } catch (error) {
     if (codeOf(error) === "EACCES") return null;
     throw error;

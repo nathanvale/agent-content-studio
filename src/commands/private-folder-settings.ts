@@ -12,11 +12,17 @@ import {
   resolvePrivateFolderSetting,
 } from "../settings/private-folder.ts";
 import type { PrivateFolderSetting } from "../settings/private-folder.ts";
+import { fieldOf } from "../pack/rules.ts";
+import { parseStrictJson } from "../shared/strict-text.ts";
 import { readBytes } from "../shared/read-bytes.ts";
 import { settingsLayerFrom } from "./keep-settings.ts";
 import type { CauseRefused } from "./preflight.ts";
 
-const repositoryName = /"name"\s*:\s*"agent-(?:content-studio|notebook)"/u;
+const repositoryNames: ReadonlySet<unknown> = new Set([
+  "agent-content-studio",
+  "agent-notebook",
+]);
+const repositoryNameText = /"name"\s*:\s*"agent-(?:content-studio|notebook)"/u;
 const packageFileLimitBytes = 1024 * 1024;
 
 const privateFolderWords = {
@@ -48,12 +54,17 @@ function mayBeThere(path: string): boolean {
   }
 }
 
+function namesRepository(bytes: Uint8Array): boolean {
+  const parsed = parseStrictJson(bytes);
+  return parsed.kind === "ok"
+    ? repositoryNames.has(fieldOf(parsed.value, "name"))
+    : repositoryNameText.test(Buffer.from(bytes).toString("latin1"));
+}
+
 function copyCheck(folder: string): CopyCheck {
   const read = readBytes(folder, "package.json", packageFileLimitBytes);
   if (read.kind === "read")
-    return repositoryName.test(Buffer.from(read.bytes).toString("latin1"))
-      ? "copy"
-      : "other";
+    return namesRepository(read.bytes) ? "copy" : "other";
   return read.kind !== "missing" && mayBeThere(join(folder, "package.json"))
     ? "cannot-tell"
     : "other";

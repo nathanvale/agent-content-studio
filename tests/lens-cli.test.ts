@@ -69,7 +69,12 @@ function briefWithPlaceholderHome(brief: unknown, home: string): unknown {
   expect(textIn(fieldIn(brief, "reactions"), "path")).toBe(
     join(home, "state", "agent-content-studio", "settings.json"),
   );
-  return JSON.parse(JSON.stringify(brief).replaceAll(home, "/test-home"));
+  return JSON.parse(
+    JSON.stringify(brief).replaceAll(
+      JSON.stringify(home).slice(1, -1),
+      "/test-home",
+    ),
+  );
 }
 
 describe("subprocess journey through src/cli.ts and dist/agent-content-studio.mjs", () => {
