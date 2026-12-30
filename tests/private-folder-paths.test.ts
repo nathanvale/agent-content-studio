@@ -59,6 +59,7 @@ describe("a private folder never leads into the checkout", () => {
     const merging = join(base, "merging");
     const earlier = join(base, "earlier");
     const other = join(base, "other-project");
+    const nested = join(main, "nested-project");
     const named = '{ "name": "agent-content-studio" }';
     for (const [folder, text] of [
       [main, named],
@@ -66,6 +67,7 @@ describe("a private folder never leads into the checkout", () => {
       [clone, named],
       [earlier, '{ "name": "agent-notebook" }'],
       [merging, `{\n"name": "agent-content-studio",\n<<<<<<< HEAD\n`],
+      [nested, '{ "name": "nested" }'],
       [other, '{ "name": "other", "about": "agent-content-studio" }'],
     ] as const) {
       mkdirSync(join(folder, "notes"), { recursive: true });
@@ -81,6 +83,7 @@ describe("a private folder never leads into the checkout", () => {
       join(clone, "notes"),
       join(merging, "notes"),
       join(earlier, "notes"),
+      join(nested, "notes"),
       studio,
     ]) {
       const read = settingFor(base, worktree, folder);
@@ -111,7 +114,9 @@ describe("a private folder never leads into the checkout", () => {
       expect(read.status).toBe("unusable");
       if (read.status === "unusable") {
         expect(read.cause).toContain(`${file} cannot be read`);
-        expect(read.repair).toContain(`Make ${file} a regular file`);
+        expect(read.repair).toContain(
+          `Check ${file}: it must be one regular file`,
+        );
       }
       rmSync(file, { recursive: true });
     };
