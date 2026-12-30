@@ -6,7 +6,7 @@ import {
   rmSync,
   writeFileSync,
 } from "node:fs";
-import { join } from "node:path";
+import { join, sep } from "node:path";
 import {
   collectAllFiles,
   fieldIn,
@@ -205,7 +205,7 @@ describe("private-folder real CLI end-to-end and isolation", () => {
 
       let scannedOutsidePrivate = 0;
       for (const file of collectAllFiles(base)) {
-        if (file.startsWith(privateFolder)) continue;
+        if (file.startsWith(`${privateFolder}${sep}`)) continue;
         scannedOutsidePrivate += 1;
         const text = readFileSync(file, "latin1");
         expect(text, file).not.toContain(secretWords);
