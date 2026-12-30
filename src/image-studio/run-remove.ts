@@ -63,8 +63,8 @@ function clearPointerFiles(
   }
   for (const name of partialPointersIn(picturesFolder)) {
     const partial = partialPointerRun(picturesFolder, name);
-    if (!partial.readable) left.push(join(picturesFolder, name));
-    if (partial.run !== run.text) continue;
+    if (partial === null) left.push(join(picturesFolder, name));
+    if (partial !== run.text) continue;
     const removed = removePlainPath(join(picturesFolder, name));
     if (!removed.ok) return removed;
     changed = changed || removed.changed;
@@ -86,12 +86,11 @@ const pointerRun = /"run"\s*:\s*"([^"\\]*)"/;
 function partialPointerRun(
   picturesFolder: string,
   name: string,
-): { readonly readable: boolean; readonly run?: string | undefined } {
+): string | null {
   const read = readRunBytes(picturesFolder, name, pointerByteLimit);
-  if (read.kind === "unusable") return { readable: false };
-  if (read.kind === "missing") return { readable: true };
-  const found = pointerRun.exec(Buffer.from(read.bytes).toString("latin1"));
-  return { readable: true, run: found?.[1] };
+  return read.kind === "read"
+    ? (pointerRun.exec(Buffer.from(read.bytes).toString("latin1"))?.[1] ?? null)
+    : null;
 }
 
 function isDrawing(picturesFolder: string, run: RunKey): boolean {

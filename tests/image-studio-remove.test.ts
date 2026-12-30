@@ -73,7 +73,7 @@ test("the drawing program cannot start while a Run is being cleared", () => {
   rmSync(picturesFolder, { recursive: true, force: true });
 });
 
-test("a Run named run does not take another Run's pointer, and an unreadable pointer is named", () => {
+test("a Run named run does not take another Run's pointer, and a pointer that names no Run is reported", () => {
   const picturesFolder = testFolder("image-studio-remove-names-");
   chmodSync(picturesFolder, 0o700);
   const run = RunKey.parse("run");
@@ -82,13 +82,12 @@ test("a Run named run does not take another Run's pointer, and an unreadable poi
   writeFileSync(other, '{"version":1,"run":"moon"}', { mode: 0o600 });
   const unreadable = join(picturesFolder, ".next.json.tmp-large");
   writeFileSync(unreadable, " ".repeat(1024 * 1024 + 1), { mode: 0o600 });
-  expect(removeRunFolder(picturesFolder, run.value, studioLock)).toEqual({
-    kind: "cleared",
-    left: [unreadable],
-  });
-  expect([other, unreadable].map((path) => existsSync(path))).toEqual([
-    true,
-    true,
-  ]);
+  const cutOff = join(picturesFolder, ".next.json.tmp-cut-off");
+  writeFileSync(cutOff, '{"version":1,"run":"ru', { mode: 0o600 });
+  const answer = removeRunFolder(picturesFolder, run.value, studioLock);
+  if (answer.kind !== "cleared") throw new Error(answer.kind);
+  expect(answer.left.toSorted()).toEqual([cutOff, unreadable]);
+  for (const path of [other, unreadable, cutOff])
+    expect(existsSync(path)).toBe(true);
   rmSync(picturesFolder, { recursive: true, force: true });
 });
