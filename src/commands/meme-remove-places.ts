@@ -219,7 +219,7 @@ export async function removeAllStudioRuns(
                 place: "image-studio",
                 run: entry.run.text,
                 path: unknownPath,
-                detail: `Unknown file left in image Studio Run folder for ${entry.run.text}`,
+                detail: `Unknown file left in the image Studio's folder for ${entry.run.text}`,
               });
             }
             if (answer.left.length === 0) clearedNoLeft.push(entry);

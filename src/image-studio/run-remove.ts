@@ -45,6 +45,7 @@ function isKnownRunEntry(name: string): boolean {
 function clearPointerFiles(
   picturesFolder: string,
   run: RunKey,
+  left: string[],
 ): PathRemoveAnswer {
   const pointers = [
     { name: drawRunEntryName, holdsRun: isDrawing(picturesFolder, run) },
@@ -60,12 +61,10 @@ function clearPointerFiles(
     if (!removed.ok) return removed;
     changed = changed || removed.changed;
   }
-  for (const name of readdirSync(picturesFolder)) {
-    const isPartial = pointers.some((entry) =>
-      name.startsWith(`.${entry.name}.tmp-`),
-    );
-    if (!isPartial) continue;
-    if (!pointerNamesRun(picturesFolder, name, run)) continue;
+  for (const name of partialPointersIn(picturesFolder)) {
+    const partial = partialPointerRun(picturesFolder, name);
+    if (!partial.readable) left.push(join(picturesFolder, name));
+    if (partial.run !== run.text) continue;
     const removed = removePlainPath(join(picturesFolder, name));
     if (!removed.ok) return removed;
     changed = changed || removed.changed;
@@ -73,18 +72,26 @@ function clearPointerFiles(
   return { ok: true, changed };
 }
 
-const pointerByteLimit = 1024 * 1024;
+function partialPointersIn(picturesFolder: string): readonly string[] {
+  return readdirSync(picturesFolder).filter((name) =>
+    [drawRunEntryName, nextEntryName].some((pointer) =>
+      name.startsWith(`.${pointer}.tmp-`),
+    ),
+  );
+}
 
-function pointerNamesRun(
+const pointerByteLimit = 1024 * 1024;
+const pointerRun = /"run"\s*:\s*"([^"\\]*)"/;
+
+function partialPointerRun(
   picturesFolder: string,
   name: string,
-  run: RunKey,
-): boolean {
+): { readonly readable: boolean; readonly run?: string | undefined } {
   const read = readRunBytes(picturesFolder, name, pointerByteLimit);
-  return (
-    read.kind === "read" &&
-    Buffer.from(read.bytes).includes(JSON.stringify(run.text))
-  );
+  if (read.kind === "unusable") return { readable: false };
+  if (read.kind === "missing") return { readable: true };
+  const found = pointerRun.exec(Buffer.from(read.bytes).toString("latin1"));
+  return { readable: true, run: found?.[1] };
 }
 
 function isDrawing(picturesFolder: string, run: RunKey): boolean {
@@ -141,12 +148,13 @@ function removeEmptyFolder(
 function emptyRunFolder(
   runFolder: string,
   pointersChanged: boolean,
+  unreadable: readonly string[],
 ): ImageRemoveAnswer {
   const listed = listRunFolder(runFolder);
   if (listed.kind === "refused") return listed;
   if (listed.kind === "missing")
-    return pointersChanged
-      ? { kind: "cleared", left: [] }
+    return pointersChanged || unreadable.length > 0
+      ? { kind: "cleared", left: unreadable }
       : { kind: "missing" };
   const left: string[] = [];
   for (const name of listed.names) {
@@ -159,7 +167,7 @@ function emptyRunFolder(
     if (!removed.ok) return refusedBy(removed);
   }
   const problem = left.length === 0 ? removeEmptyFolder(runFolder) : null;
-  return problem ?? { kind: "cleared", left };
+  return problem ?? { kind: "cleared", left: [...left, ...unreadable] };
 }
 
 function refusedBy({
@@ -222,9 +230,14 @@ export function removeRunFolder(
       };
     }
     try {
-      const pointers = clearPointerFiles(picturesFolder, run);
+      const unreadable: string[] = [];
+      const pointers = clearPointerFiles(picturesFolder, run, unreadable);
       if (!pointers.ok) return refusedBy(pointers);
-      return emptyRunFolder(join(picturesFolder, run.text), pointers.changed);
+      return emptyRunFolder(
+        join(picturesFolder, run.text),
+        pointers.changed,
+        unreadable,
+      );
     } finally {
       progLock.lock.release();
     }

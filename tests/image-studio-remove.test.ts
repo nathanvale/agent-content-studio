@@ -72,3 +72,23 @@ test("the drawing program cannot start while a Run is being cleared", () => {
   expect(studioLock.checkProgram(picturesFolder).status).toBe("free");
   rmSync(picturesFolder, { recursive: true, force: true });
 });
+
+test("a Run named run does not take another Run's pointer, and an unreadable pointer is named", () => {
+  const picturesFolder = testFolder("image-studio-remove-names-");
+  chmodSync(picturesFolder, 0o700);
+  const run = RunKey.parse("run");
+  if (!run.ok) throw new Error(run.cause);
+  const other = join(picturesFolder, ".next.json.tmp-other");
+  writeFileSync(other, '{"version":1,"run":"moon"}', { mode: 0o600 });
+  const unreadable = join(picturesFolder, ".next.json.tmp-large");
+  writeFileSync(unreadable, " ".repeat(1024 * 1024 + 1), { mode: 0o600 });
+  expect(removeRunFolder(picturesFolder, run.value, studioLock)).toEqual({
+    kind: "cleared",
+    left: [unreadable],
+  });
+  expect([other, unreadable].map((path) => existsSync(path))).toEqual([
+    true,
+    true,
+  ]);
+  rmSync(picturesFolder, { recursive: true, force: true });
+});
