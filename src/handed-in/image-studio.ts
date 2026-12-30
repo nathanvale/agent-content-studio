@@ -6,6 +6,8 @@ import type {
   HandedInImageLook,
   HandedInImageResult,
   HandedInStudioCapabilities,
+  ImageRemoveAnswer,
+  ImageStudioHeld,
   ImageStudioPort,
   ImageYes,
 } from "../shared/ports.ts";
@@ -71,6 +73,17 @@ export class HandedInImageStudio implements ImageStudioPort {
 
   look(run: RunKey): Promise<HandedInImageLook> {
     return Promise.resolve(this.inspect(run));
+  }
+
+  busy(): Promise<ImageStudioHeld> {
+    return Promise.resolve({ busy: false });
+  }
+
+  remove(run: RunKey): Promise<ImageRemoveAnswer> {
+    return Promise.resolve({
+      kind: "left",
+      path: handedInPathFor(this.capabilities.folder, run),
+    });
   }
 
   draw(

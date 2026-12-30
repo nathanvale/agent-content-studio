@@ -13,7 +13,7 @@ import { reactionPlanSha256Of, reactionValueOf } from "../reaction/rules.ts";
 import type { Reaction, ReactionValue } from "../reaction/rules.ts";
 import { causes } from "./causes.ts";
 import { causeFrom, keepEnding, stateText } from "./change-ending.ts";
-import { runArgument } from "./meme-flags.ts";
+import { memeRunFrom, runArgument } from "./meme-flags.ts";
 import {
   findReactionMeme,
   resolveReactionPlan,
@@ -23,11 +23,13 @@ import {
   reactionViewOf,
 } from "./meme-reaction-plan.ts";
 import type { ReactionPlanCause } from "./meme-reaction-plan.ts";
+import { runRemoveRefusal } from "./meme-remove-text.ts";
 import {
   memeRunStation,
   reactionFolderStation,
   reactionNotFinalStation,
   reactionRefusedStation,
+  runRecordStation,
   runUnknownStation,
 } from "./meme-stations.ts";
 import { coordinationCause } from "./preflight.ts";
@@ -106,7 +108,10 @@ type ReactionWriteEnding =
   | { readonly kind: "threw"; readonly reason: string }
   | {
       readonly kind: "refused";
-      readonly causeCode: ReactionPlanCause | "DOMAIN_YES_MISMATCH";
+      readonly causeCode:
+        | ReactionPlanCause
+        | "DOMAIN_RUN_USED"
+        | "DOMAIN_YES_MISMATCH";
       readonly message: string;
     }
   | { readonly kind: "saved" };
@@ -138,6 +143,7 @@ export function memeReaction(
       reactionRefusedStation(writeIdentity),
       memeRunStation(writeIdentity),
       runUnknownStation(writeIdentity),
+      runRecordStation(writeIdentity),
       reactionNotFinalStation(writeIdentity),
       stateUnreadableStation(writeIdentity),
       reactionFolderStation(writeIdentity),
@@ -149,6 +155,7 @@ export function memeReaction(
       const refuse = (
         causeCode:
           | ReactionPlanCause
+          | "DOMAIN_RUN_USED"
           | "DOMAIN_YES_MISMATCH"
           | "DOMAIN_STEP_FAILED"
           | "DOMAIN_CHANGE_HELD"
@@ -160,6 +167,15 @@ export function memeReaction(
           { commandIdentity: writeIdentity, causeCode },
           { message, data: null, effects: unchangedEffects },
         );
+      const parsedRun = memeRunFrom(input.run);
+      if (parsedRun.ok) {
+        const removal = await runRemoveRefusal(
+          catalogue,
+          parsedRun.run,
+          `Meme Run ${parsedRun.run.text}`,
+        );
+        if (removal !== null) return refuse(removal.causeCode, removal.message);
+      }
       const prepared = resolveReactionPlan(wiring, catalogue, input);
       if (!prepared.ok) return refuse(prepared.causeCode, prepared.message);
       if (input["--yes"] !== prepared.fingerprint)
@@ -182,6 +198,12 @@ export function memeReaction(
         },
         (transaction) =>
           work.run(async () => {
+            const removal = await runRemoveRefusal(
+              catalogue,
+              run,
+              `Meme Run ${run.text}`,
+            );
+            if (removal !== null) return { ...removal, kind: "refused" };
             const freshArtifact = findReactionMeme(catalogue, run.text);
             if (!freshArtifact.ok)
               return {

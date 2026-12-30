@@ -59,6 +59,7 @@ function fakeClientKeepAdapter(stateRoot: string): {
         put: (copy) => keep.put(copy),
         find: (copy) => keep.find(copy),
         check: (target) => keep.check(target),
+        bin: (target) => keep.bin(target),
       };
       return { ok: true, value: port };
     },

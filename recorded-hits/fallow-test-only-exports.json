@@ -292,6 +292,11 @@
       "approved": "https://github.com/nathanvale/agent-content-studio/issues/64: the picture program is built but stays out of the released command until its later safety slices are done"
     },
     {
+      "path": "src/image-studio/run-remove.ts",
+      "export": "removeRunFolder",
+      "approved": "https://github.com/nathanvale/agent-content-studio/issues/64: the picture program is built but stays out of the released command until its later safety slices are done"
+    },
+    {
       "path": "src/image-studio/studio-lock.ts",
       "export": "StudioLock",
       "approved": "https://github.com/nathanvale/agent-content-studio/issues/64: the picture program is built but stays out of the released command until its later safety slices are done"

@@ -53,6 +53,22 @@ export type KeepCheckAnswer =
       readonly repair: string;
     };
 
+export type KeepBinTarget = {
+  readonly contentHash: string;
+  readonly place?: string;
+  readonly keepFolder?: string;
+};
+
+export type KeepBinAnswer =
+  | { readonly kind: "moved"; readonly place: string }
+  | { readonly kind: "in-bin"; readonly place: string }
+  | { readonly kind: "missing" }
+  | {
+      readonly kind: "refused";
+      readonly cause: string;
+      readonly repair: string;
+    };
+
 const encoder = new TextEncoder();
 
 export function sha256Of(bytes: Uint8Array): string {

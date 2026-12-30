@@ -4,7 +4,9 @@ import type { ImageRequest } from "../../../src/concept/rules.ts";
 import { sha256Of } from "../../../src/keep/rules.ts";
 import type {
   ImageLook,
+  ImageRemoveAnswer,
   ImageResult,
+  ImageStudioHeld,
   ImageStudioPort,
   ImageYes,
 } from "../../../src/shared/ports.ts";
@@ -50,6 +52,8 @@ export class FakeImageStudio implements ImageStudioPort {
   lastYes: ImageYes | undefined;
   onSend: ((request: ImageRequest) => void) | undefined;
   onReady: (() => void) | undefined;
+  onRemove: ((run: RunKey) => void) | undefined;
+  removeAnswer: ImageRemoveAnswer | undefined;
   private readonly storage: Storage;
   private readonly runs: Map<string, Held>;
   private gate:
@@ -85,6 +89,31 @@ export class FakeImageStudio implements ImageStudioPort {
     return Promise.resolve(
       this.runs.get(run.text)?.look ?? { kind: "not-sent" },
     );
+  }
+
+  busy(): Promise<ImageStudioHeld> {
+    return Promise.resolve(
+      this.storage.drawingRun === null
+        ? { busy: false }
+        : { busy: true, cause: "The image Studio is drawing a picture" },
+    );
+  }
+
+  remove(run: RunKey): Promise<ImageRemoveAnswer> {
+    this.calls.push(`remove ${run.text}`);
+    this.onRemove?.(run);
+    if (this.removeAnswer !== undefined)
+      return Promise.resolve(this.removeAnswer);
+    if (this.storage.drawingRun !== null)
+      return Promise.resolve({
+        kind: "busy",
+        cause: "The image Studio is currently drawing a picture.",
+        repair:
+          "Wait for the picture to finish drawing, then run the same meme remove command again.",
+      });
+    if (!this.runs.has(run.text)) return Promise.resolve({ kind: "missing" });
+    this.runs.delete(run.text);
+    return Promise.resolve({ kind: "cleared", left: [] });
   }
 
   async draw(

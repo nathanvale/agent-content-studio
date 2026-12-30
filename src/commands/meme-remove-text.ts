@@ -1,0 +1,180 @@
+import { RunKey } from "../artifact/rules.ts";
+import { memeRunsFromNames, parseMemeRun } from "../artifact/run-numbers.ts";
+import type { ArtifactRecord, Catalogue } from "../catalogue/catalogue.ts";
+import type { RemoveMarker } from "../catalogue/run-record.ts";
+import { localDayMonth } from "../spending/rules.ts";
+import { listMemeRunNames } from "./meme-state.ts";
+import type { CauseRefused } from "./preflight.ts";
+
+export type RemovePlaceItem = {
+  readonly place: string;
+  readonly run: string;
+  readonly detail: string;
+  readonly path?: string;
+  readonly drivePlace?: string;
+  readonly binPurgeDate?: string;
+};
+
+export type LeftPlaceItem = {
+  readonly place: string;
+  readonly run: string;
+  readonly path: string;
+  readonly detail: string;
+};
+
+export type RefusedPlace = {
+  readonly place: string;
+  readonly run: string;
+  readonly path?: string;
+  readonly cause: string;
+  readonly repair: string;
+};
+
+export type RemoveReport = {
+  readonly target: string;
+  readonly meme: string;
+  readonly onlyThisTry: boolean;
+  readonly runs: readonly string[];
+  readonly removed: readonly RemovePlaceItem[];
+  readonly left: readonly LeftPlaceItem[];
+  readonly cannotReach: readonly string[];
+  readonly warnings: readonly string[];
+  readonly yesCommand: readonly string[];
+  readonly failedPlace: RefusedPlace | null;
+};
+
+const baseCannotReach: readonly string[] = [
+  "messages already sent",
+  "the other person's phone",
+  "backups such as Time Machine",
+  "Git history of the private folder",
+  "files copied elsewhere",
+  "the files the person made the meme from",
+];
+
+export function otherPlacesList(includeOpenAi: boolean): readonly string[] {
+  return includeOpenAi
+    ? [...baseCannotReach, "OpenAI's own copy"]
+    : [...baseCannotReach];
+}
+
+export function driveBinEndDay(nowMs: number, timeZone: string): string {
+  return localDayMonth(nowMs + 30 * 24 * 60 * 60 * 1000, timeZone).day;
+}
+
+export function removeYesCommand(
+  target: RunKey,
+  onlyThisTry: boolean,
+  yes: string,
+): readonly string[] {
+  return [
+    "meme",
+    "remove",
+    target.text,
+    ...(onlyThisTry ? ["--only-this-try"] : []),
+    "--yes",
+    yes,
+  ];
+}
+
+export function formatRemoveCommand(mark: RemoveMarker): string {
+  return removeYesCommand(mark.target, mark.onlyThisTry, mark.yes).join(" ");
+}
+
+export async function activeRemoveMarkerFor(
+  catalogue: Catalogue,
+  run: RunKey,
+): Promise<
+  | { readonly ok: true; readonly mark: RemoveMarker | null }
+  | CauseRefused<"DOMAIN_STATE_UNREADABLE">
+> {
+  const listed = await listMemeRunNames(catalogue);
+  if (!listed.ok) return listed;
+  const { meme } = parseMemeRun(run);
+  const discovered = memeRunsFromNames(meme, listed.runs, listed.artifacts);
+  for (const entry of discovered) {
+    const loaded = catalogue.run(entry.run);
+    if (loaded.kind === "unreadable") {
+      if (entry.run.text === run.text)
+        return {
+          ok: false,
+          causeCode: "DOMAIN_STATE_UNREADABLE",
+          message: loaded.reason,
+        };
+      continue;
+    }
+    if (
+      loaded.kind === "found" &&
+      loaded.value.kind === "active" &&
+      loaded.value.removeMark !== undefined &&
+      loaded.value.removeMark.runs.some((item) => item.text === run.text)
+    )
+      return { ok: true, mark: loaded.value.removeMark };
+  }
+  return { ok: true, mark: null };
+}
+
+type RemoveRefusal = CauseRefused<
+  "DOMAIN_RUN_USED" | "DOMAIN_STATE_UNREADABLE"
+>;
+
+export async function runRemoveRefusal(
+  catalogue: Catalogue,
+  run: RunKey,
+  what: string,
+): Promise<RemoveRefusal | null> {
+  const found = await activeRemoveMarkerFor(catalogue, run);
+  if (!found.ok) return found;
+  if (found.mark === null) return null;
+  return {
+    ok: false,
+    causeCode: "DOMAIN_RUN_USED",
+    message: `${what} is being removed. Finish it with: ${formatRemoveCommand(found.mark)}`,
+  };
+}
+
+export async function artifactRemoveRefusal(
+  catalogue: Catalogue,
+  artifact: ArtifactRecord,
+): Promise<RemoveRefusal | null> {
+  if (artifact.kind !== "meme-image") return null;
+  const run = RunKey.parse(artifact.key.text.slice("art-".length));
+  if (!run.ok) return null;
+  return runRemoveRefusal(
+    catalogue,
+    run.value,
+    `Artifact ${artifact.key.text}`,
+  );
+}
+
+export function formatRemoveUnchanged(report: RemoveReport): string {
+  const what = report.onlyThisTry
+    ? `Run ${report.target}`
+    : `Meme ${report.meme}`;
+  const left = report.left
+    .map((item) => `${item.detail} (${item.path})`)
+    .join("; ");
+  return `${what} is already removed; nothing changed. Left: ${left}. Cannot reach: ${report.cannotReach.join(", ")}.`;
+}
+
+export function formatRemoveMessage(report: RemoveReport): string {
+  const removedPart =
+    report.removed.length === 0
+      ? "Removed: no copies needed removal."
+      : `Removed: ${report.removed.map((item) => item.detail).join("; ")}.`;
+  const leftPart =
+    report.left.length === 0
+      ? "Left: no local paths listed."
+      : `Left: ${report.left.map((item) => `${item.detail} (${item.path})`).join("; ")}.`;
+  const cannotReachPart = `Cannot reach: ${report.cannotReach.join(", ")}.`;
+  const warningPart =
+    report.warnings.length === 0 ? "" : ` ${report.warnings.join(" ")}`;
+  if (report.failedPlace !== null) {
+    const where =
+      report.failedPlace.path === undefined
+        ? `${report.failedPlace.place} for ${report.failedPlace.run}`
+        : `${report.failedPlace.place} (${report.failedPlace.path}) for ${report.failedPlace.run}`;
+    return `Removal stopped at ${where}: ${report.failedPlace.cause}. ${report.failedPlace.repair} ${removedPart} ${leftPart}${warningPart} ${cannotReachPart} Finish with: ${report.yesCommand.join(" ")}.`;
+  }
+  return `${removedPart} ${leftPart}${warningPart} ${cannotReachPart}`;
+}

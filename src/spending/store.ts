@@ -1,4 +1,4 @@
-import { RunKey } from "../artifact/rules.ts";
+import type { RunKey } from "../artifact/rules.ts";
 import {
   readSpendingRecord,
   refusedSpending,
@@ -22,34 +22,16 @@ import type {
   SpendingRunView,
   SpendingSettleAnswer,
 } from "./rules.ts";
+import {
+  checkListedRuns,
+  readAllRunRecords,
+  readSpendingRuns,
+  spendingViewOf,
+} from "./runs.ts";
+import type { SpendingCatalogue, SpendingRunRecord } from "./runs.ts";
 
 export type { SpendingErrorCode } from "./lock.ts";
-
-export type SpendingRunRecord = {
-  readonly run: RunKey;
-  readonly askedBy: string;
-  readonly spending?: RunSpending;
-};
-
-type RunLoaded<R extends SpendingRunRecord> =
-  | { readonly kind: "found"; readonly value: R }
-  | { readonly kind: "missing" }
-  | { readonly kind: "unreadable"; readonly reason: string };
-
-export type SpendingCatalogue<R extends SpendingRunRecord = SpendingRunRecord> =
-  {
-    readonly root: string;
-    folderNames(folder: "runs"): Promise<
-      | { readonly kind: "listed"; readonly names: readonly string[] }
-      | {
-          readonly kind: "unlisted";
-          readonly folder: string;
-          readonly code: string;
-        }
-    >;
-    run(run: RunKey): RunLoaded<R>;
-    writeRun(record: R): Promise<void>;
-  };
+export type { SpendingCatalogue, SpendingRunRecord } from "./runs.ts";
 
 type LoadedState<R extends SpendingRunRecord> = {
   readonly record: SpendingRecord | null;
@@ -57,86 +39,6 @@ type LoadedState<R extends SpendingRunRecord> = {
   readonly spendingRuns: readonly SpendingRunView[];
   readonly nextOrder: number;
 };
-
-async function readAllRunRecords<R extends SpendingRunRecord>(
-  catalogue: SpendingCatalogue<R>,
-): Promise<SpendingResult<ReadonlyMap<string, R>>> {
-  const listed = await catalogue.folderNames("runs");
-  if (listed.kind === "unlisted")
-    return unreadableSpending(
-      `Catalogue folder ${listed.folder} cannot be listed (${listed.code}).`,
-    );
-  const runs = new Map<string, R>();
-  const names = listed.names.filter((name) => !name.startsWith("."));
-  for (const entry of names.toSorted()) {
-    const displayPath = `catalogue/runs/${entry}`;
-    if (!entry.endsWith(".json"))
-      return unreadableSpending(
-        `Unexpected file ${displayPath} in runs folder cannot be read as a Run record.`,
-      );
-    const parsedKey = RunKey.parse(entry.slice(0, -".json".length));
-    if (!parsedKey.ok)
-      return unreadableSpending(
-        `File ${displayPath} does not have a valid Run key name.`,
-      );
-    const loaded = catalogue.run(parsedKey.value);
-    if (loaded.kind !== "found")
-      return unreadableSpending(
-        loaded.kind === "unreadable"
-          ? `Run record ${displayPath} is damaged: ${loaded.reason}.`
-          : `Run record ${displayPath} disappeared while reading spending records.`,
-      );
-    runs.set(parsedKey.value.text, loaded.value);
-  }
-  return { ok: true, value: runs };
-}
-
-function collectSpendingRuns<R extends SpendingRunRecord>(
-  runs: ReadonlyMap<string, R>,
-): SpendingResult<{
-  readonly spendingRuns: readonly SpendingRunView[];
-  readonly maxOrder: number;
-}> {
-  const spendingRuns: SpendingRunView[] = [];
-  const seenOrders = new Map<number, string>();
-  let maxOrder = 0;
-  for (const [name, record] of runs) {
-    if (record.spending === undefined) continue;
-    const prior = seenOrders.get(record.spending.order);
-    if (prior !== undefined)
-      return unreadableSpending(
-        `Run records catalogue/runs/${prior}.json and catalogue/runs/${name}.json share the same spending order.`,
-      );
-    seenOrders.set(record.spending.order, name);
-    if (record.spending.order > maxOrder) maxOrder = record.spending.order;
-    spendingRuns.push({
-      run: name,
-      label: record.askedBy,
-      spending: record.spending,
-    });
-  }
-  return { ok: true, value: { spendingRuns, maxOrder } };
-}
-
-function checkListedRuns<R extends SpendingRunRecord>(
-  spendingRecord: SpendingRecord,
-  runs: ReadonlyMap<string, R>,
-  exceptRun: string | undefined,
-): SpendingResult<true> {
-  for (const listed of spendingRecord.runs) {
-    if (listed.run === exceptRun) continue;
-    const found = runs.get(listed.run);
-    if (found === undefined || found.spending === undefined)
-      return unreadableSpending(
-        `Run record catalogue/runs/${listed.run}.json is missing its spending record listed in catalogue/spending/spending.json.`,
-      );
-    if (found.spending.order < listed.order)
-      return unreadableSpending(
-        `Run record catalogue/runs/${listed.run}.json does not agree with catalogue/spending/spending.json.`,
-      );
-  }
-  return { ok: true, value: true };
-}
 
 export async function readSpendingState<R extends SpendingRunRecord>(
   catalogue: SpendingCatalogue<R>,
@@ -147,7 +49,7 @@ export async function readSpendingState<R extends SpendingRunRecord>(
   if (!file.ok) return file;
   const loadedRuns = await readAllRunRecords(catalogue);
   if (!loadedRuns.ok) return loadedRuns;
-  const collected = collectSpendingRuns(loadedRuns.value);
+  const collected = readSpendingRuns(loadedRuns.value);
   if (!collected.ok) return collected;
   const { spendingRuns, maxOrder } = collected.value;
   if (file.value === null) {
@@ -239,10 +141,11 @@ export async function listOpenSpendingRuns<R extends SpendingRunRecord>(input: {
   if (!loaded.ok) return loaded;
   const open: R[] = [];
   for (const [name, record] of loaded.value.runs) {
+    const spending = spendingViewOf(record);
     if (
       name !== input.run.text &&
-      record.spending !== undefined &&
-      record.spending.ending === null
+      spending !== undefined &&
+      spending.ending === null
     )
       open.push(record);
   }
@@ -276,7 +179,9 @@ export async function checkSpendingReserve<R extends SpendingRunRecord>(input: {
   const loaded = await readSpendingState(input.catalogue, false);
   if (!loaded.ok) return loaded;
   const { day, month } = localDayMonth(input.clock.now(), input.clock.timeZone);
-  const existing = loaded.value.runs.get(input.run.text)?.spending;
+  const existingRecord = loaded.value.runs.get(input.run.text);
+  const existing =
+    existingRecord === undefined ? undefined : spendingViewOf(existingRecord);
   const runs = monthWithEndings(loaded.value.spendingRuns, input.endings);
   const decision = decideReserve({
     cap: loaded.value.record?.cap ?? null,
@@ -300,6 +205,30 @@ export async function checkSpendingReserve<R extends SpendingRunRecord>(input: {
   return { ok: true, value: { projectedCost: totalCost + added } };
 }
 
+function nextReservation(
+  existing: RunSpending | undefined,
+  given: {
+    readonly keepReservation: boolean;
+    readonly order: number;
+    readonly day: string;
+    readonly month: string;
+    readonly cost: number;
+  },
+): RunSpending {
+  const { order, day, month } = given;
+  return given.keepReservation && existing !== undefined
+    ? { ...existing, order }
+    : {
+        order,
+        day,
+        month,
+        reserveCost: given.cost,
+        settleCost: null,
+        ending: null,
+        causeCode: null,
+      };
+}
+
 export function reserveSpending<R extends SpendingRunRecord>(input: {
   readonly catalogue: SpendingCatalogue<R>;
   readonly clock: SpendingClock;
@@ -318,6 +247,10 @@ export function reserveSpending<R extends SpendingRunRecord>(input: {
       if (runRecord === undefined)
         return unreadableSpending(
           `Run record catalogue/runs/${input.run.text}.json must exist before reserving spending.`,
+        );
+      if (runRecord.kind === "left")
+        return refusedSpending(
+          `Run ${input.run.text} was removed and cannot reserve spending.`,
         );
       const { day, month } = localDayMonth(
         input.clock.now(),
@@ -342,18 +275,13 @@ export function reserveSpending<R extends SpendingRunRecord>(input: {
       if (decision.next === "reuse" && runRecord.spending !== undefined) {
         finalSpending = runRecord.spending;
       } else {
-        finalSpending =
-          decision.next === "move-to-end" && runRecord.spending !== undefined
-            ? { ...runRecord.spending, order: nextOrder }
-            : {
-                order: nextOrder,
-                day,
-                month,
-                reserveCost: input.cost,
-                settleCost: null,
-                ending: null,
-                causeCode: null,
-              };
+        finalSpending = nextReservation(runRecord.spending, {
+          keepReservation: decision.next === "move-to-end",
+          order: nextOrder,
+          day,
+          month,
+          cost: input.cost,
+        });
         nextOrder += 1;
         if (!lock.stillHeld())
           return {
@@ -410,6 +338,18 @@ async function writeSettledRun<R extends SpendingRunRecord>(
   }
 }
 
+function writeChangedList(
+  root: string,
+  record: SpendingRecord | null,
+  next: Pick<SpendingRecord, "nextOrder" | "runs">,
+  lock: Parameters<typeof writeSpendingRecord>[2],
+): SpendingResult<true> {
+  if (record === null || !listDiffers(record, next.nextOrder, next.runs))
+    return { ok: true, value: true };
+  const written = writeSpendingRecord(root, { ...record, ...next }, lock);
+  return written.ok ? { ok: true, value: true } : written;
+}
+
 export function settleSpending<R extends SpendingRunRecord>(input: {
   readonly catalogue: SpendingCatalogue<R>;
   readonly clock: SpendingClock;
@@ -433,6 +373,10 @@ export function settleSpending<R extends SpendingRunRecord>(input: {
       if (runRecord === undefined)
         return unreadableSpending(
           `Run record catalogue/runs/${input.run.text}.json cannot be found to settle spending.`,
+        );
+      if (runRecord.kind === "left")
+        return refusedSpending(
+          `Run ${input.run.text} was removed and cannot settle spending.`,
         );
       const { day, month } = localDayMonth(
         input.clock.now(),
@@ -463,17 +407,13 @@ export function settleSpending<R extends SpendingRunRecord>(input: {
         if (!saved.ok) return saved;
         allRuns.set(input.run.text, updatedRun);
       }
-      if (loaded.value.record !== null) {
-        const nextList = buildRunsList(allRuns);
-        if (listDiffers(loaded.value.record, nextOrder, nextList)) {
-          const written = writeSpendingRecord(
-            input.catalogue.root,
-            { ...loaded.value.record, nextOrder, runs: nextList },
-            lock,
-          );
-          if (!written.ok) return written;
-        }
-      }
+      const written = writeChangedList(
+        input.catalogue.root,
+        loaded.value.record,
+        { nextOrder, runs: buildRunsList(allRuns) },
+        lock,
+      );
+      if (!written.ok) return written;
       return { ok: true, value: settled.spending };
     },
   );

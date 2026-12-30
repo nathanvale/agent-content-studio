@@ -158,12 +158,26 @@ export class RecordedDrive {
     this.wrongMd5.clear();
   }
 
+  seedItem(entry: {
+    readonly id: string;
+    readonly name: string;
+    readonly parent: string;
+    readonly folder: boolean;
+    readonly trashed?: boolean;
+  }): void {
+    this.entries.set(entry.id, {
+      ...entry,
+      md5: entry.folder ? undefined : "d41d8cd98f00b204e9800998ecf8427e",
+    });
+  }
+
   get writes(): string[][] {
     return this.calls.filter(
       ([, verb]) =>
         verb === "upload" ||
         verb === "mkdir" ||
         verb === "rename" ||
+        verb === "delete" ||
         verb === "download",
     );
   }
@@ -228,6 +242,8 @@ export class RecordedDrive {
         return Promise.resolve(this.upload(args));
       case "rename":
         return Promise.resolve(this.renamed(args[2] ?? "", args[3] ?? ""));
+      case "delete":
+        return Promise.resolve(this.binned(args));
       case undefined:
       default:
         throw new Error(
@@ -328,6 +344,23 @@ export class RecordedDrive {
     if (entry === undefined) return this.outputs["get-missing"];
     entry.name = name;
     return this.shaped(this.outputs.rename, [entry]);
+  }
+
+  private binned(args: readonly string[]): Recorded {
+    if (args.includes("--permanent"))
+      throw new Error("RecordedDrive forbids --permanent on drive delete.");
+    if (!args.includes("--force"))
+      return {
+        kind: "exited",
+        exitCode: 2,
+        stdout: "",
+        stderr: "refusing destructive delete without --force\n",
+      };
+    const id = args[2] ?? "";
+    const entry = this.entries.get(id);
+    if (entry === undefined) return this.outputs["get-missing"];
+    entry.trashed = true;
+    return { kind: "exited", exitCode: 0, stdout: "", stderr: "" };
   }
 
   private made(name: string, parent: string): Recorded {

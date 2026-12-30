@@ -8,7 +8,7 @@ import type { KeepPort } from "../shared/ports.ts";
 import { completedFrom } from "./change-ending.ts";
 import type { ChangeEnding } from "./change-ending.ts";
 import { keepReadyRefusal } from "./preflight.ts";
-import type { CauseRefused, keepFor, startStudio } from "./preflight.ts";
+import type { CauseRefused, startStudio } from "./preflight.ts";
 
 type PromoteEffect = "job.start" | "keep.copy" | "record.final";
 
@@ -65,7 +65,9 @@ export type FinalPlan =
 
 export type KeepPlan = {
   readonly keep: KeepPort;
-  readonly keepEffect: Parameters<typeof keepFor>[2];
+  readonly keepEffect: {
+    current: RecordedEffect<PromoteEffect> | undefined;
+  };
   readonly catalogue: Catalogue;
   readonly preview: ArtifactRecord;
 };

@@ -1,5 +1,6 @@
 import {
   refusedSpending,
+  unreadableSpending,
   withSpendingLock,
   writeSpendingRecord,
 } from "./lock.ts";
@@ -140,6 +141,37 @@ export function resetSpending<R extends SpendingRunRecord>(input: {
         writeSpendingRecord(input.catalogue.root, next, lock),
       );
       return { ok: true, value: { fromOrder, runs: toReset } };
+    },
+  );
+}
+
+export function writeRunWithSpendingLock<R extends SpendingRunRecord>(input: {
+  readonly catalogue: SpendingCatalogue<R>;
+  readonly clock: SpendingClock;
+  readonly signal: AbortSignal;
+  readonly record: R;
+}): Promise<SpendingResult<true>> {
+  return withSpendingLock(
+    input.catalogue.root,
+    input.clock,
+    input.signal,
+    async (lock) => {
+      if (!lock.stillHeld())
+        return {
+          ok: false,
+          causeCode: "DOMAIN_CHANGE_HELD",
+          message:
+            "Spending lock was lost before writing the Run record. Run this command again.",
+        };
+      try {
+        await input.catalogue.writeRun(input.record);
+        return { ok: true, value: true };
+      } catch (error) {
+        const cause = error instanceof Error ? error.message : String(error);
+        return unreadableSpending(
+          `The Run record could not be written under the spending lock: ${cause}`,
+        );
+      }
     },
   );
 }

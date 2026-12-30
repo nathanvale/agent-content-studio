@@ -16,10 +16,12 @@ import type {
 import { artifactKeyArgument } from "./artifact-plan.ts";
 import { memeImageFinal } from "./meme-final.ts";
 import { promotePlanFlag } from "./meme-flags.ts";
+import { artifactRemoveRefusal } from "./meme-remove-text.ts";
 import {
   memeImageFinalStation,
   promoteNotImageStation,
   promotePlanRefusedStation,
+  runRecordStation,
 } from "./meme-stations.ts";
 import { timeoutFlag } from "./make-flags.ts";
 import {
@@ -98,7 +100,12 @@ async function makeAgain(
 
 type PromoteEnding =
   | PromoteStepEnding
-  | { readonly kind: "image-final"; readonly message: string };
+  | { readonly kind: "image-final"; readonly message: string }
+  | {
+      readonly kind: "being-removed";
+      readonly causeCode: "DOMAIN_RUN_USED" | "DOMAIN_STATE_UNREADABLE";
+      readonly message: string;
+    };
 
 async function promote(
   transaction: FinalChange,
@@ -121,6 +128,8 @@ async function promote(
       causeCode: "DOMAIN_ARTIFACT_NOT_PREVIEW",
       message: `${waited} Publish it with episode publish ${plan.preview.key.text} --feed <name>.`,
     };
+  const removal = await artifactRemoveRefusal(plan.catalogue, again.value);
+  if (removal !== null) return { ...removal, kind: "being-removed" };
   const { ending, made } = await plan.step(transaction, again.value);
   if (made !== null) await keepAndRecord(transaction, plan, made);
   return ending;
@@ -222,6 +231,7 @@ export function artifactPromote(
       artifactUnknownStation(identity),
       notPreviewStation(identity),
       memeImageFinalStation(identity),
+      runRecordStation(identity),
       promotePlanRefusedStation(identity),
       promoteNotImageStation(identity),
       stateUnreadableStation(identity),
@@ -249,6 +259,7 @@ export function artifactPromote(
           | "DOMAIN_ARTIFACT_UNKNOWN"
           | "DOMAIN_ARTIFACT_NOT_PREVIEW"
           | "DOMAIN_IMAGE_FINAL"
+          | "DOMAIN_RUN_USED"
           | "DOMAIN_YES_MISMATCH"
           | "DOMAIN_YES_UNEXPECTED"
           | "DOMAIN_STATE_UNREADABLE"
@@ -274,6 +285,8 @@ export function artifactPromote(
       const checked = findPreview(catalogue, wiring.packs, input.artifact);
       if (!checked.ok) return refuse(checked.causeCode, checked.message);
       const { key, preview, settings } = checked;
+      const removal = await artifactRemoveRefusal(catalogue, preview);
+      if (removal !== null) return refuse(removal.causeCode, removal.message);
       const inputs = finalPlan(wiring, {
         catalogue,
         preview,
@@ -285,7 +298,7 @@ export function artifactPromote(
       if (!inputs.ok) return refuse(inputs.causeCode, inputs.message);
       const pinned = pinnedFolderFor(catalogue, inputs.contentHash);
       if (!pinned.ok) return refuse(pinned.causeCode, pinned.message);
-      const keepEffect: Parameters<typeof keepFor>[2] = {
+      const keepEffect: KeepPlan["keepEffect"] = {
         current: undefined,
       };
       const keep = await keepFor(
@@ -331,6 +344,8 @@ export function artifactPromote(
       const ending = work.result();
       if (ending.kind === "image-final")
         return refuse("DOMAIN_IMAGE_FINAL", ending.message);
+      if (ending.kind === "being-removed")
+        return refuse(ending.causeCode, ending.message);
       if (ending.kind === "yes-mismatch")
         return refuse("DOMAIN_YES_MISMATCH", ending.message);
       const facts = { idempotencyKey: key.text };

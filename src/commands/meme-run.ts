@@ -4,7 +4,7 @@ import type { RunKey } from "../artifact/rules.ts";
 import { hasRunNumber, parseMemeRun } from "../artifact/run-numbers.ts";
 import type { ResolvedMeme } from "../archetype/compose.ts";
 import type { MemeImageRecord } from "../catalogue/artifact-record.ts";
-import type { RunRecord } from "../catalogue/run-record.ts";
+import type { ActiveRunRecord } from "../catalogue/run-record.ts";
 import type { Catalogue } from "../catalogue/catalogue.ts";
 import { imageRunStudioChanged, storedReferencesOf } from "../concept/rules.ts";
 import type { ImageRequest, ImageRunStudio } from "../concept/rules.ts";
@@ -22,6 +22,7 @@ import type {
 } from "../shared/ports.ts";
 import { completedFrom } from "./change-ending.ts";
 import type { EndingCause, NotRun } from "./change-ending.ts";
+import { runRemoveRefusal } from "./meme-remove-text.ts";
 import { reserveDrawSpending, settleDrawSpending } from "./meme-spending.ts";
 import type { MemeSpendingChange } from "./meme-spending.ts";
 import { findRun, listMemeRunNames, runMatchesStudio } from "./meme-state.ts";
@@ -81,6 +82,8 @@ function blockFoundRun(
   tryAgainNote: string,
 ): RunRefused | null {
   const { run } = given.request;
+  if (found.record.kind === "left")
+    return used(`Run ${run.text} was removed and cannot be used again.`);
   if (!runMatchesStudio(found.record, given.studio))
     return used(
       found.record.imageStudio.kind === "hand-in"
@@ -129,6 +132,35 @@ function earlyPictureBlock(
   }
 }
 
+async function blockMissingRun(
+  catalogue: Catalogue,
+  studio: MemePlan["studio"],
+  run: RunKey,
+  used: (message: string) => RunRefused,
+): Promise<RunRefused | null> {
+  if (catalogue.job(requestKeyFor(run.text, "preview")).kind !== "missing")
+    return used(`Run ${run.text} belongs to another kind of Artifact.`);
+  const listed = await listMemeRunNames(catalogue);
+  if (!listed.ok)
+    return {
+      kind: "refused",
+      causeCode: "DOMAIN_STATE_UNREADABLE",
+      message: listed.message,
+    };
+  if (
+    hasRunNumber({
+      run,
+      runNames: listed.runs,
+      artifactNames: listed.artifacts,
+    })
+  )
+    return used(`Run ${run.text} already has files in user state.`);
+  const { number } = parseMemeRun(run);
+  return number >= 2 && studio.capabilities.kind === "hand-in"
+    ? earlyPictureBlock(studio.capabilities.folder, run, number)
+    : null;
+}
+
 export async function runBlock(
   catalogue: Catalogue,
   given: Pick<
@@ -160,40 +192,13 @@ export async function runBlock(
         causeCode: "DOMAIN_STATE_UNREADABLE",
         message: found.reason,
       };
-    case "missing": {
-      if (catalogue.job(requestKeyFor(run.text, "preview")).kind !== "missing")
-        return used(
-          `Run ${run.text} belongs to another kind of Artifact.`,
-          missingTryAgainNote,
-        );
-      const listed = await listMemeRunNames(catalogue);
-      if (!listed.ok)
-        return {
-          kind: "refused",
-          causeCode: "DOMAIN_STATE_UNREADABLE",
-          message: listed.message,
-        };
-      if (
-        hasRunNumber({
-          run,
-          runNames: listed.runs,
-          artifactNames: listed.artifacts,
-        })
-      )
-        return used(
-          `Run ${run.text} already has files in user state.`,
-          missingTryAgainNote,
-        );
-      return parsedTry.number >= 2 &&
-        given.studio.capabilities.kind === "hand-in"
-        ? earlyPictureBlock(
-            given.studio.capabilities.folder,
-            run,
-            parsedTry.number,
-          )
-        : null;
-    }
-    case "found":
+    case "missing":
+      return blockMissingRun(catalogue, given.studio, run, (message) =>
+        used(message, missingTryAgainNote),
+      );
+    case "found": {
+      const removal = await runRemoveRefusal(catalogue, run, `Run ${run.text}`);
+      if (removal !== null) return { ...removal, kind: "refused" };
       return blockFoundRun(
         found,
         given,
@@ -201,6 +206,7 @@ export async function runBlock(
         note,
         foundTryAgainNote,
       );
+    }
     default: {
       const unhandled: never = found;
       return unhandled;
@@ -211,22 +217,30 @@ export async function runBlock(
 async function recordRun(
   transaction: MemeSpendingChange,
   plan: MemePlan,
-): Promise<RunRecord | null> {
+): Promise<ActiveRunRecord | null> {
   const { catalogue, request, requestSha256, imageStudio } = plan;
   const askedBy = plan.askedBy ?? defaultAskedBy;
   const { run } = request;
-  const seen: { record: RunRecord | null } = { record: null };
+  const seen: { record: ActiveRunRecord | null } = { record: null };
   await completedFrom(
     (readBack) =>
       transaction.record(
         "meme.begin",
-        () => catalogue.createRun({ run, requestSha256, askedBy, imageStudio }),
+        () =>
+          catalogue.createRun({
+            kind: "active",
+            run,
+            requestSha256,
+            askedBy,
+            imageStudio,
+          }),
         readBack,
       ),
     () => {
       const back = catalogue.run(run);
       if (
         back.kind === "found" &&
+        back.value.kind === "active" &&
         back.value.requestSha256 === requestSha256 &&
         !imageRunStudioChanged(back.value.imageStudio, imageStudio)
       )

@@ -182,6 +182,7 @@ async function pickRunForReserve(state: ModelState) {
   const runName = `run-gen-${String(state.runCounter)}`;
   const askedBy = labels[nextInt(state, labels.length)] ?? "me";
   await state.catalogue.createRun({
+    kind: "active",
     run: makeRunKey(runName),
     requestSha256: "a".repeat(64),
     askedBy,

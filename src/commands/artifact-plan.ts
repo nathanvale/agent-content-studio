@@ -4,7 +4,8 @@ import { artifactKinds, requestKeyFor } from "../artifact/rules.ts";
 import { draftProfile } from "../settings/rules.ts";
 import type { Catalogue } from "../catalogue/catalogue.ts";
 import { memeKeepPlan } from "./meme-final.ts";
-import { memeImageFinalStation } from "./meme-stations.ts";
+import { artifactRemoveRefusal } from "./meme-remove-text.ts";
+import { memeImageFinalStation, runRecordStation } from "./meme-stations.ts";
 import { previewSource, sourceFlag } from "./make-flags.ts";
 import { findPreview, pinnedFolderFor, sourceOf } from "./promote-checks.ts";
 import {
@@ -132,12 +133,13 @@ export function artifactPromotePlan(wiring: Wiring, catalogue: Catalogue) {
       artifactUnknownStation(promoteIdentity),
       notPreviewStation(promoteIdentity),
       memeImageFinalStation(promoteIdentity),
+      runRecordStation(promoteIdentity),
       stateUnreadableStation(promoteIdentity),
       packStation(promoteIdentity),
       sourceChangedStation(promoteIdentity),
       settingsChangedStation(promoteIdentity),
     ],
-    run: (input, context) => {
+    run: async (input, context) => {
       const checked = findPreview(catalogue, wiring.packs, input.artifact);
       if (!checked.ok)
         return context.result(
@@ -148,6 +150,16 @@ export function artifactPromotePlan(wiring: Wiring, catalogue: Catalogue) {
       const { plan } = artifactKinds[preview.kind];
       const keepSettings = keepSettingsFor(wiring.ports.keep);
       if (preview.kind === "meme-image") {
+        const removal = await artifactRemoveRefusal(catalogue, preview);
+        if (removal !== null)
+          return context.result(
+            { commandIdentity: promoteIdentity, causeCode: removal.causeCode },
+            {
+              message: removal.message,
+              data: null,
+              effects: unchangedEffects,
+            },
+          );
         const meme = memeKeepPlan(catalogue, preview);
         if (!meme.ok)
           return context.result(

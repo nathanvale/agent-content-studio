@@ -37,6 +37,7 @@ async function seedOpenRun(
   const key = RunKey.parse(run);
   if (!key.ok) throw new Error(`bad key ${run}`);
   await cat.createRun({
+    kind: "active",
     run: key.value,
     requestSha256,
     askedBy: "me",
@@ -242,6 +243,7 @@ describe("spending CLI commands and meme make integration", () => {
       const parsed = RunKey.parse(`run-fill-${String(i)}`);
       if (!parsed.ok) throw new Error("bad key");
       await cat.createRun({
+        kind: "active",
         run: parsed.value,
         requestSha256: "b".repeat(64),
         askedBy: "me",
@@ -392,7 +394,7 @@ describe("spending CLI commands and meme make integration", () => {
 
     const unsentBack = cat.run(unsentKey);
     expect(unsentBack.kind).toBe("found");
-    if (unsentBack.kind === "found") {
+    if (unsentBack.kind === "found" && unsentBack.value.kind === "active") {
       expect(unsentBack.value.spending?.ending).toBeNull();
       expect(unsentBack.value.spending?.reserveCost).toBe(70_000);
     }

@@ -2,7 +2,7 @@ import { ArtifactKey } from "../artifact/rules.ts";
 import type { RunKey } from "../artifact/rules.ts";
 import type { MemeImageRecord } from "../catalogue/artifact-record.ts";
 import type { Catalogue } from "../catalogue/catalogue.ts";
-import type { RunRecord } from "../catalogue/run-record.ts";
+import type { ActiveRunRecord, RunRecord } from "../catalogue/run-record.ts";
 import type {
   ImageCause,
   ImageLook,
@@ -214,7 +214,7 @@ export function studioState(answer: ImageLook, words: StateWords) {
 }
 
 export function runMatchesStudio(
-  record: RunRecord,
+  record: ActiveRunRecord,
   studio: ImageStudioPort,
 ): boolean {
   if (studio.capabilities.kind === "draw")

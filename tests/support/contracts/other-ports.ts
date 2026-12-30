@@ -180,6 +180,32 @@ export function keepContract(adapter: string, make: () => KeepPort): void {
           place: first.place,
         }),
       ).toEqual({ kind: "valid", place: first.place });
+      expect(
+        await keep.bin({
+          contentHash: hash,
+          place: first.place,
+          ...(keep.keepFolder === undefined
+            ? {}
+            : { keepFolder: keep.keepFolder }),
+        }),
+      ).toEqual({ kind: "moved", place: first.place });
+      expect(
+        await keep.bin({
+          contentHash: hash,
+          place: first.place,
+          ...(keep.keepFolder === undefined
+            ? {}
+            : { keepFolder: keep.keepFolder }),
+        }),
+      ).toEqual({ kind: "in-bin", place: first.place });
+      expect(
+        await keep.bin({
+          contentHash: "e".repeat(64),
+          ...(keep.keepFolder === undefined
+            ? {}
+            : { keepFolder: keep.keepFolder }),
+        }),
+      ).toEqual({ kind: "missing" });
     });
   });
 }

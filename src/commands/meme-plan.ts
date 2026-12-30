@@ -37,6 +37,7 @@ import {
   itemRefusedStation,
   jokeRefusedStation,
   memeRunStation,
+  runRecordStation,
   runUnknownStation,
 } from "./meme-stations.ts";
 import { readStateOffLimits } from "./off-limits-settings.ts";
@@ -371,6 +372,7 @@ export function memeMakePlan(wiring: Wiring, catalogue: Catalogue) {
       jokeRefusedStation(identity),
       packStation(identity),
       memeRunStation(identity),
+      runRecordStation(identity),
       runUnknownStation(identity),
       stateUnreadableStation(identity),
       handedInFlagsStation(identity),
@@ -387,6 +389,7 @@ export function memeMakePlan(wiring: Wiring, catalogue: Catalogue) {
           | "DOMAIN_PACK_UNREADABLE"
           | "DOMAIN_RUN_KEY_INVALID"
           | "DOMAIN_RUN_UNKNOWN"
+          | "DOMAIN_RUN_USED"
           | "DOMAIN_STATE_UNREADABLE"
           | "DOMAIN_HAND_IN_INVALID"
           | "DOMAIN_ADAPTER_MISSING",
