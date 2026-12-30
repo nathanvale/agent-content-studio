@@ -1,4 +1,3 @@
-import { existsSync } from "node:fs";
 import { ArtifactKey, requestKeyFor } from "../artifact/rules.ts";
 import type { RunKey } from "../artifact/rules.ts";
 import { memeRunsFromNames, parseMemeRun } from "../artifact/run-numbers.ts";
@@ -14,7 +13,7 @@ import type {
   MemeRemovePlan,
   RunRecord,
 } from "../catalogue/run-record.ts";
-import { handedInPathFor } from "../handed-in/image-studio.ts";
+import { handedInPictureAt } from "../handed-in/image-studio.ts";
 import { sha256Of } from "../keep/rules.ts";
 import { listReactionPaths } from "../reaction/remove.ts";
 import { memeRunFrom } from "./meme-flags.ts";
@@ -191,7 +190,7 @@ export function stateCandidatesFor(
 function handedInPathOf(wiring: Wiring, run: RunKey): string | null {
   const studio = wiring.ports.imageStudio;
   return studio.kind === "ready" && studio.port.capabilities.kind === "hand-in"
-    ? handedInPathFor(studio.port.capabilities.folder, run)
+    ? handedInPictureAt(studio.port.capabilities.folder, run)
     : null;
 }
 
@@ -339,8 +338,7 @@ function inspectTry(
   if (record.kind === "active")
     return inspectActiveTry(wiring, catalogue, run, number, record, scope);
   const runPath = catalogue.runPath(run);
-  const picture = handedInPathOf(wiring, run);
-  const handedInPath = picture !== null && existsSync(picture) ? picture : null;
+  const handedInPath = handedInPathOf(wiring, run);
   return {
     ok: true,
     plan: { kind: "left", run, number, record, runPath, handedInPath },

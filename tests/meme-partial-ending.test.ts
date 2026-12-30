@@ -1,5 +1,11 @@
 import { describe, expect, test } from "bun:test";
-import { chmodSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
+import {
+  chmodSync,
+  mkdirSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { join } from "node:path";
 import { ArtifactKey, RunKey } from "../src/artifact/rules.ts";
 import { Catalogue } from "../src/catalogue/catalogue.ts";
@@ -276,8 +282,28 @@ describe("a meme still waiting for its handed-in picture", () => {
     expect(waiting.transactionState).toBe("completed");
     const report = await studio.run(["state", "report"]);
     expect(fieldIn(report.data, "unfinished")).toEqual([]);
-    const done = await studio.run((await planRemove(studio, made.run)).yes);
+    const planned = await planRemove(studio, made.run);
+    const place = textIn(made.plan.data, "path");
+    expect(JSON.stringify(planned.res.data)).not.toContain(place);
+    const done = await studio.run(planned.yes);
     expect(done.causeCode, done.message).toBe("SUCCESS_COMPLETED");
+    expect(done.message).not.toContain("left where you put it");
+    rmSync(studio.home, { recursive: true, force: true });
+  });
+
+  test("names a picture that is there but could not be used, and leaves it", async () => {
+    const studio = makeHandInStudio();
+    const made = await planMeme(studio, madeUpConcept, handInFlags);
+    const place = textIn(made.plan.data, "path");
+    mkdirSync(join(studio.stateRoot, "hand-in"), { recursive: true });
+    writeFileSync(place, "not a picture");
+    const waiting = await studio.run(made.yes);
+    expect(waiting.causeCode, waiting.message).toBe("DOMAIN_IMAGE_WAITING");
+    const planned = await planRemove(studio, made.run);
+    expect(JSON.stringify(planned.res.data)).toContain(place);
+    const done = await studio.run(planned.yes);
+    expect(done.message).toContain(`left where you put it (${place})`);
+    expect(readFileSync(place, "utf8")).toBe("not a picture");
     rmSync(studio.home, { recursive: true, force: true });
   });
 });

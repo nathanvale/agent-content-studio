@@ -106,15 +106,11 @@ export function imageStudioBaseContract(runner: BaseImageStudioRunner): void {
       }
     });
 
-    test("remove answers missing or left for an unknown Run", async () => {
+    test("remove answers missing for an unknown Run", async () => {
       const { port, cleanup } = make();
       try {
         const removed = await port.remove(requestFor().run);
-        if (port.capabilities.kind === "hand-in") {
-          expect(removed.kind).toBe("left");
-        } else {
-          expect(removed).toEqual({ kind: "missing" });
-        }
+        expect(removed).toEqual({ kind: "missing" });
       } finally {
         cleanup?.();
       }

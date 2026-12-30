@@ -1,4 +1,4 @@
-import { mkdirSync, readdirSync } from "node:fs";
+import { lstatSync, mkdirSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import type { RunKey } from "../artifact/rules.ts";
 import type { ImageRequest } from "../concept/rules.ts";
@@ -19,6 +19,17 @@ import {
 
 export function handedInPathFor(folder: string, run: RunKey): string {
   return join(folder, `${run.text}.png`);
+}
+
+export function handedInPictureAt(folder: string, run: RunKey): string | null {
+  const path = handedInPathFor(folder, run);
+  try {
+    lstatSync(path);
+    return path;
+  } catch (error) {
+    const code = fileSystemErrorCode(error);
+    return code === "ENOENT" || code === "ENOTDIR" ? null : path;
+  }
 }
 
 function otherFilesIn(folder: string): readonly string[] {
@@ -80,10 +91,10 @@ export class HandedInImageStudio implements ImageStudioPort {
   }
 
   remove(run: RunKey): Promise<ImageRemoveAnswer> {
-    return Promise.resolve({
-      kind: "left",
-      path: handedInPathFor(this.capabilities.folder, run),
-    });
+    const path = handedInPictureAt(this.capabilities.folder, run);
+    return Promise.resolve(
+      path === null ? { kind: "missing" } : { kind: "left", path },
+    );
   }
 
   draw(
