@@ -9,8 +9,10 @@ import type {
   Ports,
 } from "../../src/shared/ports.ts";
 import type { SignInState } from "../../src/studio/rules.ts";
+import { readPrivateFolderSetting } from "../../src/commands/private-folder-settings.ts";
 import { studioCli } from "../../src/commands/studio-cli.ts";
 import type { Wiring } from "../../src/commands/wiring.ts";
+import type { PrivateFolderSetting } from "../../src/settings/private-folder.ts";
 import { localChecks } from "../../src/doctor/local.ts";
 import {
   builtInArchetypes,
@@ -42,7 +44,8 @@ type Options = {
   readonly keepPort?: KeepPort;
   readonly keepAdapter?: (stateRoot: string) => Ports["keep"];
   readonly stateFolder?: string;
-  readonly privateFolder?: string | null;
+  readonly privateFolder?: string | null | (() => PrivateFolderSetting);
+  readonly checkout?: string;
   readonly checks?: Wiring["checks"];
   readonly questions?: Wiring["questions"];
   readonly files?: Wiring["files"];
@@ -84,6 +87,26 @@ function buildSkeletonPorts(
   };
 }
 
+const defaultCheckout = join(import.meta.dir, "../..");
+
+function privateFolderLookupFor(
+  options: Options,
+  stateRoot: string,
+): () => PrivateFolderSetting {
+  const configured = options.privateFolder;
+  if (configured === undefined) {
+    const checkout = options.checkout ?? defaultCheckout;
+    return () => readPrivateFolderSetting(stateRoot, checkout);
+  }
+  if (typeof configured === "function") return configured;
+  if (configured === null)
+    return () => ({
+      status: "not-set",
+      where: join(stateRoot, "settings.json"),
+    });
+  return () => ({ status: "set", path: configured });
+}
+
 export function skeleton(options: Options = {}) {
   const home = testFolder("skeleton-");
   const studio = options.studio ?? new FakeStudio();
@@ -113,7 +136,7 @@ export function skeleton(options: Options = {}) {
   });
   const cli = studioCli({
     stateRoot,
-    privateFolder: options.privateFolder ?? null,
+    privateFolder: privateFolderLookupFor(options, stateRoot),
     workingFolder: home,
     ports,
     clock: {
