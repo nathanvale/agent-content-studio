@@ -58,6 +58,16 @@ export function spendingAnswerOf(
   }
 }
 
+export async function spendingAnswerWithFolder(
+  studio: ImageStudioPort,
+  run: RunKey,
+  look: ImageLook,
+): Promise<SpendingSettleAnswer | null> {
+  return look.kind === "not-sent" && !(await studio.hasRunFolder(run))
+    ? { kind: "in-doubt", causeCode: "no-run-folder" }
+    : spendingAnswerOf(look);
+}
+
 export function lookIsSent(look: ImageLook): boolean {
   switch (look.kind) {
     case "done":

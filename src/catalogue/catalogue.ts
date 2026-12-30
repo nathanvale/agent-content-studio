@@ -153,7 +153,7 @@ export class Catalogue {
   private jobPath(requestKey: string): string {
     return join(this.root, "jobs", `${requestKey.replace(":", ".")}.json`);
   }
-  private artifactPath(id: ArtifactKey): string {
+  artifactPath(id: ArtifactKey): string {
     return join(this.root, "artifacts", `${id.text}.json`);
   }
   audioPath(id: ArtifactKey, stage: Stage): string {
@@ -175,7 +175,7 @@ export class Catalogue {
   conceptPath(id: ArtifactKey): string {
     return join(this.root, "concepts", `${id.text}.json`);
   }
-  private runPath(run: RunKey): string {
+  runPath(run: RunKey): string {
     return join(this.root, "runs", `${run.text}.json`);
   }
   private guidPath(feed: FeedName, id: ArtifactKey): string {
@@ -184,7 +184,7 @@ export class Catalogue {
   private episodePath(feed: FeedName, id: ArtifactKey): string {
     return join(this.root, "episodes", feed.text, `${id.text}.json`);
   }
-  private keepPlacePath(contentHash: string): string {
+  keepPlacePath(contentHash: string): string {
     return join(this.root, "keep-places", `${contentHash}.json`);
   }
 

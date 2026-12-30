@@ -5,9 +5,13 @@ import {
   parseMemeRun,
 } from "../artifact/run-numbers.ts";
 import type { Catalogue } from "../catalogue/catalogue.ts";
-import type { RunRecord } from "../catalogue/run-record.ts";
+import type { ActiveRunRecord } from "../catalogue/run-record.ts";
 import type { ImageStudioPort } from "../shared/ports.ts";
 import { memeRunFrom } from "./meme-flags.ts";
+import {
+  activeRemovePlanFor,
+  formatRemoveCommand,
+} from "./meme-remove-text.ts";
 import { listMemeRunNames, runMatchesStudio } from "./meme-state.ts";
 import type { CauseRefused } from "./preflight.ts";
 
@@ -21,7 +25,7 @@ export type TryAgainData = {
 
 export type TryAgainPlan = {
   readonly fromRun: RunKey;
-  readonly fromRecord: RunRecord;
+  readonly fromRecord: ActiveRunRecord;
   readonly nextRun: RunKey;
   readonly askedBy: string;
   readonly tryAgain: TryAgainData;
@@ -37,6 +41,7 @@ export async function resolveTryAgain(
       | "DOMAIN_CONCEPT_UNREADABLE"
       | "DOMAIN_RUN_KEY_INVALID"
       | "DOMAIN_RUN_UNKNOWN"
+      | "DOMAIN_RUN_USED"
       | "DOMAIN_STATE_UNREADABLE"
     >
 > {
@@ -61,6 +66,20 @@ export async function resolveTryAgain(
       ok: false,
       causeCode: "DOMAIN_STATE_UNREADABLE",
       message: record.reason,
+    };
+  if (record.value.kind === "left")
+    return {
+      ok: false,
+      causeCode: "DOMAIN_RUN_USED",
+      message: `Run ${fromRun.text} was removed, so --try-again cannot start from it. Start from a surviving try or run meme make plan for a new meme.`,
+    };
+  const mark = await activeRemovePlanFor(catalogue, fromRun);
+  if (!mark.ok) return mark;
+  if (mark.mark !== null)
+    return {
+      ok: false,
+      causeCode: "DOMAIN_RUN_USED",
+      message: `Run ${fromRun.text} is being removed. Finish it with: ${formatRemoveCommand(mark.mark)}`,
     };
   const listed = await listMemeRunNames(catalogue);
   if (!listed.ok) return listed;

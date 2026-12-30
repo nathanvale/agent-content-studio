@@ -1,5 +1,7 @@
+import { expect, test } from "bun:test";
 import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
+import { RunKey } from "../src/artifact/rules.ts";
 import { HandedInImageStudio } from "../src/handed-in/image-studio.ts";
 import { PictureProgramStudio } from "../src/image-studio/image-studio.ts";
 import { readBytes } from "../src/shared/read-bytes.ts";
@@ -243,4 +245,14 @@ imageStudioBaseContract({
       cleanup: () => rmSync(root, { recursive: true }),
     };
   },
+});
+
+test("a handed-in picture never has a Run folder, even once it is saved", async () => {
+  const folder = testFolder("hand-in-no-folder-");
+  const run = RunKey.parse("run-handed-in");
+  if (!run.ok) throw new Error(run.cause);
+  writeFileSync(join(folder, `${run.value.text}.png`), samplePng);
+  const port = new HandedInImageStudio(folder, readBytes);
+  expect(await port.hasRunFolder(run.value)).toBe(false);
+  rmSync(folder, { recursive: true });
 });

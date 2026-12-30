@@ -15,11 +15,19 @@ import type {
 } from "./artifact-final.ts";
 import { artifactKeyArgument } from "./artifact-plan.ts";
 import { memeImageFinal } from "./meme-final.ts";
-import { promotePlanFlag } from "./meme-flags.ts";
+import { endPromoteChange } from "./end-change.ts";
 import {
+  promoteConstraints,
+  promoteEndingFlag,
+  promotePlanFlag,
+} from "./meme-flags.ts";
+import { artifactRemoveRefusal } from "./meme-remove-text.ts";
+import {
+  endChangeStation,
   memeImageFinalStation,
   promoteNotImageStation,
   promotePlanRefusedStation,
+  runRecordStation,
 } from "./meme-stations.ts";
 import { timeoutFlag } from "./make-flags.ts";
 import {
@@ -29,6 +37,7 @@ import {
   startStudio,
   unchangedRefusal,
 } from "./preflight.ts";
+import type { CauseRefused } from "./preflight.ts";
 
 import { findPreview, pinnedFolderFor, sourceOf } from "./promote-checks.ts";
 import { jobRecordStations } from "./job-record-stations.ts";
@@ -48,8 +57,10 @@ import {
 import { jobCoordination, recordAndWait } from "./studio-job.ts";
 import type { Wiring } from "./wiring.ts";
 import { keepEnding, causeFrom, unknownText } from "./change-ending.ts";
+import type { ChangeEnding, NotRun } from "./change-ending.ts";
 
 const identity = "agent-content-studio.artifact-promote";
+const promoteEffects = ["job.start", "keep.copy", "record.final"] as const;
 
 type PromotePlan = KeepPlan & {
   readonly step: FinalStep;
@@ -98,7 +109,53 @@ async function makeAgain(
 
 type PromoteEnding =
   | PromoteStepEnding
-  | { readonly kind: "image-final"; readonly message: string };
+  | { readonly kind: "image-final"; readonly message: string }
+  | {
+      readonly kind: "being-removed";
+      readonly causeCode: "DOMAIN_RUN_USED" | "DOMAIN_STATE_UNREADABLE";
+      readonly message: string;
+    };
+
+function lateEndingOf(
+  ending: PromoteEnding | NotRun,
+):
+  | { readonly ok: true; readonly ending: ChangeEnding }
+  | CauseRefused<
+      | "DOMAIN_IMAGE_FINAL"
+      | "DOMAIN_YES_MISMATCH"
+      | "DOMAIN_RUN_USED"
+      | "DOMAIN_STATE_UNREADABLE"
+    > {
+  switch (ending.kind) {
+    case "image-final":
+      return {
+        ok: false,
+        causeCode: "DOMAIN_IMAGE_FINAL",
+        message: ending.message,
+      };
+    case "yes-mismatch":
+      return {
+        ok: false,
+        causeCode: "DOMAIN_YES_MISMATCH",
+        message: ending.message,
+      };
+    case "being-removed":
+      return {
+        ok: false,
+        causeCode: ending.causeCode,
+        message: ending.message,
+      };
+    case "refused":
+    case "threw":
+    case "not-run":
+    case "ended":
+      return { ok: true, ending };
+    default: {
+      const unhandled: never = ending;
+      return unhandled;
+    }
+  }
+}
 
 async function promote(
   transaction: FinalChange,
@@ -121,6 +178,8 @@ async function promote(
       causeCode: "DOMAIN_ARTIFACT_NOT_PREVIEW",
       message: `${waited} Publish it with episode publish ${plan.preview.key.text} --feed <name>.`,
     };
+  const removal = await artifactRemoveRefusal(plan.catalogue, again.value);
+  if (removal !== null) return { ...removal, kind: "being-removed" };
   const { ending, made } = await plan.step(transaction, again.value);
   if (made !== null) await keepAndRecord(transaction, plan, made);
   return ending;
@@ -193,6 +252,13 @@ function finalPlan(
   }
 }
 
+function rerunFor(preview: ArtifactRecord, yes: string | undefined): string {
+  const command = `artifact promote ${preview.key.text}`;
+  return preview.kind === "meme-image" && yes !== undefined
+    ? `${command} --yes ${yes}`
+    : command;
+}
+
 export function artifactPromote(
   state: ReturnType<typeof stateAddon>,
   wiring: Wiring,
@@ -206,11 +272,12 @@ export function artifactPromote(
     input: {
       ...emptyInput,
       arguments: [artifactKeyArgument],
-      options: [timeoutFlag, promotePlanFlag],
+      options: [timeoutFlag, promotePlanFlag, promoteEndingFlag],
+      constraints: promoteConstraints,
     },
     capabilities: { programs: true },
     effectClass: "external",
-    effects: ["job.start", "keep.copy", "record.final"],
+    effects: promoteEffects,
     ifNoResult: state.descriptor.ifNoResult,
     heldLockCause: "DOMAIN_CHANGE_HELD",
     unresolvedCaseCause: "DOMAIN_RUN_UNRESOLVED",
@@ -219,9 +286,11 @@ export function artifactPromote(
         identity,
         "The Artifact is final and the Keep Port holds its copy.",
       ),
+      endChangeStation(identity),
       artifactUnknownStation(identity),
       notPreviewStation(identity),
       memeImageFinalStation(identity),
+      runRecordStation(identity),
       promotePlanRefusedStation(identity),
       promoteNotImageStation(identity),
       stateUnreadableStation(identity),
@@ -249,6 +318,7 @@ export function artifactPromote(
           | "DOMAIN_ARTIFACT_UNKNOWN"
           | "DOMAIN_ARTIFACT_NOT_PREVIEW"
           | "DOMAIN_IMAGE_FINAL"
+          | "DOMAIN_RUN_USED"
           | "DOMAIN_YES_MISMATCH"
           | "DOMAIN_YES_UNEXPECTED"
           | "DOMAIN_STATE_UNREADABLE"
@@ -271,9 +341,33 @@ export function artifactPromote(
           { commandIdentity: identity, causeCode },
           { message, data: null, effects: unchangedEffects },
         );
+      if (input["--give-up"] === true) {
+        const ended = await endPromoteChange(
+          {
+            state,
+            capability: context.state,
+            command: identity,
+            effects: promoteEffects,
+          },
+          catalogue,
+          input.artifact,
+        );
+        return ended.ok
+          ? context.result(
+              {
+                commandIdentity: identity,
+                causeCode:
+                  "SUCCESS_UNCHANGED" satisfies keyof typeof commonCauses,
+              },
+              ended.facts,
+            )
+          : refuse(ended.causeCode, ended.message);
+      }
       const checked = findPreview(catalogue, wiring.packs, input.artifact);
       if (!checked.ok) return refuse(checked.causeCode, checked.message);
       const { key, preview, settings } = checked;
+      const removal = await artifactRemoveRefusal(catalogue, preview);
+      if (removal !== null) return refuse(removal.causeCode, removal.message);
       const inputs = finalPlan(wiring, {
         catalogue,
         preview,
@@ -285,7 +379,7 @@ export function artifactPromote(
       if (!inputs.ok) return refuse(inputs.causeCode, inputs.message);
       const pinned = pinnedFolderFor(catalogue, inputs.contentHash);
       if (!pinned.ok) return refuse(pinned.causeCode, pinned.message);
-      const keepEffect: Parameters<typeof keepFor>[2] = {
+      const keepEffect: KeepPlan["keepEffect"] = {
         current: undefined,
       };
       const keep = await keepFor(
@@ -297,10 +391,7 @@ export function artifactPromote(
       if (!keep.ok) return refuse(keep.causeCode, keep.message);
       const start = await inputs.start();
       if (!start.ok) return refuse(start.causeCode, start.message);
-      const rerun =
-        preview.kind === "meme-image" && input["--yes"] !== undefined
-          ? `artifact promote ${key.text} --yes ${input["--yes"]}`
-          : `artifact promote ${key.text}`;
+      const rerun = rerunFor(preview, input["--yes"]);
       const work = keepEnding<PromoteEnding>(causeFrom);
       const outcome = await state.transaction(
         context.state,
@@ -328,11 +419,9 @@ export function artifactPromote(
         return refuse(refused.causeCode, `${nothing}. ${refused.message}`);
       }
       const proof = outcome.proof;
-      const ending = work.result();
-      if (ending.kind === "image-final")
-        return refuse("DOMAIN_IMAGE_FINAL", ending.message);
-      if (ending.kind === "yes-mismatch")
-        return refuse("DOMAIN_YES_MISMATCH", ending.message);
+      const settled = lateEndingOf(work.result());
+      if (!settled.ok) return refuse(settled.causeCode, settled.message);
+      const { ending } = settled;
       const facts = { idempotencyKey: key.text };
       if (proof.transactionState === "unchanged") {
         const refused = unchangedRefusal(ending, nothing);

@@ -21,11 +21,13 @@ import {
 } from "../reaction/rules.ts";
 import type { ReactionSlot, ReactionValue } from "../reaction/rules.ts";
 import { memeRunFrom, runArgument } from "./meme-flags.ts";
+import { runRemoveRefusal } from "./meme-remove-text.ts";
 import {
   memeRunStation,
   reactionFolderStation,
   reactionNotFinalStation,
   reactionRefusedStation,
+  runRecordStation,
   runUnknownStation,
 } from "./meme-stations.ts";
 import type { CauseRefused } from "./preflight.ts";
@@ -243,12 +245,20 @@ export function findReactionMeme(
   const key = ArtifactKey.forRun(parsed.run);
   const found = catalogue.artifact(key);
   switch (found.kind) {
-    case "missing":
+    case "missing": {
+      const runRecord = catalogue.run(parsed.run);
+      if (runRecord.kind === "found" && runRecord.value.kind === "left")
+        return {
+          ok: false,
+          causeCode: "DOMAIN_RUN_UNKNOWN",
+          message: `Meme Run ${parsed.run.text} was removed, so no Reaction can be recorded for it.`,
+        };
       return {
         ok: false,
         causeCode: "DOMAIN_RUN_UNKNOWN",
         message: `No meme Run ${parsed.run.text} with a saved picture is in user state.`,
       };
+    }
     case "unreadable":
       return {
         ok: false,
@@ -408,11 +418,29 @@ export function memeReactionPlan(wiring: Wiring, catalogue: Catalogue) {
       reactionRefusedStation(planIdentity),
       memeRunStation(planIdentity),
       runUnknownStation(planIdentity),
+      runRecordStation(planIdentity),
       reactionNotFinalStation(planIdentity),
       stateUnreadableStation(planIdentity),
       reactionFolderStation(planIdentity),
     ],
-    run: (input, context) => {
+    run: async (input, context) => {
+      const parsedRun = memeRunFrom(input.run);
+      if (parsedRun.ok) {
+        const removal = await runRemoveRefusal(
+          catalogue,
+          parsedRun.run,
+          `Meme Run ${parsedRun.run.text}`,
+        );
+        if (removal !== null)
+          return context.result(
+            { commandIdentity: planIdentity, causeCode: removal.causeCode },
+            {
+              message: removal.message,
+              data: null,
+              effects: unchangedEffects,
+            },
+          );
+      }
       const prepared = resolveReactionPlan(wiring, catalogue, input);
       if (!prepared.ok)
         return context.result(

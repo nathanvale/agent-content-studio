@@ -4,7 +4,7 @@ import type { RunKey } from "../artifact/rules.ts";
 import { hasRunNumber, parseMemeRun } from "../artifact/run-numbers.ts";
 import type { ResolvedMeme } from "../archetype/compose.ts";
 import type { MemeImageRecord } from "../catalogue/artifact-record.ts";
-import type { RunRecord } from "../catalogue/run-record.ts";
+import type { ActiveRunRecord } from "../catalogue/run-record.ts";
 import type { Catalogue } from "../catalogue/catalogue.ts";
 import { imageRunStudioChanged, storedReferencesOf } from "../concept/rules.ts";
 import type { ImageRequest, ImageRunStudio } from "../concept/rules.ts";
@@ -22,6 +22,11 @@ import type {
 } from "../shared/ports.ts";
 import { completedFrom } from "./change-ending.ts";
 import type { EndingCause, NotRun } from "./change-ending.ts";
+import {
+  leftRunText,
+  memeRemoveRefusal,
+  runRemoveRefusal,
+} from "./meme-remove-text.ts";
 import { reserveDrawSpending, settleDrawSpending } from "./meme-spending.ts";
 import type { MemeSpendingChange } from "./meme-spending.ts";
 import { findRun, listMemeRunNames, runMatchesStudio } from "./meme-state.ts";
@@ -70,8 +75,10 @@ function commandNote(studio: ImageStudioPort): string {
     : "";
 }
 
+type FoundRun = Extract<ReturnType<typeof findRun>, { readonly kind: "found" }>;
+
 function blockFoundRun(
-  found: Extract<ReturnType<typeof findRun>, { readonly kind: "found" }>,
+  found: Omit<FoundRun, "record"> & { readonly record: ActiveRunRecord },
   given: Pick<
     MemePlan,
     "studio" | "imageStudio" | "request" | "requestSha256" | "askedBy"
@@ -129,6 +136,37 @@ function earlyPictureBlock(
   }
 }
 
+async function blockMissingRun(
+  catalogue: Catalogue,
+  studio: MemePlan["studio"],
+  run: RunKey,
+  used: (message: string) => RunRefused,
+): Promise<RunRefused | null> {
+  if (catalogue.job(requestKeyFor(run.text, "preview")).kind !== "missing")
+    return used(`Run ${run.text} belongs to another kind of Artifact.`);
+  const listed = await listMemeRunNames(catalogue);
+  if (!listed.ok)
+    return {
+      kind: "refused",
+      causeCode: "DOMAIN_STATE_UNREADABLE",
+      message: listed.message,
+    };
+  if (
+    hasRunNumber({
+      run,
+      runNames: listed.runs,
+      artifactNames: listed.artifacts,
+    })
+  )
+    return used(`Run ${run.text} already has files in user state.`);
+  const { number } = parseMemeRun(run);
+  const removal = memeRemoveRefusal(catalogue, run, listed);
+  if (removal !== null) return used(removal);
+  return number >= 2 && studio.capabilities.kind === "hand-in"
+    ? earlyPictureBlock(studio.capabilities.folder, run, number)
+    : null;
+}
+
 export async function runBlock(
   catalogue: Catalogue,
   given: Pick<
@@ -160,47 +198,28 @@ export async function runBlock(
         causeCode: "DOMAIN_STATE_UNREADABLE",
         message: found.reason,
       };
-    case "missing": {
-      if (catalogue.job(requestKeyFor(run.text, "preview")).kind !== "missing")
-        return used(
-          `Run ${run.text} belongs to another kind of Artifact.`,
-          missingTryAgainNote,
-        );
-      const listed = await listMemeRunNames(catalogue);
-      if (!listed.ok)
-        return {
-          kind: "refused",
-          causeCode: "DOMAIN_STATE_UNREADABLE",
-          message: listed.message,
-        };
-      if (
-        hasRunNumber({
-          run,
-          runNames: listed.runs,
-          artifactNames: listed.artifacts,
-        })
-      )
-        return used(
-          `Run ${run.text} already has files in user state.`,
-          missingTryAgainNote,
-        );
-      return parsedTry.number >= 2 &&
-        given.studio.capabilities.kind === "hand-in"
-        ? earlyPictureBlock(
-            given.studio.capabilities.folder,
-            run,
-            parsedTry.number,
-          )
-        : null;
-    }
-    case "found":
+    case "missing":
+      return blockMissingRun(catalogue, given.studio, run, (message) =>
+        used(message, missingTryAgainNote),
+      );
+    case "found": {
+      const { record } = found;
+      if (record.kind === "left") {
+        const listed = await listMemeRunNames(catalogue);
+        return listed.ok
+          ? used(leftRunText(catalogue, run, listed), "")
+          : { ...listed, kind: "refused" };
+      }
+      const removal = await runRemoveRefusal(catalogue, run, `Run ${run.text}`);
+      if (removal !== null) return { ...removal, kind: "refused" };
       return blockFoundRun(
-        found,
+        { ...found, record },
         given,
         (message) => used(message, foundTryAgainNote),
         note,
         foundTryAgainNote,
       );
+    }
     default: {
       const unhandled: never = found;
       return unhandled;
@@ -211,22 +230,30 @@ export async function runBlock(
 async function recordRun(
   transaction: MemeSpendingChange,
   plan: MemePlan,
-): Promise<RunRecord | null> {
+): Promise<ActiveRunRecord | null> {
   const { catalogue, request, requestSha256, imageStudio } = plan;
   const askedBy = plan.askedBy ?? defaultAskedBy;
   const { run } = request;
-  const seen: { record: RunRecord | null } = { record: null };
+  const seen: { record: ActiveRunRecord | null } = { record: null };
   await completedFrom(
     (readBack) =>
       transaction.record(
         "meme.begin",
-        () => catalogue.createRun({ run, requestSha256, askedBy, imageStudio }),
+        () =>
+          catalogue.createRun({
+            kind: "active",
+            run,
+            requestSha256,
+            askedBy,
+            imageStudio,
+          }),
         readBack,
       ),
     () => {
       const back = catalogue.run(run);
       if (
         back.kind === "found" &&
+        back.value.kind === "active" &&
         back.value.requestSha256 === requestSha256 &&
         !imageRunStudioChanged(back.value.imageStudio, imageStudio)
       )
@@ -435,7 +462,7 @@ export async function runMeme(
     isFresh: prepared.isFresh,
     signal,
   });
-  if (!seen.stands || answer.kind === "drawing" || answer.kind === "waiting")
+  if (!seen.stands || answer.kind === "drawing")
     return { kind: "answered", answer };
   if (answer.kind === "done") {
     if (
@@ -462,7 +489,10 @@ export async function runMeme(
   }
   await transaction.notNeeded({
     effect: "record.preview",
-    reason: "The image Studio gave no picture to save.",
+    reason:
+      answer.kind === "waiting"
+        ? "There is no handed-in picture to save yet."
+        : "The image Studio gave no picture to save.",
   });
   return { kind: "answered", answer };
 }

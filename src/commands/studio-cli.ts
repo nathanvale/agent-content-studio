@@ -15,6 +15,8 @@ import { memeMake } from "./meme-make.ts";
 import { memeMakePlan } from "./meme-plan.ts";
 import { memeReaction } from "./meme-reaction.ts";
 import { memeReactionPlan } from "./meme-reaction-plan.ts";
+import { memeRemove } from "./meme-remove.ts";
+import { memeRemovePlan } from "./meme-remove-plan.ts";
 import { doctor } from "./doctor.ts";
 import { episodePublishPlan } from "./episode-plan.ts";
 import { episodePublish } from "./episode-publish.ts";
@@ -50,6 +52,8 @@ export function studioCli(wiring: Wiring) {
       memeLook(wiring, catalogue),
       memeReaction(state, wiring, catalogue),
       memeReactionPlan(wiring, catalogue),
+      memeRemove(state, wiring, catalogue),
+      memeRemovePlan(wiring, catalogue),
       episodePublish(state, wiring, catalogue),
       episodePublishPlan(catalogue),
       keepCheck(wiring, catalogue),

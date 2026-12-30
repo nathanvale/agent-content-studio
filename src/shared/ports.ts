@@ -7,6 +7,8 @@ import type {
 } from "../concept/rules.ts";
 import type { EpisodeGuid, FeedName } from "../episode/rules.ts";
 import type {
+  KeepBinAnswer,
+  KeepBinTarget,
   KeepCheckAnswer,
   KeepCheckTarget,
   KeepCopy,
@@ -120,6 +122,26 @@ export type HandedInImageResult = HandedInImageLook;
 
 export type ImageResult = DrawingImageResult | HandedInImageResult;
 
+export type ImageRemoveAnswer =
+  | { readonly kind: "cleared"; readonly left: readonly string[] }
+  | { readonly kind: "missing" }
+  | { readonly kind: "left"; readonly path: string }
+  | {
+      readonly kind: "busy";
+      readonly cause: string;
+      readonly repair: string;
+    }
+  | {
+      readonly kind: "refused";
+      readonly path: string;
+      readonly cause: string;
+      readonly repair: string;
+    };
+
+export type ImageStudioHeld =
+  | { readonly busy: false }
+  | { readonly busy: true; readonly cause: string };
+
 export interface ImageStudioPort {
   readonly capabilities: ImageStudioCapabilities;
   look(run: RunKey): Promise<ImageLook>;
@@ -128,6 +150,9 @@ export interface ImageStudioPort {
     yes: ImageYes,
     signal: AbortSignal,
   ): Promise<ImageResult>;
+  remove(run: RunKey): Promise<ImageRemoveAnswer>;
+  hasRunFolder(run: RunKey): Promise<boolean>;
+  busy(): Promise<ImageStudioHeld>;
 }
 
 export interface CredentialGrant {
@@ -218,6 +243,7 @@ export interface KeepPort {
   put(copy: KeepCopy, folder?: string): Promise<KeptCopy>;
   find(copy: KeepCopy): Promise<KeptCopy | undefined>;
   check(target: KeepCheckTarget): Promise<KeepCheckAnswer>;
+  bin(target: KeepBinTarget): Promise<KeepBinAnswer>;
 }
 
 export type Adapter<P> =

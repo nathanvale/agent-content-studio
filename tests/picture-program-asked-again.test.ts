@@ -120,6 +120,20 @@ test("a different request under a sent Run with no result says the Run is in dou
   }
 });
 
+test("a sent Run whose pictures folder went missing no longer has a Run folder to prove anything", async () => {
+  const h = pictureProgramSetup();
+  try {
+    const request = pictureRequestFor("run-lost-folder");
+    await h.studio.draw(request, yesForRequest(request), never);
+    expect(await h.studio.hasRunFolder(request.run)).toBe(true);
+    rmSync(h.picturesFolder, { recursive: true });
+    expect(await h.studio.look(request.run)).toEqual({ kind: "not-sent" });
+    expect(await h.studio.hasRunFolder(request.run)).toBe(false);
+  } finally {
+    h.cleanup();
+  }
+});
+
 test("a Credentials step that breaks never passes its own words on, and a sent Run stays in doubt", async () => {
   const h = pictureProgramSetup();
   try {

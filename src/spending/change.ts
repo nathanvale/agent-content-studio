@@ -1,5 +1,7 @@
+import type { RunKey } from "../artifact/rules.ts";
 import {
   refusedSpending,
+  unreadableSpending,
   withSpendingLock,
   writeSpendingRecord,
 } from "./lock.ts";
@@ -140,6 +142,46 @@ export function resetSpending<R extends SpendingRunRecord>(input: {
         writeSpendingRecord(input.catalogue.root, next, lock),
       );
       return { ok: true, value: { fromOrder, runs: toReset } };
+    },
+  );
+}
+
+export function changeRunWithSpendingLock<R extends SpendingRunRecord>(input: {
+  readonly catalogue: SpendingCatalogue<R>;
+  readonly clock: SpendingClock;
+  readonly signal: AbortSignal;
+  readonly run: RunKey;
+  readonly change: (latest: R) => R;
+}): Promise<SpendingResult<true>> {
+  const { catalogue, run } = input;
+  return withSpendingLock(
+    catalogue.root,
+    input.clock,
+    input.signal,
+    async (lock) => {
+      if (!lock.stillHeld())
+        return {
+          ok: false,
+          causeCode: "DOMAIN_CHANGE_HELD",
+          message:
+            "Spending lock was lost before writing the Run record. Run this command again.",
+        };
+      const latest = catalogue.run(run);
+      if (latest.kind !== "found")
+        return unreadableSpending(
+          latest.kind === "unreadable"
+            ? latest.reason
+            : `Run record catalogue/runs/${run.text}.json is missing.`,
+        );
+      try {
+        await catalogue.writeRun(input.change(latest.value));
+        return { ok: true, value: true };
+      } catch (error) {
+        const cause = error instanceof Error ? error.message : String(error);
+        return unreadableSpending(
+          `The Run record could not be written under the spending lock: ${cause}`,
+        );
+      }
     },
   );
 }

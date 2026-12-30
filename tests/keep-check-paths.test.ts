@@ -190,6 +190,7 @@ describe("review findings 6, 8, 9 and 10", () => {
               }
               return answer;
             },
+            bin: (target) => inner.bin(target),
           },
         };
       },

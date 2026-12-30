@@ -1,6 +1,6 @@
 import { station } from "agent-cli-kernel";
 import { causes } from "./causes.ts";
-import { handoff, repairAction, words } from "./stations.ts";
+import { handoff, repairAction, unchangedStation, words } from "./stations.ts";
 
 export function conceptStation<const I extends string>(identity: I) {
   const repair =
@@ -165,12 +165,13 @@ export function promotePlanRefusedStation<const I extends string>(identity: I) {
 }
 
 export function promoteNotImageStation<const I extends string>(identity: I) {
-  const repair = "Run artifact promote with this Artifact key without --yes.";
+  const repair =
+    "Run artifact promote with this Artifact key without --yes or --give-up.";
   return station(causes, {
     ...words(
       identity,
       "DOMAIN_YES_UNEXPECTED",
-      "Only a meme image takes --yes on artifact promote.",
+      "Only a meme image takes --yes or --give-up on artifact promote.",
       repair,
     ),
     commandIdentity: identity,
@@ -209,6 +210,13 @@ export function runLabelStation<const I extends string>(identity: I) {
     causeCode: "DOMAIN_RUN_LABEL_CHANGED",
     guidance: repairAction(repair),
   });
+}
+
+export function endChangeStation<const I extends string>(identity: I) {
+  return unchangedStation(
+    identity,
+    "With --give-up, the earlier unfinished change was closed, or there was none. No picture was asked for, and nothing was uploaded or deleted.",
+  );
 }
 
 export function memeRunStation<const I extends string>(identity: I) {

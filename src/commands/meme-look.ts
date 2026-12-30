@@ -6,9 +6,16 @@ import { memeRunsFromNames, parseMemeRun } from "../artifact/run-numbers.ts";
 import type { FoundMemeRun } from "../artifact/run-numbers.ts";
 import type { MemeImageRecord } from "../catalogue/artifact-record.ts";
 import type { Catalogue } from "../catalogue/catalogue.ts";
+import type { LeftRunRecord } from "../catalogue/run-record.ts";
 import type { ImageLook } from "../shared/ports.ts";
+import { formatCostCents } from "../spending/rules.ts";
 import { memeImageBytes } from "./meme-final.ts";
 import { memeRunFrom, runArgument } from "./meme-flags.ts";
+import {
+  activeRemovePlanFor,
+  formatRemoveCommand,
+  removeYesCommand,
+} from "./meme-remove-text.ts";
 import {
   artifactState,
   findRun,
@@ -43,7 +50,7 @@ type TryEntry =
   | {
       readonly number: number;
       readonly run: string;
-      readonly saved: "none" | "unreadable";
+      readonly saved: "none" | "removed" | "unreadable";
       readonly image: null;
     };
 
@@ -57,6 +64,8 @@ function tryEntryFor(catalogue: Catalogue, entry: FoundMemeRun): TryEntry {
   };
   const foundRun = catalogue.run(run);
   if (foundRun.kind !== "found") return unreadable;
+  if (foundRun.value.kind === "left")
+    return { number, run: run.text, saved: "removed", image: null };
   const artKey = ArtifactKey.forRun(run);
   const foundArtifact = catalogue.artifact(artKey);
   if (foundArtifact.kind === "unreadable") return unreadable;
@@ -79,8 +88,10 @@ function ownTryEntryFor(
   catalogue: Catalogue,
   entry: FoundMemeRun,
   artifact: MemeImageRecord | null,
+  isLeft: boolean,
 ): TryEntry {
   const { number, run, hasSavedPicture } = entry;
+  if (isLeft) return { number, run: run.text, saved: "removed", image: null };
   if (artifact !== null)
     return {
       number,
@@ -102,6 +113,7 @@ function triesFromNames(
     readonly meme: RunKey;
     readonly run: RunKey;
     readonly artifact: MemeImageRecord | null;
+    readonly isLeft: boolean;
   },
   listed: {
     readonly runs: readonly string[];
@@ -115,9 +127,34 @@ function triesFromNames(
   );
   return discovered.map((entry) =>
     entry.run.text === asked.run.text
-      ? ownTryEntryFor(catalogue, entry, asked.artifact)
+      ? ownTryEntryFor(catalogue, entry, asked.artifact, asked.isLeft)
       : tryEntryFor(catalogue, entry),
   );
+}
+
+function leftLookPayload(record: LeftRunRecord) {
+  const { spending } = record;
+  const message =
+    spending === undefined
+      ? `Run ${record.run.text} was removed.`
+      : `Run ${record.run.text} was removed (${spending.day}, ${formatCostCents(spending.cost)}, ${spending.ending}).`;
+  return {
+    message,
+    state: {
+      state: "removed" as const,
+      artifact: null,
+      stage: null,
+      image: null,
+      cost:
+        spending === undefined
+          ? null
+          : { kind: "recorded" as const, usCents: spending.cost / 10_000 },
+      cause: null,
+      ...(spending === undefined
+        ? {}
+        : { day: spending.day, ending: spending.ending }),
+    },
+  };
 }
 
 function savedLookMessage(
@@ -180,13 +217,9 @@ export function memeLook(wiring: Wiring, catalogue: Catalogue) {
           `No meme Run ${run.text} is in user state.`,
         );
       const { record, artifact } = found;
-      if (artifact !== null) {
-        const bytes = memeImageBytes(catalogue, artifact);
-        if (!bytes.ok) return refuse(bytes.causeCode, bytes.message);
-      }
       const tries = triesFromNames(
         catalogue,
-        { meme: parsedTry.meme, run, artifact },
+        { meme: parsedTry.meme, run, artifact, isLeft: record.kind === "left" },
         listed,
       );
       const looked = (
@@ -194,7 +227,17 @@ export function memeLook(wiring: Wiring, catalogue: Catalogue) {
         askedBy: string,
         state:
           | ReturnType<typeof artifactState>
-          | ReturnType<typeof studioState>,
+          | ReturnType<typeof studioState>
+          | ReturnType<typeof leftLookPayload>["state"]
+          | {
+              readonly state: "removing";
+              readonly artifact: null;
+              readonly stage: null;
+              readonly image: null;
+              readonly cost: null;
+              readonly cause: null;
+              readonly finishCommand: readonly string[];
+            },
       ) =>
         context.result(
           {
@@ -214,7 +257,34 @@ export function memeLook(wiring: Wiring, catalogue: Catalogue) {
             effects: unchangedEffects,
           },
         );
+      if (record.kind === "left") {
+        const leftView = leftLookPayload(record);
+        return looked(leftView.message, record.askedBy, leftView.state);
+      }
+      const mark = await activeRemovePlanFor(catalogue, run);
+      if (!mark.ok) return refuse(mark.causeCode, mark.message);
+      if (mark.mark !== null) {
+        return looked(
+          `Run ${run.text} is being removed. Finish it with: ${formatRemoveCommand(mark.mark)}`,
+          record.askedBy,
+          {
+            state: "removing",
+            artifact: null,
+            stage: null,
+            image: null,
+            cost: null,
+            cause: null,
+            finishCommand: removeYesCommand(
+              mark.mark.target,
+              mark.mark.onlyThisTry,
+              mark.mark.yes,
+            ),
+          },
+        );
+      }
       if (artifact !== null) {
+        const bytes = memeImageBytes(catalogue, artifact);
+        if (!bytes.ok) return refuse(bytes.causeCode, bytes.message);
         const saved = artifactState(catalogue, artifact);
         return looked(
           savedLookMessage(run, saved.stage, artifact),

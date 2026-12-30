@@ -45,6 +45,7 @@ async function seedRunRecord(
   askedBy = "me",
 ): Promise<RunRecord> {
   const record: RunRecord = {
+    kind: "active",
     run: makeRunKey(run),
     requestSha256: "a".repeat(64),
     askedBy,

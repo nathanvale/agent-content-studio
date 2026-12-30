@@ -40,11 +40,14 @@ const yesFlag = spendingYesFlag(
   "Your yes: the fingerprint that spending reset plan gave for these stopped Runs.",
 );
 
-function formatResetRuns(runs: readonly SpendingResetRun[]): string {
+function formatResetRuns(
+  runs: readonly SpendingResetRun[],
+  notFinished: boolean,
+): string {
+  const fallback = notFinished ? "not finished" : "removed";
   return runs
     .map(
-      (entry) =>
-        `${entry.run} (${entry.day}, ${entry.causeCode ?? "not finished"})`,
+      (entry) => `${entry.run} (${entry.day}, ${entry.causeCode ?? fallback})`,
     )
     .join(", ");
 }
@@ -102,8 +105,8 @@ export function spendingResetPlan(wiring: Wiring, catalogue: Catalogue) {
           },
         );
       const what = notFinished
-        ? `go on without ${formatResetRuns(runs)}, the one picture allowed after the last reset. Say yes only when no picture command is running. Its cost stays in the month's total, and its own meme make command can still finish it.`
-        : `reset the spending stop after ${formatResetRuns(runs)}.`;
+        ? `go on without ${formatResetRuns(runs, true)}, the one picture allowed after the last reset. Say yes only when no picture command is running. Its cost stays in the month's total, and its own meme make command can still finish it.`
+        : `reset the spending stop after ${formatResetRuns(runs, false)}.`;
       return context.result(
         {
           commandIdentity: planIdentity,
@@ -318,7 +321,7 @@ export function spendingReset(
           causeCode: "SUCCESS_COMPLETED" satisfies keyof typeof commonCauses,
         },
         {
-          message: `Spending stop reset after ${formatResetRuns(ending.runs)}. One picture at a time is allowed until one finishes cleanly.`,
+          message: `Spending stop reset after ${formatResetRuns(ending.runs, toReset.notFinished)}. One picture at a time is allowed until one finishes cleanly.`,
           data: {
             fromOrder: ending.fromOrder,
             runs: ending.runs,

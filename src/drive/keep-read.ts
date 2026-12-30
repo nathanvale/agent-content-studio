@@ -158,7 +158,7 @@ async function driveRead(
   }
 }
 
-async function searchDrive(
+export async function findDriveItems(
   reader: DriveRead,
   query: string,
 ): Promise<ListOutcome> {
@@ -258,12 +258,12 @@ export async function listFolderEntries(
       readonly repair: string;
     }
 > {
-  const live = await searchDrive(
+  const live = await findDriveItems(
     reader,
     `'${parent}' in parents and trashed = false`,
   );
   if (!live.ok) return live;
-  const binned = await searchDrive(
+  const binned = await findDriveItems(
     reader,
     `'${parent}' in parents and trashed = true`,
   );
@@ -309,7 +309,7 @@ export async function findCopyFolder(
   savedPlace?: string,
 ): Promise<FolderLookup> {
   if (savedPlace !== undefined) return findBySavedPlace(reader, savedPlace);
-  const live = await searchDrive(
+  const live = await findDriveItems(
     reader,
     `name = '${contentHash}' and mimeType = 'application/vnd.google-apps.folder' and trashed = false`,
   );
@@ -334,7 +334,7 @@ export async function findCopyFolder(
         "Keep one valid copy in Drive, rename or remove the extra copies by hand, then run keep check again.",
     };
   if (liveBags[0] !== undefined) return { kind: "found", bag: liveBags[0] };
-  const binned = await searchDrive(
+  const binned = await findDriveItems(
     reader,
     `name = '${contentHash}' and mimeType = 'application/vnd.google-apps.folder' and trashed = true`,
   );

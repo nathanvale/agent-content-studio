@@ -105,6 +105,16 @@ export function imageStudioBaseContract(runner: BaseImageStudioRunner): void {
         cleanup?.();
       }
     });
+
+    test("remove answers missing for an unknown Run", async () => {
+      const { port, cleanup } = make();
+      try {
+        const removed = await port.remove(requestFor().run);
+        expect(removed).toEqual({ kind: "missing" });
+      } finally {
+        cleanup?.();
+      }
+    });
   });
 }
 
@@ -120,6 +130,7 @@ export function drawingImageStudioContract(
         const drawn = await port.draw(request, yesFor(request), never);
         if (drawn.kind !== "done" || drawn.form !== "drawn")
           throw new Error(`Got ${drawn.kind}.`);
+        expect(await port.hasRunFolder(request.run)).toBe(true);
         expect([...drawn.image.slice(0, 8)]).toEqual(pngSignature);
         expect(drawn.sent).toEqual({
           caption: request.caption,
@@ -267,6 +278,35 @@ export function drawingImageStudioContract(
           kind: "not-sent",
         });
         expect(sentCount()).toBe(0);
+      } finally {
+        cleanup?.();
+      }
+    });
+
+    test("remove clears a drawn Run, is safe to repeat, and answers busy while drawing", async () => {
+      const { port, reopen, holdNextDraw, cleanup } = make("image");
+      try {
+        const first = requestFor("First clear");
+        const drawn = await port.draw(first, yesFor(first), never);
+        expect(drawn.kind).toBe("done");
+        expect(await port.remove(first.run)).toEqual({
+          kind: "cleared",
+          left: [],
+        });
+        expect(await reopen().look(first.run)).toEqual({ kind: "not-sent" });
+        expect(await port.remove(first.run)).toEqual({ kind: "missing" });
+
+        const second = requestFor("Busy draw");
+        const held = holdNextDraw();
+        const drawing = port.draw(second, yesFor(second), never);
+        await boundedWait([held.reached], {
+          limitMilliseconds: 5000,
+          what: "the picture to be sent",
+        });
+        const busy = await reopen().remove(second.run);
+        expect(busy.kind).toBe("busy");
+        held.release();
+        expect((await drawing).kind).toBe("done");
       } finally {
         cleanup?.();
       }

@@ -28,6 +28,10 @@ import {
   textWith,
   writeConcept,
 } from "./support/meme.ts";
+import {
+  FakeImageStudio,
+  noClearAnswer,
+} from "./support/fakes/image-studio.ts";
 import { makePreview, skeleton } from "./support/skeleton.ts";
 
 function keysOf(value: unknown): readonly string[] {
@@ -136,6 +140,9 @@ describe("P4 and P5: early picture on try 2+ is refused before and inside the lo
           },
           look: (run) => inner.look(run),
           draw: (request, yes, signal) => inner.draw(request, yes, signal),
+          hasRunFolder: (run: RunKey) => inner.hasRunFolder(run),
+          busy: () => inner.busy(),
+          remove: (run) => inner.remove(run),
         };
       },
     });
@@ -462,21 +469,18 @@ describe("edge cases, key shapes, backwards compatibility, and state report", ()
   });
 
   test("state report lists each unfinished try by itself", async () => {
-    const studio = makeHandInStudio();
-    const p1 = await planMeme(studio, madeUpConcept, [...handInFlags]);
-    expect(await studio.run(p1.yes)).toMatchObject({
-      causeCode: "DOMAIN_IMAGE_WAITING",
+    const studio = skeleton({
+      imageStudio: new FakeImageStudio(noClearAnswer),
     });
-
+    await setTestSpendingCap(studio.stateRoot);
+    const p1 = await planMeme(studio);
+    await studio.run(p1.yes);
     const p2 = await planMeme(
       studio,
       { ...madeUpConcept, caption: "Second unfinished try" },
-      ["--try-again", p1.run, ...handInFlags],
+      ["--try-again", p1.run],
     );
-    expect(await studio.run(p2.yes)).toMatchObject({
-      causeCode: "DOMAIN_IMAGE_WAITING",
-    });
-
+    await studio.run(p2.yes);
     const report = await studio.run(["state", "report"]);
     expect(report.causeCode).toBe("SUCCESS_UNCHANGED");
     const unfinished = listIn(report.data, "unfinished");

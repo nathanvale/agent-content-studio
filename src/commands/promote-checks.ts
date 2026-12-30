@@ -1,5 +1,9 @@
-import type { ArtifactKey } from "../artifact/rules.ts";
-import { artifactKinds, decidePromote } from "../artifact/rules.ts";
+import {
+  ArtifactKey,
+  RunKey,
+  artifactKinds,
+  decidePromote,
+} from "../artifact/rules.ts";
 import type { KindEntry } from "../artifact/rules.ts";
 import type { ResolvedSettings } from "../settings/rules.ts";
 import type { AudioOverviewRecord } from "../catalogue/artifact-record.ts";
@@ -25,13 +29,31 @@ type FoundPreview =
       | "DOMAIN_PACK_UNREADABLE"
     >;
 
+function removedArtifactRefusal(
+  catalogue: Catalogue,
+  rawId: string,
+): CauseRefused<"DOMAIN_ARTIFACT_UNKNOWN"> | null {
+  const key = ArtifactKey.parse(rawId);
+  if (!key.ok || !key.value.text.startsWith("art-")) return null;
+  const run = RunKey.parse(key.value.text.slice("art-".length));
+  if (!run.ok || catalogue.artifact(key.value).kind !== "missing") return null;
+  const record = catalogue.run(run.value);
+  return record.kind === "found" && record.value.kind === "left"
+    ? {
+        ok: false,
+        causeCode: "DOMAIN_ARTIFACT_UNKNOWN",
+        message: `Artifact ${key.value.text} belongs to meme Run ${run.value.text}, which was removed.`,
+      }
+    : null;
+}
+
 export function findPreview(
   catalogue: Catalogue,
   packs: readonly unknown[],
   rawId: string,
 ): FoundPreview {
   const found = artifactIn(catalogue, rawId);
-  if (!found.ok) return found;
+  if (!found.ok) return removedArtifactRefusal(catalogue, rawId) ?? found;
   const { becomesFinal, settings: kindSettings }: KindEntry =
     artifactKinds[found.artifact.kind];
   if (found.artifact.stage === "final" && becomesFinal === "as-it-is")

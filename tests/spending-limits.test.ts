@@ -44,6 +44,7 @@ async function moneyStore() {
     const run = keyOf(name);
     if (catalogue.run(run).kind === "missing")
       await catalogue.createRun({
+        kind: "active",
         run,
         requestSha256: "a".repeat(64),
         askedBy: "me",

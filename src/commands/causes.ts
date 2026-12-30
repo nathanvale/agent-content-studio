@@ -95,7 +95,7 @@ export const causes = {
   DOMAIN_IMAGE_WAITING: {
     ...handoffRow,
     outcome: "failed",
-    transactionState: "partially-completed",
+    transactionState: "completed",
   },
   DOMAIN_IMAGE_IN_DOUBT: {
     ...handoffRow,

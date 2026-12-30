@@ -205,6 +205,7 @@ describe("keeping copies promises C1 through C4", () => {
               put: (copy, folder) => inner.put(copy, folder),
               find: (copy) => inner.find(copy),
               check: (target) => inner.check(target),
+              bin: (target) => inner.bin(target),
             },
           };
         },

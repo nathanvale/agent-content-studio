@@ -42,10 +42,8 @@ export function adapterFor<P>(
   }
 }
 
-type KeepEffect = {
-  current:
-    | RecordedEffect<"job.start" | "keep.copy" | "record.final">
-    | undefined;
+type KeepEffect<E extends string> = {
+  current: RecordedEffect<E> | undefined;
 };
 
 function keepFrom(
@@ -162,11 +160,12 @@ export function keepReadyRefusal(
   return `This copy was started in the pinned Keep folder ${folder}, which ${problem}; changing the keep-folder Setting does not move it. Bring folder ${folder} back or give this account access to it; or, when it is gone for good, check Drive for an unfinished folder named ${contentHash}, then move catalogue/keep-places/${contentHash}.json under the state folder aside and run this command again.`;
 }
 
-export async function keepFor(
+export async function keepFor<E extends string>(
   adapter: Ports["keep"],
   programs: Pick<ProgramsCapability, "inspect" | "domain">,
-  effect: KeepEffect,
+  effect: KeepEffect<E>,
   target?: KeepReadyTarget,
+  folderMayBeMissing = false,
 ): Promise<
   | { readonly ok: true; readonly port: KeepPort }
   | CauseRefused<
@@ -188,7 +187,8 @@ export async function keepFor(
   const looked = await stepResult(() => resolved.port.ready(target?.folder));
   if (!looked.ok) return looked;
   const readiness = looked.value;
-  return readiness.kind === "ready"
+  return readiness.kind === "ready" ||
+    (folderMayBeMissing && readiness.folderProblem !== undefined)
     ? { ok: true, port: resolved.port }
     : {
         ok: false,

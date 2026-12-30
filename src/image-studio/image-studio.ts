@@ -4,6 +4,8 @@ import type { ImageRequest } from "../concept/rules.ts";
 import { sha256Of } from "../keep/rules.ts";
 import type {
   CredentialsPort,
+  ImageRemoveAnswer,
+  ImageStudioHeld,
   ImageStudioPort,
   ImageYes,
   ProgramRunResult,
@@ -33,6 +35,7 @@ import {
   type DrawImageLook,
   type DrawImageResult,
 } from "./run-look.ts";
+import { removeRunFolder } from "./run-remove.ts";
 import { answerOtherCommand, startDraw } from "./draw-checks.ts";
 import {
   commandLockPath,
@@ -112,6 +115,34 @@ export class PictureProgramStudio implements ImageStudioPort {
 
   look(run: RunKey): Promise<DrawImageLook> {
     return Promise.resolve(this.lookNow(run));
+  }
+
+  remove(run: RunKey): Promise<ImageRemoveAnswer> {
+    return Promise.resolve(
+      removeRunFolder(this.picturesFolder, run, this.locks),
+    );
+  }
+
+  hasRunFolder(run: RunKey): Promise<boolean> {
+    return Promise.resolve(
+      checkRunFolder(join(this.picturesFolder, run.text)) !== "missing",
+    );
+  }
+
+  busy(): Promise<ImageStudioHeld> {
+    const commandCheck = this.locks.checkCommand(this.picturesFolder);
+    if (commandCheck.status === "held")
+      return Promise.resolve({
+        busy: true,
+        cause: "Another image Studio command holds the command lock",
+      });
+    const programCheck = this.locks.checkProgram(this.picturesFolder);
+    if (programCheck.status === "held")
+      return Promise.resolve({
+        busy: true,
+        cause: "Another picture is currently being drawn in the image Studio",
+      });
+    return Promise.resolve({ busy: false });
   }
 
   private lookNow(run: RunKey): DrawImageLook {

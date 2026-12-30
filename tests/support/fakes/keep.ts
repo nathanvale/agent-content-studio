@@ -1,6 +1,8 @@
 import type { CheckReport, KeepSetupCheck } from "../../../src/doctor/rules.ts";
 import { keepCheckEntriesOf, keepChecks } from "../../../src/keep/rules.ts";
 import type {
+  KeepBinAnswer,
+  KeepBinTarget,
   KeepCheckAnswer,
   KeepCheckTarget,
   KeepCopy,
@@ -23,7 +25,10 @@ export class FakeKeep implements KeepPort {
   readonly keepFolder = "fake-keep-folder";
   readonly calls: string[] = [];
   readonly puts: KeepCopy[] = [];
+  binRefusal: { readonly cause: string; readonly repair: string } | null = null;
+  onBin: ((target: KeepBinTarget) => void) | undefined;
   private readonly kept = new Map<string, KeptCopy>();
+  private readonly binned = new Map<string, KeptCopy>();
   private readonly copies = new Map<string, KeepCopy>();
   private rateLimited: number;
   private readonly findsBeforeError: number;
@@ -105,5 +110,31 @@ export class FakeKeep implements KeepPort {
     if (paths.length > 0)
       return Promise.resolve({ kind: "missing", place: found.place, paths });
     return Promise.resolve({ kind: "valid", place: found.place });
+  }
+  addUnfinished(
+    contentHash: string,
+    place = `fake-unfinished-${contentHash.slice(0, 12)}`,
+  ): void {
+    this.kept.set(contentHash, {
+      name: contentHash,
+      contentHash,
+      place,
+    });
+  }
+  bin(target: KeepBinTarget): Promise<KeepBinAnswer> {
+    this.calls.push(`bin ${target.contentHash}`);
+    this.onBin?.(target);
+    if (this.binRefusal !== null)
+      return Promise.resolve({ kind: "refused", ...this.binRefusal });
+    const live = this.kept.get(target.contentHash);
+    if (live !== undefined) {
+      this.kept.delete(target.contentHash);
+      this.binned.set(target.contentHash, live);
+      return Promise.resolve({ kind: "moved", place: live.place });
+    }
+    const already = this.binned.get(target.contentHash);
+    if (already !== undefined)
+      return Promise.resolve({ kind: "in-bin", place: already.place });
+    return Promise.resolve({ kind: "missing" });
   }
 }

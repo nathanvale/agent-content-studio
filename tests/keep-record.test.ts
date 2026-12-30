@@ -149,6 +149,7 @@ describe("keep record promises E1 and E2", () => {
               }
               return answer;
             },
+            bin: (target) => inner.bin(target),
           },
         };
       },

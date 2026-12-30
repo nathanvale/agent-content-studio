@@ -58,6 +58,7 @@ function costIsHeld(catalogue: Catalogue, run: RunKey): boolean {
   const back = catalogue.run(run);
   return (
     back.kind === "found" &&
+    back.value.kind === "active" &&
     back.value.spending !== undefined &&
     back.value.spending.ending === null
   );
@@ -86,7 +87,9 @@ function spendingOf(
   run: RunKey,
 ): RunSpending | undefined {
   const back = catalogue.run(run);
-  return back.kind === "found" ? back.value.spending : undefined;
+  return back.kind === "found" && back.value.kind === "active"
+    ? back.value.spending
+    : undefined;
 }
 
 async function settleThenReserve(input: {
@@ -199,6 +202,7 @@ export async function settleDrawSpending(input: {
   const existingRun = input.catalogue.run(input.run);
   if (
     existingRun.kind === "found" &&
+    existingRun.value.kind === "active" &&
     existingRun.value.spending !== undefined &&
     existingRun.value.spending.ending !== null &&
     existingRun.value.spending.ending !== "in-doubt"
@@ -241,6 +245,7 @@ export async function settleDrawSpending(input: {
       const back = input.catalogue.run(input.run);
       return Promise.resolve(
         back.kind === "found" &&
+          back.value.kind === "active" &&
           back.value.spending !== undefined &&
           back.value.spending.ending === settled.ending &&
           back.value.spending.settleCost === settled.settleCost,
