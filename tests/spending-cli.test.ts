@@ -31,7 +31,7 @@ async function seedOpenRun(
   stateRoot: string,
   run: string,
   requestSha256: string,
-  count: number,
+  order: number,
 ) {
   const cat = new Catalogue(join(stateRoot, "catalogue"));
   const key = RunKey.parse(run);
@@ -42,7 +42,7 @@ async function seedOpenRun(
     askedBy: "me",
     imageStudio: { kind: "studio", studio: "fake-image-studio" },
     spending: {
-      count,
+      order,
       day: "2026-12-15",
       month: "2026-12",
       reserveCost: 70_000,
@@ -247,7 +247,7 @@ describe("spending CLI commands and meme make integration", () => {
         askedBy: "me",
         imageStudio: { kind: "studio", studio: "fake-image-studio" },
         spending: {
-          count: 10 + i,
+          order: 10 + i,
           day: "2026-12-15",
           month: "2026-12",
           reserveCost: 0,

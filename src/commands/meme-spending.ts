@@ -1,26 +1,26 @@
+import { costLabelOf } from "../spending/rules.ts";
 import type { RunKey } from "../artifact/rules.ts";
 import type { Catalogue } from "../catalogue/catalogue.ts";
 import type { ImageRequest } from "../concept/rules.ts";
-import type {
-  ImageLook,
-  ImageResult,
-  ImageStudioPort,
-} from "../shared/ports.ts";
+import type { ImageResult, ImageStudioPort } from "../shared/ports.ts";
 import { atCapLimit, centsToCost } from "../spending/cost.ts";
-import { costLabelOf } from "../spending/rules.ts";
 import type {
+  RunSpending,
   SpendingClock,
   SpendingMonthTotal,
   SpendingSettleAnswer,
 } from "../spending/rules.ts";
 import {
-  checkSpendingReserve,
-  listOpenSpendingRuns,
   readSpendingMonth,
   reserveSpending,
   settleSpending,
 } from "../spending/store.ts";
-import type { SpendingErrorCode } from "../spending/store.ts";
+import {
+  lookBeforeDraw,
+  lookIsSent,
+  spendingAnswerOf,
+} from "./spending-look.ts";
+import type { OtherEnding, SpendingRefusal } from "./spending-look.ts";
 import { spendingMonthData } from "./spending-month.ts";
 import type { Wiring } from "./wiring.ts";
 
@@ -63,129 +63,45 @@ function costIsHeld(catalogue: Catalogue, run: RunKey): boolean {
   );
 }
 
-function settleInputFrom(
-  answer: ImageResult | ImageLook,
-  lookAfterRefused?: ImageLook,
-): SpendingSettleAnswer | null {
-  const effective =
-    answer.kind === "refused" && lookAfterRefused !== undefined
-      ? lookAfterRefused
-      : answer;
-  switch (effective.kind) {
-    case "not-sent":
-      return { kind: "not-sent", causeCode: "not-sent" };
-    case "done":
-      return effective.form === "drawn"
-        ? { kind: "done", realCost: centsToCost(effective.usage.usCents) }
-        : null;
-    case "blocked":
-      return { kind: "blocked" };
-    case "failed":
-      return {
-        kind: "failed",
-        sent: effective.sent,
-        paid: effective.paid,
-        usageCost:
-          effective.usage === null
-            ? null
-            : centsToCost(effective.usage.usCents),
-        causeCode: effective.causeCode,
-      };
-    case "in-doubt":
-      return { kind: "in-doubt", causeCode: effective.causeCode };
-    case "drawing":
-    case "waiting":
-    case "refused":
-      return null;
-    default: {
-      const unhandled: never = effective;
-      return unhandled;
-    }
-  }
-}
-
-async function inspectOtherOpenRuns(input: {
-  readonly catalogue: Catalogue;
-  readonly studio: ImageStudioPort;
-  readonly run: RunKey;
-  readonly settle: {
-    readonly clock: SpendingClock;
-    readonly cost: number;
-    readonly signal: AbortSignal;
-  } | null;
-}): Promise<
-  | { readonly ok: true; readonly canSettle: boolean }
-  | {
-      readonly ok: false;
-      readonly causeCode: SpendingErrorCode;
-      readonly message: string;
-    }
-> {
-  const openRuns = await listOpenSpendingRuns({
-    catalogue: input.catalogue,
-    run: input.run,
-  });
-  if (!openRuns.ok) return openRuns;
-  let canSettle = false;
-  for (const other of openRuns.value) {
-    const otherLook = await input.studio.look(other.run);
-    if (otherLook.kind === "drawing")
-      return {
-        ok: false,
-        causeCode: "DOMAIN_CHANGE_HELD",
-        message: `Run ${other.run.text} is currently drawing a picture. Wait for it to finish, then run this command again.`,
-      };
-    if (otherLook.kind === "not-sent") continue;
-    const settleInput = settleInputFrom(otherLook);
-    if (settleInput === null) continue;
-    canSettle = true;
-    if (input.settle !== null) {
-      const settled = await settleSpending({
-        catalogue: input.catalogue,
-        clock: input.settle.clock,
-        signal: input.settle.signal,
-        run: other.run,
-        cost: other.spending?.reserveCost ?? input.settle.cost,
-        answer: settleInput,
-      });
-      if (!settled.ok) return settled;
-    }
-  }
-  return { ok: true, canSettle };
-}
-
 export async function preflightDrawSpending(input: {
   readonly wiring: Wiring;
   readonly catalogue: Catalogue;
   readonly studio: ImageStudioPort;
   readonly request: ImageRequest;
-}): Promise<
-  | { readonly ok: true }
-  | {
-      readonly ok: false;
-      readonly causeCode: SpendingErrorCode;
-      readonly message: string;
-    }
-> {
+}): Promise<{ readonly ok: true } | SpendingRefusal> {
   const cost = drawCostOf(input.studio, input.request);
   if (cost === null) return { ok: true };
-  const initialLook = await input.studio.look(input.request.run);
-  if (initialLook.kind !== "not-sent") return { ok: true };
-  const others = await inspectOtherOpenRuns({
-    catalogue: input.catalogue,
-    studio: input.studio,
-    run: input.request.run,
-    settle: null,
-  });
-  if (!others.ok) return others;
-  if (others.canSettle) return { ok: true };
-  const checked = await checkSpendingReserve({
+  const looked = await lookBeforeDraw({
     catalogue: input.catalogue,
     clock: input.wiring.clock,
+    studio: input.studio,
     run: input.request.run,
     cost,
   });
-  return checked.ok ? { ok: true } : checked;
+  return looked.ok ? { ok: true } : looked;
+}
+
+function spendingOf(
+  catalogue: Catalogue,
+  run: RunKey,
+): RunSpending | undefined {
+  const back = catalogue.run(run);
+  return back.kind === "found" ? back.value.spending : undefined;
+}
+
+async function settleThenReserve(input: {
+  readonly catalogue: Catalogue;
+  readonly clock: SpendingClock;
+  readonly signal: AbortSignal;
+  readonly run: RunKey;
+  readonly cost: number;
+  readonly endings: readonly OtherEnding[];
+}): Promise<Awaited<ReturnType<typeof reserveSpending>>> {
+  for (const { run, answer } of input.endings) {
+    const settled = await settleSpending({ ...input, run, answer });
+    if (!settled.ok) return settled;
+  }
+  return reserveSpending(input);
 }
 
 export async function reserveDrawSpending(input: {
@@ -196,77 +112,69 @@ export async function reserveDrawSpending(input: {
   readonly request: ImageRequest;
   readonly signal: AbortSignal;
 }): Promise<
-  | { readonly ok: true }
-  | {
-      readonly ok: false;
-      readonly causeCode: SpendingErrorCode;
-      readonly message: string;
-    }
+  { readonly ok: true; readonly isFresh: boolean } | SpendingRefusal
 > {
-  const cost = drawCostOf(input.studio, input.request);
+  const { catalogue, clock, studio, signal } = input;
+  const { run } = input.request;
+  const cost = drawCostOf(studio, input.request);
   if (cost === null) {
     await input.transaction.notNeeded({
       effect: "spending.reserve",
       reason: "A handed-in picture has no spending.",
     });
-    return { ok: true };
+    return { ok: true, isFresh: false };
   }
-  const initialLook = await input.studio.look(input.request.run);
-  if (initialLook.kind !== "not-sent") {
+  const looked = await lookBeforeDraw({
+    catalogue,
+    clock,
+    studio,
+    run,
+    cost,
+  });
+  if (!looked.ok) return looked;
+  if (looked.kind === "sent") {
     await input.transaction.notNeeded({
       effect: "spending.reserve",
       reason: "The image Studio already received this Run.",
     });
-    return { ok: true };
+    return { ok: true, isFresh: false };
   }
-  const others = await inspectOtherOpenRuns({
-    catalogue: input.catalogue,
-    studio: input.studio,
-    run: input.request.run,
-    settle: { clock: input.clock, cost, signal: input.signal },
-  });
-  if (!others.ok) return others;
-  const checked = await checkSpendingReserve({
-    catalogue: input.catalogue,
-    clock: input.clock,
-    run: input.request.run,
-    cost,
-  });
-  if (!checked.ok) return checked;
-  let refusal: {
-    readonly ok: false;
-    readonly causeCode: SpendingErrorCode;
-    readonly message: string;
-  } | null = null;
-  await input.transaction.record(
+  const { endings } = looked;
+  const before = spendingOf(catalogue, run);
+  const reserved = await input.transaction.record(
     "spending.reserve",
-    async () => {
-      const reserved = await reserveSpending({
-        catalogue: input.catalogue,
-        clock: input.clock,
-        signal: input.signal,
-        run: input.request.run,
-        cost,
-      });
-      if (!reserved.ok) {
-        refusal = reserved;
-        return null;
-      }
-      return reserved.value;
-    },
-    (reserved) => {
-      if (reserved === null)
-        return Promise.resolve(!costIsHeld(input.catalogue, input.request.run));
-      const back = input.catalogue.run(input.request.run);
-      return Promise.resolve(
-        back.kind === "found" &&
-          back.value.spending !== undefined &&
-          back.value.spending.count === reserved.count &&
-          back.value.spending.ending === null,
-      );
+    () => settleThenReserve({ catalogue, clock, signal, run, cost, endings }),
+    (done) => {
+      const back = spendingOf(catalogue, run);
+      const isRight = done.ok
+        ? back?.order === done.value.order &&
+          back.ending === done.value.ending &&
+          endings.every((other) => !costIsHeld(catalogue, other.run))
+        : back?.order === before?.order && back?.ending === before?.ending;
+      return Promise.resolve(isRight);
     },
   );
-  return refusal ?? { ok: true };
+  return reserved.ok
+    ? {
+        ok: true,
+        isFresh: before === undefined || before.ending === "not-sent",
+      }
+    : reserved;
+}
+
+async function settleAnswerFor(input: {
+  readonly studio: ImageStudioPort;
+  readonly run: RunKey;
+  readonly answer: ImageResult;
+  readonly isFresh: boolean;
+}): Promise<SpendingSettleAnswer | null> {
+  if (input.answer.kind !== "refused") return spendingAnswerOf(input.answer);
+  const look = await input.studio.look(input.run);
+  if (look.kind === "not-sent" || lookIsSent(look))
+    return spendingAnswerOf(look);
+  return input.isFresh && look.kind === "in-doubt"
+    ? { kind: "not-sent", causeCode: "refused" }
+    : null;
 }
 
 export async function settleDrawSpending(input: {
@@ -277,6 +185,7 @@ export async function settleDrawSpending(input: {
   readonly run: RunKey;
   readonly request: ImageRequest;
   readonly answer: ImageResult;
+  readonly isFresh: boolean;
   readonly signal: AbortSignal;
 }): Promise<void> {
   const cost = drawCostOf(input.studio, input.request);
@@ -300,11 +209,7 @@ export async function settleDrawSpending(input: {
     });
     return;
   }
-  const lookAfterRefused =
-    input.answer.kind === "refused"
-      ? await input.studio.look(input.run)
-      : undefined;
-  const settleInput = settleInputFrom(input.answer, lookAfterRefused);
+  const settleInput = await settleAnswerFor(input);
   if (settleInput === null) {
     await input.transaction.notNeeded({
       effect: "spending.settle",
@@ -410,30 +315,28 @@ export async function spendingPlanSummary(input: {
       data: { status: "unreadable", message: summary.message },
       notice: ` Spending: ${summary.message}`,
     };
-  const checked = await checkSpendingReserve({
+  const looked = await lookBeforeDraw({
     catalogue: input.catalogue,
     clock: input.wiring.clock,
+    studio: input.studio,
     run: input.run,
     cost,
   });
   const base = spendingMonthData(summary.value);
-  const others = await inspectOtherOpenRuns({
-    catalogue: input.catalogue,
-    studio: input.studio,
-    run: input.run,
-    settle: null,
-  });
-  if (!checked.ok && !(others.ok && others.canSettle))
+  if (!looked.ok)
     return {
-      data: { ...base, wouldRefuse: checked.message },
-      notice: ` Spending: ${checked.message}`,
+      data: { ...base, wouldRefuse: looked.message },
+      notice: ` Spending: ${looked.message}`,
     };
   return {
     data: { ...base, wouldRefuse: null },
-    notice: capNoticeSentence(
-      summary.value,
-      summary.value.totalCost + cost,
-      "this picture would bring",
-    ),
+    notice:
+      looked.kind === "sent"
+        ? ""
+        : capNoticeSentence(
+            summary.value,
+            looked.projectedCost,
+            "this picture would bring",
+          ),
   };
 }

@@ -92,7 +92,7 @@ export async function setTestSpendingCap(
   const clock = {
     now: () => 0,
     wait: () => Promise.resolve(),
-    localName: "UTC",
+    timeZone: "UTC",
   };
   const current = await readSpendingCapState({ catalogue, clock });
   const oldCap = current.ok ? current.value.cap : null;

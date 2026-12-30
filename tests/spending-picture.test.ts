@@ -150,7 +150,7 @@ test("a spending folder that is a link is refused, and the folder it points at k
   symlinkSync(elsewhere, join(root, "spending"));
   const changed = await withSpendingLock(
     root,
-    { now: () => 0, wait: () => Promise.resolve(), localName: "UTC" },
+    { now: () => 0, wait: () => Promise.resolve(), timeZone: "UTC" },
     new AbortController().signal,
     () => Promise.resolve({ ok: true, value: "went in" }),
   );
@@ -159,4 +159,31 @@ test("a spending folder that is a link is refused, and the folder it points at k
     causeCode: "DOMAIN_SPENDING_UNREADABLE",
   });
   expect(lstatSync(elsewhere).mode & 0o777).toBe(0o755);
+});
+
+test("a picture whose Run record was lost is saved again and its real cost is written back", async () => {
+  const { fake, studio, run, yes, catalogue } = await readyStudio();
+  await studio.run(yes);
+  rmSync(join(catalogue, "runs", `${run}.json`));
+  rmSync(join(catalogue, "artifacts", `art-${run}.json`));
+  rmSync(join(catalogue, "artifacts", `art-${run}.preview.png`));
+  const again = await studio.run(yes);
+  expect(again.causeCode, again.message).toBe("SUCCESS_COMPLETED");
+  const shown = await studio.run(["spending", "show"]);
+  expect(fieldIn(shown.data, "spentUsCents")).toBe(6.4);
+  expect(fake.sent.length).toBe(1);
+});
+
+test("the Plan says a picture would be refused while another Run is at work", async () => {
+  const { fake, studio, yes } = await readyStudio();
+  const gate = fake.holdNextDraw();
+  const first = studio.run(yes);
+  await gate.reached;
+  const { plan } = await planMeme(studio);
+  expect(plan.message).toContain("currently drawing");
+  expect(textIn(fieldIn(plan.data, "spending"), "wouldRefuse")).toContain(
+    "currently drawing",
+  );
+  gate.release();
+  await first;
 });

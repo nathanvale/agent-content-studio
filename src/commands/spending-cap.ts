@@ -1,3 +1,4 @@
+import { costLabelOf, costTextOf, formatCostCents } from "../spending/rules.ts";
 import {
   changing,
   command,
@@ -9,7 +10,6 @@ import type { stateAddon } from "agent-cli-kernel/addons/state";
 import type { Catalogue } from "../catalogue/catalogue.ts";
 import { changeSpendingCap } from "../spending/change.ts";
 import { capPlanSha256, costToCents, parseCapCost } from "../spending/cost.ts";
-import { costLabelOf, costTextOf, formatCostCents } from "../spending/rules.ts";
 import { readSpendingCapState, readSpendingMonth } from "../spending/store.ts";
 import { causeFrom, keepEnding } from "./change-ending.ts";
 import {
@@ -174,38 +174,31 @@ async function applyCapInTransaction(input: {
       message:
         "Nothing changed: the monthly spending cap changed before this command ran. Run spending cap plan --usd <amount> for a fresh yes.",
     };
-  let refusal: Extract<CapWriteEnding, { readonly kind: "refused" }> | null =
-    null;
-  await transaction.record(
-    "spending.cap",
-    async () => {
-      const changed = await changeSpendingCap({
-        catalogue,
-        clock: wiring.clock,
-        signal,
-        newCap,
-        oldCap: fresh.value.cap,
-      });
-      if (!changed.ok) {
-        refusal = {
-          kind: "refused",
-          causeCode:
-            changed.causeCode === "DOMAIN_SPENDING_REFUSED"
-              ? "DOMAIN_YES_MISMATCH"
-              : changed.causeCode,
-          message: changed.message,
-        };
-        return false;
-      }
-      return true;
-    },
-    async (wrote) => {
-      if (!wrote) return true;
-      const back = await readSpendingMonth({ catalogue, clock: wiring.clock });
-      return back.ok && back.value.cap === newCap;
-    },
-  );
-  return refusal ?? { kind: "saved", oldCap: fresh.value.cap, newCap };
+  const changed = await changeSpendingCap({
+    catalogue,
+    clock: wiring.clock,
+    signal,
+    newCap,
+    oldCap: fresh.value.cap,
+    recordChange: (write) =>
+      transaction.record("spending.cap", write, async () => {
+        const back = await readSpendingMonth({
+          catalogue,
+          clock: wiring.clock,
+        });
+        return back.ok && back.value.cap === newCap;
+      }),
+  });
+  return changed.ok
+    ? { kind: "saved", oldCap: fresh.value.cap, newCap }
+    : {
+        kind: "refused",
+        causeCode:
+          changed.causeCode === "DOMAIN_SPENDING_REFUSED"
+            ? "DOMAIN_YES_MISMATCH"
+            : changed.causeCode,
+        message: changed.message,
+      };
 }
 
 export function spendingCap(

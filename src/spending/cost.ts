@@ -3,7 +3,7 @@ import { sha256Of } from "../keep/rules.ts";
 const unitsPerCent = 10_000;
 const unitsPerDollar = 1_000_000;
 const maxCapUsd = 10_000;
-const maxCapUnits = maxCapUsd * unitsPerDollar;
+export const maxCapCost = maxCapUsd * unitsPerDollar;
 
 export function parseSpendingMonth(
   raw: string,
@@ -46,7 +46,7 @@ export function parseCapCost(
       message: `Amount ${raw} US dollars is above the maximum of ${String(maxCapUsd)} US dollars.`,
     };
   const total = whole * unitsPerDollar + cents * unitsPerCent;
-  return total <= maxCapUnits
+  return total <= maxCapCost
     ? { ok: true, value: total }
     : {
         ok: false,
@@ -75,10 +75,16 @@ export function capPlanSha256(oldCap: number | null, newCap: number): string {
   );
 }
 
-export function resetPlanSha256(runs: readonly string[]): string {
+export function resetPlanSha256(
+  runs: readonly string[],
+  notFinished: boolean,
+): string {
   return sha256Of(
     new TextEncoder().encode(
-      JSON.stringify({ kind: "spending-reset", runs: [...runs] }),
+      JSON.stringify({
+        kind: notFinished ? "spending-reset-not-finished" : "spending-reset",
+        runs: [...runs],
+      }),
     ),
   );
 }

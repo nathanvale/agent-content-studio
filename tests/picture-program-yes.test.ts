@@ -311,7 +311,7 @@ describe("C: yes is checked against the request in both Adapter and program", ()
           clock: {
             now: () => 0,
             wait: () => Promise.resolve(),
-            localName: "UTC",
+            timeZone: "UTC",
           },
           composed: {
             finishedPrompt: request.prompt,

@@ -78,6 +78,8 @@ function lockProblemMessage(
   cause: FileLockCause | "unsupported",
   detail: string | undefined,
 ): string {
+  if (cause === "replaced")
+    return `Spending lock ${lockPath} was replaced, emptied or damaged. Make sure that no agent-content-studio command is running, delete that file, then run this command again.`;
   const suffix = detail === undefined ? "" : ` (${detail})`;
   return `Spending lock ${lockPath} cannot be used (${cause}${suffix}). Check permissions and ensure the state folder sits on a local disk.`;
 }
@@ -176,6 +178,10 @@ export function writeSpendingRecord(
   const bytes = new TextEncoder().encode(
     `${JSON.stringify(spendingRecordJson(record), null, 2)}\n`,
   );
+  if (bytes.length > spendingByteLimit)
+    return unreadableSpending(
+      `Spending file catalogue/spending/spending.json would grow over its limit of ${String(spendingByteLimit)} bytes, so it was not written.`,
+    );
   const written = writeRootedFile(
     catalogueRoot,
     join(spendingFolderName, spendingFileName),

@@ -1,3 +1,4 @@
+import { formatCostCents } from "../src/spending/rules.ts";
 import { describe, expect, test } from "bun:test";
 import { readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -6,7 +7,6 @@ import { Catalogue } from "../src/catalogue/catalogue.ts";
 import type { RunRecord } from "../src/catalogue/run-record.ts";
 import { changeSpendingCap } from "../src/spending/change.ts";
 import { centsToCost, parseCapCost } from "../src/spending/cost.ts";
-import { formatCostCents } from "../src/spending/rules.ts";
 import {
   readSpendingMonth,
   reserveSpending,
@@ -15,7 +15,7 @@ import {
 import { fieldIn } from "./support/meme.ts";
 import { testFolder } from "./support/test-folder.ts";
 
-function makeClock(initialMs: number, localName = "UTC") {
+function makeClock(initialMs: number, timeZone = "UTC") {
   let current = initialMs;
   return {
     now: () => current,
@@ -23,7 +23,7 @@ function makeClock(initialMs: number, localName = "UTC") {
       current += ms;
       return Promise.resolve();
     },
-    localName,
+    timeZone,
     set: (nextMs: number) => {
       current = nextMs;
     },
@@ -166,7 +166,7 @@ describe("spending rules and store", () => {
         `if (!parsed.ok) process.exit(2);`,
         `const res = await reserveSpending({`,
         `  catalogue: new Catalogue(catRoot),`,
-        `  clock: { now: () => Date.UTC(2026, 11, 15, 12, 0, 0), wait: (ms) => Bun.sleep(ms), localName: "UTC" },`,
+        `  clock: { now: () => Date.UTC(2026, 11, 15, 12, 0, 0), wait: (ms) => Bun.sleep(ms), timeZone: "UTC" },`,
         `  signal: new AbortController().signal,`,
         `  run: parsed.value,`,
         `  cost: 70_000,`,

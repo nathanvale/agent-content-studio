@@ -400,18 +400,6 @@ export function memeMake(
           },
         );
       }
-      if (proof.transactionState === "unknown") {
-        const unknown = unknownOutcome(run, ending, unfinished);
-        return context.result(
-          { commandIdentity: identity, causeCode: unknown.causeCode },
-          {
-            message: unknown.message,
-            data: null,
-            transaction: proof,
-            ...facts,
-          },
-        );
-      }
       const spendingNotice = await spendingMessageAfterMake({
         wiring,
         catalogue,
@@ -419,6 +407,18 @@ export function memeMake(
         run,
         pictureSaved: ending.kind === "saved",
       });
+      if (proof.transactionState === "unknown") {
+        const unknown = unknownOutcome(run, ending, unfinished);
+        return context.result(
+          { commandIdentity: identity, causeCode: unknown.causeCode },
+          {
+            message: `${unknown.message}${spendingNotice}`,
+            data: null,
+            transaction: proof,
+            ...facts,
+          },
+        );
+      }
       if (ending.kind !== "saved")
         return context.result(
           { commandIdentity: identity, causeCode: "DOMAIN_IMAGE_NOT_DRAWN" },

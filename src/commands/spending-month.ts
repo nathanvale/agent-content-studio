@@ -1,8 +1,8 @@
+import { costLabelOf, costTextOf, formatCostCents } from "../spending/rules.ts";
 import { command, emptyInput, unchangedEffects } from "agent-cli-kernel";
 import type { commonCauses } from "agent-cli-kernel";
 import type { Catalogue } from "../catalogue/catalogue.ts";
 import { costToCents, parseSpendingMonth } from "../spending/cost.ts";
-import { costLabelOf, costTextOf, formatCostCents } from "../spending/rules.ts";
 import type { SpendingMonthTotal } from "../spending/rules.ts";
 import { readSpendingMonth } from "../spending/store.ts";
 import {

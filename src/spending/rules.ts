@@ -1,5 +1,7 @@
 import { fieldOf, unknownFieldOf } from "../pack/rules.ts";
 
+export const missingCapMessage =
+  "No monthly spending cap is set, so no picture can be drawn. Run spending cap plan --usd <amount> to set a cap first.";
 const spendingDayLimit = 20;
 const unitsPerCent = 10_000;
 const unitsPerDollar = 1_000_000;
@@ -8,7 +10,7 @@ const maxSafeCost = Number.MAX_SAFE_INTEGER;
 type SpendingEnding = "done" | "blocked" | "failed" | "in-doubt" | "not-sent";
 
 export type RunSpending = {
-  readonly count: number;
+  readonly order: number;
   readonly day: string;
   readonly month: string;
   readonly reserveCost: number;
@@ -18,7 +20,7 @@ export type RunSpending = {
 };
 
 type SpendingResetMark = {
-  readonly fromCount: number;
+  readonly fromOrder: number;
 };
 
 export type SpendingSettleAnswer =
@@ -58,15 +60,16 @@ export type SpendingMonthTotal = {
   readonly dayCount: number;
   readonly dayLimit: number;
   readonly resetRuns: readonly SpendingResetRun[];
+  readonly openRuns: readonly SpendingResetRun[];
 };
 
 export type SpendingClock = {
   now(): number;
   wait(milliseconds: number, signal: AbortSignal): Promise<void>;
-  readonly localName: string;
+  readonly timeZone: string;
 };
 
-type SpendingRunView = {
+export type SpendingRunView = {
   readonly run: string;
   readonly label: string;
   readonly spending: RunSpending;
@@ -74,7 +77,7 @@ type SpendingRunView = {
 
 type LimitMode =
   | { readonly kind: "clear" }
-  | { readonly kind: "one"; readonly openRun: string | null }
+  | { readonly kind: "one"; readonly openRun: SpendingResetRun | null }
   | { readonly kind: "reset"; readonly runs: readonly SpendingResetRun[] };
 
 function nonNegativeIntOf(value: unknown): number | undefined {
@@ -86,7 +89,7 @@ function nonNegativeIntOf(value: unknown): number | undefined {
     : undefined;
 }
 
-function positiveIntOf(value: unknown): number | undefined {
+export function countOf(value: unknown): number | undefined {
   return typeof value === "number" && Number.isSafeInteger(value) && value >= 1
     ? value
     : undefined;
@@ -137,10 +140,10 @@ export function costLabelOf(cost: number): string {
 
 export function localDayMonth(
   nowMs: number,
-  localName: string,
+  timeZone: string,
 ): { readonly day: string; readonly month: string } {
   const parts = new Intl.DateTimeFormat("en-CA", {
-    timeZone: localName,
+    timeZone,
     year: "numeric",
     month: "2-digit",
     day: "2-digit",
@@ -173,7 +176,7 @@ function spendingEndingOf(value: unknown): SpendingEnding | undefined {
 
 export function parseRunSpending(raw: unknown): RunSpending | undefined {
   if (unknownFieldOf(raw, runSpendingFields) !== undefined) return undefined;
-  const count = positiveIntOf(fieldOf(raw, "order"));
+  const order = countOf(fieldOf(raw, "order"));
   const day = fieldOf(raw, "day");
   const month = fieldOf(raw, "month");
   const reserveCost = nonNegativeIntOf(fieldOf(raw, "reserved"));
@@ -181,7 +184,7 @@ export function parseRunSpending(raw: unknown): RunSpending | undefined {
   const rawEnding = fieldOf(raw, "ending");
   const causeCode = fieldOf(raw, "causeCode");
   if (
-    count === undefined ||
+    order === undefined ||
     typeof day !== "string" ||
     !isValidDay(day) ||
     typeof month !== "string" ||
@@ -193,7 +196,7 @@ export function parseRunSpending(raw: unknown): RunSpending | undefined {
   if (rawEnding === null) {
     return rawSettleCost === null && causeCode === null
       ? {
-          count,
+          order,
           day,
           month,
           reserveCost,
@@ -213,14 +216,14 @@ export function parseRunSpending(raw: unknown): RunSpending | undefined {
       (typeof causeCode !== "string" || causeCode.length === 0))
   )
     return undefined;
-  return { count, day, month, reserveCost, settleCost, ending, causeCode };
+  return { order, day, month, reserveCost, settleCost, ending, causeCode };
 }
 
 export function runSpendingJson(
   spending: RunSpending,
 ): Record<string, unknown> {
   return {
-    order: spending.count,
+    order: spending.order,
     day: spending.day,
     month: spending.month,
     reserved: spending.reserveCost,
@@ -285,7 +288,7 @@ export function decideSettle(
   answer: SpendingSettleAnswer,
   fallbackCost: number,
   fresh: {
-    readonly count: number;
+    readonly order: number;
     readonly day: string;
     readonly month: string;
   },
@@ -307,7 +310,7 @@ export function decideSettle(
   const next: RunSpending =
     current === undefined
       ? {
-          count: fresh.count,
+          order: fresh.order,
           day: fresh.day,
           month: fresh.month,
           reserveCost: outcome.settleCost,
@@ -325,14 +328,15 @@ export function decideSettle(
 type LimitAccumulator = {
   mode: "clear" | "one" | "reset";
   consecutive: SpendingResetRun[];
-  openRun: string | null;
+  openRun: SpendingResetRun | null;
 };
 
 function stepLimitMode(acc: LimitAccumulator, entry: SpendingRunView): void {
   const { spending } = entry;
   if (spending.ending === "not-sent" || spending.ending === "blocked") return;
   if (spending.ending === null) {
-    if (acc.mode === "one") acc.openRun = entry.run;
+    if (acc.mode === "one")
+      acc.openRun = { run: entry.run, day: spending.day, causeCode: null };
     return;
   }
   if (spending.ending === "done") {
@@ -361,10 +365,10 @@ export function decideLimitState(
   runs: readonly SpendingRunView[],
 ): LimitMode {
   const lastReset = resets[resets.length - 1];
-  const fromCount = lastReset?.fromCount ?? 1;
+  const fromOrder = lastReset?.fromOrder ?? 1;
   const ordered = runs
-    .filter((entry) => entry.spending.count >= fromCount)
-    .toSorted((a, b) => a.spending.count - b.spending.count);
+    .filter((entry) => entry.spending.order >= fromOrder)
+    .toSorted((a, b) => a.spending.order - b.spending.order);
   const acc: LimitAccumulator = {
     mode: lastReset === undefined ? "clear" : "one",
     consecutive: [],
@@ -424,6 +428,10 @@ export function monthTotalOf(input: {
     dayCount,
     dayLimit: spendingDayLimit,
     resetRuns: limitMode.kind === "reset" ? limitMode.runs : [],
+    openRuns:
+      limitMode.kind === "one" && limitMode.openRun !== null
+        ? [limitMode.openRun]
+        : [],
   };
 }
 
@@ -437,14 +445,16 @@ export function decideReserve(input: {
   readonly day: string;
   readonly month: string;
 }):
-  | { readonly ok: true; readonly reuse: boolean }
+  | {
+      readonly ok: true;
+      readonly next: "reserve" | "reuse" | "move-to-end";
+    }
   | { readonly ok: false; readonly message: string } {
   const { cap, resets, runs, run, existing, cost, day, month } = input;
   if (cap === null)
     return {
       ok: false,
-      message:
-        "No monthly spending cap is set, so no picture can be drawn. Run spending cap plan --usd <amount> to set a cap first.",
+      message: missingCapMessage,
     };
   const limitMode = decideLimitState(resets, runs);
   if (limitMode.kind === "reset")
@@ -456,19 +466,20 @@ export function decideReserve(input: {
   if (
     limitMode.kind === "one" &&
     limitMode.openRun !== null &&
-    limitMode.openRun !== run
+    limitMode.openRun.run !== run
   )
     return {
       ok: false,
-      message: `After a reset, only one picture may run at a time, and Run ${limitMode.openRun} is still open. Finish or look at Run ${limitMode.openRun} first.`,
+      message: `After a reset, only one picture may run at a time, and Run ${limitMode.openRun.run} is not finished. Run its own meme make command again to finish it, or run spending reset plan to go on without it.`,
     };
-  if (existing !== undefined && existing.ending === null)
-    return { ok: true, reuse: true };
-  if (
-    existing !== undefined &&
-    existing.ending !== null &&
-    existing.ending !== "not-sent"
-  )
+  if (existing?.ending === null || existing?.ending === "in-doubt") {
+    const fromOrder = resets[resets.length - 1]?.fromOrder ?? 1;
+    return {
+      ok: true,
+      next: existing.order < fromOrder ? "move-to-end" : "reuse",
+    };
+  }
+  if (existing !== undefined && existing.ending !== "not-sent")
     return {
       ok: false,
       message: `Run ${run} already settled as ${existing.ending} and cannot reserve spending again.`,
@@ -484,5 +495,5 @@ export function decideReserve(input: {
       ok: false,
       message: `Drawing this picture would pass the monthly spending cap for ${month}: current total is ${formatCostCents(summary.totalCost)} (${costLabelOf(summary.totalCost)}), this picture is ${formatCostCents(cost)} (${costLabelOf(cost)}), and the cap is ${formatCostCents(cap)} (${costLabelOf(cap)}). Run spending cap plan --usd <amount> to change the cap.`,
     };
-  return { ok: true, reuse: false };
+  return { ok: true, next: "reserve" };
 }

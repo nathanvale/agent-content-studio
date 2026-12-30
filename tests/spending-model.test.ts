@@ -35,7 +35,7 @@ type ModelRun = {
 
 type ModelState = {
   readonly catalogue: CrashAfterRunWriteCatalogue;
-  readonly localName: string;
+  readonly timeZone: string;
   nowMs: number;
   readonly runs: Map<string, ModelRun>;
   cap: number | null;
@@ -44,6 +44,8 @@ type ModelState = {
   hadReset: boolean;
   runCounter: number;
   rng: number;
+  readonly clockMoves: boolean;
+  dayRefusals: number;
 };
 
 function nextInt(state: ModelState, max: number): number {
@@ -58,13 +60,13 @@ function modelClock(state: ModelState) {
       state.nowMs += ms;
       return Promise.resolve();
     },
-    localName: state.localName,
+    timeZone: state.timeZone,
   };
 }
 
-function localDayOf(ms: number, localName: string) {
+function localDayOf(ms: number, timeZone: string) {
   const parts = new Intl.DateTimeFormat("en-CA", {
-    timeZone: localName,
+    timeZone: timeZone,
     year: "numeric",
     month: "2-digit",
     day: "2-digit",
@@ -137,7 +139,7 @@ function modelTotals(state: ModelState, day: string, month: string) {
 }
 
 async function stepCap(state: ModelState): Promise<void> {
-  const usd = nextInt(state, 5) === 0 ? "0.25" : "2.00";
+  const usd = state.clockMoves && nextInt(state, 5) === 0 ? "0.25" : "2.00";
   const parsed = parseCapCost(usd);
   if (!parsed.ok) throw new Error("bad usd");
   const res = await changeSpendingCap({
@@ -197,7 +199,9 @@ function reserveAllowedInModel(
 ): { readonly allowed: boolean; readonly isOpen: boolean } {
   const existing = state.runs.get(runName);
   const stop = modelStopState(state);
-  const isOpen = existing !== undefined && existing.ending === null;
+  const isOpen =
+    existing !== undefined &&
+    (existing.ending === null || existing.ending === "in-doubt");
   const canReopen = existing === undefined || existing.ending === "not-sent";
   const totals = modelTotals(state, day, month);
   const blockedByTrial =
@@ -247,7 +251,7 @@ async function stepReserve(state: ModelState): Promise<void> {
   const { runName, askedBy } = await pickRunForReserve(state);
   const cost = (nextInt(state, 6) + 1) * 10_000;
   const dropSecondWrite = nextInt(state, 6) === 0;
-  const { day, month } = localDayOf(state.nowMs, state.localName);
+  const { day, month } = localDayOf(state.nowMs, state.timeZone);
   const { allowed, isOpen } = reserveAllowedInModel(
     state,
     runName,
@@ -264,11 +268,18 @@ async function stepReserve(state: ModelState): Promise<void> {
   if (!allowed) {
     expect(threw).toBe(false);
     expect(res?.ok).toBe(false);
+    if (res?.ok === false && res.message.includes("daily limit"))
+      state.dayRefusals += 1;
     return;
   }
   if (isOpen) {
     expect(threw).toBe(false);
     expect(res?.ok).toBe(true);
+    const open = state.runs.get(runName);
+    if (open !== undefined && open.order < state.resetFrom) {
+      open.order = state.nextOrder;
+      state.nextOrder += 1;
+    }
     return;
   }
   expect(dropSecondWrite ? threw : res?.ok).toBe(true);
@@ -305,7 +316,9 @@ async function stepSettle(state: ModelState): Promise<void> {
   const picked = candidates[nextInt(state, candidates.length)];
   if (picked === undefined) return;
   const [runName, existing] = picked;
-  const answer = randomSettleAnswer(nextInt(state, 5));
+  const answer = randomSettleAnswer(
+    state.clockMoves ? nextInt(state, 5) : nextInt(state, 3),
+  );
   const settled = await settleSpending({
     catalogue: state.catalogue,
     clock: modelClock(state),
@@ -332,50 +345,58 @@ async function stepSettle(state: ModelState): Promise<void> {
 }
 
 describe("spending generated model test", () => {
-  test("generated model test (seed=20261230): random reserves, settles, repeats, clock moves, cap changes, resets, and lost second writes", async () => {
-    const seed = 20261230;
-    process.stdout.write(`spending generated test seed=${String(seed)}\n`);
-    const root = testFolder("spend-gen-");
-    const state: ModelState = {
-      catalogue: new CrashAfterRunWriteCatalogue(join(root, "catalogue")),
-      localName: "America/New_York",
-      nowMs: Date.UTC(2026, 10, 30, 22, 0, 0),
-      runs: new Map(),
-      cap: null,
-      nextOrder: 1,
-      resetFrom: 1,
-      hadReset: false,
-      runCounter: 0,
-      rng: seed >>> 0,
-    };
+  test.each([
+    { seed: 20261230, clockMoves: true, steps: 160, reachesDayLimit: false },
+    { seed: 20261231, clockMoves: false, steps: 260, reachesDayLimit: true },
+  ])(
+    "generated model test (seed=$seed, clock moves: $clockMoves): random reserves, settles, repeats, clock moves, cap changes, resets, and lost second writes",
+    async ({ seed, clockMoves, steps, reachesDayLimit }) => {
+      process.stdout.write(`spending generated test seed=${String(seed)}\n`);
+      const root = testFolder("spend-gen-");
+      const state: ModelState = {
+        catalogue: new CrashAfterRunWriteCatalogue(join(root, "catalogue")),
+        timeZone: "America/New_York",
+        nowMs: Date.UTC(2026, 10, 30, 22, 0, 0),
+        runs: new Map(),
+        cap: null,
+        nextOrder: 1,
+        resetFrom: 1,
+        hadReset: false,
+        runCounter: 0,
+        rng: seed >>> 0,
+        clockMoves,
+        dayRefusals: 0,
+      };
 
-    for (let step = 0; step < 120; step += 1) {
-      const action = nextInt(state, 10);
-      if (action === 0 || (step === 0 && state.cap === null))
-        await stepCap(state);
-      else if (action === 1)
-        state.nowMs += (nextInt(state, 18) + 1) * 3_600_000;
-      else if (action === 2) await stepReset(state);
-      else if (action >= 3 && action <= 6) await stepReserve(state);
-      else await stepSettle(state);
+      for (let step = 0; step < steps; step += 1) {
+        const action = nextInt(state, 10);
+        if (action === 0 || (step === 0 && state.cap === null))
+          await stepCap(state);
+        else if (action === 1 && state.clockMoves)
+          state.nowMs += (nextInt(state, 18) + 1) * 3_600_000;
+        else if (action === 2) await stepReset(state);
+        else if (action >= 3 && action <= 6) await stepReserve(state);
+        else await stepSettle(state);
 
-      const { day, month } = localDayOf(state.nowMs, state.localName);
-      const actual = await readSpendingMonth({
-        catalogue: state.catalogue,
-        clock: modelClock(state),
-        month,
-      });
-      expect(actual.ok).toBe(true);
-      if (actual.ok) {
-        const expected = modelTotals(state, day, month);
-        expect(actual.value.settleCost).toBe(expected.spent);
-        expect(actual.value.reserveCost).toBe(expected.held);
-        expect(actual.value.dayCount).toBe(expected.dayCount);
-        expect(expected.dayCount).toBeLessThanOrEqual(20);
-        expect(actual.value.resetRuns.length > 0).toBe(
-          modelStopState(state).mode === "stopped",
-        );
+        const { day, month } = localDayOf(state.nowMs, state.timeZone);
+        const actual = await readSpendingMonth({
+          catalogue: state.catalogue,
+          clock: modelClock(state),
+          month,
+        });
+        expect(actual.ok).toBe(true);
+        if (actual.ok) {
+          const expected = modelTotals(state, day, month);
+          expect(actual.value.settleCost).toBe(expected.spent);
+          expect(actual.value.reserveCost).toBe(expected.held);
+          expect(actual.value.dayCount).toBe(expected.dayCount);
+          expect(expected.dayCount).toBeLessThanOrEqual(20);
+          expect(actual.value.resetRuns.length > 0).toBe(
+            modelStopState(state).mode === "stopped",
+          );
+        }
       }
-    }
-  });
+      if (reachesDayLimit) expect(state.dayRefusals).toBeGreaterThan(0);
+    },
+  );
 });

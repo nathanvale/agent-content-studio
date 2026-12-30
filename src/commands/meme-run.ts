@@ -432,6 +432,7 @@ export async function runMeme(
     run: request.run,
     request,
     answer,
+    isFresh: prepared.isFresh,
     signal,
   });
   if (!seen.stands || answer.kind === "drawing" || answer.kind === "waiting")

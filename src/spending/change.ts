@@ -14,10 +14,27 @@ import {
   type SpendingRunRecord,
 } from "./store.ts";
 
+type RecordChange = (write: () => Promise<void>) => Promise<void>;
+
+const writeOnly: RecordChange = (write) => write();
+
+async function saveChange(
+  recordChange: RecordChange | undefined,
+  write: () => SpendingResult<true>,
+): Promise<void> {
+  await (recordChange ?? writeOnly)(() => {
+    const written = write();
+    return written.ok
+      ? Promise.resolve()
+      : Promise.reject(new Error(written.message));
+  });
+}
+
 export function changeSpendingCap<R extends SpendingRunRecord>(input: {
   readonly catalogue: SpendingCatalogue<R>;
   readonly clock: SpendingClock;
   readonly signal: AbortSignal;
+  readonly recordChange?: RecordChange;
   readonly newCap: number;
   readonly oldCap: number | null;
 }): Promise<
@@ -40,7 +57,7 @@ export function changeSpendingCap<R extends SpendingRunRecord>(input: {
         cap: null,
         capChanges: [],
         resets: [],
-        nextCount: loaded.value.nextCount,
+        nextOrder: loaded.value.nextOrder,
         runs: [],
       };
       const next: SpendingRecord = {
@@ -50,13 +67,16 @@ export function changeSpendingCap<R extends SpendingRunRecord>(input: {
           ...base.capChanges,
           { at: input.clock.now(), oldCap: currentCap, newCap: input.newCap },
         ],
-        nextCount: loaded.value.nextCount,
+        nextOrder: loaded.value.nextOrder,
         runs: buildRunsList(loaded.value.runs),
       };
-      const written = writeSpendingRecord(input.catalogue.root, next, lock);
-      return written.ok
-        ? { ok: true, value: { oldCap: currentCap, newCap: input.newCap } }
-        : written;
+      await saveChange(input.recordChange, () =>
+        writeSpendingRecord(input.catalogue.root, next, lock),
+      );
+      return {
+        ok: true,
+        value: { oldCap: currentCap, newCap: input.newCap },
+      };
     },
   );
 }
@@ -65,10 +85,12 @@ export function resetSpending<R extends SpendingRunRecord>(input: {
   readonly catalogue: SpendingCatalogue<R>;
   readonly clock: SpendingClock;
   readonly signal: AbortSignal;
+  readonly recordChange?: RecordChange;
   readonly runs: readonly string[];
+  readonly notFinished?: boolean;
 }): Promise<
   SpendingResult<{
-    readonly fromCount: number;
+    readonly fromOrder: number;
     readonly runs: readonly SpendingResetRun[];
   }>
 > {
@@ -85,32 +107,39 @@ export function resetSpending<R extends SpendingRunRecord>(input: {
           "Pictures are not stopped, so no reset is needed.",
         );
       const mode = decideLimitState(base.resets, loaded.value.spendingRuns);
-      if (mode.kind !== "reset")
+      const toReset =
+        mode.kind === "reset"
+          ? mode.runs
+          : mode.kind === "one" && mode.openRun !== null
+            ? [mode.openRun]
+            : [];
+      if (toReset.length === 0)
         return refusedSpending(
           "Pictures are not stopped, so no reset is needed.",
         );
-      const currentRuns = mode.runs.map((entry) => entry.run);
+      const currentRuns = toReset.map((entry) => entry.run);
       const matches =
+        (mode.kind === "one") === (input.notFinished ?? false) &&
         currentRuns.length === input.runs.length &&
         currentRuns.every((name, idx) => name === input.runs[idx]);
       if (!matches)
         return refusedSpending(
           "The stopped Runs changed before this command ran. Run spending reset plan for a fresh yes.",
         );
-      const fromCount = loaded.value.nextCount;
+      const fromOrder = loaded.value.nextOrder;
       const next: SpendingRecord = {
         ...base,
         resets: [
           ...base.resets,
-          { at: input.clock.now(), fromCount, runs: currentRuns },
+          { at: input.clock.now(), fromOrder, runs: currentRuns },
         ],
-        nextCount: fromCount,
+        nextOrder: fromOrder,
         runs: buildRunsList(loaded.value.runs),
       };
-      const written = writeSpendingRecord(input.catalogue.root, next, lock);
-      return written.ok
-        ? { ok: true, value: { fromCount, runs: mode.runs } }
-        : written;
+      await saveChange(input.recordChange, () =>
+        writeSpendingRecord(input.catalogue.root, next, lock),
+      );
+      return { ok: true, value: { fromOrder, runs: toReset } };
     },
   );
 }

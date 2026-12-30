@@ -101,7 +101,7 @@ export function skeleton(options: Options = {}) {
   const keep = options.keep ?? new FakeKeep();
   const stateRoot = resolve(home, options.stateFolder ?? "state");
   let now = options.initialNow ?? 0;
-  const localName = options.timeZone ?? "UTC";
+  const timeZone = options.timeZone ?? "UTC";
   let minted = 0;
   const ports = buildSkeletonPorts(options, stateRoot, {
     studio,
@@ -123,7 +123,7 @@ export function skeleton(options: Options = {}) {
         studio.tick();
         return Promise.resolve();
       },
-      localName,
+      timeZone,
     },
     mint: {
       runKey: () => {
