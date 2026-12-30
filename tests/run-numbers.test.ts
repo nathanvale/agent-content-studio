@@ -26,10 +26,13 @@ import {
 } from "./support/meme.ts";
 import { skeleton } from "./support/skeleton.ts";
 
-function snapshotFiles(root: string): ReadonlyMap<string, Uint8Array> {
+function snapshotFiles(
+  root: string,
+  skipped?: string,
+): ReadonlyMap<string, Uint8Array> {
   return new Map(
     collectAllFiles(root)
-      .filter((full) => !full.includes("/spending/"))
+      .filter((full) => skipped === undefined || !full.includes(skipped))
       .map((full) => [full, new Uint8Array(readFileSync(full))]),
   );
 }
@@ -74,7 +77,8 @@ describe("P1, P6, P8: numbered tries keep earlier files intact, preserve askedBy
       askedBy: "sam-example",
     });
 
-    const afterTry1 = snapshotFiles(join(studio.stateRoot, "catalogue"));
+    const cataloguePath = join(studio.stateRoot, "catalogue");
+    const afterTry1 = snapshotFiles(cataloguePath, "/spending/");
 
     const try2Concept = { ...madeUpConcept, caption: "Fixed caption two" };
     const try2Plan = await planMeme(studio, try2Concept, [
@@ -105,7 +109,7 @@ describe("P1, P6, P8: numbered tries keep earlier files intact, preserve askedBy
     });
     assertSnapshotUnchanged(afterTry1);
 
-    const afterTry2 = snapshotFiles(join(studio.stateRoot, "catalogue"));
+    const afterTry2 = snapshotFiles(cataloguePath, "/spending/");
     const try3Concept = { ...madeUpConcept, caption: "Fixed caption three" };
     const try3Plan = await planMeme(studio, try3Concept, [
       "--try-again",

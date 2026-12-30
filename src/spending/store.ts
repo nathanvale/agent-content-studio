@@ -395,6 +395,21 @@ function listDiffers(
   );
 }
 
+async function writeSettledRun<R extends SpendingRunRecord>(
+  catalogue: SpendingCatalogue<R>,
+  record: R,
+): Promise<SpendingResult<true>> {
+  try {
+    await catalogue.writeRun(record);
+    return { ok: true, value: true };
+  } catch (error) {
+    const cause = error instanceof Error ? error.message : String(error);
+    return unreadableSpending(
+      `The Run record could not be written to settle spending: ${cause}`,
+    );
+  }
+}
+
 export function settleSpending<R extends SpendingRunRecord>(input: {
   readonly catalogue: SpendingCatalogue<R>;
   readonly clock: SpendingClock;
@@ -444,7 +459,8 @@ export function settleSpending<R extends SpendingRunRecord>(input: {
               "Spending lock was lost before settling the Run record. Run this command again.",
           };
         const updatedRun: R = { ...runRecord, spending: settled.spending };
-        await input.catalogue.writeRun(updatedRun);
+        const saved = await writeSettledRun(input.catalogue, updatedRun);
+        if (!saved.ok) return saved;
         allRuns.set(input.run.text, updatedRun);
       }
       if (loaded.value.record !== null) {

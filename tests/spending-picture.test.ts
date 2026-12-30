@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import {
+  chmodSync,
   lstatSync,
   mkdirSync,
   readFileSync,
@@ -186,4 +187,17 @@ test("the Plan says a picture would be refused while another Run is at work", as
   );
   gate.release();
   await first;
+});
+
+test("a picture is saved when its Run record cannot be written while the cost is settled", async () => {
+  const { fake, studio, yes, catalogue } = await readyStudio();
+  const runs = join(catalogue, "runs");
+  fake.onSend = () => chmodSync(runs, 0o500);
+  const made = await studio.run(yes);
+  chmodSync(runs, 0o700);
+  expect(made.causeCode, made.message).toBe("SUCCESS_COMPLETED");
+  expect(lstatSync(textIn(made.data, "image")).isFile()).toBe(true);
+  expect(made.message).toContain("not settled");
+  const held = await studio.run(["spending", "show"]);
+  expect(fieldIn(held.data, "heldUsCents")).toBe(7);
 });
