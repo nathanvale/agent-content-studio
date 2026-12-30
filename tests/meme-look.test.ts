@@ -281,6 +281,7 @@ test("a refusal that leaves the Run in doubt still tells the person how to put i
       paid: "unknown",
     });
   const studio = skeleton({ imageStudio });
+  await setTestSpendingCap(studio.stateRoot);
   const { run, yes } = await planMeme(studio);
   const made = await studio.run(yes);
   expect(made).toMatchObject({ causeCode: "DOMAIN_CHANGE_UNCONFIRMED" });

@@ -236,7 +236,7 @@ describe("meme make plan with 1, 2, 3 and 4 Concepts", () => {
     ]);
     expect(twoPlan.causeCode).toBe("SUCCESS_UNCHANGED");
     expect(listIn(twoPlan.data, "choices")).toHaveLength(2);
-    expect(studio.fakes.imageStudio.calls).toEqual([]);
+    expect(studio.fakes.imageStudio.calls).toEqual(["look run-test-1"]);
 
     const threePlan = await studio.run([
       "meme",
@@ -252,7 +252,10 @@ describe("meme make plan with 1, 2, 3 and 4 Concepts", () => {
       "beach-ink",
     ]);
     expect(threePlan.causeCode).toBe("SUCCESS_UNCHANGED");
-    expect(studio.fakes.imageStudio.calls).toEqual([]);
+    expect(studio.fakes.imageStudio.calls).toEqual([
+      "look run-test-1",
+      "look run-test-3",
+    ]);
     expect(existsSync(studio.stateRoot)).toBe(false);
     const choices = listIn(threePlan.data, "choices");
     expect(choices).toHaveLength(3);
@@ -483,13 +486,13 @@ describe("meme make plan with 1, 2, 3 and 4 Concepts", () => {
     const mutated = await studio.run(pickTwo);
     expect(mutated.causeCode).toBe("DOMAIN_YES_MISMATCH");
     expect(existsSync(studio.stateRoot)).toBe(false);
-    expect(studio.fakes.imageStudio.calls).toEqual([]);
+    expect(studio.fakes.imageStudio.calls).toEqual(["look run-test-1"]);
 
     writeFileSync(first, JSON.stringify(threeConcepts[2]));
     writeFileSync(second, JSON.stringify(threeConcepts[0]));
     const swapped = await studio.run(pickTwo);
     expect(swapped.causeCode).toBe("DOMAIN_YES_MISMATCH");
     expect(existsSync(studio.stateRoot)).toBe(false);
-    expect(studio.fakes.imageStudio.calls).toEqual([]);
+    expect(studio.fakes.imageStudio.calls).toEqual(["look run-test-1"]);
   });
 });

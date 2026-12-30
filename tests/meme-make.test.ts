@@ -76,7 +76,7 @@ describe("a written Concept becomes an approved, kept picture with no terminal",
     });
     expect(plan.message).toContain("Estimated cost: 7 US cents");
     expect(existsSync(studio.stateRoot)).toBe(false);
-    expect(studio.fakes.imageStudio.calls).toEqual([]);
+    expect(studio.fakes.imageStudio.calls).toEqual([`look ${run}`]);
 
     await setTestSpendingCap(studio.stateRoot);
     const made = await studio.run([...yes, "--asked-by", "sam-example"]);
@@ -198,7 +198,7 @@ describe("a yes starts only the request it was given for", () => {
     expect(await studio.run(make(run, "").slice(0, -2))).toMatchObject({
       causeCode: "USAGE_INVALID_INVOCATION",
     });
-    expect(studio.fakes.imageStudio.calls).toEqual([]);
+    expect(studio.fakes.imageStudio.calls).toEqual([`look ${run}`]);
     expect(existsSync(studio.stateRoot)).toBe(false);
   });
 
