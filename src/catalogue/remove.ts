@@ -147,28 +147,37 @@ function unlinkOne(root: string, path: string): RemovePathResult {
   return { ok: true, paths: answer.changed ? [path] : [] };
 }
 
+export function removePartialPathsFor(
+  root: string,
+  path: string,
+): RemovePathResult {
+  const partials = listPartialPathsFor(root, path);
+  if (!partials.ok)
+    return {
+      ok: false,
+      path: partials.path,
+      cause: partials.reason,
+      repair: `Check permissions on ${partials.path}, then run the same meme remove command again.`,
+    };
+  const removed: string[] = [];
+  for (const partial of partials.paths) {
+    const answer = unlinkOne(root, partial);
+    if (!answer.ok) return answer;
+    removed.push(...answer.paths);
+  }
+  return { ok: true, paths: removed };
+}
+
 export function removeCataloguePath(
   root: string,
   path: string,
 ): RemovePathResult {
-  const removed: string[] = [];
   const main = unlinkOne(root, path);
   if (!main.ok) return main;
-  removed.push(...main.paths);
-  const temps = listPartialPathsFor(root, path);
-  if (!temps.ok)
-    return {
-      ok: false,
-      path: temps.path,
-      cause: temps.reason,
-      repair: `Check permissions on ${temps.path}, then run the same meme remove command again.`,
-    };
-  for (const tempPath of temps.paths) {
-    const tempRemoved = unlinkOne(root, tempPath);
-    if (!tempRemoved.ok) return tempRemoved;
-    removed.push(...tempRemoved.paths);
-  }
-  return { ok: true, paths: removed };
+  const partials = removePartialPathsFor(root, path);
+  return partials.ok
+    ? { ok: true, paths: [...main.paths, ...partials.paths] }
+    : partials;
 }
 
 export function isCataloguePathMissing(root: string, path: string): boolean {

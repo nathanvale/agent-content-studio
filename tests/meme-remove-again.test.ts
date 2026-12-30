@@ -15,11 +15,12 @@ import { FakeImageStudio } from "./support/fakes/image-studio.ts";
 import { FakeKeep } from "./support/fakes/keep.ts";
 import {
   addReaction,
+  addUnfinishedCopy,
   makeApprovedMeme,
   planRemove,
   scanTreeForMarkers,
 } from "./support/meme-remove.ts";
-import { madeUpConcept, planMeme, planPromoteMeme } from "./support/meme.ts";
+import { madeUpConcept, planMeme } from "./support/meme.ts";
 import { skeleton } from "./support/skeleton.ts";
 import { testFolder } from "./support/test-folder.ts";
 
@@ -37,9 +38,11 @@ async function makeTwoTries() {
   const planned = await planMeme(studio, concept, ["--try-again", first.run]);
   const made = await studio.run(planned.yes);
   expect(made.causeCode, made.message).toBe("SUCCESS_COMPLETED");
-  const promoted = await planPromoteMeme(studio, `art-${planned.run}`);
-  const final = await studio.run(promoted.yes);
-  expect(final.causeCode, final.message).toBe("SUCCESS_COMPLETED");
+  const root = join(studio.stateRoot, "catalogue");
+  const catalogue = new Catalogue(root);
+  const second = RunKey.parse(planned.run);
+  if (!second.ok) throw new Error(second.cause);
+  const unfinished = await addUnfinishedCopy(catalogue, keep, second.value);
   await addReaction(studio, first.run, [
     "--from",
     "recipient",
@@ -49,14 +52,14 @@ async function makeTwoTries() {
     reactionWords,
   ]);
   await addReaction(studio, first.run, ["--running-gag", "on"]);
-  const root = join(studio.stateRoot, "catalogue");
   return {
     studio,
     privateFolder,
     keep,
     imageStudio,
     root,
-    catalogue: new Catalogue(root),
+    catalogue,
+    unfinished,
     runs: [first.run, planned.run] as const,
   };
 }
@@ -156,7 +159,7 @@ async function expectHalfRemoved(
   expect(reaction.message).toContain(finish);
 }
 
-function privateFactsOf({ catalogue, keep, runs }: TwoTries) {
+function privateFactsOf({ catalogue, keep, runs, unfinished }: TwoTries) {
   const facts = runs.flatMap((text) => {
     const run = RunKey.parse(text);
     if (!run.ok) throw new Error(run.cause);
@@ -170,6 +173,8 @@ function privateFactsOf({ catalogue, keep, runs }: TwoTries) {
     scene,
     reactionWords,
     ...facts,
+    unfinished,
+    ...keep.puts.map((copy) => copy.contentHash),
     ...keep.puts.map((copy) => `fake-place-${copy.contentHash.slice(0, 12)}`),
   ];
 }

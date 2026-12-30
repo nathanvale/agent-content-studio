@@ -11,11 +11,17 @@ import { parseRunSpending, runSpendingJson } from "../spending/rules.ts";
 import type { RunSpending } from "../spending/rules.ts";
 import { textOf } from "./store.ts";
 
-export type RemoveMarker = {
+type UnfinishedCopy = {
+  readonly run: RunKey;
+  readonly contentHash: string | null;
+};
+
+export type MemeRemovePlan = {
   readonly yes: string;
   readonly runs: readonly RunKey[];
   readonly target: RunKey;
   readonly onlyThisTry: boolean;
+  readonly unfinishedCopies: readonly UnfinishedCopy[];
 };
 
 export type ActiveRunRecord = {
@@ -25,7 +31,7 @@ export type ActiveRunRecord = {
   readonly askedBy: string;
   readonly imageStudio: ImageRunStudio;
   readonly spending?: RunSpending;
-  readonly removeMark?: RemoveMarker;
+  readonly removeMark?: MemeRemovePlan;
 };
 
 export type LeftRunRecord = {
@@ -47,30 +53,62 @@ const activeRunFields = [
 ];
 
 const leftRunFields = ["run", "deleted", "askedBy", "spending"];
-const removeMarkFields = ["yes", "runs", "target", "onlyThisTry"];
+const removeMarkFields = [
+  "yes",
+  "runs",
+  "target",
+  "onlyThisTry",
+  "unfinishedCopies",
+];
 
-function parseRemoveMark(raw: unknown): RemoveMarker | undefined {
-  if (unknownFieldOf(raw, removeMarkFields) !== undefined) return undefined;
-  const yes = sha256TextOf(fieldOf(raw, "yes"));
-  const rawRuns = fieldOf(raw, "runs");
-  const target = RunKey.parse(textOf(raw, "target") ?? "");
-  const onlyThisTry = fieldOf(raw, "onlyThisTry");
-  if (
-    yes === undefined ||
-    !Array.isArray(rawRuns) ||
-    rawRuns.length === 0 ||
-    !target.ok ||
-    typeof onlyThisTry !== "boolean"
-  )
-    return undefined;
+function parseRunKeys(raw: unknown): readonly RunKey[] | undefined {
+  if (!Array.isArray(raw)) return undefined;
   const runs: RunKey[] = [];
-  for (const item of rawRuns) {
-    if (typeof item !== "string") return undefined;
-    const parsed = RunKey.parse(item);
+  for (const item of raw) {
+    const parsed = RunKey.parse(typeof item === "string" ? item : "");
     if (!parsed.ok) return undefined;
     runs.push(parsed.value);
   }
-  return { yes, runs, target: target.value, onlyThisTry };
+  return runs;
+}
+
+function parseUnfinishedCopies(
+  raw: unknown,
+): readonly UnfinishedCopy[] | undefined {
+  if (!Array.isArray(raw)) return undefined;
+  const copies: UnfinishedCopy[] = [];
+  for (const item of raw) {
+    const run = RunKey.parse(textOf(item, "run") ?? "");
+    const rawHash = fieldOf(item, "contentHash");
+    const contentHash = rawHash === null ? null : sha256TextOf(rawHash);
+    if (
+      !run.ok ||
+      contentHash === undefined ||
+      unknownFieldOf(item, ["run", "contentHash"]) !== undefined
+    )
+      return undefined;
+    copies.push({ run: run.value, contentHash });
+  }
+  return copies;
+}
+
+function parseRemoveMark(raw: unknown): MemeRemovePlan | undefined {
+  if (unknownFieldOf(raw, removeMarkFields) !== undefined) return undefined;
+  const yes = sha256TextOf(fieldOf(raw, "yes"));
+  const runs = parseRunKeys(fieldOf(raw, "runs"));
+  const target = RunKey.parse(textOf(raw, "target") ?? "");
+  const onlyThisTry = fieldOf(raw, "onlyThisTry");
+  const unfinishedCopies = parseUnfinishedCopies(
+    fieldOf(raw, "unfinishedCopies"),
+  );
+  return yes === undefined ||
+    runs === undefined ||
+    runs.length === 0 ||
+    unfinishedCopies === undefined ||
+    !target.ok ||
+    typeof onlyThisTry !== "boolean"
+    ? undefined
+    : { yes, runs, target: target.value, onlyThisTry, unfinishedCopies };
 }
 
 function parseLeftRun(raw: unknown): LeftRunRecord | undefined {
@@ -153,6 +191,9 @@ export function runJson(record: RunRecord): unknown {
             runs: record.removeMark.runs.map((entry) => entry.text),
             target: record.removeMark.target.text,
             onlyThisTry: record.removeMark.onlyThisTry,
+            unfinishedCopies: record.removeMark.unfinishedCopies.map(
+              ({ run, contentHash }) => ({ run: run.text, contentHash }),
+            ),
           },
         }),
   };

@@ -71,6 +71,7 @@ describe("meme remove when something else changed", () => {
           runs: [run.value],
           target: run.value,
           onlyThisTry: false,
+          unfinishedCopies: [],
         },
       });
     };

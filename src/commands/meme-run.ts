@@ -22,7 +22,7 @@ import type {
 } from "../shared/ports.ts";
 import { completedFrom } from "./change-ending.ts";
 import type { EndingCause, NotRun } from "./change-ending.ts";
-import { runRemoveRefusal } from "./meme-remove-text.ts";
+import { memeRemoveRefusal, runRemoveRefusal } from "./meme-remove-text.ts";
 import { reserveDrawSpending, settleDrawSpending } from "./meme-spending.ts";
 import type { MemeSpendingChange } from "./meme-spending.ts";
 import { findRun, listMemeRunNames, runMatchesStudio } from "./meme-state.ts";
@@ -156,6 +156,8 @@ async function blockMissingRun(
   )
     return used(`Run ${run.text} already has files in user state.`);
   const { number } = parseMemeRun(run);
+  const removal = memeRemoveRefusal(catalogue, run, listed);
+  if (removal !== null) return used(removal);
   return number >= 2 && studio.capabilities.kind === "hand-in"
     ? earlyPictureBlock(studio.capabilities.folder, run, number)
     : null;

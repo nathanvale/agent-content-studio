@@ -1,6 +1,11 @@
 import { expect } from "bun:test";
 import { lstatSync, readdirSync, readFileSync } from "node:fs";
 import { join, relative } from "node:path";
+import { ArtifactKey, type RunKey } from "../../src/artifact/rules.ts";
+import type { Catalogue } from "../../src/catalogue/catalogue.ts";
+import { memeKeepPlan } from "../../src/commands/meme-final.ts";
+import { keepFolder } from "./fakes/drive.ts";
+import type { FakeKeep } from "./fakes/keep.ts";
 import {
   planMeme,
   planPromoteMeme,
@@ -124,4 +129,20 @@ export async function addReaction(
   if (!Array.isArray(yesRaw)) throw new Error("Missing reaction yesCommand");
   const written = await studio.run(yesRaw.map(String));
   expect(written.causeCode, written.message).toBe("SUCCESS_COMPLETED");
+}
+
+export async function addUnfinishedCopy(
+  catalogue: Catalogue,
+  keep: FakeKeep,
+  run: RunKey,
+): Promise<string> {
+  const artifact = catalogue.artifact(ArtifactKey.forRun(run));
+  if (artifact.kind !== "found" || artifact.value.kind !== "meme-image")
+    throw new Error(`Run ${run.text} has no meme picture.`);
+  const planned = memeKeepPlan(catalogue, artifact.value);
+  if (!planned.ok) throw new Error("The Keep copy could not be built.");
+  const { contentHash } = planned.copy;
+  keep.addUnfinished(contentHash);
+  await catalogue.createKeepPlace({ contentHash, folder: keepFolder });
+  return contentHash;
 }

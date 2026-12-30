@@ -10,25 +10,18 @@ import {
 import type {
   ActiveRunRecord,
   LeftRunRecord,
-  RemoveMarker,
+  MemeRemovePlan,
   RunRecord,
 } from "../catalogue/run-record.ts";
 import { handedInPathFor } from "../handed-in/image-studio.ts";
 import { sha256Of } from "../keep/rules.ts";
 import { listReactionPaths } from "../reaction/remove.ts";
-import { memeKeepPlan } from "./meme-final.ts";
 import { memeRunFrom } from "./meme-flags.ts";
+import { driveCopyFor, type DriveCopyPlan } from "./meme-remove-copies.ts";
 import { formatRemoveCommand, removeYesCommand } from "./meme-remove-text.ts";
 import { listMemeRunNames } from "./meme-state.ts";
 import type { CauseRefused } from "./preflight.ts";
 import type { Wiring } from "./wiring.ts";
-
-type DriveCopyPlan = {
-  readonly contentHash: string;
-  readonly place?: string;
-  readonly keepFolder?: string;
-  readonly finished: boolean;
-};
 
 export type ActiveTryPlan = {
   readonly kind: "active";
@@ -60,7 +53,8 @@ export type RemoveRunsPlan = {
   readonly meme: RunKey;
   readonly onlyThisTry: boolean;
   readonly tries: readonly RemoveTryPlan[];
-  readonly activeMark: RemoveMarker | null;
+  readonly activeMark: MemeRemovePlan | null;
+  readonly unfinishedCopies: MemeRemovePlan["unfinishedCopies"];
   readonly fingerprint: string;
   readonly yesCommand: readonly string[];
   readonly alreadyComplete: boolean;
@@ -137,63 +131,23 @@ function existingPathsFor(
   return { ok: true, paths: found };
 }
 
-function driveCopyFor(
-  catalogue: Catalogue,
-  run: RunKey,
-  artifact: MemeImageRecord | null,
-):
-  | {
-      readonly ok: true;
-      readonly copy: DriveCopyPlan | null;
-      readonly warning: string | null;
-    }
-  | CauseRefused<"DOMAIN_STATE_UNREADABLE"> {
-  if (artifact === null) return { ok: true, copy: null, warning: null };
-  if (artifact.kept !== null) {
-    const place = catalogue.keepPlace(artifact.kept.contentHash);
-    if (place.kind === "unreadable")
-      return {
-        ok: false,
-        causeCode: "DOMAIN_STATE_UNREADABLE",
-        message: place.reason,
-      };
-    return {
-      ok: true,
-      copy: {
-        contentHash: artifact.kept.contentHash,
-        ...(artifact.kept.place === undefined
-          ? {}
-          : { place: artifact.kept.place }),
-        ...(place.kind === "found" ? { keepFolder: place.value.folder } : {}),
-        finished: true,
-      },
-      warning: null,
-    };
-  }
-  const planned = memeKeepPlan(catalogue, artifact);
-  if (!planned.ok)
-    return {
-      ok: true,
-      copy: null,
-      warning: `An unfinished Drive copy for ${run.text} could not be looked for because local files are missing or changed.`,
-    };
-  const place = catalogue.keepPlace(planned.copy.contentHash);
-  if (place.kind === "unreadable")
-    return {
+function partialRunPathsFor(
+  root: string,
+  runPath: string,
+): ReturnType<typeof existingPathsFor> {
+  const refused = (message: string) =>
+    ({
       ok: false,
       causeCode: "DOMAIN_STATE_UNREADABLE",
-      message: place.reason,
-    };
-  if (place.kind === "missing") return { ok: true, copy: null, warning: null };
-  return {
-    ok: true,
-    copy: {
-      contentHash: planned.copy.contentHash,
-      keepFolder: place.value.folder,
-      finished: false,
-    },
-    warning: null,
-  };
+      message,
+    }) as const;
+  const partials = listPartialPathsFor(root, runPath);
+  if (!partials.ok) return refused(partials.reason);
+  for (const path of partials.paths) {
+    const checked = checkCataloguePath(root, path);
+    if (checked.kind === "refused") return refused(checked.reason);
+  }
+  return partials;
 }
 
 export function stateCandidatesFor(
@@ -224,6 +178,7 @@ function inspectActiveTry(
   run: RunKey,
   number: number,
   record: ActiveRunRecord,
+  mark: MemeRemovePlan | null,
 ):
   | { readonly ok: true; readonly plan: ActiveTryPlan }
   | CauseRefused<"DOMAIN_RUN_USED" | "DOMAIN_STATE_UNREADABLE"> {
@@ -245,7 +200,7 @@ function inspectActiveTry(
       };
     artifact = loadedArtifact.value;
   }
-  const drive = driveCopyFor(catalogue, run, artifact);
+  const drive = driveCopyFor(catalogue, run, artifact, mark);
   if (!drive.ok) return drive;
   const reactions = listReactionPaths(wiring.privateFolder, key);
   if (!reactions.ok)
@@ -265,6 +220,9 @@ function inspectActiveTry(
     ),
   );
   if (!stateFiles.ok) return stateFiles;
+  const runPath = catalogue.runPath(run);
+  const partialRuns = partialRunPathsFor(catalogue.root, runPath);
+  if (!partialRuns.ok) return partialRuns;
   const artPath = catalogue.artifactPath(key);
   const artCheck = checkCataloguePath(catalogue.root, artPath);
   if (artCheck.kind === "refused")
@@ -290,20 +248,21 @@ function inspectActiveTry(
       driveCopy: drive.copy,
       driveWarning: drive.warning,
       reactionPaths: reactions.entries.map((entry) => entry.path),
-      stateFilePaths: stateFiles.paths,
+      stateFilePaths: [...stateFiles.paths, ...partialRuns.paths],
       artifactPath: artCheck.kind === "present" ? artPath : null,
-      runPath: catalogue.runPath(run),
+      runPath,
       handedInPath,
     },
   };
 }
 
-function findMemeMark(
+function findMemeMarks(
   catalogue: Catalogue,
   allRuns: readonly RunKey[],
 ):
-  | { readonly ok: true; readonly mark: RemoveMarker | null }
+  | { readonly ok: true; readonly marks: readonly MemeRemovePlan[] }
   | CauseRefused<"DOMAIN_STATE_UNREADABLE"> {
+  const marks: MemeRemovePlan[] = [];
   for (const candidate of allRuns) {
     const loaded = catalogue.run(candidate);
     if (loaded.kind === "unreadable")
@@ -317,18 +276,9 @@ function findMemeMark(
       loaded.value.kind === "active" &&
       loaded.value.removeMark !== undefined
     )
-      return { ok: true, mark: loaded.value.removeMark };
+      marks.push(loaded.value.removeMark);
   }
-  return { ok: true, mark: null };
-}
-
-function sameRunSet(
-  left: readonly RunKey[],
-  right: readonly RunKey[],
-): boolean {
-  if (left.length !== right.length) return false;
-  const set = new Set(left.map((entry) => entry.text));
-  return right.every((entry) => set.has(entry.text));
+  return { ok: true, marks };
 }
 
 function checkAudioRefusal(
@@ -360,7 +310,7 @@ function checkAudioRefusal(
 }
 
 function scopeOf(
-  mark: RemoveMarker | null,
+  marks: readonly MemeRemovePlan[],
   target: RunKey,
   requestedRuns: readonly RunKey[],
   onlyThisTry: boolean,
@@ -368,30 +318,31 @@ function scopeOf(
   | {
       readonly ok: true;
       readonly runs: readonly RunKey[];
-      readonly activeMark: RemoveMarker | null;
+      readonly activeMark: MemeRemovePlan | null;
     }
   | CauseRefused<"DOMAIN_RUN_USED"> {
-  if (mark === null) return { ok: true, runs: requestedRuns, activeMark: null };
-  const coversTarget = mark.runs.some((entry) => entry.text === target.text);
-  if (
-    coversTarget &&
-    mark.onlyThisTry === onlyThisTry &&
-    sameRunSet(mark.runs, requestedRuns)
-  )
-    return { ok: true, runs: mark.runs, activeMark: mark };
-  if (coversTarget || !onlyThisTry)
-    return {
-      ok: false,
-      causeCode: "DOMAIN_RUN_USED",
-      message: `A removal is already in progress for ${mark.target.text}. Finish it first with: ${formatRemoveCommand(mark)}`,
-    };
-  return { ok: true, runs: requestedRuns, activeMark: null };
+  const covering = marks.filter((mark) =>
+    mark.runs.some((entry) => entry.text === target.text),
+  );
+  const activeMark =
+    covering.find((mark) => mark.onlyThisTry === onlyThisTry) ?? null;
+  if (activeMark !== null)
+    return { ok: true, runs: activeMark.runs, activeMark };
+  const [other] = onlyThisTry ? covering : marks;
+  return other === undefined
+    ? { ok: true, runs: requestedRuns, activeMark: null }
+    : {
+        ok: false,
+        causeCode: "DOMAIN_RUN_USED",
+        message: `A removal is already in progress for ${other.target.text}. Finish it first with: ${formatRemoveCommand(other)}`,
+      };
 }
 
 function inspectTry(
   wiring: Wiring,
   catalogue: Catalogue,
   run: RunKey,
+  mark: MemeRemovePlan | null,
 ):
   | { readonly ok: true; readonly plan: RemoveTryPlan }
   | CauseRefused<"DOMAIN_RUN_USED" | "DOMAIN_STATE_UNREADABLE"> {
@@ -408,9 +359,35 @@ function inspectTry(
   const record: RunRecord = loaded.value;
   const { number } = parseMemeRun(run);
   if (record.kind === "active")
-    return inspectActiveTry(wiring, catalogue, run, number, record);
+    return inspectActiveTry(wiring, catalogue, run, number, record, mark);
   const runPath = catalogue.runPath(run);
   return { ok: true, plan: { kind: "left", run, number, record, runPath } };
+}
+
+function unfinishedCopiesOf(
+  tries: readonly RemoveTryPlan[],
+): RemoveRunsPlan["unfinishedCopies"] {
+  return tries.flatMap((entry): RemoveRunsPlan["unfinishedCopies"] => {
+    if (entry.kind === "left") return [];
+    const { run, driveCopy, driveWarning } = entry;
+    if (driveWarning !== null) return [{ run, contentHash: null }];
+    return driveCopy === null || driveCopy.finished
+      ? []
+      : [{ run, contentHash: driveCopy.contentHash }];
+  });
+}
+
+function lateTryWarnings(
+  allRuns: readonly RunKey[],
+  covered: readonly RunKey[],
+): readonly string[] {
+  const names = new Set(covered.map((entry) => entry.text));
+  return allRuns
+    .filter((entry) => !names.has(entry.text))
+    .map(
+      (entry) =>
+        `Run ${entry.text} was made after this removal began, so it stays.`,
+    );
 }
 
 export async function inspectRemoveRuns(
@@ -441,10 +418,10 @@ export async function inspectRemoveRuns(
       causeCode: "DOMAIN_RUN_UNKNOWN",
       message: `No meme Run ${target.text} is in user state.`,
     };
-  const marked = findMemeMark(catalogue, allMemeRuns);
+  const marked = findMemeMarks(catalogue, allMemeRuns);
   if (!marked.ok) return marked;
   const scope = scopeOf(
-    marked.mark,
+    marked.marks,
     target,
     onlyThisTry ? [target] : allMemeRuns,
     onlyThisTry,
@@ -453,32 +430,34 @@ export async function inspectRemoveRuns(
   const { activeMark } = scope;
   const tries: RemoveTryPlan[] = [];
   for (const run of scope.runs) {
-    const inspected = inspectTry(wiring, catalogue, run);
+    const inspected = inspectTry(wiring, catalogue, run, activeMark);
     if (!inspected.ok) return inspected;
     tries.push(inspected.plan);
   }
-  const { yes, ...command } = activeMark ?? {
-    yes: removeDigestOf({ onlyThisTry, meme, tries }),
-    target,
-    onlyThisTry,
-  };
+  const yes = activeMark?.yes ?? removeDigestOf({ onlyThisTry, meme, tries });
+  const named = activeMark?.target ?? target;
   return {
     ok: true,
     plan: {
-      target: command.target,
+      target: named,
       meme,
-      onlyThisTry: command.onlyThisTry,
+      onlyThisTry,
       tries,
       activeMark,
+      unfinishedCopies:
+        activeMark?.unfinishedCopies ?? unfinishedCopiesOf(tries),
       fingerprint: yes,
-      yesCommand: removeYesCommand(command.target, command.onlyThisTry, yes),
+      yesCommand: removeYesCommand(named, onlyThisTry, yes),
       alreadyComplete:
         activeMark === null && tries.every((entry) => entry.kind === "left"),
-      warnings: tries.flatMap((entry) =>
-        entry.kind === "active" && entry.driveWarning !== null
-          ? [entry.driveWarning]
-          : [],
-      ),
+      warnings: [
+        ...tries.flatMap((entry) =>
+          entry.kind === "active" && entry.driveWarning !== null
+            ? [entry.driveWarning]
+            : [],
+        ),
+        ...(onlyThisTry ? [] : lateTryWarnings(allMemeRuns, scope.runs)),
+      ],
     },
   };
 }

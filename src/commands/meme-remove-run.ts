@@ -1,6 +1,7 @@
 import type { RecordedEffect } from "agent-cli-kernel";
 import type { Catalogue } from "../catalogue/catalogue.ts";
 import type { ImageStudioPort, KeepPort } from "../shared/ports.ts";
+import { writeRunWithSpendingLock } from "../spending/change.ts";
 import { settleSpending } from "../spending/store.ts";
 import { checkDrawRefusal } from "./meme-remove-checks.ts";
 import {
@@ -149,17 +150,17 @@ async function settleOpenTries(
       return { ok: true as const };
     },
     (result) => {
-      if (!result.ok) return Promise.resolve(true);
       return Promise.resolve(
-        openTries.every((entry) => {
-          const back = input.catalogue.run(entry.run);
-          return (
-            back.kind === "found" &&
-            (back.value.kind === "left" ||
-              back.value.spending === undefined ||
-              back.value.spending.ending !== null)
-          );
-        }),
+        result.ok &&
+          openTries.every((entry) => {
+            const back = input.catalogue.run(entry.run);
+            return (
+              back.kind === "found" &&
+              (back.value.kind === "left" ||
+                back.value.spending === undefined ||
+                back.value.spending.ending !== null)
+            );
+          }),
       );
     },
   );
@@ -168,10 +169,11 @@ async function settleOpenTries(
 
 async function writeAnchorMark(
   transaction: RemoveTransaction,
-  catalogue: Catalogue,
+  input: RemoveRunPlan,
   fresh: RemoveRunsPlan,
   anchor: ActiveTryPlan,
 ): Promise<RefusedPlace | null> {
+  const { catalogue, wiring, signal } = input;
   const failed = {
     place: "run-record",
     run: anchor.run.text,
@@ -188,20 +190,28 @@ async function writeAnchorMark(
     });
     return null;
   }
-  const marked = {
+  const record = {
     ...latest.value,
     removeMark: {
       yes: fresh.fingerprint,
       runs: fresh.tries.map((entry) => entry.run),
       target: fresh.target,
       onlyThisTry: fresh.onlyThisTry,
+      unfinishedCopies: fresh.unfinishedCopies,
     },
   };
   let confirmed = false;
   await transaction.record(
     "remove.2-mark",
-    () => catalogue.writeRun(marked),
-    () => {
+    () =>
+      writeRunWithSpendingLock({
+        catalogue,
+        clock: wiring.clock,
+        signal,
+        record,
+      }),
+    (written) => {
+      if (!written.ok) return Promise.resolve(false);
       const back = catalogue.run(anchor.run);
       confirmed =
         back.kind === "found" &&
@@ -289,7 +299,7 @@ export async function runMemeRemove(
   if (drawing !== null) return { ...drawing, kind: "refused" };
   const steps: readonly (() => Promise<RefusedPlace | null>)[] = [
     () => settleOpenTries(transaction, input, activeTries),
-    () => writeAnchorMark(transaction, catalogue, fresh, anchor),
+    () => writeAnchorMark(transaction, input, fresh, anchor),
     () => binAllDriveCopies(transaction, input, activeTries, removed),
     () =>
       removeAllReactions(

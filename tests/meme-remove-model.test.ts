@@ -180,24 +180,27 @@ function filesOfOthers(model: Model, chosen: readonly ModelTry[]) {
   );
 }
 
-async function stopAfterMarker(
+async function stopPartWay(
   model: Model,
-  chosen: readonly ModelTry[],
-  yes: string,
-  onlyThisTry: boolean,
+  yes: readonly string[],
 ): Promise<void> {
-  const anchor = chosen.at(-1);
-  const target = chosen[0];
-  if (anchor === undefined || target === undefined) return;
-  await model.catalogue.writeRun({
-    ...activeRecord(model, anchor.key),
-    removeMark: {
-      yes,
-      runs: chosen.map((entry) => entry.key),
-      target: target.key,
-      onlyThisTry,
-    },
-  });
+  const { keep, imageStudio } = model.studio.fakes;
+  const problem = { cause: "Made-up trouble", repair: "Wait a minute." };
+  if (model.rand() < 0.3) keep.binRefusal = problem;
+  let studioRunsLeft = Math.floor(model.rand() * 3);
+  imageStudio.onRemove = () => {
+    if (studioRunsLeft === 0)
+      imageStudio.removeAnswer = {
+        kind: "refused",
+        path: "made-up-path",
+        ...problem,
+      };
+    studioRunsLeft -= 1;
+  };
+  await model.studio.run(yes);
+  keep.binRefusal = null;
+  imageStudio.onRemove = undefined;
+  imageStudio.removeAnswer = undefined;
 }
 
 async function removeAndCompare(
@@ -213,11 +216,9 @@ async function removeAndCompare(
   const chosen = onlyThisTry ? [target] : remaining;
   const others = filesOfOthers(model, chosen);
   const planned = await planRemove(studio, target.key.text, onlyThisTry);
-  const nothingRemovedYet = meme.length === remaining.length;
-  if (nothingRemovedYet && model.rand() < 0.5)
-    await stopAfterMarker(model, chosen, planned.fingerprint, onlyThisTry);
+  if (model.rand() < 0.7) await stopPartWay(model, planned.yes);
   const done = await studio.run(planned.yes);
-  expect(done.causeCode, done.message).toBe("SUCCESS_COMPLETED");
+  expect(done.outcome, done.message).toBe("success");
   for (const entry of chosen) {
     entry.removed = true;
     const saved = catalogue.run(entry.key);

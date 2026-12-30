@@ -1,7 +1,7 @@
 import { RunKey } from "../artifact/rules.ts";
 import { memeRunsFromNames, parseMemeRun } from "../artifact/run-numbers.ts";
 import type { ArtifactRecord, Catalogue } from "../catalogue/catalogue.ts";
-import type { RemoveMarker } from "../catalogue/run-record.ts";
+import type { MemeRemovePlan } from "../catalogue/run-record.ts";
 import { localDayMonth } from "../spending/rules.ts";
 import { listMemeRunNames } from "./meme-state.ts";
 import type { CauseRefused } from "./preflight.ts";
@@ -77,15 +77,15 @@ export function removeYesCommand(
   ];
 }
 
-export function formatRemoveCommand(mark: RemoveMarker): string {
+export function formatRemoveCommand(mark: MemeRemovePlan): string {
   return removeYesCommand(mark.target, mark.onlyThisTry, mark.yes).join(" ");
 }
 
-export async function activeRemoveMarkerFor(
+export async function activeRemovePlanFor(
   catalogue: Catalogue,
   run: RunKey,
 ): Promise<
-  | { readonly ok: true; readonly mark: RemoveMarker | null }
+  | { readonly ok: true; readonly mark: MemeRemovePlan | null }
   | CauseRefused<"DOMAIN_STATE_UNREADABLE">
 > {
   const listed = await listMemeRunNames(catalogue);
@@ -118,12 +118,37 @@ type RemoveRefusal = CauseRefused<
   "DOMAIN_RUN_USED" | "DOMAIN_STATE_UNREADABLE"
 >;
 
+export function memeRemoveRefusal(
+  catalogue: Catalogue,
+  run: RunKey,
+  listed: {
+    readonly runs: readonly string[];
+    readonly artifacts: readonly string[];
+  },
+): string | null {
+  const { meme } = parseMemeRun(run);
+  const records = memeRunsFromNames(
+    meme,
+    listed.runs,
+    listed.artifacts,
+  ).flatMap((entry) => {
+    const loaded = catalogue.run(entry.run);
+    return loaded.kind === "found" ? [loaded.value] : [];
+  });
+  for (const record of records)
+    if (record.kind === "active" && record.removeMark?.onlyThisTry === false)
+      return `Meme ${meme.text} is being removed. Finish it with: ${formatRemoveCommand(record.removeMark)}.`;
+  return records.length > 0 && records.every((record) => record.kind === "left")
+    ? `Meme ${meme.text} was removed, so no new try can be made from it.`
+    : null;
+}
+
 export async function runRemoveRefusal(
   catalogue: Catalogue,
   run: RunKey,
   what: string,
 ): Promise<RemoveRefusal | null> {
-  const found = await activeRemoveMarkerFor(catalogue, run);
+  const found = await activeRemovePlanFor(catalogue, run);
   if (!found.ok) return found;
   if (found.mark === null) return null;
   return {

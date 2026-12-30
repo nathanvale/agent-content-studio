@@ -9,7 +9,7 @@ import type { ActiveRunRecord } from "../catalogue/run-record.ts";
 import type { ImageStudioPort } from "../shared/ports.ts";
 import { memeRunFrom } from "./meme-flags.ts";
 import {
-  activeRemoveMarkerFor,
+  activeRemovePlanFor,
   formatRemoveCommand,
 } from "./meme-remove-text.ts";
 import { listMemeRunNames, runMatchesStudio } from "./meme-state.ts";
@@ -73,7 +73,7 @@ export async function resolveTryAgain(
       causeCode: "DOMAIN_RUN_USED",
       message: `Run ${fromRun.text} was removed, so --try-again cannot start from it. Start from a surviving try or run meme make plan for a new meme.`,
     };
-  const mark = await activeRemoveMarkerFor(catalogue, fromRun);
+  const mark = await activeRemovePlanFor(catalogue, fromRun);
   if (!mark.ok) return mark;
   if (mark.mark !== null)
     return {

@@ -12,7 +12,7 @@ import { formatCostCents } from "../spending/rules.ts";
 import { memeImageBytes } from "./meme-final.ts";
 import { memeRunFrom, runArgument } from "./meme-flags.ts";
 import {
-  activeRemoveMarkerFor,
+  activeRemovePlanFor,
   formatRemoveCommand,
   removeYesCommand,
 } from "./meme-remove-text.ts";
@@ -261,7 +261,7 @@ export function memeLook(wiring: Wiring, catalogue: Catalogue) {
         const leftView = leftLookPayload(record);
         return looked(leftView.message, record.askedBy, leftView.state);
       }
-      const mark = await activeRemoveMarkerFor(catalogue, run);
+      const mark = await activeRemovePlanFor(catalogue, run);
       if (!mark.ok) return refuse(mark.causeCode, mark.message);
       if (mark.mark !== null) {
         return looked(

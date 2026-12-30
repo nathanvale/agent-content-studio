@@ -4,7 +4,7 @@ import type { Catalogue } from "../catalogue/catalogue.ts";
 import {
   isCataloguePathMissing,
   leftRunRecordOf,
-  listPartialPathsFor,
+  removePartialPathsFor,
   removeCataloguePath,
 } from "../catalogue/remove.ts";
 import {
@@ -142,7 +142,7 @@ export async function binAllDriveCopies(
         input.keepEffect.current = undefined;
       }
     },
-    () => Promise.resolve(true),
+    (result) => Promise.resolve(result.ok),
   );
   return failed;
 }
@@ -192,7 +192,7 @@ export async function removeAllReactions(
     },
     (result) =>
       Promise.resolve(
-        !result.ok ||
+        result.ok &&
           activeTries.every((entry) =>
             isReactionPathsMissing(
               privateFolder,
@@ -271,7 +271,8 @@ export async function removeAllStudioRuns(
       return { ok: true as const };
     },
     async (result) => {
-      if (!result.ok || studio.capabilities.kind !== "draw") return true;
+      if (!result.ok) return false;
+      if (studio.capabilities.kind !== "draw") return true;
       for (const entry of clearedNoLeft) {
         const looked = await studio.look(entry.run);
         if (looked.kind !== "not-sent") return false;
@@ -324,7 +325,7 @@ async function removeCatalogueTargets(
     },
     (result) =>
       Promise.resolve(
-        !result.ok ||
+        result.ok &&
           targets.every((target) =>
             isCataloguePathMissing(catalogue.root, target.path),
           ),
@@ -400,6 +401,27 @@ export async function writeLeftRunRecords(
           return { ok: false as const };
         }
         if (latest.value.kind === "active") {
+          const partials = removePartialPathsFor(
+            input.catalogue.root,
+            entry.runPath,
+          );
+          if (!partials.ok) {
+            failed = {
+              place: "run-record",
+              run: entry.run.text,
+              path: partials.path,
+              cause: partials.cause,
+              repair: partials.repair,
+            };
+            return { ok: false as const };
+          }
+          for (const path of partials.paths)
+            removed.push({
+              place: "run-record",
+              run: entry.run.text,
+              path,
+              detail: `Part-written Run record ${path}`,
+            });
           const shrunk = leftRunRecordOf(latest.value);
           const written = await writeRunWithSpendingLock({
             catalogue: input.catalogue,
@@ -416,15 +438,6 @@ export async function writeLeftRunRecords(
               repair: "Run the same meme remove command again.",
             };
             return { ok: false as const };
-          }
-          const temps = listPartialPathsFor(
-            input.catalogue.root,
-            entry.runPath,
-          );
-          if (temps.ok) {
-            for (const temp of temps.paths) {
-              removeCataloguePath(input.catalogue.root, temp);
-            }
           }
         }
         doneRuns.add(entry.run.text);
