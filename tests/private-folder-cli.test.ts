@@ -203,11 +203,14 @@ describe("private-folder real CLI end-to-end and isolation", () => {
       expect(existsSync(reactionFile)).toBe(true);
       expect(readFileSync(reactionFile, "utf8")).toContain(secretWords);
 
+      let scannedOutsidePrivate = 0;
       for (const file of collectAllFiles(base)) {
         if (file.startsWith(privateFolder)) continue;
+        scannedOutsidePrivate += 1;
         const text = readFileSync(file, "latin1");
         expect(text, file).not.toContain(secretWords);
       }
+      expect(scannedOutsidePrivate).toBeGreaterThan(0);
     } finally {
       rmSync(base, { recursive: true, force: true });
     }
