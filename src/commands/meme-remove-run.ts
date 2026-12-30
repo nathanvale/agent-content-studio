@@ -5,6 +5,7 @@ import type { ImageStudioPort, KeepPort } from "../shared/ports.ts";
 import { changeRunWithSpendingLock } from "../spending/change.ts";
 import { settleSpending } from "../spending/store.ts";
 import { checkDrawRefusal } from "./meme-remove-checks.ts";
+import { leftPlaces } from "./meme-remove-left.ts";
 import {
   binAllDriveCopies,
   removeAllArtifactRecords,
@@ -74,21 +75,6 @@ function sameLockedRuns(
   if (locked.length !== fresh.tries.length) return false;
   const set = new Set(locked);
   return fresh.tries.every((entry) => set.has(entry.run.text));
-}
-
-function collectRemainingLeft(
-  tries: readonly ActiveTryPlan[],
-  doneRuns: ReadonlySet<string>,
-  left: LeftPlaceItem[],
-): void {
-  for (const { run, runPath } of tries)
-    if (!doneRuns.has(run.text))
-      left.push({
-        place: "run-record",
-        run: run.text,
-        path: runPath,
-        detail: "Run record still active (removal not finished)",
-      });
 }
 
 async function settleOpenTries(
@@ -336,10 +322,20 @@ export async function runMemeRemove(
         doneRuns,
       ),
   ];
-  for (const step of steps) {
+  for (const [index, step] of steps.entries()) {
     const failedPlace = await step();
     if (failedPlace === null) continue;
-    collectRemainingLeft(activeTries, doneRuns, left);
+    left.push(
+      ...leftPlaces({
+        catalogue,
+        privateFolder: fresh.privateFolder,
+        tries: activeTries,
+        doneRuns,
+        removed,
+        left,
+        studioDone: index > removeEffects.indexOf("remove.5-studio"),
+      }),
+    );
     return { kind: "stopped", report: await reportWith(failedPlace) };
   }
   return { kind: "done", report: await reportWith(null) };

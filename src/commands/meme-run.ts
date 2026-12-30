@@ -451,7 +451,7 @@ export async function runMeme(
     isFresh: prepared.isFresh,
     signal,
   });
-  if (!seen.stands || answer.kind === "drawing" || answer.kind === "waiting")
+  if (!seen.stands || answer.kind === "drawing")
     return { kind: "answered", answer };
   if (answer.kind === "done") {
     if (
@@ -478,7 +478,10 @@ export async function runMeme(
   }
   await transaction.notNeeded({
     effect: "record.preview",
-    reason: "The image Studio gave no picture to save.",
+    reason:
+      answer.kind === "waiting"
+        ? "There is no handed-in picture to save yet."
+        : "The image Studio gave no picture to save.",
   });
   return { kind: "answered", answer };
 }

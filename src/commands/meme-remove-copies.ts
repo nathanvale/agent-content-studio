@@ -1,7 +1,7 @@
 import { ArtifactKey } from "../artifact/rules.ts";
 import type { RunKey } from "../artifact/rules.ts";
 import type { MemeImageRecord } from "../catalogue/artifact-record.ts";
-import type { Catalogue } from "../catalogue/catalogue.ts";
+import type { ArtifactRecord, Catalogue } from "../catalogue/catalogue.ts";
 import type { MemeRemovePlan } from "../catalogue/run-record.ts";
 import { memeKeepPlan } from "./meme-final.ts";
 import type { CauseRefused } from "./preflight.ts";
@@ -29,6 +29,16 @@ export function otherArtifactNames(
     .filter((name) => !own.has(name));
 }
 
+function copyHashOf(
+  catalogue: Catalogue,
+  artifact: ArtifactRecord,
+): string | null {
+  if (artifact.kept !== null) return artifact.kept.contentHash;
+  if (artifact.kind !== "meme-image") return null;
+  const planned = memeKeepPlan(catalogue, artifact);
+  return planned.ok ? planned.copy.contentHash : null;
+}
+
 function sharedCopyOwner(
   catalogue: Catalogue,
   contentHash: string,
@@ -46,7 +56,10 @@ function sharedCopyOwner(
         causeCode: "DOMAIN_STATE_UNREADABLE",
         message: `${other.reason}. It may share this Drive copy, so nothing was removed. Repair that record, then run the command again.`,
       };
-    if (other.kind === "found" && other.value.kept?.contentHash === contentHash)
+    if (
+      other.kind === "found" &&
+      copyHashOf(catalogue, other.value) === contentHash
+    )
       return { ok: true, owner: name };
   }
   return { ok: true, owner: null };

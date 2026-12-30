@@ -6,7 +6,10 @@ import { Catalogue } from "../src/catalogue/catalogue.ts";
 import { HandedInImageStudio } from "../src/handed-in/image-studio.ts";
 import type { KeepPort } from "../src/shared/ports.ts";
 import { readBytes } from "../src/shared/read-bytes.ts";
-import { FakeImageStudio } from "./support/fakes/image-studio.ts";
+import {
+  FakeImageStudio,
+  noClearAnswer,
+} from "./support/fakes/image-studio.ts";
 import { FakeKeep } from "./support/fakes/keep.ts";
 import {
   addReaction,
@@ -14,10 +17,12 @@ import {
   planRemove,
 } from "./support/meme-remove.ts";
 import {
+  handInFlags,
   madeUpConcept,
   makePicture,
   planMeme,
   planPromoteMeme,
+  samplePng,
   setTestSpendingCap,
 } from "./support/meme.ts";
 import { createPictureBytes } from "./support/picture-bytes.ts";
@@ -96,6 +101,39 @@ describe("a removal touches only its own meme", () => {
     rmSync(handInDir, { recursive: true, force: true });
   });
 
+  test("a Drive copy that an identical meme's unfinished approval needs stays", async () => {
+    const handInDir = testFolder("remove-cut-off-twin-");
+    const keep = new FakeKeep();
+    const studio = skeleton({
+      keep,
+      imageStudioPort: () => new HandedInImageStudio(handInDir, readBytes),
+    });
+    const makePreview = async () => {
+      const planned = await planMeme(studio, madeUpConcept, handInFlags);
+      writeFileSync(join(handInDir, `${planned.run}.png`), samplePng(1));
+      await studio.run(planned.yes);
+      return planned.run;
+    };
+    const first = await makePreview();
+    const second = await makePreview();
+    const approved = await planPromoteMeme(studio, `art-${first}`);
+    await studio.run(approved.yes);
+    const twin = await planPromoteMeme(studio, `art-${second}`);
+    expect(twin.fingerprint).toBe(approved.fingerprint);
+    const removal = await planRemove(studio, first);
+    const done = await studio.run(removal.yes);
+    expect(done.causeCode, done.message).toBe("SUCCESS_COMPLETED");
+    expect(done.message).toContain(`art-${second} also uses`);
+    expect(keep.calls.filter((call) => call.startsWith("bin "))).toEqual([]);
+    const finished = await studio.run(twin.yes);
+    expect(finished.causeCode, finished.message).toBe("SUCCESS_COMPLETED");
+    expect(keep.puts).toHaveLength(1);
+    const last = await studio.run((await planRemove(studio, second)).yes);
+    expect(last.message).toContain("moved to Drive's bin");
+    rmSync(studio.home, { recursive: true, force: true });
+    rmSync(handInDir, { recursive: true, force: true });
+  });
+
   test("a damaged record that may share the Drive copy refuses the plan", async () => {
     const studio = skeleton();
     const { run } = await makeApprovedMeme(studio);
@@ -132,7 +170,7 @@ describe("a removal copes with what came before it", () => {
     const refused = await studio.run(early.yes);
     expect(refused.causeCode, refused.message).toBe("DOMAIN_RUN_UNRESOLVED");
     expect(refused.message).toContain(
-      `It is an earlier artifact promote for ${run}. Run that same artifact promote command again`,
+      `It is an earlier artifact promote for art-${run}. To finish it, run that same artifact promote command again. To give up on it, run artifact promote art-${run} --give-up`,
     );
     const finished = await studio.run(promoted.yes);
     expect(finished.causeCode, finished.message).toBe("SUCCESS_COMPLETED");
@@ -145,13 +183,7 @@ describe("a removal copes with what came before it", () => {
 
   test("a drawing whose ending nobody knows refuses, says so, and removes nothing", async () => {
     const studio = skeleton({
-      imageStudio: new FakeImageStudio({
-        kind: "in-doubt",
-        causeCode: "made-up-cause",
-        message: "The made-up provider stopped",
-        sent: true,
-        paid: "unknown",
-      }),
+      imageStudio: new FakeImageStudio(noClearAnswer),
     });
     await setTestSpendingCap(studio.stateRoot);
     const made = await planMeme(studio);
@@ -161,7 +193,7 @@ describe("a removal copes with what came before it", () => {
     const refused = await studio.run(planned.yes);
     expect(refused.causeCode, refused.message).toBe("DOMAIN_RUN_UNRESOLVED");
     expect(refused.message).toContain(
-      "When it cannot finish, this meme cannot be removed yet.",
+      `To give up on it, run meme make --run ${made.run} --give-up, then run meme remove plan ${made.run}.`,
     );
     rmSync(studio.home, { recursive: true, force: true });
   });

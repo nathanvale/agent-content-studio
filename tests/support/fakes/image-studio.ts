@@ -31,6 +31,14 @@ const madeUpPng = new Uint8Array(
 
 type Script = Exclude<DrawingImageResult, { readonly kind: "done" }>;
 
+export const noClearAnswer = {
+  kind: "in-doubt",
+  causeCode: "made-up-cause",
+  message: "The made-up provider stopped",
+  sent: true,
+  paid: "unknown",
+} as const;
+
 type Storage = {
   readonly runs: Map<string, Held>;
   readonly sent: ImageRequest[];

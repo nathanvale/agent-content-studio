@@ -41,6 +41,22 @@ test("clearing a Run also clears its part-written pointers, and keeps another Ru
   rmSync(picturesFolder, { recursive: true, force: true });
 });
 
+test("a drawing.json or next.json that names no Run stays and is reported", () => {
+  const picturesFolder = testFolder("image-studio-remove-pointers-");
+  chmodSync(picturesFolder, 0o700);
+  const run = RunKey.parse("moon");
+  if (!run.ok) throw new Error(run.cause);
+  const pointers = ["drawing.json", "next.json"].map((name) =>
+    join(picturesFolder, name),
+  );
+  for (const path of pointers)
+    writeFileSync(path, '{"run":"mo', { mode: 0o600 });
+  const answer = removeRunFolder(picturesFolder, run.value, studioLock);
+  expect(answer).toEqual({ kind: "cleared", left: pointers });
+  for (const path of pointers) expect(existsSync(path)).toBe(true);
+  rmSync(picturesFolder, { recursive: true, force: true });
+});
+
 test("the drawing program cannot start while a Run is being cleared", () => {
   const picturesFolder = testFolder("image-studio-remove-lock-");
   chmodSync(picturesFolder, 0o700);

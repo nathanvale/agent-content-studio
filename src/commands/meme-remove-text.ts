@@ -18,7 +18,7 @@ export type RemovePlaceItem = {
 export type LeftPlaceItem = {
   readonly place: string;
   readonly run: string;
-  readonly path: string;
+  readonly path?: string;
   readonly detail: string;
 };
 
@@ -199,13 +199,19 @@ export function handedInPlaceOf(run: string, path: string): LeftPlaceItem {
   };
 }
 
+function leftText(items: readonly LeftPlaceItem[]): string {
+  return items
+    .map(({ detail, path }) =>
+      path === undefined ? detail : `${detail} (${path})`,
+    )
+    .join("; ");
+}
+
 export function formatRemoveUnchanged(report: RemoveReport): string {
   const what = report.onlyThisTry
     ? `Run ${report.target}`
     : `Meme ${report.meme}`;
-  const left = report.left
-    .map((item) => `${item.detail} (${item.path})`)
-    .join("; ");
+  const left = leftText(report.left);
   return `${what} is already removed; nothing changed. Left: ${left}. Cannot reach: ${report.cannotReach.join(", ")}.`;
 }
 
@@ -217,7 +223,7 @@ export function formatRemoveMessage(report: RemoveReport): string {
   const leftPart =
     report.left.length === 0
       ? "Left: no local paths listed."
-      : `Left: ${report.left.map((item) => `${item.detail} (${item.path})`).join("; ")}.`;
+      : `Left: ${leftText(report.left)}.`;
   const cannotReachPart = `Cannot reach: ${report.cannotReach.join(", ")}.`;
   const warningPart =
     report.warnings.length === 0 ? "" : ` ${report.warnings.join(" ")}`;

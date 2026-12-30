@@ -1,35 +1,47 @@
 import type { ProgramsCapability, RecordedEffect } from "agent-cli-kernel";
 import type { ImageStudioPort, KeepPort } from "../shared/ports.ts";
 import type { RemoveEffect } from "./meme-remove-step.ts";
+import type { ActiveRunRecord } from "../catalogue/run-record.ts";
 import type { ActiveTryPlan } from "./meme-remove-runs.ts";
 import { runMatchesStudio } from "./meme-state.ts";
 import { adapterFor, keepFor, stepResult } from "./preflight.ts";
 import type { CauseRefused } from "./preflight.ts";
 import type { Wiring } from "./wiring.ts";
 
-const waitThenRerun =
-  "so nothing was removed. Wait for it to finish, then run the same meme remove command again.";
+type StudioWords = {
+  readonly otherStudio: string;
+  readonly drawing: string;
+};
+
+const removeWords: StudioWords = {
+  otherStudio:
+    "so its private folder cannot be cleared and nothing was removed",
+  drawing:
+    "so nothing was removed. Wait for it to finish, then run the same meme remove command again.",
+};
 
 function otherStudioRefusal(
-  tries: readonly ActiveTryPlan[],
+  records: readonly ActiveRunRecord[],
   studio: ImageStudioPort,
+  words: StudioWords,
 ): CauseRefused<"DOMAIN_RUN_USED"> | null {
-  const other = tries.find((entry) => !runMatchesStudio(entry.record, studio));
-  if (other === undefined) return null;
-  const { run, record } = other;
+  const record = records.find((entry) => !runMatchesStudio(entry, studio));
+  if (record === undefined) return null;
+  const { run } = record;
   return {
     ok: false,
     causeCode: "DOMAIN_RUN_USED",
     message:
       record.imageStudio.kind === "hand-in"
-        ? `Run ${run.text} is for a handed-in picture, not the wired image Studio, so nothing was removed.`
-        : `Run ${run.text} is for image Studio ${record.imageStudio.studio}, not the wired Adapter, so its private folder cannot be cleared and nothing was removed.`,
+        ? `Run ${run.text} is for a handed-in picture, not the wired image Studio, ${words.otherStudio}.`
+        : `Run ${run.text} is for image Studio ${record.imageStudio.studio}, not the wired Adapter, ${words.otherStudio}.`,
   };
 }
 
 export async function checkDrawRefusal(
-  tries: readonly ActiveTryPlan[],
+  tries: readonly Pick<ActiveRunRecord, "run">[],
   studio: ImageStudioPort,
+  words = removeWords,
 ): Promise<CauseRefused<"DOMAIN_CHANGE_HELD" | "DOMAIN_STEP_FAILED"> | null> {
   if (studio.capabilities.kind !== "draw") return null;
   for (const { run } of tries) {
@@ -39,15 +51,16 @@ export async function checkDrawRefusal(
       return {
         ok: false,
         causeCode: "DOMAIN_CHANGE_HELD",
-        message: `Run ${run.text} is currently being drawn, ${waitThenRerun}`,
+        message: `Run ${run.text} is currently being drawn, ${words.drawing}`,
       };
   }
   return null;
 }
 
-export async function studioForRemove(
+export async function studioForRuns(
   adapter: Wiring["ports"]["imageStudio"],
-  tries: readonly ActiveTryPlan[],
+  records: readonly ActiveRunRecord[],
+  words = removeWords,
 ): Promise<
   | { readonly ok: true; readonly port: ImageStudioPort }
   | CauseRefused<
@@ -60,8 +73,8 @@ export async function studioForRemove(
   const studio = adapterFor(adapter, "image Studio");
   if (!studio.ok) return studio;
   const { port } = studio;
-  if (tries.length === 0) return studio;
-  const other = otherStudioRefusal(tries, port);
+  if (records.length === 0) return studio;
+  const other = otherStudioRefusal(records, port, words);
   if (other !== null) return other;
   const looked = await stepResult(() => port.busy());
   if (!looked.ok) return looked;
@@ -69,9 +82,9 @@ export async function studioForRemove(
     return {
       ok: false,
       causeCode: "DOMAIN_CHANGE_HELD",
-      message: `${looked.value.cause}, ${waitThenRerun}`,
+      message: `${looked.value.cause}, ${words.drawing}`,
     };
-  return (await checkDrawRefusal(tries, port)) ?? { ok: true, port };
+  return (await checkDrawRefusal(records, port, words)) ?? { ok: true, port };
 }
 
 export async function keepForRemove(

@@ -17,7 +17,14 @@ import {
   planRemove,
   scanTreeForMarkers,
 } from "./support/meme-remove.ts";
-import { madeUpConcept, makePicture, planMeme } from "./support/meme.ts";
+import {
+  fieldIn,
+  listIn,
+  madeUpConcept,
+  makePicture,
+  planMeme,
+  textIn,
+} from "./support/meme.ts";
 import { skeleton } from "./support/skeleton.ts";
 
 const trouble = { cause: "Made-up trouble", repair: "Wait a minute." };
@@ -194,6 +201,65 @@ describe("a removal says only what happened", () => {
     writeFileSync(partial, "made-up private words");
     await runExpecting(given, planned.yes, "SUCCESS_COMPLETED");
     expect(existsSync(partial)).toBe(false);
+    rmSync(given.studio.home, { recursive: true, force: true });
+  });
+});
+
+describe("a removal keeps its marker and its neighbours", () => {
+  test("the try that holds the marker is shrunk last, so a stop before it can still be finished", async () => {
+    const given = makeStudio();
+    const first = await makePicture(given.studio);
+    const second = await addTry(given, first);
+    const removal = await planRemove(given.studio, first);
+    const partial = join(given.catalogue.root, "runs", `.${first}.json.tmp-1`);
+    given.imageStudio.onRemove = () => {
+      mkdirSync(partial, { recursive: true });
+    };
+    const stopped = await given.studio.run(removal.yes);
+    expect(stopped.outcome, stopped.message).not.toBe("success");
+    expect(runKind(given, first)).toBe("active");
+    expect(runKind(given, second)).toBe("active");
+    given.imageStudio.onRemove = undefined;
+    rmSync(partial, { recursive: true });
+    const again = await planRemove(given.studio, first);
+    expect(again.yes).toEqual(removal.yes);
+    await runExpecting(given, removal.yes, "SUCCESS_COMPLETED");
+    rmSync(given.studio.home, { recursive: true, force: true });
+  });
+
+  test("a part-written file of another try, whose name starts the same, stays", async () => {
+    const given = makeStudio();
+    const first = await makePicture(given.studio);
+    const second = await addTry(given, first);
+    const { root } = given.catalogue;
+    const others = [
+      join(root, "runs", `.${second}.json.tmp-1`),
+      join(root, "artifacts", `.art-${second}.json.tmp-1`),
+      join(root, "concepts", `.art-${second}.json.tmp-1`),
+    ];
+    for (const path of others) writeFileSync(path, "made-up words");
+    const removal = await planRemove(given.studio, first, true);
+    await runExpecting(given, removal.yes, "SUCCESS_COMPLETED");
+    for (const path of others) expect(existsSync(path)).toBe(true);
+    rmSync(given.studio.home, { recursive: true, force: true });
+  });
+
+  test("what stays is listed with its path, and no file is both removed and left", async () => {
+    const given = makeStudio();
+    const { run } = await makeApprovedMeme(given.studio);
+    const removal = await planRemove(given.studio, run);
+    const done = await runExpecting(given, removal.yes, "SUCCESS_COMPLETED");
+    const record = join(given.catalogue.root, "runs", `${run}.json`);
+    const again = await runExpecting(given, removal.yes, "SUCCESS_UNCHANGED");
+    for (const { data, message } of [done, again]) {
+      expect(listIn(data, "left").map((item) => textIn(item, "path"))).toEqual([
+        record,
+      ]);
+      expect(message.split("Left: ")[1]).toContain(record);
+      expect(
+        listIn(data, "removed").map((item) => fieldIn(item, "path")),
+      ).not.toContain(record);
+    }
     rmSync(given.studio.home, { recursive: true, force: true });
   });
 });

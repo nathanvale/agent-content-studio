@@ -2,22 +2,18 @@ import { changing, emptyInput, unchangedEffects } from "agent-cli-kernel";
 import type { commonCauses } from "agent-cli-kernel";
 import type { stateAddon } from "agent-cli-kernel/addons/state";
 import { ArtifactKey } from "../artifact/rules.ts";
-import type { RunKey } from "../artifact/rules.ts";
 import { parseMemeRun } from "../artifact/run-numbers.ts";
 import type { MemeImageRecord } from "../catalogue/artifact-record.ts";
 import type { Catalogue } from "../catalogue/catalogue.ts";
 import { planTextOf } from "../concept/rules.ts";
 import { storedMemeAnswerOf } from "../handed-in/answer-picture.ts";
 import { sha256Of } from "../keep/rules.ts";
-import {
-  messageText,
-  keepEnding,
-  causeFrom,
-  stateText,
-} from "./change-ending.ts";
+import { keepEnding, causeFrom, stateText } from "./change-ending.ts";
 import { resolveAnswerPicture, resolveMemePlan } from "./meme-archetype.ts";
+import { endPartialMake } from "./partial-ending.ts";
 import {
   conceptFrom,
+  memeMakeConstraints,
   memeMakeFlags,
   resolveImageRunStudio,
 } from "./meme-flags.ts";
@@ -27,7 +23,18 @@ import {
   preflightDrawSpending,
   spendingMessageAfterMake,
 } from "./meme-spending.ts";
-import { artifactState, stateWords } from "./meme-state.ts";
+import { artifactState } from "./meme-state.ts";
+import {
+  answerText,
+  isWaiting,
+  nothingByCommand,
+  partialOutcome,
+  previewMessage,
+  makeAgain,
+  stoppedText,
+  partialText,
+  unknownOutcome,
+} from "./meme-make-text.ts";
 import {
   spendingRefusedStation,
   spendingUnreadableStation,
@@ -36,6 +43,7 @@ import {
   answerPictureStation,
   archetypeRefusedStation,
   conceptStation,
+  partialEndingStation,
   handedInFlagsStation,
   handedInImageStation,
   imageStudioStation,
@@ -44,6 +52,7 @@ import {
   memeRunStation,
   memeEndingStations,
   runLabelStation,
+  runUnknownStation,
   runRecordStation,
   requestRefusedStation,
 } from "./meme-stations.ts";
@@ -60,34 +69,13 @@ import {
 import type { Wiring } from "./wiring.ts";
 
 const identity = "agent-content-studio.meme-make";
-const rerun = "the same meme make command";
-
-function stoppedText(ending: MemeEnding): string {
-  if (ending.kind === "refused")
-    return `${ending.message} No picture was asked for.`;
-  if (ending.kind === "threw") return `The change stopped: ${ending.reason}.`;
-  if (ending.kind === "answered" && ending.answer.kind === "refused")
-    return `${messageText(ending.answer.cause)}. ${messageText(ending.answer.repair)}.`;
-  return "A step was not confirmed.";
-}
-
-function nothingByCommand(kind: "draw" | "hand-in"): string {
-  return kind === "hand-in"
-    ? "This command saved nothing"
-    : "This command sent nothing to an image Studio and spent nothing";
-}
-
-function answerText(
-  run: RunKey,
-  ending: MemeEnding,
-  only?: "drawing" | "waiting" | "in-doubt",
-): string | null {
-  if (ending.kind !== "answered") return null;
-  const { answer } = ending;
-  return only === undefined || answer.kind === only
-    ? stateWords(run, answer).message
-    : null;
-}
+const makeEffects = [
+  "image.ask",
+  "meme.begin",
+  "record.preview",
+  "spending.reserve",
+  "spending.settle",
+] as const;
 
 type ReadyToAsk =
   | (Pick<
@@ -126,15 +114,30 @@ async function readyToAsk(
   catalogue: Catalogue,
   given: {
     readonly run: string;
-    readonly concept: string;
+    readonly concept: string | undefined;
     readonly archetype: readonly string[] | undefined;
-    readonly yes: string;
+    readonly yes: string | undefined;
     readonly askedBy: string | undefined;
     readonly madeWith: string | undefined;
     readonly sourceType: string | undefined;
   },
 ): Promise<ReadyToAsk> {
-  const found = conceptFrom(given.run, given.concept, wiring.workingFolder);
+  const { concept, yes } = given;
+  if (concept === undefined)
+    return {
+      ok: false,
+      causeCode: "DOMAIN_CONCEPT_UNREADABLE",
+      message:
+        "No --concept was given, so nothing was asked for. Pass the Concept file that meme make plan read.",
+    };
+  if (yes === undefined)
+    return {
+      ok: false,
+      causeCode: "DOMAIN_YES_MISMATCH",
+      message:
+        "No --yes was given, so nothing was asked for. Run meme make plan and use the yes it gives.",
+    };
+  const found = conceptFrom(given.run, concept, wiring.workingFolder);
   if (!found.ok) return found;
   const studio = adapterFor(wiring.ports.imageStudio, "image Studio");
   if (!studio.ok) return studio;
@@ -152,7 +155,7 @@ async function readyToAsk(
   if (!planned.ok) return planned;
   const answer = resolveAnswerPicture(
     wiring.workingFolder,
-    given.concept,
+    concept,
     found.concept,
     planned.request.references,
   );
@@ -166,7 +169,7 @@ async function readyToAsk(
     answers: answerPicture === null ? null : storedMemeAnswerOf(answerPicture),
   });
   const requestSha256 = sha256Of(new TextEncoder().encode(planText));
-  if (given.yes !== requestSha256)
+  if (yes !== requestSha256)
     return {
       ok: false,
       causeCode: "DOMAIN_YES_MISMATCH",
@@ -178,7 +181,7 @@ async function readyToAsk(
     composed: planned.composed,
     request: planned.request,
     requestSha256,
-    yes: { sha256: given.yes, planText },
+    yes: { sha256: yes, planText },
     conceptBytes: found.conceptBytes,
     answerPicture,
   };
@@ -203,60 +206,6 @@ async function readyToAsk(
     : { ok: false, causeCode: spending.causeCode, message: spending.message };
 }
 
-function previewMessage(saved: MemeImageRecord, number: number): string {
-  const key = saved.key.text;
-  const tryTag = number >= 2 ? ` (try ${String(number)})` : "";
-  if (saved.provenance.kind !== "drawn")
-    return `Preview ${key}${tryTag} is ready from the handed-in picture. Look at the picture, then run artifact promote plan ${key} to approve it.`;
-  const about = saved.provenance.costFrom === "estimate" ? "about " : "";
-  return `Preview ${key}${tryTag} is ready. It cost ${about}${String(saved.provenance.costUsCents)} US cents. Look at the picture, then run artifact promote plan ${key} to approve it.`;
-}
-
-function unfinishedText(
-  run: RunKey,
-  studioKind: "draw" | "hand-in",
-  stopped: string,
-  stored: string,
-): string {
-  return studioKind === "hand-in"
-    ? `Run ${run.text} is not finished. ${stopped}${stored} Run meme look ${run.text} to see its state, then ${rerun} again.`
-    : `Run ${run.text} is not finished. ${stopped}${stored} Run meme look ${run.text} to see its state, then ${rerun} again; the request is not sent twice.`;
-}
-
-function partialOutcome(
-  run: RunKey,
-  ending: MemeEnding,
-  unfinished: string,
-): {
-  readonly causeCode:
-    | "DOMAIN_IMAGE_WAITING"
-    | "DOMAIN_IMAGE_DRAWING"
-    | "DOMAIN_CHANGE_PARTIAL";
-  readonly message: string;
-} {
-  const waiting = answerText(run, ending, "waiting");
-  if (waiting !== null)
-    return { causeCode: "DOMAIN_IMAGE_WAITING", message: waiting };
-  const drawing = answerText(run, ending, "drawing");
-  return drawing === null
-    ? { causeCode: "DOMAIN_CHANGE_PARTIAL", message: unfinished }
-    : { causeCode: "DOMAIN_IMAGE_DRAWING", message: drawing };
-}
-
-function unknownOutcome(
-  run: RunKey,
-  ending: MemeEnding,
-  unfinished: string,
-): {
-  readonly causeCode: "DOMAIN_IMAGE_IN_DOUBT" | "DOMAIN_CHANGE_UNCONFIRMED";
-  readonly message: string;
-} {
-  const inDoubt = answerText(run, ending, "in-doubt");
-  return inDoubt === null
-    ? { causeCode: "DOMAIN_CHANGE_UNCONFIRMED", message: unfinished }
-    : { causeCode: "DOMAIN_IMAGE_IN_DOUBT", message: inDoubt };
-}
-
 export function memeMake(
   state: ReturnType<typeof stateAddon>,
   wiring: Wiring,
@@ -270,21 +219,18 @@ export function memeMake(
     input: {
       ...emptyInput,
       options: memeMakeFlags,
+      constraints: memeMakeConstraints,
     },
     capabilities: {},
     effectClass: "external",
-    effects: [
-      "image.ask",
-      "meme.begin",
-      "record.preview",
-      "spending.reserve",
-      "spending.settle",
-    ],
+    effects: makeEffects,
     ifNoResult: state.descriptor.ifNoResult,
     heldLockCause: "DOMAIN_CHANGE_HELD",
     unresolvedCaseCause: "DOMAIN_RUN_UNRESOLVED",
     stations: [
       successStation(identity, "The Preview picture is saved."),
+      partialEndingStation(identity),
+      runUnknownStation(identity),
       conceptStation(identity),
       answerPictureStation(identity),
       archetypeRefusedStation(identity),
@@ -303,8 +249,8 @@ export function memeMake(
       stateUnreadableStation(identity),
       stepStation(identity),
       ...memeEndingStations(identity),
-      partialStation(identity, rerun),
-      ...coordinationStations(identity, rerun),
+      partialStation(identity, makeAgain),
+      ...coordinationStations(identity, makeAgain),
     ],
     run: async (input, context) => {
       const refuse = (
@@ -319,6 +265,7 @@ export function memeMake(
           | "DOMAIN_HAND_IN_INVALID"
           | "DOMAIN_YES_MISMATCH"
           | "DOMAIN_ADAPTER_MISSING"
+          | "DOMAIN_RUN_UNKNOWN"
           | "DOMAIN_RUN_USED"
           | "DOMAIN_RUN_LABEL_CHANGED"
           | "DOMAIN_IMAGE_EARLY"
@@ -335,6 +282,29 @@ export function memeMake(
           { commandIdentity: identity, causeCode },
           { message, data: null, effects: unchangedEffects },
         );
+      if (input["--give-up"] === true) {
+        const ended = await endPartialMake(
+          {
+            state,
+            capability: context.state,
+            command: identity,
+            effects: makeEffects,
+          },
+          wiring,
+          catalogue,
+          input["--run"],
+        );
+        return ended.ok
+          ? context.result(
+              {
+                commandIdentity: identity,
+                causeCode:
+                  "SUCCESS_UNCHANGED" satisfies keyof typeof commonCauses,
+              },
+              ended.facts,
+            )
+          : refuse(ended.causeCode, ended.message);
+      }
       const ready = await readyToAsk(wiring, catalogue, {
         run: input["--run"],
         concept: input["--concept"],
@@ -382,7 +352,7 @@ export function memeMake(
         return ending.kind === "refused"
           ? refuse(ending.causeCode, ending.message)
           : refuse("DOMAIN_STEP_FAILED", `${nothing}. ${stopped}${stored}`);
-      const unfinished = unfinishedText(
+      const unfinished = partialText(
         run,
         studio.capabilities.kind,
         stopped,
@@ -421,7 +391,12 @@ export function memeMake(
       }
       if (ending.kind !== "saved")
         return context.result(
-          { commandIdentity: identity, causeCode: "DOMAIN_IMAGE_NOT_DRAWN" },
+          {
+            commandIdentity: identity,
+            causeCode: isWaiting(ending)
+              ? "DOMAIN_IMAGE_WAITING"
+              : "DOMAIN_IMAGE_NOT_DRAWN",
+          },
           {
             message: `${answerText(run, ending) ?? unfinished}${spendingNotice}`,
             data: null,

@@ -398,12 +398,6 @@ export async function writeLeftRunRecords(
             "Run the same meme remove command again.",
           );
         doneRuns.add(run.text);
-        removed.push({
-          place: "run-record",
-          run: run.text,
-          path: runPath,
-          detail: `Run record for ${run.text} shrunk to removal marker`,
-        });
         left.push({
           place: "run-record",
           run: run.text,

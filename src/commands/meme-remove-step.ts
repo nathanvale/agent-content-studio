@@ -1,4 +1,5 @@
 import type { RecordedEffect } from "agent-cli-kernel";
+import { causeFrom } from "./change-ending.ts";
 import type { RefusedPlace } from "./meme-remove-text.ts";
 
 export const removeEffects = [
@@ -50,14 +51,19 @@ export async function recordRemoveStep(
     cause: "This step could not be read back",
     repair: rerun,
   };
-  await transaction.record(effect, step.work, async (answer) => {
-    if (answer !== null) {
-      refused = answer;
-      return false;
-    }
-    const cause = await step.notConfirmed();
-    refused = cause === undefined ? null : { place, run, cause, repair: rerun };
-    return refused === null;
-  });
+  try {
+    await transaction.record(effect, step.work, async (answer) => {
+      if (answer !== null) {
+        refused = answer;
+        return false;
+      }
+      const cause = await step.notConfirmed();
+      refused =
+        cause === undefined ? null : { place, run, cause, repair: rerun };
+      return refused === null;
+    });
+  } catch (error) {
+    return { place, run, cause: causeFrom(error).reason, repair: rerun };
+  }
   return refused;
 }

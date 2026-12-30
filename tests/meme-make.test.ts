@@ -196,7 +196,7 @@ describe("a yes starts only the request it was given for", () => {
         ),
       });
     expect(await studio.run(make(run, "").slice(0, -2))).toMatchObject({
-      causeCode: "USAGE_INVALID_INVOCATION",
+      causeCode: "DOMAIN_YES_MISMATCH",
     });
     expect(studio.fakes.imageStudio.calls).toEqual([`look ${run}`]);
     expect(existsSync(studio.stateRoot)).toBe(false);

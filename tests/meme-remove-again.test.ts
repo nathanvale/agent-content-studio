@@ -20,7 +20,13 @@ import {
   planRemove,
   scanTreeForMarkers,
 } from "./support/meme-remove.ts";
-import { madeUpConcept, planMeme } from "./support/meme.ts";
+import {
+  listIn,
+  madeUpConcept,
+  planMeme,
+  stringListIn,
+  textIn,
+} from "./support/meme.ts";
 import { skeleton } from "./support/skeleton.ts";
 import { testFolder } from "./support/test-folder.ts";
 
@@ -68,16 +74,19 @@ type TwoTries = Awaited<ReturnType<typeof makeTwoTries>>;
 
 type Stop = {
   readonly place: string;
+  readonly studioStays: boolean;
   readonly block: (given: TwoTries) => void;
   readonly clear: (given: TwoTries) => void;
 };
 
 function lockedFolder(
   place: string,
+  studioStays: boolean,
   folderOf: (given: TwoTries) => string,
 ): Stop {
   return {
     place,
+    studioStays,
     block: (given) => {
       chmodSync(folderOf(given), 0o500);
     },
@@ -92,6 +101,7 @@ const problem = { cause: "Made-up trouble", repair: "Wait a minute." };
 const stops: readonly Stop[] = [
   {
     place: "Drive",
+    studioStays: true,
     block: ({ keep }) => {
       keep.binRefusal = problem;
     },
@@ -99,11 +109,12 @@ const stops: readonly Stop[] = [
       keep.binRefusal = null;
     },
   },
-  lockedFolder("Reactions", ({ privateFolder }) =>
+  lockedFolder("Reactions", true, ({ privateFolder }) =>
     join(privateFolder, "reactions"),
   ),
   {
     place: "the image Studio",
+    studioStays: true,
     block: ({ imageStudio }) => {
       imageStudio.removeAnswer = {
         kind: "refused",
@@ -115,10 +126,13 @@ const stops: readonly Stop[] = [
       imageStudio.removeAnswer = undefined;
     },
   },
-  lockedFolder("a Concept file", ({ root }) => join(root, "concepts")),
-  lockedFolder("the Artifact records", ({ root }) => join(root, "artifacts")),
+  lockedFolder("a Concept file", false, ({ root }) => join(root, "concepts")),
+  lockedFolder("the Artifact records", false, ({ root }) =>
+    join(root, "artifacts"),
+  ),
   {
     place: "the Run records",
+    studioStays: false,
     block: ({ imageStudio, root }) => {
       imageStudio.onRemove = () => {
         chmodSync(join(root, "runs"), 0o500);
@@ -230,6 +244,28 @@ function copyDisk({ studio, privateFolder }: TwoTries) {
   };
 }
 
+function plannedPathsOf(data: unknown): readonly string[] {
+  return listIn(data, "tries").flatMap((entry) => [
+    ...stringListIn(entry, "reactions"),
+    ...stringListIn(entry, "userState"),
+    textIn(entry, "artifactRecord"),
+    textIn(entry, "runRecord"),
+  ]);
+}
+
+function expectStopNames(message: string, planned: readonly string[]): void {
+  const [before = "", left = ""] = message.split(" Left: ");
+  const removed = before.split(" Removed: ")[1] ?? "";
+  for (const path of planned) {
+    const isThere = existsSync(path);
+    expect({ path, left: left.includes(path) }).toEqual({
+      path,
+      left: isThere,
+    });
+    if (isThere) expect(removed).not.toContain(path);
+  }
+}
+
 function pathsRemovedIn(data: unknown): readonly string[] {
   const removed: unknown = Reflect.get(Object(data), "removed");
   if (!Array.isArray(removed)) throw new Error("No removed list");
@@ -251,6 +287,14 @@ describe("meme remove picks up where it stopped (promise 6)", () => {
         const stopped = await studio.run(planned.yes);
         expect(stopped.outcome, stopped.message).not.toBe("success");
         expect(stopped.message).toContain(planned.yes.join(" "));
+        expectStopNames(stopped.message, plannedPathsOf(planned.res.data));
+        const left = stopped.message.split(" Left: ")[1] ?? "";
+        expect(left.includes(`(${given.unfinished})`)).toBe(
+          stop.place === "Drive",
+        );
+        expect(left.includes("Any image Studio Run folder")).toBe(
+          stop.studioStays,
+        );
         await expectHalfRemoved(given, planned.yes);
       } finally {
         stop.clear(given);

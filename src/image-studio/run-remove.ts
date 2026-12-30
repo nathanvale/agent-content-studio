@@ -4,7 +4,7 @@ import type { RunKey } from "../artifact/rules.ts";
 import type { ImageRemoveAnswer } from "../shared/ports.ts";
 import { codeOf, removePlainPath } from "../shared/remove-path.ts";
 import type { PathRemoveAnswer } from "../shared/remove-path.ts";
-import { checkRunFolder, readRunBytes } from "./run-folder.ts";
+import { checkRunFolder, entryExists, readRunBytes } from "./run-folder.ts";
 import {
   commandLockPath,
   drawRunEntryName,
@@ -48,23 +48,18 @@ function clearPointerFiles(
   left: string[],
 ): PathRemoveAnswer {
   const pointers = [
-    { name: drawRunEntryName, holdsRun: isDrawing(picturesFolder, run) },
-    {
-      name: nextEntryName,
-      holdsRun: readNext(picturesFolder)?.run.text === run.text,
-    },
+    { name: drawRunEntryName, holds: drawingRun(picturesFolder) },
+    { name: nextEntryName, holds: readNext(picturesFolder)?.run.text ?? null },
+    ...partialPointersIn(picturesFolder).map((name) => ({
+      name,
+      holds: partialPointerRun(picturesFolder, name),
+    })),
   ];
   let changed = false;
-  for (const { name, holdsRun } of pointers) {
-    if (!holdsRun) continue;
-    const removed = removePlainPath(join(picturesFolder, name));
-    if (!removed.ok) return removed;
-    changed = changed || removed.changed;
-  }
-  for (const name of partialPointersIn(picturesFolder)) {
-    const partial = partialPointerRun(picturesFolder, name);
-    if (partial === null) left.push(join(picturesFolder, name));
-    if (partial !== run.text) continue;
+  for (const { name, holds } of pointers) {
+    if (holds === null && entryExists(picturesFolder, name))
+      left.push(join(picturesFolder, name));
+    if (holds !== run.text) continue;
     const removed = removePlainPath(join(picturesFolder, name));
     if (!removed.ok) return removed;
     changed = changed || removed.changed;
@@ -93,9 +88,9 @@ function partialPointerRun(
     : null;
 }
 
-function isDrawing(picturesFolder: string, run: RunKey): boolean {
+function drawingRun(picturesFolder: string): string | null {
   const drawing = readDrawRun(picturesFolder);
-  return drawing.kind === "run" && drawing.run.text === run.text;
+  return drawing.kind === "run" ? drawing.run.text : null;
 }
 
 type RunFolderNames =

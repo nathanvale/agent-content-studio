@@ -6,12 +6,13 @@ import {
 } from "agent-cli-kernel";
 import type { commonCauses, RecordedEffect } from "agent-cli-kernel";
 import type { stateAddon } from "agent-cli-kernel/addons/state";
-import { ArtifactKey, type RunKey } from "../artifact/rules.ts";
+import { ArtifactKey } from "../artifact/rules.ts";
 import type { Catalogue } from "../catalogue/catalogue.ts";
 import { causes } from "./causes.ts";
 import { causeFrom, keepEnding, stateText } from "./change-ending.ts";
 import { runArgument } from "./meme-flags.ts";
-import { keepForRemove, studioForRemove } from "./meme-remove-checks.ts";
+import { partialRepair } from "./meme-remove-partial.ts";
+import { keepForRemove, studioForRuns } from "./meme-remove-checks.ts";
 import { removeEffects, type RemoveEffect } from "./meme-remove-step.ts";
 import { oneTryFlag } from "./meme-remove-plan.ts";
 import { runMemeRemove, type RemoveEnding } from "./meme-remove-run.ts";
@@ -109,23 +110,6 @@ function lockedResourcesFor(plan: RemoveRunsPlan) {
   });
 }
 
-function unfinishedRepair(
-  state: ReturnType<typeof stateAddon>,
-  outcome: { readonly kind: string; readonly operationId?: string },
-  meme: RunKey,
-): string {
-  if (outcome.kind !== "unresolved-case") return "";
-  const report = state.report();
-  const entry = report.ok
-    ? report.unfinished.find((item) => item.operationId === outcome.operationId)
-    : undefined;
-  if (entry === undefined) return "";
-  const earlier = entry.commandIdentity
-    .replace("agent-content-studio.", "")
-    .replaceAll("-", " ");
-  return ` It is an earlier ${earlier} for ${meme.text}. Run that same ${earlier} command again, and when it finishes, run meme remove plan ${meme.text} for a fresh yes. When it cannot finish, this meme cannot be removed yet.`;
-}
-
 function removedView(report: RemoveReport) {
   const { target, meme, onlyThisTry, runs } = report;
   const { removed, left, cannotReach, warnings } = report;
@@ -159,7 +143,10 @@ function notFinishedMessage(
   ending: RemoveEnding,
   stateNote: (reason: string) => string,
 ): string {
-  if (ending.kind === "stopped") return formatRemoveMessage(ending.report);
+  if (ending.kind === "stopped") {
+    const message = formatRemoveMessage(ending.report);
+    return `${stateNote(message)} ${message}`.trimStart();
+  }
   const reason = ending.kind === "threw" ? `: ${ending.reason}` : "";
   return `Removal of ${plan.target.text} is not finished${reason}.${stateNote(reason)} Finish with: ${plan.yesCommand.join(" ")}`;
 }
@@ -227,9 +214,9 @@ export function memeRemove(
       const activeTries: readonly ActiveTryPlan[] = plan.tries.flatMap(
         (entry) => (entry.kind === "active" ? [entry] : []),
       );
-      const studio = await studioForRemove(
+      const studio = await studioForRuns(
         wiring.ports.imageStudio,
-        activeTries,
+        activeTries.map((entry) => entry.record),
       );
       if (!studio.ok) return refuse(studio.causeCode, studio.message);
       const keepEffect: { current: RecordedEffect<RemoveEffect> | undefined } =
@@ -273,7 +260,7 @@ export function memeRemove(
       );
       if (outcome.kind !== "ran") {
         const refused = coordinationCause(outcome);
-        const repair = unfinishedRepair(state, outcome, plan.meme);
+        const repair = await partialRepair(state, outcome, plan.meme);
         return refuse(
           refused.causeCode,
           `Nothing was removed for ${plan.target.text}. ${refused.message}${repair}`,

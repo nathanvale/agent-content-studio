@@ -36,8 +36,8 @@ const conceptFlag = {
   name: "--concept",
   aliases: [],
   summary:
-    "The Concept file: JSON with a caption, a scene (what the picture shows), a size, and optionally items, joke (a Lens needs it), answers (cover or topper of a picture) and why it is funny (kept and never sent).",
-  required: true,
+    "The Concept file: JSON with a caption, a scene (what the picture shows), a size, and optionally items, joke (a Lens needs it), answers (cover or topper of a picture) and why it is funny (kept and never sent). Needed unless --give-up is given.",
+  required: false,
   repeatable: false,
   value: fileText,
 } as const;
@@ -55,10 +55,26 @@ const yesFlag = {
   name: "--yes",
   aliases: [],
   summary:
-    "Your yes: the fingerprint that meme make plan gave for this exact request.",
-  required: true,
+    "Your yes: the fingerprint that meme make plan gave for this exact request. Needed unless --give-up is given.",
+  required: false,
   repeatable: false,
   value: { ...fileText, maxLength: 64 },
+} as const;
+
+const giveUpFlag = {
+  name: "--give-up",
+  aliases: [],
+  summary:
+    "Give up on an earlier meme make that never finished, so the meme can be removed. Asks for no picture, spends nothing and deletes nothing. Takes only --run.",
+  required: false,
+  repeatable: false,
+  value: null,
+} as const;
+
+export const promoteEndingFlag = {
+  ...giveUpFlag,
+  summary:
+    "Give up on approving a meme when its upload never finished, so the meme can be removed. Uploads nothing and deletes nothing.",
 } as const;
 
 export const promotePlanFlag = {
@@ -153,7 +169,19 @@ export const memeMakeFlags = [
   askedByFlag,
   madeWithFlag,
   sourceTypeFlag,
+  giveUpFlag,
 ] as const;
+
+export const memeMakeConstraints = memeMakeFlags.flatMap(({ name }) =>
+  name === "--run" || name === "--give-up"
+    ? []
+    : [{ kind: "exclusive" as const, members: ["--give-up", name] }],
+);
+
+export const promoteConstraints = ["--yes", "--timeout"].map((name) => ({
+  kind: "exclusive" as const,
+  members: ["--give-up", name],
+}));
 
 export const runArgument = {
   name: "run",
