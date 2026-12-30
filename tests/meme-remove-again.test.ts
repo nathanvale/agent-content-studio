@@ -1,6 +1,13 @@
 import { describe, expect, test } from "bun:test";
-import { chmodSync, readFileSync, rmSync } from "node:fs";
-import { join } from "node:path";
+import {
+  chmodSync,
+  cpSync,
+  existsSync,
+  readFileSync,
+  rmSync,
+  unlinkSync,
+} from "node:fs";
+import { dirname, join } from "node:path";
 import { RunKey } from "../src/artifact/rules.ts";
 import { Catalogue } from "../src/catalogue/catalogue.ts";
 import { leftRunRecordOf } from "../src/catalogue/remove.ts";
@@ -194,6 +201,38 @@ function clearFolders({ studio, privateFolder }: TwoTries): void {
   rmSync(privateFolder, { recursive: true, force: true });
 }
 
+function copyDisk({ studio, privateFolder }: TwoTries) {
+  const copy = testFolder("remove-stopped-");
+  const folders = [
+    { live: studio.stateRoot, saved: join(copy, "state") },
+    { live: privateFolder, saved: join(copy, "private") },
+  ];
+  for (const { live, saved } of folders)
+    cpSync(live, saved, {
+      recursive: true,
+      filter: (path) => !path.endsWith("spending.lock"),
+    });
+  return {
+    restore: () => {
+      for (const { live, saved } of folders) {
+        rmSync(live, { recursive: true, force: true });
+        cpSync(saved, live, { recursive: true });
+      }
+    },
+    clear: () => {
+      rmSync(copy, { recursive: true, force: true });
+    },
+  };
+}
+
+function pathsRemovedIn(data: unknown): readonly string[] {
+  const removed: unknown = Reflect.get(Object(data), "removed");
+  if (!Array.isArray(removed)) throw new Error("No removed list");
+  return removed.map((item: unknown) =>
+    String(Reflect.get(Object(item), "path")),
+  );
+}
+
 describe("meme remove picks up where it stopped (promise 6)", () => {
   for (const stop of stops)
     test(`when ${stop.place} cannot be cleared, the marker guards the meme and the same command finishes it`, async () => {
@@ -241,6 +280,39 @@ describe("meme remove picks up where it stopped (promise 6)", () => {
     const finished = await studio.run(planned.yes);
     expect(finished.causeCode, finished.message).toBe("SUCCESS_COMPLETED");
     await expectOnlyMarkersLeft(given, facts);
+    clearFolders(given);
+  });
+
+  test("when the program dies after any one file has left, the same command finishes it", async () => {
+    const given = await makeTwoTries();
+    const { studio, keep, runs } = given;
+    const facts = privateFactsOf(given);
+    const planned = await planRemove(studio, runs[0]);
+    let disk: ReturnType<typeof copyDisk> | undefined;
+    keep.onBin = () => {
+      disk ??= copyDisk(given);
+    };
+    const whole = await studio.run(planned.yes);
+    expect(whole.causeCode, whole.message).toBe("SUCCESS_COMPLETED");
+    if (disk === undefined) throw new Error("The disk was never copied");
+    disk.restore();
+    const runRecords = join(given.root, "runs");
+    const files = pathsRemovedIn(whole.data).filter(
+      (path) => existsSync(path) && dirname(path) !== runRecords,
+    );
+    expect(files.length).toBeGreaterThanOrEqual(10);
+    for (let count = 0; count <= files.length; count += 1) {
+      disk.restore();
+      for (const path of files.slice(0, count)) unlinkSync(path);
+      await expectHalfRemoved(given, planned.yes);
+      const finished = await studio.run(planned.yes);
+      expect(
+        finished.causeCode,
+        `${String(count)} files had left: ${finished.message}`,
+      ).toBe("SUCCESS_COMPLETED");
+      await expectOnlyMarkersLeft(given, facts);
+    }
+    disk.clear();
     clearFolders(given);
   });
 });
