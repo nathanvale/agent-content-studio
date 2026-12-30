@@ -8,6 +8,7 @@ import {
   makePicture,
   planMeme,
   planPromoteMeme,
+  setTestSpendingCap,
   someText,
   textIn,
   textWith,
@@ -106,6 +107,7 @@ describe("each answer of the image Studio has its own message", () => {
     "%j ends meme make, and meme look says the same later",
     async (answer, causeCode, looked) => {
       const studio = skeleton({ imageStudio: new FakeImageStudio(answer) });
+      await setTestSpendingCap(studio.stateRoot);
       const { run, yes } = await planMeme(studio);
       const made = await studio.run(yes);
       expect(made.causeCode).toBe(causeCode);
@@ -130,6 +132,7 @@ describe("each answer of the image Studio has its own message", () => {
         repair: "Install it",
       }),
     });
+    await setTestSpendingCap(studio.stateRoot);
     const { run, yes } = await planMeme(studio);
     expect(await studio.run(yes)).toMatchObject({
       causeCode: "DOMAIN_IMAGE_NOT_DRAWN",
@@ -154,6 +157,7 @@ describe("each answer of the image Studio has its own message", () => {
         paid: "unknown",
       }),
     });
+    await setTestSpendingCap(studio.stateRoot);
     const { yes } = await planMeme(studio);
     await studio.run(yes);
     expect(await studio.run(yes)).toMatchObject({
@@ -164,6 +168,7 @@ describe("each answer of the image Studio has its own message", () => {
 
   test("a run looked up while its picture is drawn says drawing", async () => {
     const studio = skeleton();
+    await setTestSpendingCap(studio.stateRoot);
     const { run, yes } = await planMeme(studio);
     const held = studio.fakes.imageStudio.holdNextDraw();
     const making = studio.run(yes);
@@ -185,6 +190,7 @@ describe("each answer of the image Studio has its own message", () => {
 
 test("a drawn picture that could not be saved says so, and the same yes saves it without sending again", async () => {
   const studio = skeleton();
+  await setTestSpendingCap(studio.stateRoot);
   const { run, yes } = await planMeme(studio);
   const path = join(
     studio.stateRoot,

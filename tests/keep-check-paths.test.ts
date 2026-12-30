@@ -13,6 +13,7 @@ import {
   listIn,
   planMeme,
   planPromoteMeme,
+  setTestSpendingCap,
   stringListIn,
   textIn,
 } from "./support/meme.ts";
@@ -85,6 +86,7 @@ describe("review findings 6, 8, 9 and 10", () => {
     const drive = new RecordedDrive({ rateLimitUploads: [1] });
     const studio = skeleton({ keepPort: driveKeep(drive) });
     try {
+      await setTestSpendingCap(studio.stateRoot);
       const { run, yes } = await planMeme(studio, {
         caption: "Pin before upload",
         scene: "A pin written before the first byte leaves",

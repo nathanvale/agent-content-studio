@@ -11,7 +11,12 @@ import { keepCopyFor, sha256Of } from "../src/keep/rules.ts";
 import { RecordedDrive, keepFolder } from "./support/fakes/drive.ts";
 import { createPictureBytes } from "./support/picture-bytes.ts";
 import { skeleton } from "./support/skeleton.ts";
-import { planMeme, planPromoteMeme, textIn } from "./support/meme.ts";
+import {
+  planMeme,
+  planPromoteMeme,
+  setTestSpendingCap,
+  textIn,
+} from "./support/meme.ts";
 import { testFolder } from "./support/test-folder.ts";
 
 const packsDir = resolve(import.meta.dir, "../packs");
@@ -324,6 +329,7 @@ describe("changing any one input after the Plan invalidates --yes before any Run
 describe("drawing Studio receives the exact Plan request, and promote uses saved reference images even after Packs change", () => {
   test("drawing Studio request matches Plan, and promote succeeds with saved images after Packs and packsFolder disappear", async () => {
     const studio = skeleton();
+    await setTestSpendingCap(studio.stateRoot);
     const { plan, run, yes } = await planMeme(studio, beachConcept, [
       "--archetype",
       "beach-ink",
@@ -399,6 +405,7 @@ describe("drawing Studio receives the exact Plan request, and promote uses saved
 
   test("refuses promote when a saved reference image is changed or deleted after the promote Plan, keeping nothing and leaving a Preview", async () => {
     const studio = skeleton();
+    await setTestSpendingCap(studio.stateRoot);
     const { run, yes } = await planMeme(studio, beachConcept, [
       "--archetype",
       "beach-ink",

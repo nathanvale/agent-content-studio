@@ -11,7 +11,7 @@ import beachDayPack from "../packs/beach-day@1.json" with { type: "json" };
 import { builtInPacks } from "../src/commands/settings.ts";
 import { writeSettings } from "../src/commands/setup-settings.ts";
 import { findSubjectLeak } from "./off-limits-plan.test.ts";
-import { planMeme } from "./support/meme.ts";
+import { planMeme, setTestSpendingCap } from "./support/meme.ts";
 import { skeleton } from "./support/skeleton.ts";
 
 const secretSubject = "zephyrwaltz";
@@ -255,6 +255,7 @@ describe("off-limits states, limits, privacy, Setup preservation, and meme brief
         findSubjectLeak(secretSubject, studio.outputs, studio.stateRoot),
         entry.label,
       ).toEqual([]);
+      await setTestSpendingCap(studio.stateRoot);
       expect(await studio.run(yes)).toMatchObject({
         causeCode: "SUCCESS_COMPLETED",
       });

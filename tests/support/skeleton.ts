@@ -47,7 +47,42 @@ type Options = {
   readonly questions?: Wiring["questions"];
   readonly files?: Wiring["files"];
   readonly prompt?: Wiring["prompt"];
+  readonly initialNow?: number;
+  readonly timeZone?: string;
 };
+
+function buildSkeletonPorts(
+  options: Options,
+  stateRoot: string,
+  fakes: {
+    readonly studio: FakeStudio;
+    readonly imageStudio: FakeImageStudio;
+    readonly signIn: FakeSignIn;
+    readonly credentials: FakeCredentials;
+    readonly publish: FakePublish;
+    readonly keep: FakeKeep;
+  },
+): Ports {
+  return {
+    signIn: { kind: "ready", port: fakes.signIn },
+    studio: { kind: "ready", port: fakes.studio },
+    imageStudio: {
+      kind: "ready",
+      get port(): ImageStudioPort {
+        if (options.imageStudioPort !== undefined)
+          return options.imageStudioPort(stateRoot);
+        fakes.imageStudio.onReady?.();
+        return fakes.imageStudio;
+      },
+    },
+    credentials: { kind: "ready", port: fakes.credentials },
+    publish: { kind: "ready", port: fakes.publish },
+    keep: options.keepAdapter?.(stateRoot) ?? {
+      kind: "ready",
+      port: options.keepPort ?? fakes.keep,
+    },
+  };
+}
 
 export function skeleton(options: Options = {}) {
   const home = testFolder("skeleton-");
@@ -65,31 +100,22 @@ export function skeleton(options: Options = {}) {
   );
   const keep = options.keep ?? new FakeKeep();
   const stateRoot = resolve(home, options.stateFolder ?? "state");
-  let now = 0;
+  let now = options.initialNow ?? 0;
+  const localName = options.timeZone ?? "UTC";
   let minted = 0;
+  const ports = buildSkeletonPorts(options, stateRoot, {
+    studio,
+    imageStudio,
+    signIn,
+    credentials,
+    publish,
+    keep,
+  });
   const cli = studioCli({
     stateRoot,
     privateFolder: options.privateFolder ?? null,
     workingFolder: home,
-    ports: {
-      signIn: { kind: "ready", port: signIn },
-      studio: { kind: "ready", port: studio },
-      imageStudio: {
-        kind: "ready",
-        get port(): ImageStudioPort {
-          if (options.imageStudioPort !== undefined)
-            return options.imageStudioPort(stateRoot);
-          imageStudio.onReady?.();
-          return imageStudio;
-        },
-      },
-      credentials: { kind: "ready", port: credentials },
-      publish: { kind: "ready", port: publish },
-      keep: options.keepAdapter?.(stateRoot) ?? {
-        kind: "ready",
-        port: options.keepPort ?? keep,
-      },
-    },
+    ports,
     clock: {
       now: () => now,
       wait: (milliseconds) => {
@@ -97,6 +123,7 @@ export function skeleton(options: Options = {}) {
         studio.tick();
         return Promise.resolve();
       },
+      localName,
     },
     mint: {
       runKey: () => {
@@ -140,6 +167,12 @@ export function skeleton(options: Options = {}) {
     run,
     runPlain,
     outputs,
+    setNow: (nextMs: number) => {
+      now = nextMs;
+    },
+    advanceNow: (deltaMs: number) => {
+      now += deltaMs;
+    },
     fakes: { studio, imageStudio, signIn, credentials, publish, keep },
   };
 }

@@ -11,6 +11,7 @@ import {
   listIn,
   planMeme,
   planPromoteMeme,
+  setTestSpendingCap,
   stringListIn,
   textIn,
 } from "./support/meme.ts";
@@ -51,6 +52,7 @@ function studioWithFolder(drive: () => RecordedDrive, folder: () => string) {
 }
 
 async function createMemePreview(studio: ReturnType<typeof skeleton>) {
+  await setTestSpendingCap(studio.stateRoot);
   const { run, yes } = await planMeme(studio, {
     caption: "Folder pin",
     scene: "A folder pinned to one shelf",

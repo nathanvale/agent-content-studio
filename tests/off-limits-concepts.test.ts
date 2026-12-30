@@ -3,6 +3,7 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import beachDayPack from "../packs/beach-day@1.json" with { type: "json" };
 import { builtInPacks } from "../src/commands/settings.ts";
+import { setTestSpendingCap } from "./support/meme.ts";
 import { skeleton } from "./support/skeleton.ts";
 
 const secretSubject = "zephyrwaltz";
@@ -65,6 +66,7 @@ describe("multi-choice off-limits Plan answers and exact messages", () => {
       joined.stateRoot,
       JSON.stringify({ "off-limits": [secretSubject] }),
     );
+    await setTestSpendingCap(joined.stateRoot);
     const c1 = writeNamedConcept(joined, "c1.json", baseA);
     const c2 = writeNamedConcept(joined, "c2.json", {
       ...baseB,
@@ -142,6 +144,7 @@ describe("multi-choice off-limits Plan answers and exact messages", () => {
       allClean.stateRoot,
       JSON.stringify({ "off-limits": [secretSubject] }),
     );
+    await setTestSpendingCap(allClean.stateRoot);
     const clean1 = writeNamedConcept(allClean, "clean1.json", baseA);
     const clean2 = writeNamedConcept(allClean, "clean2.json", baseC);
     const cleanPlan = await allClean.run([
@@ -162,6 +165,7 @@ describe("multi-choice off-limits Plan answers and exact messages", () => {
 
     const brokenUser = skeleton({ packs: packsWithOffLimits });
     writeUserSettings(brokenUser.stateRoot, "{broken");
+    await setTestSpendingCap(brokenUser.stateRoot);
     const settingsPath = join(brokenUser.stateRoot, "settings.json");
     const b1 = writeNamedConcept(brokenUser, "b1.json", baseA);
     const b2 = writeNamedConcept(brokenUser, "b2.json", baseB);

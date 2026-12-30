@@ -10,7 +10,13 @@ import { builtInPacks } from "../src/commands/settings.ts";
 import { DriveKeep } from "../src/drive/keep.ts";
 import { keepCheckEntriesOf } from "../src/keep/rules.ts";
 import { RecordedDrive, keepFolder } from "./support/fakes/drive.ts";
-import { listIn, planMeme, planPromoteMeme, textIn } from "./support/meme.ts";
+import {
+  listIn,
+  planMeme,
+  planPromoteMeme,
+  setTestSpendingCap,
+  textIn,
+} from "./support/meme.ts";
 import { makePreview, skeleton } from "./support/skeleton.ts";
 
 const madeUpAccount = "made-up@example.com";
@@ -29,6 +35,7 @@ async function makeMemeFinal(
   studio: ReturnType<typeof skeleton>,
   withReference = false,
 ) {
+  await setTestSpendingCap(studio.stateRoot);
   const concept = withReference
     ? {
         caption: "Low tide, high hopes",
@@ -204,6 +211,7 @@ describe("keeping copies promises C1 through C4", () => {
       }),
     });
     try {
+      await setTestSpendingCap(studio.stateRoot);
       const { run, yes } = await planMeme(studio, {
         caption: "Folder pin",
         scene: "A folder pinned to one shelf",

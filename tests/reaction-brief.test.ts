@@ -7,6 +7,7 @@ import {
   madeUpConcept,
   planMeme,
   promoteMeme,
+  setTestSpendingCap,
   stringListIn,
 } from "./support/meme.ts";
 import { skeleton } from "./support/skeleton.ts";
@@ -52,6 +53,7 @@ async function makePromotedMeme(
             : { items: { characters: [], props: [], places: [] } }),
         }
       : { ...madeUpConcept, caption };
+  await setTestSpendingCap(studio.stateRoot);
   const { run, yes } = await planMeme(studio, concept, extraFlags);
   expect((await studio.run(yes)).causeCode).toBe("SUCCESS_COMPLETED");
   const artifact = `art-${run}`;

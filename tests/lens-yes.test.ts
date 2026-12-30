@@ -14,6 +14,7 @@ import {
   madeUpConcept,
   planMeme,
   planPromoteMeme,
+  setTestSpendingCap,
   textIn,
   writeConcept,
 } from "./support/meme.ts";
@@ -181,6 +182,7 @@ describe("Yes fingerprints, mutation refusals, explanation-last order, and legac
     }
 
     const whyOnly = skeleton();
+    await setTestSpendingCap(whyOnly.stateRoot);
     const whyPath = writeConcept(whyOnly, {
       ...punConcept,
       why: "A completely different why note.",
@@ -235,6 +237,7 @@ describe("Yes fingerprints, mutation refusals, explanation-last order, and legac
     );
     expect(handInKeys.indexOf("joke")).toBeLessThan(handInKeys.indexOf("why"));
 
+    await setTestSpendingCap(drawStudio.stateRoot);
     expect(await drawStudio.run(drawPlanned.yes)).toMatchObject({
       causeCode: "SUCCESS_COMPLETED",
     });

@@ -22,7 +22,7 @@ import {
 import { sha256Of } from "../src/keep/rules.ts";
 import type { ImageYes } from "../src/shared/ports.ts";
 import { FakeImageStudio } from "./support/fakes/image-studio.ts";
-import { planMeme } from "./support/meme.ts";
+import { planMeme, setTestSpendingCap } from "./support/meme.ts";
 import { createPictureBytes } from "./support/picture-bytes.ts";
 import {
   baseNowMilliseconds,
@@ -294,6 +294,7 @@ describe("C: yes is checked against the request in both Adapter and program", ()
     const planText = yesForRequest(request).planText;
     const typedDigest = "1".repeat(64);
     try {
+      await setTestSpendingCap(catalogue);
       await runMeme(
         {
           record: async (_effect, op, readBack) => {
@@ -307,6 +308,11 @@ describe("C: yes is checked against the request in both Adapter and program", ()
           studio: fake,
           imageStudio: { kind: "studio", studio: fake.capabilities.studio },
           catalogue,
+          clock: {
+            now: () => 0,
+            wait: () => Promise.resolve(),
+            localName: "UTC",
+          },
           composed: {
             finishedPrompt: request.prompt,
             settings: {
@@ -341,6 +347,7 @@ describe("C: yes is checked against the request in both Adapter and program", ()
   test("C3: meme make passes the digest the person typed and the plan text it stands for", async () => {
     const fake = new FakeImageStudio();
     const studio = skeleton({ imageStudio: fake });
+    await setTestSpendingCap(studio.stateRoot);
     const planned = await planMeme(studio);
     await studio.run(planned.yes);
     expect(planned.yes).toContain(fake.lastYes?.sha256 ?? "no yes was passed");

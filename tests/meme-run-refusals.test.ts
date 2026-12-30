@@ -23,6 +23,7 @@ import {
   makeHandInStudio,
   planMeme,
   samplePng,
+  setTestSpendingCap,
   textIn,
   textWith,
   writeConcept,
@@ -309,6 +310,7 @@ describe("edge cases, key shapes, backwards compatibility, and state report", ()
       JSON.stringify({ ...madeUpConcept, caption: "Second concept" }),
     );
 
+    await setTestSpendingCap(studio.stateRoot);
     const p1 = await planMeme(studio, madeUpConcept);
     await studio.run(p1.yes);
 
@@ -430,6 +432,7 @@ describe("edge cases, key shapes, backwards compatibility, and state report", ()
     expect(retried.run).toBe("run-adef3f1-legacy-try-2");
     expect(retried.yes).toContain("sam-example");
 
+    await setTestSpendingCap(studio.stateRoot);
     const plain = await planMeme(studio, madeUpConcept);
     expect(fieldIn(plain.plan.data, "tryAgain")).toBeUndefined();
     expect(keysOf(plain.plan.data)).toEqual([
@@ -451,6 +454,7 @@ describe("edge cases, key shapes, backwards compatibility, and state report", ()
       "request",
       "cost",
       "offLimits",
+      "spending",
     ]);
     expect(plain.plan.message).toBe(
       `Plan: Run ${plain.run} asks fake-image-studio for one medium 1024x1536 picture. Estimated cost: 7 US cents; the real cost is known once it is drawn. No style was picked. Available Archetypes: beach-ink, beach-paper. No Lens was picked, so the joke was not checked. No off-limits list is set, so nothing was checked against one. Nothing is sent until you say yes with meme make.`,

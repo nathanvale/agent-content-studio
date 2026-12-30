@@ -8,6 +8,7 @@ import {
   planMeme,
   planPromoteMeme,
   promoteMeme,
+  setTestSpendingCap,
   textWith,
 } from "./support/meme.ts";
 import { FakeKeep } from "./support/fakes/keep.ts";
@@ -117,6 +118,7 @@ test("a Concept that changed after it was saved is refused, and nothing is kept"
 
 test("a rerun that waits while its picture becomes final cannot turn it back into a Preview", async () => {
   const studio = skeleton();
+  await setTestSpendingCap(studio.stateRoot);
   const { run, yes } = await planMeme(studio);
   await studio.run(yes);
   await promoteMeme(studio, `art-${run}`);
@@ -149,7 +151,10 @@ test("a rerun that waits while its picture becomes final cannot turn it back int
     "the rerun saw no picture",
     "the picture became final",
   ]);
-  expect(studio.fakes.imageStudio.calls).toEqual(callsBefore);
+  expect(studio.fakes.imageStudio.calls).toEqual([
+    ...callsBefore,
+    `look ${run}`,
+  ]);
 });
 
 test("a Keep Port that fails leaves the picture a Preview, and approving again keeps one copy", async () => {
@@ -328,6 +333,7 @@ test.each(["picture", "concept", "joke-note", "provenance"] as const)(
   "changing %s after artifact promote plan makes the old --yes keep nothing",
   async (what) => {
     const studio = skeleton();
+    await setTestSpendingCap(studio.stateRoot);
     const { run, yes: makeYes } = await planMeme(studio, {
       ...madeUpConcept,
       why: "The crab has a tiny umbrella",

@@ -2,7 +2,6 @@ import { describe, expect, test } from "bun:test";
 import {
   chmodSync,
   existsSync,
-  readdirSync,
   readFileSync,
   rmSync,
   writeFileSync,
@@ -10,6 +9,7 @@ import {
 import { join } from "node:path";
 import { FakeImageStudio } from "./support/fakes/image-studio.ts";
 import {
+  collectAllFiles,
   completeHandInRun,
   fieldIn,
   handInFlags,
@@ -18,6 +18,7 @@ import {
   planMeme,
   promoteMeme,
   samplePng,
+  setTestSpendingCap,
   stringListIn,
   textIn,
   textWith,
@@ -26,18 +27,11 @@ import {
 import { skeleton } from "./support/skeleton.ts";
 
 function snapshotFiles(root: string): ReadonlyMap<string, Uint8Array> {
-  const result = new Map<string, Uint8Array>();
-  if (!existsSync(root)) return result;
-  const walk = (folder: string) => {
-    for (const entry of readdirSync(folder, { withFileTypes: true })) {
-      const full = join(folder, entry.name);
-      if (entry.isDirectory()) walk(full);
-      else if (entry.isFile())
-        result.set(full, new Uint8Array(readFileSync(full)));
-    }
-  };
-  walk(root);
-  return result;
+  return new Map(
+    collectAllFiles(root)
+      .filter((full) => !full.includes("/spending/"))
+      .map((full) => [full, new Uint8Array(readFileSync(full))]),
+  );
 }
 
 function assertSnapshotUnchanged(
@@ -56,19 +50,16 @@ function assertCatalogueUnchanged(
   root: string,
   before: ReadonlyMap<string, Uint8Array>,
 ): void {
-  const after = snapshotFiles(root);
-  expect([...after.keys()].toSorted()).toEqual([...before.keys()].toSorted());
-  for (const [path, bytes] of before) {
-    expect<Uint8Array>(
-      after.get(path) ?? new Uint8Array(),
-      `${path} bytes unchanged`,
-    ).toEqual(bytes);
-  }
+  expect([...snapshotFiles(root).keys()].toSorted()).toEqual(
+    [...before.keys()].toSorted(),
+  );
+  assertSnapshotUnchanged(before);
 }
 
 describe("P1, P6, P8: numbered tries keep earlier files intact, preserve askedBy, and approve one exact try", () => {
   test("drawing Studio asks once per try under its own key, leaves try 1 unchanged, keeps askedBy, and approves try 2", async () => {
     const studio = skeleton();
+    await setTestSpendingCap(studio.stateRoot);
     const firstPlan = await planMeme(studio, madeUpConcept);
     const firstMade = await studio.run([
       ...firstPlan.yes,
@@ -244,6 +235,7 @@ describe("P2: one number belongs to one request", () => {
     const studio = skeleton({
       imageStudio: new FakeImageStudio({ kind: "not-sent" }),
     });
+    await setTestSpendingCap(studio.stateRoot);
     const p1 = await planMeme(studio, madeUpConcept);
     await studio.run(p1.yes);
 
@@ -297,10 +289,14 @@ describe("P2: one number belongs to one request", () => {
 
 describe("P3 and P7: numbering and meme look count unreadable records and orphan pictures, sort numerically, and refuse unlisted folders", () => {
   test("next number skips damaged records and orphan pictures without filling gaps, and meme look lists 10 after 9 and marks damaged tries unreadable", async () => {
-    const studio = skeleton();
-    const p1 = await planMeme(studio, madeUpConcept);
-    const made1 = await studio.run(p1.yes);
-    expect(made1.causeCode).toBe("SUCCESS_COMPLETED");
+    const studio = makeHandInStudio();
+    const p1 = await planMeme(studio, madeUpConcept, [...handInFlags]);
+    const made1 = await completeHandInRun(
+      studio,
+      p1.yes,
+      textIn(p1.plan.data, "path"),
+      1,
+    );
 
     const runsDir = join(studio.stateRoot, "catalogue", "runs");
     const artifactsDir = join(studio.stateRoot, "catalogue", "artifacts");
@@ -313,11 +309,18 @@ describe("P3 and P7: numbering and meme look count unreadable records and orphan
     const nextPlan = await planMeme(
       studio,
       { ...madeUpConcept, caption: "Try ten" },
-      ["--try-again", p1.run],
+      ["--try-again", p1.run, ...handInFlags],
     );
     expect(nextPlan.run).toBe(`${p1.run}-try-10`);
-    const made10 = await studio.run(nextPlan.yes);
-    expect(made10.causeCode).toBe("SUCCESS_COMPLETED");
+    expect((await studio.run(nextPlan.yes)).causeCode).toBe(
+      "DOMAIN_IMAGE_WAITING",
+    );
+    const made10 = await completeHandInRun(
+      studio,
+      nextPlan.yes,
+      textIn(nextPlan.plan.data, "path"),
+      10,
+    );
 
     const callsBeforeLook = [...studio.fakes.imageStudio.calls];
     const looked = await studio.run(["meme", "look", p1.run]);
@@ -330,18 +333,8 @@ describe("P3 and P7: numbering and meme look count unreadable records and orphan
         saved: "preview",
         image: textIn(made1.data, "image"),
       },
-      {
-        number: 2,
-        run: `${p1.run}-try-2`,
-        saved: "unreadable",
-        image: null,
-      },
-      {
-        number: 9,
-        run: `${p1.run}-try-9`,
-        saved: "unreadable",
-        image: null,
-      },
+      { number: 2, run: `${p1.run}-try-2`, saved: "unreadable", image: null },
+      { number: 9, run: `${p1.run}-try-9`, saved: "unreadable", image: null },
       {
         number: 10,
         run: `${p1.run}-try-10`,
@@ -353,6 +346,7 @@ describe("P3 and P7: numbering and meme look count unreadable records and orphan
 
   test("unreadable runs/ or artifacts/ folder refuses both --try-again and meme look with DOMAIN_STATE_UNREADABLE", async () => {
     const studio = skeleton();
+    await setTestSpendingCap(studio.stateRoot);
     const p1 = await planMeme(studio, madeUpConcept);
     await studio.run(p1.yes);
     const artifactsDir = join(studio.stateRoot, "catalogue", "artifacts");
@@ -452,20 +446,18 @@ describe("P3 and P7: numbering and meme look count unreadable records and orphan
     expect(h3.run).toBe(`${h1.run}-try-3`);
 
     const studio = skeleton();
+    await setTestSpendingCap(studio.stateRoot);
     const p1 = await planMeme(studio, madeUpConcept);
     expect((await studio.run(p1.yes)).causeCode).toBe("SUCCESS_COMPLETED");
-    const p2 = await planMeme(
-      studio,
-      { ...madeUpConcept, caption: "Missing png" },
-      ["--try-again", p1.run],
-    );
-    expect((await studio.run(p2.yes)).causeCode).toBe("SUCCESS_COMPLETED");
-    const p3 = await planMeme(
-      studio,
-      { ...madeUpConcept, caption: "Altered png" },
-      ["--try-again", p1.run],
-    );
-    expect((await studio.run(p3.yes)).causeCode).toBe("SUCCESS_COMPLETED");
+    for (const caption of ["Missing png", "Altered png"]) {
+      const p = await planMeme(studio, { ...madeUpConcept, caption }, [
+        "--try-again",
+        p1.run,
+      ]);
+      expect((await studio.run(p.yes)).causeCode).toBe("SUCCESS_COMPLETED");
+    }
+    const p2 = { run: `${p1.run}-try-2` };
+    const p3 = { run: `${p1.run}-try-3` };
 
     const artifactsDir = join(studio.stateRoot, "catalogue", "artifacts");
     rmSync(join(artifactsDir, `art-${p2.run}.preview.png`));

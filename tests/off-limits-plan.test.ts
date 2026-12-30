@@ -13,6 +13,7 @@ import { builtInPacks } from "../src/commands/settings.ts";
 import {
   planMeme,
   planPromoteMeme,
+  setTestSpendingCap,
   textIn,
   writeConcept,
 } from "./support/meme.ts";
@@ -216,6 +217,7 @@ describe("off-limits field matching, property class checks, and Pack addition", 
       expect(plan.message, entry.expectedField).toContain("decide");
       expect(plan.message, entry.expectedField).not.toContain(secretSubject);
 
+      await setTestSpendingCap(studio.stateRoot);
       const made = await studio.run(yes);
       expect(made.causeCode, entry.expectedField).toBe("SUCCESS_COMPLETED");
       const promote = await planPromoteMeme(
