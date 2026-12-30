@@ -86,49 +86,57 @@ function checkReactionsRoot(privateFolder: string | null): FolderCheck {
 type ReactionPathsList =
   | {
       readonly ok: true;
-      readonly entries: readonly {
-        readonly slot: ReactionSlot;
-        readonly path: string;
-      }[];
+      readonly entries: readonly { readonly path: string }[];
     }
   | { readonly ok: false; readonly path: string; readonly reason: string };
+
+function withPartials(
+  folder: string,
+  names: readonly string[],
+  path: string,
+): readonly string[] {
+  const partialPrefix = `.${basename(path)}.tmp-`;
+  return [
+    path,
+    ...names
+      .filter((name) => name.startsWith(partialPrefix))
+      .map((name) => join(folder, name)),
+  ];
+}
+
+function plainFileProblem(path: string): string | null {
+  try {
+    const stat = lstatSync(path);
+    if (stat.isSymbolicLink())
+      return `${path} is a symbolic link and was not followed`;
+    return stat.isFile() ? "present" : `${path} is not a plain file`;
+  } catch (error) {
+    const code = codeOf(error);
+    return code === "ENOENT"
+      ? null
+      : `${path} cannot be checked (${code ?? "error"})`;
+  }
+}
 
 export function listReactionPaths(
   privateFolder: string | null,
   artifact: ArtifactKey,
 ): ReactionPathsList {
   const folder = checkReactionsRoot(privateFolder);
-  if (folder.kind === "missing") return { ok: true, entries: [] };
+  if (folder.kind === "missing" || privateFolder === null)
+    return { ok: true, entries: [] };
   if (folder.kind === "refused")
     return { ok: false, path: folder.path, reason: folder.reason };
-  if (privateFolder === null) return { ok: true, entries: [] };
-  const entries: { readonly slot: ReactionSlot; readonly path: string }[] = [];
-  for (const item of reactionPathsFor(privateFolder, artifact)) {
-    try {
-      const stat = lstatSync(item.path);
-      if (stat.isSymbolicLink())
-        return {
-          ok: false,
-          path: item.path,
-          reason: `${item.path} is a symbolic link and was not followed`,
-        };
-      if (!stat.isFile())
-        return {
-          ok: false,
-          path: item.path,
-          reason: `${item.path} is not a plain file`,
-        };
-      entries.push(item);
-    } catch (error) {
-      const code = codeOf(error);
-      if (code === "ENOENT") continue;
-      return {
-        ok: false,
-        path: item.path,
-        reason: `${item.path} cannot be checked (${code ?? "error"})`,
-      };
+  const listed = namesInFolder(folder.folder);
+  if (!listed.ok) return { ok: false, path: listed.path, reason: listed.cause };
+  const entries: { readonly path: string }[] = [];
+  for (const item of reactionPathsFor(privateFolder, artifact))
+    for (const path of withPartials(folder.folder, listed.names, item.path)) {
+      const problem = plainFileProblem(path);
+      if (problem === null) continue;
+      if (problem !== "present") return { ok: false, path, reason: problem };
+      entries.push({ path });
     }
-  }
   return { ok: true, entries };
 }
 
@@ -177,17 +185,12 @@ export function removeReactionPaths(
   const listed = namesInFolder(folder.folder);
   if (!listed.ok) return listed;
   const removed: string[] = [];
-  for (const item of reactionPathsFor(privateFolder, artifact)) {
-    const partialPrefix = `.${basename(item.path)}.tmp-`;
-    const partialPaths = listed.names
-      .filter((entry) => entry.startsWith(partialPrefix))
-      .map((entry) => join(folder.folder, entry));
-    for (const path of [item.path, ...partialPaths]) {
+  for (const item of reactionPathsFor(privateFolder, artifact))
+    for (const path of withPartials(folder.folder, listed.names, item.path)) {
       const answer = removePlainPath(path);
       if (!answer.ok) return answer;
       if (answer.changed) removed.push(path);
     }
-  }
   return { ok: true, paths: removed };
 }
 

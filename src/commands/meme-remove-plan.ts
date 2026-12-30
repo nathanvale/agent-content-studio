@@ -2,6 +2,7 @@ import { command, emptyInput, unchangedEffects } from "agent-cli-kernel";
 import type { commonCauses } from "agent-cli-kernel";
 import type { Catalogue } from "../catalogue/catalogue.ts";
 import { runArgument } from "./meme-flags.ts";
+import { keepHashForRemove } from "./meme-remove-copies.ts";
 import { inspectRemoveRuns, type RemoveTryPlan } from "./meme-remove-runs.ts";
 import { otherPlacesList } from "./meme-remove-text.ts";
 import {
@@ -66,7 +67,11 @@ function tryPlanView(entry: RemoveTryPlan) {
             place: entry.driveCopy.place ?? null,
             keepFolder: entry.driveCopy.keepFolder ?? null,
             finished: entry.driveCopy.finished,
-            action: "bin" as const,
+            sharedWith: entry.driveCopy.sharedWith,
+            action:
+              entry.driveCopy.sharedWith === null
+                ? ("bin" as const)
+                : ("leave" as const),
           },
     reactions: entry.reactionPaths,
     imageStudio: studioPlace,
@@ -110,11 +115,7 @@ export function memeRemovePlan(wiring: Wiring, catalogue: Catalogue) {
           { message: inspected.message, data: null, effects: unchangedEffects },
         );
       const { plan } = inspected;
-      const hasDrawnTry = plan.tries.some(
-        (entry) =>
-          entry.kind === "active" && entry.record.imageStudio.kind === "studio",
-      );
-      const cannotReach = otherPlacesList(hasDrawnTry);
+      const cannotReach = otherPlacesList(plan.tries);
       const tryViews = plan.tries.map(tryPlanView);
       const scopeLabel = plan.onlyThisTry
         ? `try ${plan.target.text}`
@@ -122,14 +123,16 @@ export function memeRemovePlan(wiring: Wiring, catalogue: Catalogue) {
       const warningText =
         plan.warnings.length === 0 ? "" : ` ${plan.warnings.join(" ")}`;
       const driveCopies = plan.tries.filter(
-        (entry) => entry.kind === "active" && entry.driveCopy !== null,
+        (entry) =>
+          entry.kind === "active" &&
+          keepHashForRemove(entry.driveCopy) !== null,
       );
       const driveNote =
         driveCopies.length > 0
           ? " Drive copies move to Drive's bin (Drive deletes the bin for good after 30 days)."
           : "";
       const message = plan.alreadyComplete
-        ? `Plan: ${scopeLabel} is already removed; nothing would change.`
+        ? `Plan: ${scopeLabel} is already removed; nothing would change. Cannot reach: ${cannotReach.join(", ")}.`
         : `Plan: remove ${scopeLabel}.${driveNote} Mac copies in user state, Reactions and the drawing Studio folder would be removed; shrunk Run records and any handed-in pictures stay.${warningText} Cannot reach: ${cannotReach.join(", ")}. Run the yesCommand to carry it out; nothing changed.`;
       return context.result(
         {

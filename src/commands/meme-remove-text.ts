@@ -49,13 +49,31 @@ const baseCannotReach: readonly string[] = [
   "backups such as Time Machine",
   "Git history of the private folder",
   "files copied elsewhere",
+  "temporary files on this Mac from an upload that was cut off",
   "the files the person made the meme from",
 ];
 
-export function otherPlacesList(includeOpenAi: boolean): readonly string[] {
-  return includeOpenAi
-    ? [...baseCannotReach, "OpenAI's own copy"]
-    : [...baseCannotReach];
+type DrawnBy = {
+  readonly record:
+    | {
+        readonly kind: "active";
+        readonly imageStudio: { readonly kind: "hand-in" | "studio" };
+      }
+    | { readonly kind: "left"; readonly spending?: unknown };
+};
+
+export function otherPlacesList(tries: readonly DrawnBy[]): readonly string[] {
+  if (
+    tries.some(({ record }) =>
+      record.kind === "active"
+        ? record.imageStudio.kind === "studio"
+        : record.spending !== undefined,
+    )
+  )
+    return [...baseCannotReach, "OpenAI's own copy"];
+  return tries.some(({ record }) => record.kind === "left")
+    ? [...baseCannotReach, "OpenAI's own copy, if OpenAI drew the picture"]
+    : baseCannotReach;
 }
 
 export function driveBinEndDay(nowMs: number, timeZone: string): string {

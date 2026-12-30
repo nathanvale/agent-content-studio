@@ -13,6 +13,7 @@ import {
   removeAllStudioRuns,
   writeLeftRunRecords,
 } from "./meme-remove-places.ts";
+import { readLeftRunsText } from "./meme-remove-plans.ts";
 import {
   recordRemoveStep,
   removeEffects,
@@ -96,12 +97,14 @@ async function settleOpenTries(
   activeTries: readonly ActiveTryPlan[],
 ): Promise<RefusedPlace | null> {
   const openTries = activeTries.filter(
-    (entry) => entry.record.spending?.ending === null,
+    ({ record }) =>
+      record.spending?.ending === null ||
+      record.spending?.ending === "in-doubt",
   );
   if (openTries.length === 0) {
     await transaction.notNeeded({
       effect: "remove.1-settle",
-      reason: "No try in scope has an open spending reservation.",
+      reason: "No try in scope has a cost still to settle.",
     });
     return null;
   }
@@ -273,17 +276,28 @@ export async function runMemeRemove(
   const removed: RemovePlaceItem[] = [];
   const left = leftPlacesOf(fresh.tries);
   const doneRuns = new Set<string>(left.map((entry) => entry.run));
-  const reportWith = (failedPlace: RefusedPlace | null): RemoveReport => ({
+  const reportWith = async (
+    failedPlace: RefusedPlace | null,
+  ): Promise<RemoveReport> => ({
     target: fresh.target.text,
     meme: fresh.meme.text,
     onlyThisTry: fresh.onlyThisTry,
     runs: fresh.tries.map((entry) => entry.run.text),
     removed,
     left,
-    cannotReach: otherPlacesList(
-      activeTries.some((entry) => entry.record.imageStudio.kind === "studio"),
-    ),
-    warnings: fresh.warnings,
+    cannotReach: otherPlacesList(fresh.tries),
+    warnings: [
+      ...new Set([
+        ...fresh.warnings,
+        ...(fresh.onlyThisTry
+          ? []
+          : await readLeftRunsText(
+              catalogue,
+              fresh.meme,
+              fresh.tries.map((entry) => entry.run),
+            )),
+      ]),
+    ],
     yesCommand: fresh.yesCommand,
     failedPlace,
   });
@@ -292,14 +306,14 @@ export async function runMemeRemove(
     const reason = "Every try in scope was already removed.";
     for (const effect of removeEffects)
       await transaction.notNeeded({ effect, reason });
-    return { kind: "done", report: reportWith(null) };
+    return { kind: "done", report: await reportWith(null) };
   }
   const drawing = await checkDrawRefusal(activeTries, studio);
   if (drawing !== null) return { ...drawing, kind: "refused" };
   const steps: readonly (() => Promise<RefusedPlace | null>)[] = [
     () => settleOpenTries(transaction, input, activeTries),
     () => writeAnchorMark(transaction, input, fresh, anchor),
-    () => binAllDriveCopies(transaction, input, activeTries, removed),
+    () => binAllDriveCopies(transaction, input, activeTries, removed, left),
     () =>
       removeAllReactions(
         transaction,
@@ -325,7 +339,7 @@ export async function runMemeRemove(
     const failedPlace = await step();
     if (failedPlace === null) continue;
     collectRemainingLeft(activeTries, doneRuns, left);
-    return { kind: "stopped", report: reportWith(failedPlace) };
+    return { kind: "stopped", report: await reportWith(failedPlace) };
   }
-  return { kind: "done", report: reportWith(null) };
+  return { kind: "done", report: await reportWith(null) };
 }

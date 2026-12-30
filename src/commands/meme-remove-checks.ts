@@ -86,12 +86,12 @@ export async function keepForRemove(
   const checked = new Set<string | undefined>();
   let port: KeepPort | null = null;
   for (const { driveCopy } of tries) {
-    if (driveCopy === null || checked.has(driveCopy.keepFolder)) continue;
+    if (driveCopy === null || driveCopy.sharedWith !== null) continue;
+    if (checked.has(driveCopy.keepFolder)) continue;
     checked.add(driveCopy.keepFolder);
-    const ready = await keepFor(adapter, programs, effect, {
-      folder: driveCopy.keepFolder,
-      contentHash: driveCopy.contentHash,
-    });
+    const { keepFolder: folder, contentHash } = driveCopy;
+    const target = { folder, contentHash };
+    const ready = await keepFor(adapter, programs, effect, target, true);
     if (!ready.ok) return ready;
     port = ready.port;
   }

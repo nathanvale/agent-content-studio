@@ -13,6 +13,7 @@ import {
 } from "../reaction/remove.ts";
 import type { ImageStudioPort, KeepPort } from "../shared/ports.ts";
 import { changeRunWithSpendingLock } from "../spending/change.ts";
+import { keepHashForRemove } from "./meme-remove-copies.ts";
 import type { ActiveTryPlan } from "./meme-remove-runs.ts";
 import { stateCandidatesFor } from "./meme-remove-runs.ts";
 import {
@@ -39,12 +40,23 @@ export async function binAllDriveCopies(
   },
   activeTries: readonly ActiveTryPlan[],
   removed: RemovePlaceItem[],
+  left: LeftPlaceItem[],
 ): Promise<RefusedPlace | null> {
-  const withDrive = activeTries.filter((entry) => entry.driveCopy !== null);
+  for (const { run, driveCopy } of activeTries)
+    if (driveCopy !== null && driveCopy.sharedWith !== null)
+      left.push({
+        place: "drive",
+        run: run.text,
+        path: driveCopy.contentHash,
+        detail: `Drive copy for ${run.text}, which ${driveCopy.sharedWith} also uses`,
+      });
+  const withDrive = activeTries.filter(
+    (entry) => keepHashForRemove(entry.driveCopy) !== null,
+  );
   if (withDrive.length === 0) {
     await transaction.notNeeded({
       effect: "remove.3-keep",
-      reason: "No try in scope has a Drive copy.",
+      reason: "No try in scope has a Drive copy of its own.",
     });
     return null;
   }
@@ -308,7 +320,7 @@ export function removeAllStatePaths(
       catalogue,
       ArtifactKey.forRun(entry.run),
       entry.artifact?.provenance.references.length ?? 0,
-      entry.driveCopy?.contentHash ?? null,
+      keepHashForRemove(entry.driveCopy),
     ).map((path) => ({ run: entry.run.text, path })),
   );
   return removeCatalogueTargets(transaction, catalogue, targets, removed, {

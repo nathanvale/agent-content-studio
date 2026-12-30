@@ -148,7 +148,7 @@ function leftLookPayload(record: LeftRunRecord) {
       cost:
         spending === undefined
           ? null
-          : { kind: "real" as const, usCents: spending.cost / 10_000 },
+          : { kind: "recorded" as const, usCents: spending.cost / 10_000 },
       cause: null,
       ...(spending === undefined
         ? {}

@@ -165,6 +165,7 @@ export async function keepFor<E extends string>(
   programs: Pick<ProgramsCapability, "inspect" | "domain">,
   effect: KeepEffect<E>,
   target?: KeepReadyTarget,
+  folderMayBeMissing = false,
 ): Promise<
   | { readonly ok: true; readonly port: KeepPort }
   | CauseRefused<
@@ -186,7 +187,8 @@ export async function keepFor<E extends string>(
   const looked = await stepResult(() => resolved.port.ready(target?.folder));
   if (!looked.ok) return looked;
   const readiness = looked.value;
-  return readiness.kind === "ready"
+  return readiness.kind === "ready" ||
+    (folderMayBeMissing && readiness.folderProblem !== undefined)
     ? { ok: true, port: resolved.port }
     : {
         ok: false,

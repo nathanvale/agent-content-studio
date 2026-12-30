@@ -6,7 +6,7 @@ import {
 } from "agent-cli-kernel";
 import type { commonCauses, RecordedEffect } from "agent-cli-kernel";
 import type { stateAddon } from "agent-cli-kernel/addons/state";
-import { ArtifactKey } from "../artifact/rules.ts";
+import { ArtifactKey, type RunKey } from "../artifact/rules.ts";
 import type { Catalogue } from "../catalogue/catalogue.ts";
 import { causes } from "./causes.ts";
 import { causeFrom, keepEnding, stateText } from "./change-ending.ts";
@@ -107,6 +107,23 @@ function lockedResourcesFor(plan: RemoveRunsPlan) {
       { resource: "reaction", key: `${key}.running-gag` },
     ];
   });
+}
+
+function unfinishedRepair(
+  state: ReturnType<typeof stateAddon>,
+  outcome: { readonly kind: string; readonly operationId?: string },
+  meme: RunKey,
+): string {
+  if (outcome.kind !== "unresolved-case") return "";
+  const report = state.report();
+  const entry = report.ok
+    ? report.unfinished.find((item) => item.operationId === outcome.operationId)
+    : undefined;
+  if (entry === undefined) return "";
+  const earlier = entry.commandIdentity
+    .replace("agent-content-studio.", "")
+    .replaceAll("-", " ");
+  return ` It is an earlier ${earlier} for ${meme.text}. Run that same ${earlier} command again, and when it finishes, run meme remove plan ${meme.text} for a fresh yes. When it cannot finish, this meme cannot be removed yet.`;
 }
 
 function removedView(report: RemoveReport) {
@@ -256,9 +273,10 @@ export function memeRemove(
       );
       if (outcome.kind !== "ran") {
         const refused = coordinationCause(outcome);
+        const repair = unfinishedRepair(state, outcome, plan.meme);
         return refuse(
           refused.causeCode,
-          `Nothing was removed for ${plan.target.text}. ${refused.message}`,
+          `Nothing was removed for ${plan.target.text}. ${refused.message}${repair}`,
         );
       }
       const { proof } = outcome;

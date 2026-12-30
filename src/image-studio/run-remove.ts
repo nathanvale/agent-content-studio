@@ -4,7 +4,7 @@ import type { RunKey } from "../artifact/rules.ts";
 import type { ImageRemoveAnswer } from "../shared/ports.ts";
 import { codeOf, removePlainPath } from "../shared/remove-path.ts";
 import type { PathRemoveAnswer } from "../shared/remove-path.ts";
-import { checkRunFolder } from "./run-folder.ts";
+import { checkRunFolder, readRunBytes } from "./run-folder.ts";
 import {
   commandLockPath,
   drawRunEntryName,
@@ -60,7 +60,31 @@ function clearPointerFiles(
     if (!removed.ok) return removed;
     changed = changed || removed.changed;
   }
+  for (const name of readdirSync(picturesFolder)) {
+    const isPartial = pointers.some((entry) =>
+      name.startsWith(`.${entry.name}.tmp-`),
+    );
+    if (!isPartial) continue;
+    if (!pointerNamesRun(picturesFolder, name, run)) continue;
+    const removed = removePlainPath(join(picturesFolder, name));
+    if (!removed.ok) return removed;
+    changed = changed || removed.changed;
+  }
   return { ok: true, changed };
+}
+
+const pointerByteLimit = 1024 * 1024;
+
+function pointerNamesRun(
+  picturesFolder: string,
+  name: string,
+  run: RunKey,
+): boolean {
+  const read = readRunBytes(picturesFolder, name, pointerByteLimit);
+  return (
+    read.kind === "read" &&
+    Buffer.from(read.bytes).includes(JSON.stringify(run.text))
+  );
 }
 
 function isDrawing(picturesFolder: string, run: RunKey): boolean {
