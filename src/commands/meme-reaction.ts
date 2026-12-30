@@ -9,6 +9,7 @@ import type { commonCauses } from "agent-cli-kernel";
 import type { stateAddon } from "agent-cli-kernel/addons/state";
 import type { ArtifactKey } from "../artifact/rules.ts";
 import type { Catalogue } from "../catalogue/catalogue.ts";
+import { reactionFolderBlock } from "../reaction/folder-check.ts";
 import { readReactionSlot, writeReaction } from "../reaction/folder.ts";
 import { reactionPlanSha256Of, reactionValueOf } from "../reaction/rules.ts";
 import type { Reaction, ReactionValue } from "../reaction/rules.ts";
@@ -32,7 +33,10 @@ import {
   runUnknownStation,
 } from "./meme-stations.ts";
 import { coordinationCause } from "./preflight.ts";
-import { privateFolderSettingRefusal } from "./private-folder-settings.ts";
+import {
+  folderBlockRefusal,
+  privateFolderSettingRefusal,
+} from "./private-folder-settings.ts";
 import {
   coordinationStations,
   repairAction,
@@ -70,7 +74,7 @@ function reactionYesStation<const I extends string>(identity: I) {
     ...words(
       identity,
       "DOMAIN_YES_MISMATCH",
-      "The yes does not match the current Reaction and planned change, so nothing was written.",
+      "The yes does not match the current Reaction, planned change and private folder, so nothing was written.",
       repair,
     ),
     commandIdentity: identity,
@@ -167,7 +171,7 @@ export function memeReaction(
       if (input["--yes"] !== prepared.fingerprint)
         return refuse(
           "DOMAIN_YES_MISMATCH",
-          `Nothing was recorded for ${prepared.run.text}: --yes does not match the current Reaction or planned change. Run meme reaction plan ${prepared.run.text} for a fresh yes.`,
+          `Nothing was recorded for ${prepared.run.text}: --yes does not match the current Reaction, planned change or private folder. Run meme reaction plan ${prepared.run.text} for a fresh yes.`,
         );
       const { run, artifact, slot, next } = prepared;
       const key = artifact.key;
@@ -200,6 +204,16 @@ export function memeReaction(
                 message: problem.message,
               };
             }
+            const where = join(wiring.stateRoot, "settings.json");
+            const block = reactionFolderBlock(freshSetting.path);
+            if (block !== null) {
+              const problem = folderBlockRefusal(block, where);
+              return {
+                kind: "refused",
+                causeCode: problem.causeCode,
+                message: problem.message,
+              };
+            }
             const freshRead = readReactionSlot({
               privateFolder: freshSetting.path,
               artifact: freshArtifact.artifact.key,
@@ -211,10 +225,7 @@ export function memeReaction(
               freshRead.status === "folder-missing" ||
               freshRead.status === "not-readable"
             ) {
-              const problem = reactionFolderRefusal(
-                freshRead,
-                join(wiring.stateRoot, "settings.json"),
-              );
+              const problem = reactionFolderRefusal(freshRead, where);
               return {
                 kind: "refused",
                 causeCode: problem.causeCode,

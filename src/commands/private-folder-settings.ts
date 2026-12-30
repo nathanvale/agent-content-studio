@@ -1,5 +1,7 @@
 import { realpathSync } from "node:fs";
 import { dirname, join } from "node:path";
+import { codeOf } from "../reaction/folder-check.ts";
+import type { ReactionFolderBlock } from "../reaction/folder-check.ts";
 import {
   isPathInFolder,
   privateFolderExample,
@@ -14,11 +16,6 @@ const privateFolderWords = {
   example: privateFolderExample,
   rerun: "this command again",
 } as const;
-
-function codeOf(error: unknown): string | undefined {
-  const code: unknown = Reflect.get(Object(error), "code");
-  return typeof code === "string" ? code : undefined;
-}
 
 function realPathOrAncestor(
   target: string,
@@ -83,5 +80,61 @@ export function privateFolderSettingRefusal(
     ok: false,
     causeCode: "DOMAIN_REACTION_FOLDER",
     message: `${setting.cause}, so nothing was recorded. ${setting.repair}`,
+  };
+}
+
+function blockWords(
+  block: ReactionFolderBlock,
+  where: string,
+): { readonly cause: string; readonly repair: string } {
+  const { path } = block;
+  const choose = `point private-folder in ${where} at an existing folder outside this repository`;
+  switch (block.kind) {
+    case "missing":
+      return {
+        cause: `The private folder ${path} is missing`,
+        repair: `Create that folder, or ${choose}`,
+      };
+    case "dead-link":
+      return {
+        cause: `${path} is a link to something that does not exist`,
+        repair: `Remove or correct that link, or ${choose}`,
+      };
+    case "not-folder":
+      return {
+        cause: `${path} is not a folder`,
+        repair: `Move that file away, or ${choose}`,
+      };
+    case "no-permission":
+      return block.needs === "all"
+        ? {
+            cause: `Your user may not read, write and open the folder ${path} (EACCES)`,
+            repair: `Give your user all three on that folder (mode 0700 does), or ${choose}`,
+          }
+        : {
+            cause: `Your user may not open the folder ${path}, which leads to the private folder (EACCES)`,
+            repair: `Give your user the right to open that folder (chmod u+x does), or ${choose}`,
+          };
+    case "refused":
+      return {
+        cause: `The folder ${path} cannot be used (${block.code})`,
+        repair: `Check that folder and its disk, or ${choose}`,
+      };
+    default: {
+      const unhandled: never = block;
+      return unhandled;
+    }
+  }
+}
+
+export function folderBlockRefusal(
+  block: ReactionFolderBlock,
+  where: string,
+): CauseRefused<"DOMAIN_REACTION_FOLDER"> {
+  const { cause, repair } = blockWords(block, where);
+  return {
+    ok: false,
+    causeCode: "DOMAIN_REACTION_FOLDER",
+    message: `${cause}, so nothing was recorded. ${repair}, then run this command again.`,
   };
 }

@@ -123,7 +123,7 @@ describe("meme reaction private folder safety", () => {
         "loved",
       ]);
       expect(lockedPlan.causeCode).toBe("DOMAIN_REACTION_FOLDER");
-      expect(lockedPlan.message).toContain("not readable");
+      expect(lockedPlan.message).toContain("may not read, write and open");
       expect(lockedPlan.message).not.toBe(missingPlan.message);
       expect(lockedPlan.message).not.toBe(nullPlan.message);
       const lockedWrite = await lockedStudio.run([
@@ -138,7 +138,7 @@ describe("meme reaction private folder safety", () => {
         "0".repeat(64),
       ]);
       expect(lockedWrite.causeCode).toBe("DOMAIN_REACTION_FOLDER");
-      expect(lockedWrite.message).toContain("not readable");
+      expect(lockedWrite.message).toContain("may not read, write and open");
       const lockedBrief = await lockedStudio.run([
         "meme",
         "brief",

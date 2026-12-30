@@ -216,6 +216,39 @@ describe("private-folder real CLI end-to-end and isolation", () => {
     }
   });
 
+  test("Promise 4: the released command refuses a private folder inside its own checkout", () => {
+    const base = testFolder("acs-private-p4-cli-");
+    try {
+      const stateHome = join(base, "xdg-state");
+      const stateRoot = join(stateHome, "agent-content-studio");
+      mkdirSync(stateRoot, { recursive: true });
+      writeFileSync(
+        join(stateRoot, "settings.json"),
+        JSON.stringify({ "private-folder": join(import.meta.dir, "../docs") }),
+      );
+      const refused = runRealCli(
+        [
+          "meme",
+          "reaction",
+          "plan",
+          "run-made-up",
+          "--from",
+          "recipient",
+          "--as",
+          "loved",
+          "--json",
+        ],
+        { HOME: base, XDG_STATE_HOME: stateHome },
+        base,
+      );
+      const { message, result } = envelopeFrom(refused.stdout);
+      expect(result.causeCode).toBe("DOMAIN_REACTION_FOLDER");
+      expect(message).toContain("outside this tool's repository checkout");
+    } finally {
+      rmSync(base, { recursive: true, force: true });
+    }
+  });
+
   test("Promise 5: a broken private-folder Setting does not stop keep check, artifact make, state report, meme make, or --help", async () => {
     const studio = skeleton();
     mkdirSync(studio.stateRoot, { recursive: true });
