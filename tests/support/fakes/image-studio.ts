@@ -42,6 +42,7 @@ export const noClearAnswer = {
 type Storage = {
   readonly runs: Map<string, Held>;
   readonly sent: ImageRequest[];
+  readonly lostRuns: Set<string>;
   drawingRun: string | null;
 };
 
@@ -62,7 +63,6 @@ export class FakeImageStudio implements ImageStudioPort {
   onReady: (() => void) | undefined;
   onRemove: ((run: RunKey) => void) | undefined;
   removeAnswer: ImageRemoveAnswer | undefined;
-  readonly lostRuns = new Set<string>();
   private readonly storage: Storage;
   private readonly runs: Map<string, Held>;
   private gate:
@@ -71,7 +71,12 @@ export class FakeImageStudio implements ImageStudioPort {
 
   constructor(
     answer?: Script,
-    storage: Storage = { runs: new Map(), sent: [], drawingRun: null },
+    storage: Storage = {
+      runs: new Map(),
+      sent: [],
+      lostRuns: new Set(),
+      drawingRun: null,
+    },
   ) {
     this.answer = answer;
     this.storage = storage;
@@ -81,7 +86,7 @@ export class FakeImageStudio implements ImageStudioPort {
 
   loseRun(run: string): void {
     this.runs.delete(run);
-    this.lostRuns.add(run);
+    this.storage.lostRuns.add(run);
   }
 
   reopen(): FakeImageStudio {
@@ -106,7 +111,7 @@ export class FakeImageStudio implements ImageStudioPort {
   }
 
   hasRunFolder(run: RunKey): Promise<boolean> {
-    return Promise.resolve(!this.lostRuns.has(run.text));
+    return Promise.resolve(!this.storage.lostRuns.has(run.text));
   }
 
   busy(): Promise<ImageStudioHeld> {

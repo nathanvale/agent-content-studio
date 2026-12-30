@@ -22,7 +22,11 @@ import type {
 } from "../shared/ports.ts";
 import { completedFrom } from "./change-ending.ts";
 import type { EndingCause, NotRun } from "./change-ending.ts";
-import { memeRemoveRefusal, runRemoveRefusal } from "./meme-remove-text.ts";
+import {
+  leftRunText,
+  memeRemoveRefusal,
+  runRemoveRefusal,
+} from "./meme-remove-text.ts";
 import { reserveDrawSpending, settleDrawSpending } from "./meme-spending.ts";
 import type { MemeSpendingChange } from "./meme-spending.ts";
 import { findRun, listMemeRunNames, runMatchesStudio } from "./meme-state.ts";
@@ -71,8 +75,10 @@ function commandNote(studio: ImageStudioPort): string {
     : "";
 }
 
+type FoundRun = Extract<ReturnType<typeof findRun>, { readonly kind: "found" }>;
+
 function blockFoundRun(
-  found: Extract<ReturnType<typeof findRun>, { readonly kind: "found" }>,
+  found: Omit<FoundRun, "record"> & { readonly record: ActiveRunRecord },
   given: Pick<
     MemePlan,
     "studio" | "imageStudio" | "request" | "requestSha256" | "askedBy"
@@ -82,8 +88,6 @@ function blockFoundRun(
   tryAgainNote: string,
 ): RunRefused | null {
   const { run } = given.request;
-  if (found.record.kind === "left")
-    return used(`Run ${run.text} was removed and cannot be used again.`);
   if (!runMatchesStudio(found.record, given.studio))
     return used(
       found.record.imageStudio.kind === "hand-in"
@@ -199,10 +203,17 @@ export async function runBlock(
         used(message, missingTryAgainNote),
       );
     case "found": {
+      const { record } = found;
+      if (record.kind === "left") {
+        const listed = await listMemeRunNames(catalogue);
+        return listed.ok
+          ? used(leftRunText(catalogue, run, listed), "")
+          : { ...listed, kind: "refused" };
+      }
       const removal = await runRemoveRefusal(catalogue, run, `Run ${run.text}`);
       if (removal !== null) return { ...removal, kind: "refused" };
       return blockFoundRun(
-        found,
+        { ...found, record },
         given,
         (message) => used(message, foundTryAgainNote),
         note,

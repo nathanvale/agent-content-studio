@@ -132,6 +132,33 @@ export async function activeRemovePlanFor(
   return { ok: true, mark: null };
 }
 
+export function leftRunText(
+  catalogue: Catalogue,
+  run: RunKey,
+  listed: {
+    readonly runs: readonly string[];
+    readonly artifacts: readonly string[];
+  },
+): string {
+  const { meme } = parseMemeRun(run);
+  const survivor = memeRunsFromNames(meme, listed.runs, listed.artifacts).find(
+    (entry) => {
+      const loaded = catalogue.run(entry.run);
+      return (
+        loaded.kind === "found" &&
+        loaded.value.kind === "active" &&
+        loaded.value.removeMark === undefined
+      );
+    },
+  );
+  const next =
+    memeRemoveRefusal(catalogue, run, listed) ??
+    (survivor === undefined
+      ? null
+      : `Run meme make plan --try-again ${survivor.run.text} to plan a new try.`);
+  return `Run ${run.text} was removed and cannot be used again.${next === null ? "" : ` ${next}`}`;
+}
+
 type RemoveRefusal = CauseRefused<
   "DOMAIN_RUN_USED" | "DOMAIN_STATE_UNREADABLE"
 >;

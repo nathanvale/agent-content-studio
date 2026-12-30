@@ -1,8 +1,20 @@
-import type { stateAddon } from "agent-cli-kernel/addons/state";
 import type { RunKey } from "../artifact/rules.ts";
 import { loadedState } from "../shared/loaded-state.ts";
 
-type State = Pick<ReturnType<typeof stateAddon>, "report" | "history">;
+type State = {
+  report():
+    | {
+        readonly ok: true;
+        readonly unfinished: readonly {
+          readonly operationId: string;
+          readonly commandIdentity: string;
+        }[];
+      }
+    | { readonly ok: false };
+  history(
+    operationId: string,
+  ): Promise<Parameters<typeof loadedState<unknown>>[0]>;
+};
 
 function giveUpCommand(commandIdentity: string, artifact: string): string {
   switch (commandIdentity) {
@@ -36,9 +48,13 @@ export async function endChangeRepair(
     typeof artifact === "string"
       ? giveUpCommand(entry.commandIdentity, artifact)
       : "";
-  const where = typeof artifact === "string" ? artifact : target.text;
+  const where =
+    typeof artifact === "string"
+      ? ` for ${artifact}`
+      : " whose meme cannot be named";
+  const unread = history.unreadable === null ? "" : ` ${history.unreadable}`;
   const plan = `meme remove plan ${target.text}${onlyThisTry ? " --only-this-try" : ""}`;
-  const finish = ` It is an earlier ${earlier} for ${where}. To finish it, run that same ${earlier} command again.`;
+  const finish = ` It is an earlier ${earlier}${where}.${unread} To finish it, run that same ${earlier} command again.`;
   return giveUp === ""
     ? `${finish} Then run ${plan} for a fresh yes.`
     : `${finish} To give up on it, run ${giveUp}, then run ${plan}.`;

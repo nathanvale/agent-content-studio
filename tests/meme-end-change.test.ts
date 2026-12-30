@@ -31,6 +31,12 @@ import {
 } from "./support/meme.ts";
 import { makePreview, skeleton } from "./support/skeleton.ts";
 
+function runKeyOf(text: string): RunKey {
+  const run = RunKey.parse(text);
+  if (!run.ok) throw new Error(run.cause);
+  return run.value;
+}
+
 async function makeInDoubt() {
   const imageStudio = new FakeImageStudio(noClearAnswer);
   const studio = skeleton({ imageStudio });
@@ -196,6 +202,9 @@ describe("giving up when the image Studio has lost its files", () => {
     };
     await studio.run(made.yes);
     imageStudio.loseRun(made.run);
+    expect(await imageStudio.reopen().hasRunFolder(runKeyOf(made.run))).toBe(
+      false,
+    );
     const gaveUp = await studio.run([
       "meme",
       "make",

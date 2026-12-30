@@ -106,6 +106,8 @@ describe("meme remove promises 12 to 14, 16, 17", () => {
       const sentBefore = studio.fakes.imageStudio.sent.length;
       const remakeRemoved = await studio.run(p2.yes);
       expect(remakeRemoved.causeCode).toBe("DOMAIN_RUN_USED");
+      expect(remakeRemoved.message).toContain(`--try-again ${p1.run} to plan`);
+      expect(remakeRemoved.message).not.toContain(`--try-again ${p2.run}`);
       expect(studio.fakes.imageStudio.sent.length).toBe(sentBefore);
 
       const tryFromRemoved = await studio.run([
@@ -124,6 +126,12 @@ describe("meme remove promises 12 to 14, 16, 17", () => {
         p1.run,
       ]);
       expect(tryFromSurviving.run).toBe(`${p1.run}-try-3`);
+
+      const whole = await studio.run((await planRemove(studio, p1.run)).yes);
+      expect(whole.causeCode, whole.message).toBe("SUCCESS_COMPLETED");
+      const none = await studio.run(p2.yes);
+      expect(none.message).toContain("no new try can be made from it");
+      expect(none.message).not.toContain("--try-again");
     } finally {
       rmSync(studio.home, { recursive: true, force: true });
     }
