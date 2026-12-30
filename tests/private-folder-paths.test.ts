@@ -57,12 +57,14 @@ describe("a private folder never leads into the checkout", () => {
     const worktree = join(main, ".worktrees", "one");
     const clone = join(base, "clone");
     const merging = join(base, "merging");
+    const earlier = join(base, "earlier");
     const other = join(base, "other-project");
     const named = '{ "name": "agent-content-studio" }';
     for (const [folder, text] of [
       [main, named],
       [worktree, named],
       [clone, named],
+      [earlier, '{ "name": "agent-notebook" }'],
       [merging, `{\n"name": "agent-content-studio",\n<<<<<<< HEAD\n`],
       [other, '{ "name": "other", "about": "agent-content-studio" }'],
     ] as const) {
@@ -78,6 +80,7 @@ describe("a private folder never leads into the checkout", () => {
       join(main, "not-yet"),
       join(clone, "notes"),
       join(merging, "notes"),
+      join(earlier, "notes"),
       studio,
     ]) {
       const read = settingFor(base, worktree, folder);

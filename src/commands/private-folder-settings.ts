@@ -15,7 +15,7 @@ import { readBytes } from "../shared/read-bytes.ts";
 import { settingsLayerFrom } from "./keep-settings.ts";
 import type { CauseRefused } from "./preflight.ts";
 
-const repositoryName = /"name"\s*:\s*"agent-content-studio"/u;
+const repositoryName = /"name"\s*:\s*"agent-(?:content-studio|notebook)"/u;
 const packageFileLimitBytes = 1024 * 1024;
 
 const privateFolderWords = {
