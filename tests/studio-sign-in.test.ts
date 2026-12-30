@@ -148,7 +148,7 @@ describe("artifact make and promote over the notebooklm Sign-in Adapter", () => 
       repairAction:
         "Run agent-content-studio setup at this Mac's own screen, or through screen sharing, to sign in to the Studio Account again, then run this command again.",
     });
-    expect(await studio.fakes.studio.activeJobs()).toEqual([]);
+    expect(studio.fakes.studio.created).toHaveLength(0);
   });
 
   test("a missing sign-in is refused with the repair that signs in", async () => {
@@ -190,7 +190,7 @@ describe("artifact make and promote over the notebooklm Sign-in Adapter", () => 
     expect(
       await studio.run(["artifact", "promote", "art-run-test-1"]),
     ).toMatchObject({ exitCode: 3, causeCode: "DOMAIN_SIGN_IN_NEEDED" });
-    expect(await studio.fakes.studio.activeJobs()).toEqual([]);
+    expect(studio.fakes.studio.created).toHaveLength(1);
   });
 
   test("nlm is asked with its hidden browser sign-in turned off and a 10-second limit", async () => {
@@ -235,7 +235,7 @@ describe("artifact make and promote over the notebooklm Sign-in Adapter", () => 
     expect(refused).toMatchObject({ causeCode: "DOMAIN_STEP_FAILED" });
     expect(refused.message).toContain("this Mac may be offline");
     expect(refused.message).not.toContain("expired");
-    expect(await studio.fakes.studio.activeJobs()).toEqual([]);
+    expect(studio.fakes.studio.created).toHaveLength(0);
   });
 
   test("without the studio-account Setting nlm never starts, and the refusal says how to set it", async () => {
