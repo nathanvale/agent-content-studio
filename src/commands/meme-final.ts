@@ -4,7 +4,7 @@ import type { Catalogue } from "../catalogue/catalogue.ts";
 import { decodeStrict, parseStrictJson } from "../shared/strict-text.ts";
 import { parseConcept } from "../concept/rules.ts";
 import type { Concept, ReferenceRole } from "../concept/rules.ts";
-import { keepCopyFor, sha256Of } from "../keep/rules.ts";
+import { keepCopyFor, sha256Of, studioMarkOf } from "../keep/rules.ts";
 import type { KeepCopy, KeepEntry } from "../keep/rules.ts";
 import type { FinalPlan } from "./artifact-final.ts";
 import type { CauseRefused } from "./preflight.ts";
@@ -103,6 +103,9 @@ export function memeKeepPlan(
     sourceText: decoded.text,
     provenance,
     extraFiles,
+    madeBy: studioMarkOf(
+      provenance.kind === "drawn" ? provenance.studio : null,
+    ),
   });
   return {
     ok: true,
