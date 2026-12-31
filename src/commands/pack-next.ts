@@ -15,6 +15,7 @@ import {
   nextVersionsView,
   nextVersionsText,
   lookFirstText,
+  nextChangeText,
   packArgument,
   resolveNextPlan,
 } from "./pack-next-plan.ts";
@@ -184,7 +185,7 @@ export function packNext(state: ReturnType<typeof stateAddon>, wiring: Wiring) {
             causeCode: "SUCCESS_UNCHANGED" satisfies keyof typeof commonCauses,
           },
           {
-            message: `Nothing was written: ${nextVersionsText(plan)}.${editedText(edited, plan.to)}${lookFirstText(plan)} Make your next edits in ${plan.to}.`,
+            message: `Nothing was written: ${nextVersionsText(plan)}.${editedText(edited, plan.to)}${lookFirstText(plan)}${nextChangeText(plan)}`,
             data: {
               pack: plan.from,
               next: plan.to,
@@ -209,7 +210,7 @@ export function packNext(state: ReturnType<typeof stateAddon>, wiring: Wiring) {
             causeCode: "SUCCESS_COMPLETED" satisfies keyof typeof commonCauses,
           },
           {
-            message: `Done: ${nextVersionsText(plan)}. This command changed none of the files you had.${editedText(edited, plan.to)}${lookFirstText(plan)} Make your next edits in ${plan.to}.`,
+            message: `Done: ${nextVersionsText(plan)}. This command changed none of the files you had.${editedText(edited, plan.to)}${lookFirstText(plan)}${nextChangeText(plan)}`,
             data: {
               pack: plan.from,
               next: plan.to,

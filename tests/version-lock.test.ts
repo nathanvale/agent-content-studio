@@ -405,6 +405,27 @@ test.each([
   },
 );
 
+test("pack next points to the version after a locked one, never to edits in it", async () => {
+  const { folder, studio } = await lockedStudio();
+  const edits = "Make your next edits in raincoat-cast@2";
+  const after = "make the version after it: pack next plan raincoat-cast@2";
+  const first = await (await planNext(folder, undefined, studio)).sayYes();
+  expect(first.message).toContain(edits);
+  const open = await planNext(folder, undefined, studio);
+  expect(open.planned.message).toContain(edits);
+  const { run, yes } = await planMeme(studio, raincoatConcept, pickRaincoat);
+  await studio.run(yes);
+  await promoteMeme(studio, `art-${run}`);
+  const { planned, sayYes } = await planNext(folder, undefined, studio);
+  rmSync(join(folder, "archetypes", "raincoat-ink@2.json"));
+  const partly = await planNext(folder, undefined, studio);
+  const answers = [planned, await partly.sayYes(), await sayYes()];
+  for (const { message } of answers) {
+    expect(message).toContain(after);
+    expect(message).not.toContain(edits);
+  }
+});
+
 test("pack next never reuses the number of a locked version whose file is gone", async () => {
   const { folder, studio } = await lockedStudio();
   await (await planNext(folder, undefined, studio)).sayYes();

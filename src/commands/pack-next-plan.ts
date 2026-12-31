@@ -118,6 +118,15 @@ export function lookFirstText(plan: NextPlan): string {
   return `${locked}${differs}${left}${notCheckedText(plan)}`;
 }
 
+export function nextChangeText(
+  { to, alreadyThere }: NextPlan,
+  otherwise = "",
+): string {
+  return alreadyThere?.locked === true
+    ? ""
+    : ` Make your next edits in ${to}${otherwise}.`;
+}
+
 export function packNextPlan(wiring: Wiring, catalogue: Catalogue) {
   return command({
     identity: planIdentity,
@@ -149,7 +158,7 @@ export function packNextPlan(wiring: Wiring, catalogue: Catalogue) {
       const unfinishedRuns = await unfinishedRunsIn(catalogue);
       const message =
         newFiles.length === 0
-          ? `${nextVersionsText(plan)}.${lookFirstText(plan)} Nothing was changed. Make your next edits in ${plan.to}, or name it to plan the version after it. Only if an earlier pack next stopped before it finished, run the yesCommand once to close it; it writes nothing.`
+          ? `${nextVersionsText(plan)}.${lookFirstText(plan)} Nothing was changed.${nextChangeText(plan, ", or name it to plan the version after it")} Only if an earlier pack next stopped before it finished, run the yesCommand once to close it; it writes nothing.`
           : `Plan: ${nextVersionsText(plan)}. Your files stay where they are, unchanged. The newest version of an Archetype is the one that is used, so the older ones are no longer in use.${lookFirstText(plan)}${unfinishedRunsText(unfinishedRuns)} Run the yesCommand to do it; nothing was changed.`;
       return context.result(
         {
