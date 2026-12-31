@@ -16,7 +16,9 @@ function privateFolderState({ folderProblem, privatePacks }: MemePacks) {
       cause: folderProblem.cause,
       repair: folderProblem.repair,
     };
-  return { status: privatePacks === null ? "not-set" : "read" } as const;
+  return privatePacks === null
+    ? { status: "not-set" as const }
+    : { status: "read" as const, notInUse: privatePacks.notInUse };
 }
 
 export function archetypeList(wiring: Wiring) {
@@ -42,7 +44,13 @@ export function archetypeList(wiring: Wiring) {
         listed.brokenPacks.length === 0
           ? ""
           : ` Private Packs that cannot be used: ${listed.brokenPacks.map(({ reference }) => reference).join(", ")}.`;
-      const notes = `${brokenNote}${packNote}${folderProblemNote(packs)}`;
+      const older =
+        packs.privatePacks === null
+          ? []
+          : Object.values(packs.privatePacks.notInUse).flat();
+      const olderNote =
+        older.length === 0 ? "" : ` Not in use: ${older.join(", ")}.`;
+      const notes = `${brokenNote}${packNote}${olderNote}${folderProblemNote(packs)}`;
       const message =
         count === 0
           ? `No Archetypes available.${notes}`
@@ -54,7 +62,10 @@ export function archetypeList(wiring: Wiring) {
         },
         {
           message,
-          data: { ...listed, privateFolder: privateFolderState(packs) },
+          data: {
+            ...listed,
+            privateFolder: privateFolderState(packs),
+          },
           effects: unchangedEffects,
         },
       );
