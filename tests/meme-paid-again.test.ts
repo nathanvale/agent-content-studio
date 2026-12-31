@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { existsSync, readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
+import { decideReserve } from "../src/spending/rules.ts";
 import { planRemove } from "./support/meme-remove.ts";
 import { planMeme, setTestSpendingCap } from "./support/meme.ts";
 import { createPictureBytes } from "./support/picture-bytes.ts";
@@ -94,3 +95,33 @@ describe("a meme is never paid for twice", () => {
     }
   });
 });
+
+test.each(["in-doubt", "done", "failed", "blocked"] as const)(
+  "a Run that ended as %s never reserves again, before or after a reset",
+  (ending) => {
+    for (const resets of [[], [{ fromOrder: 5 }]]) {
+      const decided = decideReserve({
+        cap: 100_000,
+        resets,
+        runs: [],
+        run: "run-ended",
+        existing: {
+          order: 1,
+          day: "2026-12-15",
+          month: "2026-12",
+          reserveCost: 10,
+          settleCost: 10,
+          ending,
+          causeCode: null,
+        },
+        cost: 10,
+        day: "2026-12-15",
+        month: "2026-12",
+      });
+      expect(decided.ok).toBe(false);
+      expect(decided.ok ? "" : decided.message).toContain(
+        "look at the Studio's own usage page",
+      );
+    }
+  },
+);
