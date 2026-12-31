@@ -262,7 +262,8 @@ function finalPlan(
 
 function rerunFor(preview: ArtifactRecord, yes: string | undefined): string {
   const command = `artifact promote ${preview.key.text}`;
-  return preview.kind === "meme-image" && yes !== undefined
+  return artifactKinds[preview.kind].becomesFinal === "as-it-is" &&
+    yes !== undefined
     ? `${command} --yes ${yes}`
     : command;
 }
