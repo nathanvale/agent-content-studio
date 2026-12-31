@@ -263,7 +263,13 @@ type KeepPrograms = {
 };
 
 export type Ports = {
-  readonly signIn: Adapter<SignInPort>;
+  readonly signIn:
+    | Adapter<SignInPort>
+    | {
+        readonly kind: "per-run";
+        readonly module: string;
+        make(inspect: KeepPrograms["inspect"]): SignInPort;
+      };
   readonly studio: Adapter<StudioPort>;
   readonly imageStudio: Adapter<ImageStudioPort>;
   readonly credentials: Adapter<CredentialsPort>;

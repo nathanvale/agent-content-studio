@@ -1,5 +1,6 @@
 import { station, stationDefaults } from "agent-cli-kernel";
 import type { commonCauses } from "agent-cli-kernel";
+import { setupCommand } from "../doctor/rules.ts";
 import { causes } from "./causes.ts";
 
 export const reportIdentity = "agent-content-studio.state-report";
@@ -230,8 +231,7 @@ export function keepRefusedStation<const I extends string>(identity: I) {
 }
 
 export function signInStation<const I extends string>(identity: I) {
-  const repair =
-    "Sign in to the Studio Account again, then run this command again.";
+  const repair = `Run ${setupCommand} at this Mac's own screen, or through screen sharing, to sign in to the Studio Account again, then run this command again.`;
   return station(causes, {
     ...words(
       identity,

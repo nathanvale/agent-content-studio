@@ -308,7 +308,7 @@ describe("AC-05: every refusal names its cause and repair, and no secret reaches
     const studio = skeleton({ credentials: new Map() });
     const id = await finalArtifact(studio);
     const expired = skeleton({
-      signIn: { kind: "expired", account: "made-up-account" },
+      signIn: { kind: "expired" },
     });
     const cases = [
       [

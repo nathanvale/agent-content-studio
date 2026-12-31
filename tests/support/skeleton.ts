@@ -34,6 +34,7 @@ type Options = {
   readonly imageStudio?: FakeImageStudio;
   readonly imageStudioPort?: (stateRoot: string) => ImageStudioPort;
   readonly signIn?: SignInState;
+  readonly signInAdapter?: Ports["signIn"];
   readonly packs?: readonly unknown[];
   readonly archetypes?: readonly unknown[];
   readonly packsFolder?: string;
@@ -67,7 +68,7 @@ function buildSkeletonPorts(
   },
 ): Ports {
   return {
-    signIn: { kind: "ready", port: fakes.signIn },
+    signIn: options.signInAdapter ?? { kind: "ready", port: fakes.signIn },
     studio: { kind: "ready", port: fakes.studio },
     imageStudio: {
       kind: "ready",

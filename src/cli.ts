@@ -17,7 +17,10 @@ import {
 import { readPrivateFolderSetting } from "./commands/private-folder-settings.ts";
 import { programFind } from "./commands/program-find.ts";
 import { studioCli } from "./commands/studio-cli.ts";
-import { studioSignInChecksFor } from "./commands/studio-wiring.ts";
+import {
+  studioSignInChecksFor,
+  studioSignInFor,
+} from "./commands/studio-wiring.ts";
 import { builtInArchetypes, builtInPacks } from "./commands/settings.ts";
 import { uuidFrom } from "./commands/uuid.ts";
 import { HandedInImageStudio } from "./handed-in/image-studio.ts";
@@ -39,7 +42,7 @@ const find = (tool: string) => programFind(checkout, misePath, tool);
 const missing = (module: string) => ({ kind: "missing", module }) as const;
 
 const ports = {
-  signIn: missing("notebooklm"),
+  signIn: studioSignInFor(stateRoot, find("nlm")),
   studio: missing("notebooklm"),
   imageStudio: {
     kind: "ready",
