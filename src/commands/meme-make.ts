@@ -1,3 +1,4 @@
+import type { RunKey } from "../artifact/rules.ts";
 import { changing, emptyInput, unchangedEffects } from "agent-cli-kernel";
 import type { commonCauses } from "agent-cli-kernel";
 import type { stateAddon } from "agent-cli-kernel/addons/state";
@@ -111,6 +112,11 @@ type ReadyToAsk =
       | "DOMAIN_CHANGE_HELD"
     >;
 
+function hasStarted(catalogue: Catalogue, run: RunKey): boolean {
+  const started = catalogue.run(run);
+  return started.kind === "found" && started.value.kind === "active";
+}
+
 async function readyToAsk(
   wiring: Wiring,
   catalogue: Catalogue,
@@ -149,7 +155,7 @@ async function readyToAsk(
   });
   if (!resolved.ok) return resolved;
   const planned = resolveMemePlan(
-    memePacksOf(wiring),
+    memePacksOf(wiring, hasStarted(catalogue, found.run) ? "allow" : "refuse"),
     found.run,
     found.concept,
     given.archetype,

@@ -36,7 +36,7 @@ function sha256At(folder: string, path: string): string | null {
 
 export function allNamesIn(
   folder: string,
-  part: FolderPart,
+  part: string,
 ): Parsed<readonly string[]> {
   try {
     return { ok: true, value: readdirSync(join(folder, part)) };
@@ -51,31 +51,38 @@ export function allNamesIn(
   }
 }
 
-export function isPartialWrite(
+export function partialWriteOf(
   folder: string,
-  part: FolderPart,
+  part: string,
   name: string,
   fileNames: readonly string[],
-): boolean {
+): string | undefined {
   try {
     const saved = lstatSync(join(folder, part, name));
-    return (
-      saved.isFile() &&
-      saved.nlink === 2 &&
-      fileNames
-        .filter((other) => other.startsWith(`.${name}.tmp-`))
-        .some((other) => {
-          const found = lstatSync(join(folder, part, other));
-          return found.dev === saved.dev && found.ino === saved.ino;
-        })
-    );
+    return saved.isFile() && saved.nlink === 2
+      ? fileNames
+          .filter((other) => other.startsWith(`.${name}.tmp-`))
+          .find((other) => {
+            const found = lstatSync(join(folder, part, other));
+            return found.dev === saved.dev && found.ino === saved.ino;
+          })
+      : undefined;
   } catch (error) {
     if (codeOf(error) === undefined) throw error;
-    return false;
+    return undefined;
   }
 }
 
-function whyNotWritten(
+export function isPartialWrite(
+  folder: string,
+  part: string,
+  name: string,
+  fileNames: readonly string[],
+): boolean {
+  return partialWriteOf(folder, part, name, fileNames) !== undefined;
+}
+
+export function whyNotWritten(
   written: Exclude<RootedWriteResult, { readonly kind: "written" }>,
 ): string {
   switch (written.kind) {

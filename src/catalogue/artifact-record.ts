@@ -1,3 +1,4 @@
+import { parseArchetypeRecord, parsePackRecord } from "./version-record.ts";
 import {
   ArtifactKey,
   JobKey,
@@ -22,17 +23,10 @@ import type {
   ResolvedStyle,
   StoredReference,
 } from "../concept/rules.ts";
-import {
-  fieldOf,
-  parsePackReference,
-  sha256TextOf,
-  unknownFieldOf,
-} from "../pack/rules.ts";
+import { fieldOf, parsePackReference, unknownFieldOf } from "../pack/rules.ts";
 import { layerNameOf, settingNameOf } from "../settings/rules.ts";
 import type {
-  ArchetypeRecord,
   KindSettings,
-  PackRecord,
   ResolvedSetting,
   ResolvedSettings,
 } from "../settings/rules.ts";
@@ -117,38 +111,8 @@ function parseSetting(
   return { name, value, layer, from };
 }
 
-const archetypeStampFields = ["name", "version"];
-const packStampFields = ["reference", "sha256"];
 const newSettingsFields = ["archetypes", "packs", "profile", "values"];
 const oldSettingsFields = ["archetype", "packReferences", "profile", "values"];
-
-function parseArchetypeStamp(raw: unknown): ArchetypeRecord | undefined {
-  const name = textOf(raw, "name");
-  const version = fieldOf(raw, "version");
-  if (
-    !name ||
-    (version !== null &&
-      (typeof version !== "number" ||
-        !Number.isSafeInteger(version) ||
-        version < 1)) ||
-    unknownFieldOf(raw, archetypeStampFields) !== undefined
-  )
-    return undefined;
-  return { name, version };
-}
-
-function parsePackStamp(raw: unknown): PackRecord | undefined {
-  const reference = parsePackReference(fieldOf(raw, "reference"));
-  const rawSha256 = fieldOf(raw, "sha256");
-  const sha256 = rawSha256 === null ? null : sha256TextOf(rawSha256);
-  if (
-    reference === undefined ||
-    sha256 === undefined ||
-    unknownFieldOf(raw, packStampFields) !== undefined
-  )
-    return undefined;
-  return { reference, sha256 };
-}
 
 function parseNewSettings(
   raw: unknown,
@@ -164,8 +128,8 @@ function parseNewSettings(
     (strictFields && unknownFieldOf(raw, newSettingsFields) !== undefined)
   )
     return undefined;
-  const archetypes = rawArchetypes.map(parseArchetypeStamp);
-  const packs = rawPacks.map(parsePackStamp);
+  const archetypes = rawArchetypes.map(parseArchetypeRecord);
+  const packs = rawPacks.map(parsePackRecord);
   if (archetypes.includes(undefined) || packs.includes(undefined))
     return undefined;
   const [firstArchetype, ...restArchetypes] = archetypes.filter(

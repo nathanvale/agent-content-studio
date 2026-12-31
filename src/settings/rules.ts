@@ -37,9 +37,11 @@ export type Pack = {
 export type ArchetypeRecord = {
   readonly name: string;
   readonly version: number | null;
+  readonly privateSha256?: string;
 };
 
 export type PackRecord = {
+  readonly private?: true;
   readonly reference: PackReference;
   readonly sha256: string | null;
 };

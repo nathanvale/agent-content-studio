@@ -2,6 +2,7 @@ import { command, emptyInput, unchangedEffects } from "agent-cli-kernel";
 import type { commonCauses } from "agent-cli-kernel";
 import { artifactKinds, requestKeyFor } from "../artifact/rules.ts";
 import { draftProfile } from "../settings/rules.ts";
+import type { MemeImageRecord } from "../catalogue/artifact-record.ts";
 import type { Catalogue } from "../catalogue/catalogue.ts";
 import { memeKeepPlan } from "./meme-final.ts";
 import { artifactRemoveRefusal } from "./meme-remove-text.ts";
@@ -19,6 +20,7 @@ import {
   stateUnreadableStation,
 } from "./stations.ts";
 import { planRecordedJob } from "./studio-job.ts";
+import { lockNotes, lockViews, promoteLocksFor } from "./promote-locks.ts";
 import type { Wiring } from "./wiring.ts";
 
 const makeIdentity = "agent-content-studio.artifact-make-plan";
@@ -120,6 +122,23 @@ function notRecordedNote(settings: {
     : "";
 }
 
+async function pictureReady(
+  wiring: Wiring,
+  catalogue: Catalogue,
+  preview: MemeImageRecord,
+) {
+  const removal = await artifactRemoveRefusal(catalogue, preview);
+  if (removal !== null) return removal;
+  const meme = memeKeepPlan(catalogue, preview);
+  if (!meme.ok) return meme;
+  const pinned = pinnedFolderFor(catalogue, meme.copy.contentHash);
+  if (!pinned.ok) return pinned;
+  const found = promoteLocksFor(wiring, preview.provenance.settings);
+  return found.ok
+    ? ({ ok: true, meme, locks: found.value.locks } as const)
+    : found;
+}
+
 export function artifactPromotePlan(wiring: Wiring, catalogue: Catalogue) {
   return command({
     identity: promoteIdentity,
@@ -150,39 +169,26 @@ export function artifactPromotePlan(wiring: Wiring, catalogue: Catalogue) {
       const { plan } = artifactKinds[preview.kind];
       const keepSettings = keepSettingsFor(wiring.ports.keep);
       if (preview.kind === "meme-image") {
-        const removal = await artifactRemoveRefusal(catalogue, preview);
-        if (removal !== null)
+        const ready = await pictureReady(wiring, catalogue, preview);
+        if (!ready.ok)
           return context.result(
-            { commandIdentity: promoteIdentity, causeCode: removal.causeCode },
-            {
-              message: removal.message,
-              data: null,
-              effects: unchangedEffects,
-            },
+            { commandIdentity: promoteIdentity, causeCode: ready.causeCode },
+            { message: ready.message, data: null, effects: unchangedEffects },
           );
-        const meme = memeKeepPlan(catalogue, preview);
-        if (!meme.ok)
-          return context.result(
-            { commandIdentity: promoteIdentity, causeCode: meme.causeCode },
-            { message: meme.message, data: null, effects: unchangedEffects },
-          );
+        const { meme, locks } = ready;
         const fingerprint = meme.copy.contentHash;
-        const pinned = pinnedFolderFor(catalogue, fingerprint);
-        if (!pinned.ok)
-          return context.result(
-            { commandIdentity: promoteIdentity, causeCode: pinned.causeCode },
-            { message: pinned.message, data: null, effects: unchangedEffects },
-          );
         const legacyNote = notRecordedNote(preview.provenance.settings);
+        const privateVersions = lockViews(locks);
         return context.result(
           {
             commandIdentity: promoteIdentity,
             causeCode: "SUCCESS_UNCHANGED" satisfies keyof typeof commonCauses,
           },
           {
-            message: `${plan.finalText(key)}${legacyNote}`,
+            message: `${plan.finalText(key)}${legacyNote}${lockNotes(locks)}`,
             data: {
               artifact: key.text,
+              ...(privateVersions.length === 0 ? {} : { privateVersions }),
               image: meme.imagePath,
               caption: meme.concept.caption,
               scene: meme.concept.scene,

@@ -11,6 +11,7 @@ import { parseMemePack } from "../pack/rules.ts";
 import type { PackReference, Parsed, Refused } from "../pack/rules.ts";
 import { allNamesIn, isPartialWrite } from "./pack-next-write.ts";
 import type { NextVersion, SourceVersion } from "./pack-next-write.ts";
+import { lockedNamesIn, damagedLock, readLock } from "./pack-locks.ts";
 import {
   archetypesPart,
   packByteLimit,
@@ -37,7 +38,11 @@ export type NextPlan = {
   readonly fingerprint: string;
 };
 
-type AlreadyThere = { readonly sha256: string; readonly differs: boolean };
+type AlreadyThere = {
+  readonly sha256: string;
+  readonly differs: boolean;
+  readonly locked: boolean;
+};
 
 type UsableFile = Extract<PrivateJson["read"], { readonly ok: true }>["value"];
 
@@ -45,6 +50,7 @@ const encoder = new TextEncoder();
 const planAgain = "then run pack next plan again.";
 
 function nextFileFor(input: {
+  readonly folder: string;
   readonly part: FolderPart;
   readonly from: PackReference;
   readonly file: UsableFile;
@@ -54,7 +60,13 @@ function nextFileFor(input: {
 }): Parsed<NextVersion> {
   const { part, from, file } = input;
   const { name } = packIdentityOf(from);
-  const to = freeReferenceFor(name, input.fileNames, input.builtIn);
+  const locked = lockedNamesIn(input.folder, part);
+  if (!locked.ok) return locked;
+  const to = freeReferenceFor(
+    name,
+    [...input.fileNames, ...locked.value],
+    input.builtIn,
+  );
   if (to === undefined)
     return refuse(
       `${from} has no next version: a file there already has the highest number`,
@@ -123,6 +135,32 @@ function sameApartFromVersion(one: UsableFile, other: UsableFile): boolean {
   return first === second;
 }
 
+function alreadyThereFor(
+  folder: string,
+  first: UsableFile,
+  newer: PackReference,
+  builtIn: ReadonlySet<PackReference>,
+): Parsed<AlreadyThere> {
+  if (builtIn.has(newer))
+    return refuse(
+      `Private Pack ${newer} has the same name and version as a built-in Pack`,
+      `Give the private Pack another name, ${planAgain}`,
+    );
+  const usable = usablePack(folder, newer);
+  if (!usable.ok) return usable;
+  const nextTarget = { part: packsPart, reference: newer } as const;
+  const lock = readLock(folder, nextTarget);
+  if (lock.kind === "damaged") return damagedLock(folder, nextTarget);
+  return {
+    ok: true,
+    value: {
+      sha256: usable.value.sha256,
+      locked: lock.kind === "locked",
+      differs: !sameApartFromVersion(first, usable.value),
+    },
+  };
+}
+
 type PackChoice = {
   readonly to: PackReference;
   readonly files: readonly NextVersion[];
@@ -186,23 +224,21 @@ function packChoice(
   const leftBehind = partial.map((each) => join(packsPart, each));
   const newer = higher.find((each) => !partial.includes(`${each}.json`));
   if (newer !== undefined) {
-    if (builtIn.has(newer))
-      return refuse(
-        `Private Pack ${newer} has the same name and version as a built-in Pack`,
-        `Give the private Pack another name, ${planAgain}`,
-      );
-    const usable = usablePack(folder, newer);
-    if (!usable.ok) return usable;
-    const alreadyThere = {
-      sha256: usable.value.sha256,
-      differs: !sameApartFromVersion(file.value, usable.value),
-    };
+    const there = alreadyThereFor(folder, file.value, newer, builtIn);
+    if (!there.ok) return there;
     return {
       ok: true,
-      value: { to: newer, files: [], source, alreadyThere, leftBehind },
+      value: {
+        to: newer,
+        files: [],
+        source,
+        alreadyThere: there.value,
+        leftBehind,
+      },
     };
   }
   const next = nextFileFor({
+    folder,
     part: packsPart,
     from,
     file: file.value,
@@ -272,6 +308,7 @@ function archetypeChoice(
     const renamed = renamedCopyProblem(archetypesPart, reference, jsonNames);
     if (renamed !== null) return renamed;
     const next = nextFileFor({
+      folder,
       part: archetypesPart,
       from: reference,
       file: read.value,

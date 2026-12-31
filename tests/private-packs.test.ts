@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
-import { join } from "node:path";
+import { join, relative } from "node:path";
 import { sha256Of } from "../src/keep/rules.ts";
 import {
   collectAllFiles,
@@ -8,6 +8,7 @@ import {
   listIn,
   madeUpConcept,
   planMeme,
+  planPromoteMeme,
   promoteMeme,
   setTestSpendingCap,
 } from "./support/meme.ts";
@@ -157,21 +158,39 @@ describe("a broken private folder leaves other work alone", () => {
     }
   });
 
-  test("planning, making and promoting never change the private folder", async () => {
+  test("planning and making leave the private folder as it was, and approving adds exactly the two lock records, once", async () => {
     const privateFolder = privateFolderWith();
     const contents = () =>
-      collectAllFiles(privateFolder)
-        .toSorted()
-        .map((path) => [path, sha256Of(readFileSync(path))]);
+      Object.fromEntries(
+        collectAllFiles(privateFolder).map((path) => [
+          relative(privateFolder, path),
+          sha256Of(readFileSync(path)),
+        ]),
+      );
     const before = contents();
     const studio = skeleton({ privateFolder });
     await setTestSpendingCap(studio.stateRoot);
     const { run, yes } = await planMeme(studio, raincoatConcept, pickRaincoat);
+    expect(contents()).toEqual(before);
     const made = await studio.run(yes);
     expect(made.causeCode, made.message).toBe("SUCCESS_COMPLETED");
-    const promoted = await promoteMeme(studio, `art-${run}`);
-    expect(promoted.causeCode, promoted.message).toBe("SUCCESS_COMPLETED");
+    const promote = await planPromoteMeme(studio, `art-${run}`);
     expect(contents()).toEqual(before);
+    const promoted = await studio.run(promote.yes);
+    expect(promoted.causeCode, promoted.message).toBe("SUCCESS_COMPLETED");
+    const approved = contents();
+    expect(approved).toMatchObject(before);
+    expect(Object.keys(approved).toSorted()).toEqual(
+      [
+        ...Object.keys(before),
+        "locked/archetypes.raincoat-ink@1.json",
+        "locked/packs.raincoat-cast@1.json",
+      ].toSorted(),
+    );
+    expect((await studio.run(promote.yes)).causeCode).toBe(
+      "DOMAIN_IMAGE_FINAL",
+    );
+    expect(contents()).toEqual(approved);
   });
 
   test("a private style picture is recorded by the fingerprint of what was sent", async () => {

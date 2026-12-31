@@ -34,6 +34,7 @@ import { readBytes } from "../shared/read-bytes.ts";
 import type { CauseRefused } from "./preflight.ts";
 import { packsPart } from "./private-parts.ts";
 import type { MemePacks } from "./private-packs.ts";
+import type { ArchetypeRecord, ResolvedSettings } from "../settings/rules.ts";
 
 type PlannedReferenceView = {
   readonly role: ReferenceRole;
@@ -41,9 +42,13 @@ type PlannedReferenceView = {
   readonly path: string;
 };
 
+export type PlannedMeme = ResolvedMeme & {
+  readonly savedSettings?: ResolvedSettings;
+};
+
 type ResolvedMemePlan = {
   readonly ok: true;
-  readonly composed: ResolvedMeme;
+  readonly composed: PlannedMeme;
   readonly request: ImageRequest;
   readonly referenceViews: readonly PlannedReferenceView[];
 };
@@ -236,6 +241,30 @@ function sentStyle(
     : { ...style, imageSha256: sent.sha256 };
 }
 
+function savedSettingsFor(
+  settings: ResolvedSettings,
+  { privatePacks }: MemePacks,
+): ResolvedSettings {
+  if (privatePacks === null) return settings;
+  const { references, archetypeSha256s } = privatePacks;
+  const marked = (archetype: ArchetypeRecord): ArchetypeRecord => {
+    const privateSha256 = archetypeSha256s.get(
+      `${archetype.name}@${String(archetype.version)}`,
+    );
+    return privateSha256 === undefined
+      ? archetype
+      : { ...archetype, privateSha256 };
+  };
+  const [first, ...rest] = settings.archetypes;
+  return {
+    ...settings,
+    archetypes: [marked(first), ...rest.map(marked)],
+    packs: settings.packs.map((pack) =>
+      references.has(pack.reference) ? { ...pack, private: true } : pack,
+    ),
+  };
+}
+
 export function resolveMemePlan(
   given: MemePacks,
   run: RunKey,
@@ -274,6 +303,7 @@ export function resolveMemePlan(
     composed: {
       ...composed.value,
       style: sentStyle(composed.value.style, referenceViews),
+      savedSettings: savedSettingsFor(composed.value.settings, given),
     },
     request: requestFor(
       run,

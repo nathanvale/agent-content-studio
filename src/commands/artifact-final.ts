@@ -8,9 +8,10 @@ import type { KeepPort } from "../shared/ports.ts";
 import { completedFrom } from "./change-ending.ts";
 import type { ChangeEnding } from "./change-ending.ts";
 import { keepReadyRefusal } from "./preflight.ts";
+import type { PromoteLocks } from "./promote-locks.ts";
 import type { CauseRefused, startStudio } from "./preflight.ts";
 
-type PromoteEffect = "job.start" | "keep.copy" | "record.final";
+type PromoteEffect = "job.start" | "keep.copy" | "pack.lock" | "record.final";
 
 export type FinalChange = {
   record<T>(
@@ -19,7 +20,7 @@ export type FinalChange = {
     readBack: (result: T) => Promise<boolean>,
   ): Promise<T>;
   notNeeded(input: {
-    readonly effect: "job.start";
+    readonly effect: "job.start" | "pack.lock";
     readonly reason: string;
   }): Promise<void>;
 };
@@ -70,6 +71,7 @@ export type KeepPlan = {
   };
   readonly catalogue: Catalogue;
   readonly preview: ArtifactRecord;
+  readonly locks: PromoteLocks;
 };
 
 async function targetKeepFolder(
@@ -117,6 +119,26 @@ async function targetKeepFolder(
   return recorded.value.folder;
 }
 
+async function lockUsedVersions(
+  transaction: FinalChange,
+  { change }: PromoteLocks,
+): Promise<{ readonly kind: "confirmed" | "unconfirmed" }> {
+  return change === null
+    ? { kind: "confirmed" }
+    : await completedFrom(
+        (readBack) =>
+          transaction.record(
+            "pack.lock",
+            () => {
+              change.save();
+              return Promise.resolve(true);
+            },
+            readBack,
+          ),
+        () => Promise.resolve(change.isSaved()),
+      );
+}
+
 export async function keepAndRecord(
   transaction: FinalChange,
   plan: KeepPlan,
@@ -124,6 +146,8 @@ export async function keepAndRecord(
 ): Promise<void> {
   const { catalogue, keep } = plan;
   const { key } = plan.preview;
+  const locked = await lockUsedVersions(transaction, plan.locks);
+  if (locked.kind === "unconfirmed") return;
   const kept = await completedFrom<Awaited<ReturnType<KeepPort["put"]>>>(
     (readBack) =>
       transaction.record(
