@@ -10,6 +10,7 @@ import { storedMemeAnswerOf } from "../handed-in/answer-picture.ts";
 import { sha256Of } from "../keep/rules.ts";
 import { keepEnding, causeFrom, stateText } from "./change-ending.ts";
 import { resolveAnswerPicture, resolveMemePlan } from "./meme-archetype.ts";
+import { memePacksOf } from "./private-packs.ts";
 import { endMakeChange } from "./end-change.ts";
 import {
   conceptFrom,
@@ -147,7 +148,7 @@ async function readyToAsk(
   });
   if (!resolved.ok) return resolved;
   const planned = resolveMemePlan(
-    wiring,
+    memePacksOf(wiring),
     found.run,
     found.concept,
     given.archetype,

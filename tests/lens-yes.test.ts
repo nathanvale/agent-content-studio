@@ -88,6 +88,8 @@ describe("Yes fingerprints, mutation refusals, explanation-last order, and legac
         archetypes: builtInArchetypes,
         packs: builtInPacks,
         packsFolder: resolve(import.meta.dir, "../packs"),
+        privatePacks: null,
+        folderProblem: null,
       },
       run2.value,
       beachConcept,

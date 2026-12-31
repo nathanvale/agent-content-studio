@@ -72,7 +72,17 @@ export function plainArchetypeOf(name: string): boolean {
   return plainArchetypes.some((plain) => plain === name);
 }
 
+export class RefusedArchetype {
+  readonly name: string;
+  readonly refused: Refused;
+  constructor(name: string, refused: Refused) {
+    this.name = name;
+    this.refused = refused;
+  }
+}
+
 export function parseArchetype(raw: unknown): Parsed<Archetype> {
+  if (raw instanceof RefusedArchetype) return raw.refused;
   if (typeof raw !== "object" || raw === null || Array.isArray(raw))
     return refuse(
       "The Archetype is not one JSON object",
@@ -194,8 +204,8 @@ function composeItemList(
       } else if (!sameItem(existing.item, item)) {
         return refuseAs(
           "pack",
-          `Packs ${existing.pack} and ${pack.reference} disagree on ${list} item ${key}`,
-          `Give the items different Merge keys, or make both Packs agree on ${key}.`,
+          `Packs ${existing.pack} and ${pack.reference} give one Merge key in ${list} two different items`,
+          "Give the items different Merge keys, or make both Packs give the same item.",
         );
       }
     }
