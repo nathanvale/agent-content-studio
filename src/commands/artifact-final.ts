@@ -8,6 +8,7 @@ import type { KeepPort } from "../shared/ports.ts";
 import { completedFrom } from "./change-ending.ts";
 import type { ChangeEnding } from "./change-ending.ts";
 import { keepReadyRefusal } from "./preflight.ts";
+import type { PromoteLocks } from "./promote-locks.ts";
 import type { CauseRefused, startStudio } from "./preflight.ts";
 
 type PromoteEffect = "job.start" | "keep.copy" | "record.final";
@@ -70,6 +71,7 @@ export type KeepPlan = {
   };
   readonly catalogue: Catalogue;
   readonly preview: ArtifactRecord;
+  readonly locks: PromoteLocks;
 };
 
 async function targetKeepFolder(
@@ -131,6 +133,7 @@ export async function keepAndRecord(
         async (recorded) => {
           plan.keepEffect.current = recorded;
           try {
+            plan.locks.save();
             const existing = await keep.find(copy);
             if (existing !== undefined) return existing;
             const folder = await targetKeepFolder(

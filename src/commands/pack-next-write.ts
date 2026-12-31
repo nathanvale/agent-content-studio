@@ -36,7 +36,7 @@ function sha256At(folder: string, path: string): string | null {
 
 export function allNamesIn(
   folder: string,
-  part: FolderPart,
+  part: string,
 ): Parsed<readonly string[]> {
   try {
     return { ok: true, value: readdirSync(join(folder, part)) };
@@ -53,7 +53,7 @@ export function allNamesIn(
 
 export function isPartialWrite(
   folder: string,
-  part: FolderPart,
+  part: string,
   name: string,
   fileNames: readonly string[],
 ): boolean {

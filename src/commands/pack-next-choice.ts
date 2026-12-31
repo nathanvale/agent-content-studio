@@ -11,6 +11,7 @@ import { parseMemePack } from "../pack/rules.ts";
 import type { PackReference, Parsed, Refused } from "../pack/rules.ts";
 import { allNamesIn, isPartialWrite } from "./pack-next-write.ts";
 import type { NextVersion, SourceVersion } from "./pack-next-write.ts";
+import { lockedNamesIn, readLock } from "./pack-locks.ts";
 import { privatePacksIn } from "./private-packs.ts";
 import {
   archetypesPart,
@@ -37,7 +38,11 @@ export type NextPlan = {
   readonly fingerprint: string;
 };
 
-type AlreadyThere = { readonly sha256: string; readonly differs: boolean };
+type AlreadyThere = {
+  readonly sha256: string;
+  readonly differs: boolean;
+  readonly locked: boolean;
+};
 
 type UsableFile = Extract<PrivateJson["read"], { readonly ok: true }>["value"];
 
@@ -45,6 +50,7 @@ const encoder = new TextEncoder();
 const planAgain = "then run pack next plan again.";
 
 function nextFileFor(input: {
+  readonly folder: string;
   readonly part: FolderPart;
   readonly from: PackReference;
   readonly file: UsableFile;
@@ -54,7 +60,13 @@ function nextFileFor(input: {
 }): Parsed<NextVersion> {
   const { part, from, file } = input;
   const { name } = packIdentityOf(from);
-  const to = freeReferenceFor(name, input.fileNames, input.builtIn);
+  const locked = lockedNamesIn(input.folder, part);
+  if (!locked.ok) return locked;
+  const to = freeReferenceFor(
+    name,
+    [...input.fileNames, ...locked.value],
+    input.builtIn,
+  );
   if (to === undefined)
     return refuse(
       `${from} has no next version: a file there already has the highest number`,
@@ -190,6 +202,8 @@ function packChoice(
     if (!usable.ok) return usable;
     const alreadyThere = {
       sha256: usable.value.sha256,
+      locked:
+        readLock(folder, { part: packsPart, reference: newer }).kind !== "none",
       differs: !sameApartFromVersion(file.value, usable.value),
     };
     return {
@@ -198,6 +212,7 @@ function packChoice(
     };
   }
   const next = nextFileFor({
+    folder,
     part: packsPart,
     from,
     file: file.value,
@@ -252,6 +267,7 @@ function archetypeChoice(
     const renamed = renamedCopyProblem(archetypesPart, reference, jsonNames);
     if (renamed !== null) return renamed;
     const next = nextFileFor({
+      folder,
       part: archetypesPart,
       from: reference,
       file: read.value,

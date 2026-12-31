@@ -8,6 +8,7 @@ import {
   RefusedPack,
   fieldOf,
   memeSettingsFields,
+  packSha256Of,
   packFields,
   parseMemePack,
 } from "../pack/rules.ts";
@@ -26,6 +27,7 @@ import {
   activeVersions,
 } from "./private-parts.ts";
 import type { PrivateJson, ActiveVersions } from "./private-parts.ts";
+import { lockProblemFor } from "./pack-locks.ts";
 import type { Wiring } from "./wiring.ts";
 
 export type MemePacks = {
@@ -35,6 +37,7 @@ export type MemePacks = {
   readonly privatePacks: {
     readonly folder: string;
     readonly references: ReadonlySet<string>;
+    readonly archetypeSha256s: ReadonlyMap<string, string>;
     readonly notInUse: {
       readonly archetypes: readonly PackReference[];
       readonly packs: readonly PackReference[];
@@ -76,6 +79,7 @@ function packProblemPart(raw: unknown): string {
 }
 
 function privatePack(
+  folder: string,
   { reference, read }: PrivateJson,
   builtIn: ReadonlySet<string>,
 ): unknown {
@@ -89,6 +93,15 @@ function privatePack(
         `Give the private Pack another name, ${lookAgain}.`,
       ),
     );
+  const locked =
+    reference === null
+      ? null
+      : lockProblemFor(folder, {
+          part: packsPart,
+          reference,
+          sha256: packSha256Of(read.value.raw),
+        });
+  if (locked !== null) return new RefusedPack(name, locked);
   return parseMemePack(read.value.raw).ok
     ? read.value.raw
     : new RefusedPack(
@@ -102,6 +115,7 @@ function privatePack(
 }
 
 function privateArchetype(
+  folder: string,
   { reference, read }: PrivateJson,
   builtInNames: ReadonlySet<string>,
   loadedPacks: ReadonlySet<string>,
@@ -116,6 +130,15 @@ function privateArchetype(
         `Give the private Archetype another name, ${lookAgain}.`,
       ),
     );
+  const locked =
+    reference === null
+      ? null
+      : lockProblemFor(folder, {
+          part: archetypesPart,
+          reference,
+          sha256: packSha256Of(read.value.raw),
+        });
+  if (locked !== null) return new RefusedArchetype(name, locked);
   const parsed = parseArchetype(read.value.raw);
   if (!parsed.ok)
     return new RefusedArchetype(
@@ -223,6 +246,18 @@ export function privatePacksIn(
     : packs;
 }
 
+function archetypeSha256sIn(
+  files: readonly PrivateJson[],
+): ReadonlyMap<string, string> {
+  return new Map(
+    files.flatMap(({ reference, read }) =>
+      reference === null || !read.ok
+        ? []
+        : [[reference, packSha256Of(read.value.raw)] as const],
+    ),
+  );
+}
+
 function withPrivateFiles(
   wiring: PackWiring,
   folder: string,
@@ -234,13 +269,18 @@ function withPrivateFiles(
 ): MemePacks {
   const builtIn = packReferencesIn(wiring.packs);
   const files = fileNames.map((name) => privateJson(folder, packsPart, name));
-  const packs = files.map((file) => privatePack(file, builtIn));
+  const packs = files.map((file) => privatePack(folder, file, builtIn));
   const references = new Set(all);
   const builtInNames = new Set(
     builtInArchetypesOf(wiring.archetypes).map(({ name }) => name),
   );
   const archetypes = archetypeFiles.map((file) =>
-    privateArchetype(file, builtInNames, new Set([...builtIn, ...references])),
+    privateArchetype(
+      folder,
+      file,
+      builtInNames,
+      new Set([...builtIn, ...references]),
+    ),
   );
   const refusedNames = new Set(
     archetypes.flatMap((entry) =>
@@ -259,7 +299,12 @@ function withPrivateFiles(
     ],
     packs: [...wiring.packs, ...packs],
     packsFolder: wiring.packsFolder,
-    privatePacks: { folder, references, notInUse },
+    privatePacks: {
+      folder,
+      references,
+      archetypeSha256s: archetypeSha256sIn(archetypeFiles),
+      notInUse,
+    },
     folderProblem: null,
   };
 }

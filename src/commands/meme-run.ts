@@ -2,7 +2,7 @@ import { lstatSync } from "node:fs";
 import { ArtifactKey, requestKeyFor } from "../artifact/rules.ts";
 import type { RunKey } from "../artifact/rules.ts";
 import { hasRunNumber, parseMemeRun } from "../artifact/run-numbers.ts";
-import type { ResolvedMeme } from "../archetype/compose.ts";
+import type { PlannedMeme } from "./meme-archetype.ts";
 import type { MemeImageRecord } from "../catalogue/artifact-record.ts";
 import type { ActiveRunRecord } from "../catalogue/run-record.ts";
 import type { Catalogue } from "../catalogue/catalogue.ts";
@@ -60,7 +60,7 @@ type MemePlan = {
   readonly imageStudio: ImageRunStudio;
   readonly catalogue: Catalogue;
   readonly clock: SpendingClock;
-  readonly composed: ResolvedMeme;
+  readonly composed: PlannedMeme;
   readonly request: ImageRequest;
   readonly requestSha256: string;
   readonly yes: ImageYes;
@@ -286,7 +286,8 @@ function provenanceFor(
   answer: Extract<ImageResult, { readonly kind: "done" }>,
 ): MemeImageRecord["provenance"] {
   const conceptSha256 = sha256Of(plan.conceptBytes);
-  const { settings, style, items, finishedPrompt } = plan.composed;
+  const { style, items, finishedPrompt } = plan.composed;
+  const settings = plan.composed.savedSettings ?? plan.composed.settings;
   const references = storedReferencesOf(plan.request.references);
   const answerField =
     plan.answerPicture === null

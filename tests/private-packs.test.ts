@@ -157,7 +157,7 @@ describe("a broken private folder leaves other work alone", () => {
     }
   });
 
-  test("planning, making and promoting never change the private folder", async () => {
+  test("planning, making and promoting change no file in the private folder, and approving adds only the lock records", async () => {
     const privateFolder = privateFolderWith();
     const contents = () =>
       collectAllFiles(privateFolder)
@@ -171,7 +171,14 @@ describe("a broken private folder leaves other work alone", () => {
     expect(made.causeCode, made.message).toBe("SUCCESS_COMPLETED");
     const promoted = await promoteMeme(studio, `art-${run}`);
     expect(promoted.causeCode, promoted.message).toBe("SUCCESS_COMPLETED");
-    expect(contents()).toEqual(before);
+    const lockRecords = [
+      "locked/archetypes.raincoat-ink@1.json",
+      "locked/packs.raincoat-cast@1.json",
+    ].map((name) => join(privateFolder, name));
+    expect(
+      contents().filter(([path]) => !lockRecords.includes(path ?? "")),
+    ).toEqual(before);
+    expect(contents()).toHaveLength(before.length + lockRecords.length);
   });
 
   test("a private style picture is recorded by the fingerprint of what was sent", async () => {

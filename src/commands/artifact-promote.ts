@@ -56,6 +56,7 @@ import {
   successStation,
 } from "./stations.ts";
 import { jobCoordination, recordAndWait } from "./studio-job.ts";
+import { lockedNotes, promoteLocksFor } from "./promote-locks.ts";
 import type { Wiring } from "./wiring.ts";
 import { keepEnding, causeFrom, unknownText } from "./change-ending.ts";
 import type { ChangeEnding, NotRun } from "./change-ending.ts";
@@ -387,6 +388,8 @@ export function artifactPromote(
         inspect: context.programs.inspect,
       });
       if (!inputs.ok) return refuse(inputs.causeCode, inputs.message);
+      const locks = promoteLocksFor(wiring, preview.provenance.settings);
+      if (!locks.ok) return refuse(locks.causeCode, locks.message);
       const pinned = pinnedFolderFor(catalogue, inputs.contentHash);
       if (!pinned.ok) return refuse(pinned.causeCode, pinned.message);
       const keepEffect: KeepPlan["keepEffect"] = {
@@ -420,6 +423,7 @@ export function artifactPromote(
               preview,
               step: start.step,
               rerun,
+              locks: locks.value,
             }),
           ),
       );
@@ -466,7 +470,7 @@ export function artifactPromote(
           causeCode: "SUCCESS_COMPLETED" satisfies keyof typeof commonCauses,
         },
         {
-          message: `${key.text} is final, and the Keep Port holds its copy.${saved.note}`,
+          message: `${key.text} is final, and the Keep Port holds its copy.${lockedNotes(wiring, preview.provenance.settings)}${saved.note}`,
           data: {
             artifact: key.text,
             stage: "final",

@@ -28,7 +28,7 @@ export const packArgument = {
   },
 } as const;
 
-function privateFolderFor(wiring: Wiring): Parsed<string> {
+export function privateFolderFor(wiring: Wiring): Parsed<string> {
   const setting = wiring.privateFolder();
   switch (setting.status) {
     case "set":
@@ -103,6 +103,10 @@ function notCheckedText({ notChecked, from }: NextPlan): string {
 
 export function lookFirstText(plan: NextPlan): string {
   const { from, to, alreadyThere, leftBehind } = plan;
+  const locked =
+    alreadyThere?.locked === true
+      ? ` ${to} is locked, because a final picture used it, so before you edit it make the version after it: pack next plan ${to}.`
+      : "";
   const differs =
     alreadyThere?.differs === true
       ? ` ${from} and ${to} are not the same, and this command copies nothing between them: check that ${to} has every edit you made in ${from}.`
@@ -111,7 +115,7 @@ export function lookFirstText(plan: NextPlan): string {
     leftBehind.length === 0
       ? ""
       : ` An earlier run stopped while it wrote these, so they are skipped and stay as they are: ${leftBehind.join(", ")}. If you edited one, copy your edits into the version made here.`;
-  return `${differs}${left}${notCheckedText(plan)}`;
+  return `${locked}${differs}${left}${notCheckedText(plan)}`;
 }
 
 export function packNextPlan(wiring: Wiring, catalogue: Catalogue) {
