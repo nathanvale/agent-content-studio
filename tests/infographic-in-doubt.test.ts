@@ -87,6 +87,17 @@ describe("a Studio that lists a paid picture late", () => {
     studio.killedAt("after");
     for (let look = 0; look < 5; look += 1) await expectStillOpen(studio);
   });
+
+  test("the next paid picture first settles the cost of one that is listed since", async () => {
+    const studio = await paidStudio();
+    studio.killedAt("after");
+    expect(await studio.total()).toBe("7");
+    studio.drawing.finish("run-test-1");
+    const next = await studio.run(await studio.yes());
+    expect(next.causeCode).toBe("SUCCESS_COMPLETED");
+    expect(await studio.total()).toBe("13");
+    expect(studio.drawing.sent).toHaveLength(1);
+  });
 });
 
 describe("a picture that arrived before the command was killed", () => {
