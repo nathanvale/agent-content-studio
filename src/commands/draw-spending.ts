@@ -252,12 +252,12 @@ function capNoticeSentence(
 export async function spendingMessageAfterMake(input: {
   readonly wiring: Wiring;
   readonly catalogue: Catalogue;
-  readonly isPaid: boolean;
-  readonly run: RunKey;
+  readonly draw: SpendingDraw;
   readonly pictureSaved: boolean;
 }): Promise<string> {
-  const { wiring, catalogue, run, pictureSaved } = input;
-  if (!input.isPaid) return "";
+  const { wiring, catalogue, pictureSaved } = input;
+  const { run, cost } = input.draw;
+  if (cost === null) return "";
   const summary = await readSpendingMonth({
     catalogue,
     clock: wiring.clock,

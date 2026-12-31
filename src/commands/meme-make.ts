@@ -374,8 +374,7 @@ export function memeMake(
       const spendingNotice = await spendingMessageAfterMake({
         wiring,
         catalogue,
-        isPaid: studio.capabilities.kind === "draw",
-        run,
+        draw: memeDraw(studio, request),
         pictureSaved: ending.kind === "saved",
       });
       if (proof.transactionState === "unknown") {
