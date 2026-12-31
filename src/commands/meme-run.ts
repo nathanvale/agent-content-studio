@@ -27,8 +27,9 @@ import {
   memeRemoveRefusal,
   runRemoveRefusal,
 } from "./meme-remove-text.ts";
-import { reserveDrawSpending, settleDrawSpending } from "./meme-spending.ts";
-import type { MemeSpendingChange } from "./meme-spending.ts";
+import { reserveDrawSpending, settleDrawSpending } from "./draw-spending.ts";
+import { memeDraw } from "./meme-draw.ts";
+import type { MemeChange } from "./meme-draw.ts";
 import { findRun, listMemeRunNames, runMatchesStudio } from "./meme-state.ts";
 import type { SpendingClock } from "../spending/rules.ts";
 import type { SpendingErrorCode } from "../spending/store.ts";
@@ -228,7 +229,7 @@ export async function runBlock(
 }
 
 async function recordRun(
-  transaction: MemeSpendingChange,
+  transaction: MemeChange,
   plan: MemePlan,
 ): Promise<ActiveRunRecord | null> {
   const { catalogue, request, requestSha256, imageStudio } = plan;
@@ -338,7 +339,7 @@ function provenanceFor(
 }
 
 async function savePreview(
-  transaction: MemeSpendingChange,
+  transaction: MemeChange,
   plan: MemePlan,
   askedBy: string,
   answer: Extract<ImageResult, { readonly kind: "done" }>,
@@ -420,7 +421,7 @@ function originalReturnedAnswer(
 }
 
 export async function runMeme(
-  transaction: MemeSpendingChange,
+  transaction: MemeChange,
   plan: MemePlan,
 ): Promise<MemeEnding> {
   const { studio, catalogue, clock, request, signal } = plan;
@@ -428,12 +429,12 @@ export async function runMeme(
   if (blocked !== null) return blocked;
   const record = await recordRun(transaction, plan);
   if (record === null) return { kind: "unrecorded" };
+  const draw = memeDraw(studio, request);
   const prepared = await reserveDrawSpending({
     transaction,
     catalogue,
     clock,
-    studio,
-    request,
+    draw,
     signal,
   });
   if (!prepared.ok)
@@ -455,9 +456,7 @@ export async function runMeme(
     transaction,
     catalogue,
     clock,
-    studio,
-    run: request.run,
-    request,
+    draw,
     answer,
     isFresh: prepared.isFresh,
     signal,

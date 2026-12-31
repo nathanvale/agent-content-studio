@@ -1,9 +1,8 @@
 import { costLabelOf } from "../spending/rules.ts";
 import type { RunKey } from "../artifact/rules.ts";
 import type { Catalogue } from "../catalogue/catalogue.ts";
-import type { ImageRequest } from "../concept/rules.ts";
-import type { ImageResult, ImageStudioPort } from "../shared/ports.ts";
-import { atCapLimit, centsToCost } from "../spending/cost.ts";
+import type { ImageResult } from "../shared/ports.ts";
+import { atCapLimit } from "../spending/cost.ts";
 import type {
   RunSpending,
   SpendingClock,
@@ -20,39 +19,31 @@ import {
   lookIsSent,
   spendingAnswerOf,
 } from "./spending-look.ts";
-import type { OtherEnding, SpendingRefusal } from "./spending-look.ts";
+import type {
+  LookAtRun,
+  OtherEnding,
+  SpendingRefusal,
+} from "./spending-look.ts";
 import { spendingMonthData } from "./spending-month.ts";
 import type { Wiring } from "./wiring.ts";
 
-export type MemeSpendingChange = {
+type SpendingChange = {
   record<T>(
-    effect:
-      | "meme.begin"
-      | "spending.reserve"
-      | "image.ask"
-      | "spending.settle"
-      | "record.preview",
+    effect: "spending.reserve" | "spending.settle",
     operation: () => Promise<T>,
     readBack: (result: T) => Promise<boolean>,
   ): Promise<T>;
   notNeeded(input: {
-    readonly effect:
-      | "spending.reserve"
-      | "image.ask"
-      | "spending.settle"
-      | "record.preview";
+    readonly effect: "spending.reserve" | "spending.settle";
     readonly reason: string;
   }): Promise<void>;
 };
 
-function drawCostOf(
-  studio: ImageStudioPort,
-  request: ImageRequest,
-): number | null {
-  return studio.capabilities.kind === "draw"
-    ? centsToCost(studio.capabilities.estimateUsCents[request.size])
-    : null;
-}
+export type SpendingDraw = {
+  readonly run: RunKey;
+  readonly cost: number | null;
+  readonly look: LookAtRun;
+};
 
 function costIsHeld(catalogue: Catalogue, run: RunKey): boolean {
   const back = catalogue.run(run);
@@ -67,16 +58,15 @@ function costIsHeld(catalogue: Catalogue, run: RunKey): boolean {
 export async function preflightDrawSpending(input: {
   readonly wiring: Wiring;
   readonly catalogue: Catalogue;
-  readonly studio: ImageStudioPort;
-  readonly request: ImageRequest;
+  readonly draw: SpendingDraw;
 }): Promise<{ readonly ok: true } | SpendingRefusal> {
-  const cost = drawCostOf(input.studio, input.request);
+  const { run, cost, look } = input.draw;
   if (cost === null) return { ok: true };
   const looked = await lookBeforeDraw({
     catalogue: input.catalogue,
     clock: input.wiring.clock,
-    studio: input.studio,
-    run: input.request.run,
+    look,
+    run,
     cost,
   });
   return looked.ok ? { ok: true } : looked;
@@ -108,18 +98,16 @@ async function settleThenReserve(input: {
 }
 
 export async function reserveDrawSpending(input: {
-  readonly transaction: MemeSpendingChange;
+  readonly transaction: SpendingChange;
   readonly catalogue: Catalogue;
   readonly clock: SpendingClock;
-  readonly studio: ImageStudioPort;
-  readonly request: ImageRequest;
+  readonly draw: SpendingDraw;
   readonly signal: AbortSignal;
 }): Promise<
   { readonly ok: true; readonly isFresh: boolean } | SpendingRefusal
 > {
-  const { catalogue, clock, studio, signal } = input;
-  const { run } = input.request;
-  const cost = drawCostOf(studio, input.request);
+  const { catalogue, clock, signal } = input;
+  const { run, cost, look } = input.draw;
   if (cost === null) {
     await input.transaction.notNeeded({
       effect: "spending.reserve",
@@ -130,7 +118,7 @@ export async function reserveDrawSpending(input: {
   const looked = await lookBeforeDraw({
     catalogue,
     clock,
-    studio,
+    look,
     run,
     cost,
   });
@@ -166,13 +154,12 @@ export async function reserveDrawSpending(input: {
 }
 
 async function settleAnswerFor(input: {
-  readonly studio: ImageStudioPort;
-  readonly run: RunKey;
+  readonly draw: SpendingDraw;
   readonly answer: ImageResult;
   readonly isFresh: boolean;
 }): Promise<SpendingSettleAnswer | null> {
   if (input.answer.kind !== "refused") return spendingAnswerOf(input.answer);
-  const look = await input.studio.look(input.run);
+  const look = await input.draw.look(input.draw.run);
   if (look.kind === "not-sent" || lookIsSent(look))
     return spendingAnswerOf(look);
   return input.isFresh && look.kind === "in-doubt"
@@ -181,17 +168,15 @@ async function settleAnswerFor(input: {
 }
 
 export async function settleDrawSpending(input: {
-  readonly transaction: MemeSpendingChange;
+  readonly transaction: SpendingChange;
   readonly catalogue: Catalogue;
   readonly clock: SpendingClock;
-  readonly studio: ImageStudioPort;
-  readonly run: RunKey;
-  readonly request: ImageRequest;
+  readonly draw: SpendingDraw;
   readonly answer: ImageResult;
   readonly isFresh: boolean;
   readonly signal: AbortSignal;
 }): Promise<void> {
-  const cost = drawCostOf(input.studio, input.request);
+  const { run, cost } = input.draw;
   if (cost === null) {
     await input.transaction.notNeeded({
       effect: "spending.settle",
@@ -199,7 +184,7 @@ export async function settleDrawSpending(input: {
     });
     return;
   }
-  const existingRun = input.catalogue.run(input.run);
+  const existingRun = input.catalogue.run(run);
   if (
     existingRun.kind === "found" &&
     existingRun.value.kind === "active" &&
@@ -229,7 +214,7 @@ export async function settleDrawSpending(input: {
         catalogue: input.catalogue,
         clock: input.clock,
         signal: input.signal,
-        run: input.run,
+        run,
         cost,
         answer: settleInput,
       });
@@ -238,11 +223,10 @@ export async function settleDrawSpending(input: {
         : { ok: false as const };
     },
     (ended) => {
-      if (!ended.ok)
-        return Promise.resolve(costIsHeld(input.catalogue, input.run));
+      if (!ended.ok) return Promise.resolve(costIsHeld(input.catalogue, run));
       const settled = ended.value;
       if (settled === null) return Promise.resolve(true);
-      const back = input.catalogue.run(input.run);
+      const back = input.catalogue.run(run);
       return Promise.resolve(
         back.kind === "found" &&
           back.value.kind === "active" &&
@@ -268,12 +252,12 @@ function capNoticeSentence(
 export async function spendingMessageAfterMake(input: {
   readonly wiring: Wiring;
   readonly catalogue: Catalogue;
-  readonly studio: ImageStudioPort;
+  readonly isPaid: boolean;
   readonly run: RunKey;
   readonly pictureSaved: boolean;
 }): Promise<string> {
-  const { wiring, catalogue, studio, run, pictureSaved } = input;
-  if (studio.capabilities.kind !== "draw") return "";
+  const { wiring, catalogue, run, pictureSaved } = input;
+  if (!input.isPaid) return "";
   const summary = await readSpendingMonth({
     catalogue,
     clock: wiring.clock,
@@ -301,16 +285,13 @@ type SpendingPlanData =
 export async function spendingPlanSummary(input: {
   readonly wiring: Wiring;
   readonly catalogue: Catalogue;
-  readonly studio: ImageStudioPort;
-  readonly run: RunKey;
-  readonly usCents: number | null;
+  readonly draw: SpendingDraw;
 }): Promise<{
   readonly data: SpendingPlanData | null;
   readonly notice: string;
 }> {
-  if (input.studio.capabilities.kind !== "draw" || input.usCents === null)
-    return { data: null, notice: "" };
-  const cost = centsToCost(input.usCents);
+  const { run, cost, look } = input.draw;
+  if (cost === null) return { data: null, notice: "" };
   const summary = await readSpendingMonth({
     catalogue: input.catalogue,
     clock: input.wiring.clock,
@@ -323,8 +304,8 @@ export async function spendingPlanSummary(input: {
   const looked = await lookBeforeDraw({
     catalogue: input.catalogue,
     clock: input.wiring.clock,
-    studio: input.studio,
-    run: input.run,
+    look,
+    run,
     cost,
   });
   const base = spendingMonthData(summary.value);
