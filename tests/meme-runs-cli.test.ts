@@ -52,202 +52,197 @@ function invokeJson(entry: string, home: string, ...argv: readonly string[]) {
   };
 }
 
-async function runSubprocessJourney(entry: string, prefix: string) {
+function journeyFor(prefix: string) {
   const home = testFolder(prefix);
-  const c1 = join(home, "c1.json");
-  const c2 = join(home, "c2.json");
-  const c3 = join(home, "c3.json");
-  writeFileSync(c1, JSON.stringify(madeUpConcept));
-  writeFileSync(
-    c2,
-    JSON.stringify({ ...madeUpConcept, caption: "Fixed caption two" }),
-  );
-  writeFileSync(
-    c3,
-    JSON.stringify({ ...madeUpConcept, caption: "Fixed caption three" }),
-  );
-
-  const plan1 = invokeJson(
-    entry,
-    home,
-    "meme",
-    "make",
-    "plan",
-    "--concept",
-    c1,
-    ...handInFlags,
-  );
-  expect({ exitCode: plan1.exitCode, stderr: plan1.stderr }).toEqual({
-    exitCode: 0,
-    stderr: "",
-  });
-  const run1 = textIn(plan1.data, "run");
-  const yes1 = stringListIn(plan1.data, "yesCommand");
-  mkdirSync(join(home, "state", "agent-content-studio", "hand-in"), {
-    recursive: true,
-  });
-  writeFileSync(textIn(plan1.data, "path"), samplePng(1));
-  const made1 = invokeJson(entry, home, ...yes1, "--asked-by", "sam-example");
-  expect(made1.causeCode, made1.message).toBe("SUCCESS_COMPLETED");
-  expect({ exitCode: made1.exitCode, stderr: made1.stderr }).toEqual({
-    exitCode: 0,
-    stderr: "",
-  });
-
-  const plan2 = invokeJson(
-    entry,
-    home,
-    "meme",
-    "make",
-    "plan",
-    "--concept",
-    c2,
-    "--try-again",
-    run1,
-    ...handInFlags,
-  );
-  expect(plan2.causeCode, plan2.message).toBe("SUCCESS_UNCHANGED");
-  const run2 = textIn(plan2.data, "run");
-  expect(run2).toBe(`${run1}-try-2`);
-  const yes2 = stringListIn(plan2.data, "yesCommand");
-  expect(yes2).toContain("sam-example");
-  const wait2 = invokeJson(entry, home, ...yes2);
-  expect(wait2.causeCode, wait2.message).toBe("DOMAIN_IMAGE_WAITING");
-  writeFileSync(textIn(plan2.data, "path"), samplePng(2));
-  const made2 = invokeJson(entry, home, ...yes2);
-  expect(made2.causeCode, made2.message).toBe("SUCCESS_COMPLETED");
-  expect(made2.message).toContain("try 2");
-
-  const plan3 = invokeJson(
-    entry,
-    home,
-    "meme",
-    "make",
-    "plan",
-    "--concept",
-    c3,
-    "--try-again",
-    run2,
-    ...handInFlags,
-  );
-  expect(plan3.causeCode, plan3.message).toBe("SUCCESS_UNCHANGED");
-  const run3 = textIn(plan3.data, "run");
-  expect(run3).toBe(`${run1}-try-3`);
-  const yes3 = stringListIn(plan3.data, "yesCommand");
-  const wait3 = invokeJson(entry, home, ...yes3);
-  expect(wait3.causeCode, wait3.message).toBe("DOMAIN_IMAGE_WAITING");
-  writeFileSync(textIn(plan3.data, "path"), samplePng(3));
-  const made3 = invokeJson(entry, home, ...yes3);
-  expect(made3.causeCode, made3.message).toBe("SUCCESS_COMPLETED");
-
-  const looked = invokeJson(entry, home, "meme", "look", run2);
-  expect(looked.causeCode).toBe("SUCCESS_UNCHANGED");
-  expect(fieldIn(looked.data, "tries")).toEqual([
-    {
-      number: 1,
-      run: run1,
-      saved: "preview",
-      image: textIn(made1.data, "image"),
-    },
-    {
-      number: 2,
-      run: run2,
-      saved: "preview",
-      image: textIn(made2.data, "image"),
-    },
-    {
-      number: 3,
-      run: run3,
-      saved: "preview",
-      image: textIn(made3.data, "image"),
-    },
-  ]);
-
-  const promotePlan = invokeJson(
-    entry,
-    home,
-    "artifact",
-    "promote",
-    "plan",
-    `art-${run2}`,
-  );
-  expect(promotePlan.causeCode).toBe("SUCCESS_UNCHANGED");
-
-  const stateRoot = join(home, "state", "agent-content-studio");
-  const inProcess = skeleton({
-    stateFolder: stateRoot,
+  const studio = skeleton({
+    stateFolder: join(home, "state", "agent-content-studio"),
     imageStudioPort: (root) =>
       new HandedInImageStudio(join(root, "hand-in"), readBytes),
   });
-  const promoted = await promoteMeme(inProcess, `art-${run2}`);
-  expect(promoted.causeCode).toBe("SUCCESS_COMPLETED");
-  expect(promoted.data).toMatchObject({
-    artifact: `art-${run2}`,
-    stage: "final",
-  });
-  expect(inProcess.fakes.keep.puts).toHaveLength(1);
+  return { home, studio };
 }
 
-describe("subprocess journey and concurrent yeses", () => {
-  test("full try-again journey through src/cli.ts and dist/agent-content-studio.mjs with stdin closed", async () => {
-    await runSubprocessJourney(sourceCli, "try-cli-src-");
-    await runSubprocessJourney(bundleCli, "try-cli-dist-");
+type Journey = ReturnType<typeof journeyFor>;
+
+function planCommand(
+  { home }: Journey,
+  caption: string,
+  earlierTry?: string,
+): readonly string[] {
+  const path = join(home, `${caption.replaceAll(" ", "-")}.json`);
+  writeFileSync(path, JSON.stringify({ ...madeUpConcept, caption }));
+  return [
+    "meme",
+    "make",
+    "plan",
+    "--concept",
+    path,
+    ...(earlierTry === undefined ? [] : ["--try-again", earlierTry]),
+    ...handInFlags,
+  ];
+}
+
+function handIn({ studio }: Journey, path: string, seed: number): void {
+  mkdirSync(join(studio.stateRoot, "hand-in"), { recursive: true });
+  writeFileSync(path, samplePng(seed));
+}
+
+async function waitingTry(
+  journey: Journey,
+  caption: string,
+  earlierTry?: string,
+) {
+  const plan = await journey.studio.run(
+    planCommand(journey, caption, earlierTry),
+  );
+  expect(plan.causeCode, plan.message).toBe("SUCCESS_UNCHANGED");
+  const yes = [
+    ...stringListIn(plan.data, "yesCommand"),
+    ...(earlierTry === undefined ? ["--asked-by", "sam-example"] : []),
+  ];
+  const waiting = await journey.studio.run(yes);
+  expect(waiting.causeCode, waiting.message).toBe("DOMAIN_IMAGE_WAITING");
+  return {
+    run: textIn(plan.data, "run"),
+    path: textIn(plan.data, "path"),
+    yes,
+  };
+}
+
+async function savedTries(journey: Journey, count: number) {
+  const tries: { readonly run: string; readonly image: string }[] = [];
+  while (tries.length < count) {
+    const number = tries.length + 1;
+    const { run, path, yes } = await waitingTry(
+      journey,
+      `Saved caption ${String(number)}`,
+      tries.at(-1)?.run,
+    );
+    handIn(journey, path, number);
+    const made = await journey.studio.run(yes);
+    expect(made.causeCode, made.message).toBe("SUCCESS_COMPLETED");
+    tries.push({ run, image: textIn(made.data, "image") });
+  }
+  return tries;
+}
+
+describe.each([
+  ["src/cli.ts", sourceCli],
+  ["dist/agent-content-studio.mjs", bundleCli],
+])("a try-again journey through %s with stdin closed", (_name, entry) => {
+  test("the first try saves its picture and writes nothing to stderr", () => {
+    const journey = journeyFor("try-first-");
+    const { home } = journey;
+    const plan = invokeJson(
+      entry,
+      home,
+      ...planCommand(journey, madeUpConcept.caption),
+    );
+    expect({ exitCode: plan.exitCode, stderr: plan.stderr }).toEqual({
+      exitCode: 0,
+      stderr: "",
+    });
+    handIn(journey, textIn(plan.data, "path"), 1);
+    const made = invokeJson(
+      entry,
+      home,
+      ...stringListIn(plan.data, "yesCommand"),
+      "--asked-by",
+      "sam-example",
+    );
+    expect(made.causeCode, made.message).toBe("SUCCESS_COMPLETED");
+    expect({ exitCode: made.exitCode, stderr: made.stderr }).toEqual({
+      exitCode: 0,
+      stderr: "",
+    });
   });
 
+  test.each([2, 3])(
+    "try %d keeps who asked, waits for its picture, then saves it",
+    async (number) => {
+      const journey = journeyFor("try-next-");
+      const { home } = journey;
+      const earlier = await savedTries(journey, number - 1);
+      const plan = invokeJson(
+        entry,
+        home,
+        ...planCommand(journey, "Fixed caption", earlier.at(-1)?.run),
+      );
+      expect(plan.causeCode, plan.message).toBe("SUCCESS_UNCHANGED");
+      expect(textIn(plan.data, "run")).toBe(
+        `${earlier[0]?.run ?? ""}-try-${String(number)}`,
+      );
+      const yes = stringListIn(plan.data, "yesCommand");
+      expect(yes).toContain("sam-example");
+      const waiting = invokeJson(entry, home, ...yes);
+      expect(waiting.causeCode, waiting.message).toBe("DOMAIN_IMAGE_WAITING");
+      handIn(journey, textIn(plan.data, "path"), number);
+      const made = invokeJson(entry, home, ...yes);
+      expect(made.causeCode, made.message).toBe("SUCCESS_COMPLETED");
+      expect(made.message).toContain(`try ${String(number)}`);
+    },
+  );
+
+  test("meme look on the second try lists all three, the last saved by a real process", async () => {
+    const journey = journeyFor("try-look-");
+    const { home } = journey;
+    const earlier = await savedTries(journey, 2);
+    const second = earlier[1]?.run ?? "";
+    const third = await waitingTry(journey, "Looked caption", second);
+    handIn(journey, third.path, 3);
+    const made = invokeJson(entry, home, ...third.yes);
+    expect(made.causeCode, made.message).toBe("SUCCESS_COMPLETED");
+
+    const looked = invokeJson(entry, home, "meme", "look", second);
+    expect(looked.causeCode, looked.message).toBe("SUCCESS_UNCHANGED");
+    expect(fieldIn(looked.data, "tries")).toEqual(
+      [...earlier, { run: third.run, image: textIn(made.data, "image") }].map(
+        ({ run, image }, index) => ({
+          number: index + 1,
+          run,
+          saved: "preview",
+          image,
+        }),
+      ),
+    );
+  });
+
+  test("a try saved by a real process can be planned for promote and becomes final", async () => {
+    const journey = journeyFor("try-promote-");
+    const { home, studio } = journey;
+    const [first] = await savedTries(journey, 1);
+    const second = await waitingTry(journey, "Promoted caption", first?.run);
+    handIn(journey, second.path, 2);
+    const made = invokeJson(entry, home, ...second.yes);
+    expect(made.causeCode, made.message).toBe("SUCCESS_COMPLETED");
+
+    const artifact = `art-${second.run}`;
+    const plan = invokeJson(
+      entry,
+      home,
+      "artifact",
+      "promote",
+      "plan",
+      artifact,
+    );
+    expect(plan.causeCode, plan.message).toBe("SUCCESS_UNCHANGED");
+    const promoted = await promoteMeme(studio, artifact);
+    expect(promoted.causeCode, promoted.message).toBe("SUCCESS_COMPLETED");
+    expect(promoted.data).toMatchObject({ artifact, stage: "final" });
+    expect(studio.fakes.keep.puts).toHaveLength(1);
+  });
+});
+
+describe("concurrent yeses", () => {
   test("two real processes giving two different yeses for one number at the same moment leave one record and refuse the other unchanged", async () => {
-    const home = testFolder("try-race-");
-    const c1 = join(home, "c1.json");
-    const cA = join(home, "cA.json");
-    const cB = join(home, "cB.json");
-    writeFileSync(c1, JSON.stringify(madeUpConcept));
-    writeFileSync(
-      cA,
-      JSON.stringify({ ...madeUpConcept, caption: "Race caption A" }),
+    const journey = journeyFor("try-race-");
+    const { home, studio } = journey;
+    const first = await waitingTry(journey, madeUpConcept.caption);
+    const planA = await studio.run(
+      planCommand(journey, "Race caption A", first.run),
     );
-    writeFileSync(
-      cB,
-      JSON.stringify({ ...madeUpConcept, caption: "Race caption B" }),
-    );
-
-    const plan1 = invokeJson(
-      sourceCli,
-      home,
-      "meme",
-      "make",
-      "plan",
-      "--concept",
-      c1,
-      ...handInFlags,
-    );
-    const run1 = textIn(plan1.data, "run");
-    const yes1 = stringListIn(plan1.data, "yesCommand");
-    expect(invokeJson(sourceCli, home, ...yes1).causeCode).toBe(
-      "DOMAIN_IMAGE_WAITING",
-    );
-
-    const planA = invokeJson(
-      sourceCli,
-      home,
-      "meme",
-      "make",
-      "plan",
-      "--concept",
-      cA,
-      "--try-again",
-      run1,
-      ...handInFlags,
-    );
-    const planB = invokeJson(
-      sourceCli,
-      home,
-      "meme",
-      "make",
-      "plan",
-      "--concept",
-      cB,
-      "--try-again",
-      run1,
-      ...handInFlags,
+    const planB = await studio.run(
+      planCommand(journey, "Race caption B", first.run),
     );
     const run2 = textIn(planA.data, "run");
     expect(textIn(planB.data, "run")).toBe(run2);
