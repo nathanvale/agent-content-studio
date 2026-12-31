@@ -2,7 +2,7 @@ import { command, emptyInput, unchangedEffects } from "agent-cli-kernel";
 import type { commonCauses } from "agent-cli-kernel";
 import { RunKey } from "../artifact/rules.ts";
 import type { Catalogue } from "../catalogue/catalogue.ts";
-import { takeawaysWithNoteWords } from "../infographic/rules.ts";
+import { outlineWithNoteWords } from "../infographic/rules.ts";
 import type {
   InfographicSettings,
   InfographicSettingName,
@@ -105,7 +105,7 @@ function outlineText({
   studioPlan,
 }: InfographicPlanned): string {
   if (outline === null) return "";
-  const takeaways = takeawaysWithNoteWords(outline, source.text).map(
+  const takeaways = outlineWithNoteWords(outline, source.text).map(
     ({ words, picture, noteWords }, at) => {
       const from =
         noteWords.length === 0
@@ -271,10 +271,7 @@ export function infographicMakePlan(wiring: Wiring, catalogue: Catalogue) {
             ...(planned.outline === null
               ? {}
               : {
-                  takeaways: takeawaysWithNoteWords(
-                    planned.outline,
-                    source.text,
-                  ),
+                  takeaways: outlineWithNoteWords(planned.outline, source.text),
                 }),
             ...(studioPlan.sends === undefined
               ? {}

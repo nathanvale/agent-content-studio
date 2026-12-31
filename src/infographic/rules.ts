@@ -184,7 +184,7 @@ function noteLinesOf(noteText: string): readonly string[] {
 
 type NoteLine = { readonly line: number; readonly text: string };
 
-export function takeawaysWithNoteWords(
+export function outlineWithNoteWords(
   outline: Outline,
   noteText: string,
 ): readonly (Takeaway & { readonly noteWords: readonly NoteLine[] })[] {
