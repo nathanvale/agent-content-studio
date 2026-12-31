@@ -98,7 +98,7 @@
     {
       "word": "description",
       "reason": "The written description saved with an infographic, as in createDescription.",
-      "approved": "Nathan in the coordinator session, 2027-01-01 08:59: \"Yes.\""
+      "approved": "#105: owner approved in session, 2027-01-01"
     },
     {
       "word": "dist",
@@ -188,7 +188,7 @@
     {
       "word": "infographic",
       "reason": "The Artifact kind, as in infographic make.",
-      "approved": "Nathan in the coordinator session, 2027-01-01 08:59: \"Yes.\""
+      "approved": "#105: owner approved in session, 2027-01-01"
     },
     {
       "word": "ink",
