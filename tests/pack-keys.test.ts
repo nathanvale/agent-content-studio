@@ -1,5 +1,6 @@
 import { expect, test } from "bun:test";
 import { hasKeyProblem } from "../src/shared/json-keys.ts";
+import { parseStrictJson } from "../src/shared/strict-text.ts";
 import {
   listFor,
   memePack,
@@ -51,7 +52,7 @@ test.each([
     writePrivateFile(folder, part, file, text);
     const refused = await refusedPlan(folder);
     expect(refused.message).toContain(
-      `Private ${named} uses the same name twice in one place`,
+      `Private ${named} has two entries with one name in the same place. To keep what was used until now, put the last entry's value where the first entry is, and remove the other. Mend that file in the private folder, then run archetype list to check.`,
     );
     const listed = await listFor(folder);
     expect(namesIn(listed.data, "archetypes")).toContain("plain-ink");
@@ -82,7 +83,72 @@ test("a key used twice is found at any depth and in any spelling, and never in p
       '{"a":1,"\\u0061":2}',
       '{"a":{"a":1},"b":[{"a":1},{"a":2}]}',
       '{"a":"b","b":"a","c":["a","a"]}',
+      '{"a":[],"a":1}',
       '{"a":"{\\"b\\":1,\\"b\\":2}","\\\\":1,"\\"":2}',
     ].map(hasKeyProblem),
-  ).toEqual([true, true, true, false, false, false]);
+  ).toEqual([true, true, true, false, false, true, false]);
+});
+
+type Made = { readonly text: string; readonly twice: boolean };
+
+function numbersFrom(seed: number): (below: number) => number {
+  let state = seed;
+  return (below) => {
+    state = (state * 48_271) % 2_147_483_647;
+    return state % below;
+  };
+}
+
+const spellings: readonly (readonly string[])[] = [
+  ['"a"', String.raw`"\u0061"`],
+  ['""'],
+  ['"__proto__"', String.raw`"__\u0070roto__"`],
+  [String.raw`"\""`, String.raw`"\u0022"`],
+  [String.raw`"\\"`, String.raw`"\u005c"`],
+  ['"{,:}[]"'],
+  ['"\u2028é"', String.raw`"\u2028\u00e9"`],
+];
+
+function madeJson(next: (below: number) => number, depth: number): Made {
+  const kind = next(depth === 0 ? 3 : 6);
+  if (kind < 3)
+    return {
+      text: ["-1.5e3", "null", String.raw`"{\"a\":1,\"a\":2}\\"`][kind] ?? "",
+      twice: false,
+    };
+  const parts = Array.from({ length: next(4) }, () =>
+    madeJson(next, depth - 1),
+  );
+  const deeper = parts.some((part) => part.twice);
+  if (kind === 3)
+    return {
+      text: `[${parts.map((part) => part.text).join(" ,")}]`,
+      twice: deeper,
+    };
+  const names = parts.map(() => next(spellings.length));
+  const entries = parts.map((part, index) => {
+    const ways = spellings[names[index] ?? 0] ?? [];
+    return `${ways[next(ways.length)] ?? ""} :\n${part.text}`;
+  });
+  return {
+    text: `{${entries.join(",")}}`,
+    twice: deeper || new Set(names).size < names.length,
+  };
+}
+
+test("made-up JSON of every shape is judged right, with and without a key used twice", () => {
+  const next = numbersFrom(20_261_231);
+  const made = Array.from({ length: 20_000 }, () => madeJson(next, 4));
+  for (const { text } of made) JSON.parse(text);
+  expect(made.filter((one) => one.twice).length).toBeGreaterThan(500);
+  expect(made.filter((one) => !one.twice).length).toBeGreaterThan(500);
+  expect(made.filter((one) => hasKeyProblem(one.text) !== one.twice)).toEqual(
+    [],
+  );
+});
+
+test("the strict reader that saved records use still reads a key used twice", () => {
+  expect(
+    parseStrictJson(new TextEncoder().encode('{"a":1,"a":2}')),
+  ).toMatchObject({ kind: "ok", value: { a: 2 } });
 });

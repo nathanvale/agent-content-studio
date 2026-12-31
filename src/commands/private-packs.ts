@@ -160,7 +160,7 @@ function privateFile(
         return problem("is not UTF-8 JSON");
       if (hasKeyProblem(decoded.text))
         return problem(
-          "uses the same name twice in one place, and only the last one would be used",
+          "has two entries with one name in the same place. To keep what was used until now, put the last entry's value where the first entry is, and remove the other",
         );
       return referenceIn(json.value, noun) === reference
         ? { reference, read: { ok: true, value: json.value } }
