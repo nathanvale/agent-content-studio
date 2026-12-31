@@ -181,6 +181,12 @@ export async function endPromoteChange<Effect extends string>(
   if (!found.ok) return found;
   const { artifact } = found;
   const key = artifact.key.text;
+  if (artifact.kind === "infographic" && artifact.stage === "final")
+    return {
+      ok: false,
+      causeCode: "DOMAIN_YES_UNEXPECTED",
+      message: `${key} is already final, so there is nothing to give up on.`,
+    } as const;
   if (artifact.kind !== "meme-image")
     return {
       ok: false,

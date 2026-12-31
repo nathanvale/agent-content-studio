@@ -1,3 +1,4 @@
+import type { ArtifactRecord } from "../catalogue/artifact-record.ts";
 import type { ResolvedSettings } from "../settings/rules.ts";
 import { parsePackReference } from "../pack/rules.ts";
 import type { PackReference, Parsed, Refused } from "../pack/rules.ts";
@@ -22,6 +23,17 @@ type PackLock = {
   readonly nextRepair: string | null;
 };
 
+type UsedPacks = {
+  readonly packs: ResolvedSettings["packs"];
+  readonly archetypes: readonly ResolvedSettings["archetypes"][number][];
+};
+
+export function packsAndArchetypesOf(record: ArtifactRecord): UsedPacks {
+  return record.kind === "infographic"
+    ? { packs: [], archetypes: [] }
+    : record.provenance.settings;
+}
+
 export type PromoteLocks = {
   readonly locks: readonly PackLock[];
   readonly change: {
@@ -30,7 +42,7 @@ export type PromoteLocks = {
   } | null;
 };
 
-function targetsIn(settings: ResolvedSettings): readonly LockTarget[] {
+function targetsIn(settings: UsedPacks): readonly LockTarget[] {
   const packs = settings.packs.flatMap(
     ({ reference, sha256, private: isPrivate }) =>
       isPrivate === true && sha256 !== null
@@ -103,7 +115,7 @@ function refusal({
 
 export function promoteLocksFor(
   wiring: Wiring,
-  settings: ResolvedSettings,
+  settings: UsedPacks,
 ):
   | { readonly ok: true; readonly value: PromoteLocks }
   | CauseRefused<"DOMAIN_PACK_UNREADABLE"> {
@@ -181,10 +193,7 @@ export function lockNotes(locks: readonly PackLock[]): string {
   ].join("");
 }
 
-export function lockedNotes(
-  wiring: Wiring,
-  settings: ResolvedSettings,
-): string {
+export function lockedNotes(wiring: Wiring, settings: UsedPacks): string {
   const found = promoteLocksFor(wiring, settings);
   if (!found.ok) return "";
   const { locks } = found.value;

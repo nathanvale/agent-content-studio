@@ -172,6 +172,9 @@ export class Catalogue {
       `${id.text}.reference.${String(index)}.png`,
     );
   }
+  descriptionPath(id: ArtifactKey): string {
+    return join(this.root, "artifacts", `${id.text}.description.txt`);
+  }
   conceptPath(id: ArtifactKey): string {
     return join(this.root, "concepts", `${id.text}.json`);
   }
@@ -251,6 +254,17 @@ export class Catalogue {
   }
   writeBytes(path: string, bytes: Uint8Array): Promise<void> {
     return writeCatalogueBytes(this.root, path, bytes);
+  }
+
+  createDescription(
+    id: ArtifactKey,
+    description: string,
+  ): Promise<"created" | "exists"> {
+    return createCatalogueBytes(
+      this.root,
+      this.descriptionPath(id),
+      new TextEncoder().encode(description),
+    );
   }
 
   guid(feed: FeedName, id: ArtifactKey): Loaded<EpisodeGuid> {

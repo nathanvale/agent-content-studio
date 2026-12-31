@@ -139,6 +139,21 @@ export function infographicEndingStations<const I extends string>(identity: I) {
   ] as const;
 }
 
+export function infographicDescriptionStation<const I extends string>(
+  identity: I,
+) {
+  return station(causes, {
+    ...refused(
+      identity,
+      "DOMAIN_DESCRIPTION_REFUSED",
+      "The written description is missing, cannot be used, or was given for something that is not an infographic.",
+      "Do what the message names, then run artifact promote plan again.",
+    ),
+    commandIdentity: identity,
+    causeCode: "DOMAIN_DESCRIPTION_REFUSED",
+  });
+}
+
 export function infographicFinalStation<const I extends string>(identity: I) {
   return station(causes, {
     ...refused(

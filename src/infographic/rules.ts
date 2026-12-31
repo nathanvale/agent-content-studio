@@ -99,6 +99,12 @@ function refuse(cause: string, repair: string): Refused {
   return { ok: false, cause, repair };
 }
 
+export const descriptionLimit = 2000;
+
+export function writtenDescriptionFrom(raw: unknown): string | undefined {
+  return plainTextOf(raw, descriptionLimit);
+}
+
 export function keyMessageFrom(raw: unknown): string | undefined {
   return plainTextOf(raw, infographicTextLimit);
 }

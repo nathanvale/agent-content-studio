@@ -2,8 +2,14 @@ import { command, emptyInput, unchangedEffects } from "agent-cli-kernel";
 import type { commonCauses } from "agent-cli-kernel";
 import { artifactKinds, requestKeyFor } from "../artifact/rules.ts";
 import { draftProfile } from "../settings/rules.ts";
+import { descriptionLimit } from "../infographic/rules.ts";
 import type { MemeImageRecord } from "../catalogue/artifact-record.ts";
 import type { Catalogue } from "../catalogue/catalogue.ts";
+import { infographicPromotePlan } from "./infographic-promote.ts";
+import {
+  infographicDescriptionStation,
+  infographicFinalStation,
+} from "./infographic-stations.ts";
 import { memeKeepPlan } from "./meme-final.ts";
 import { artifactRemoveRefusal } from "./meme-remove-text.ts";
 import { memeImageFinalStation, runRecordStation } from "./meme-stations.ts";
@@ -34,6 +40,22 @@ export const artifactKeyArgument = {
     kind: "string",
     minLength: 1,
     maxLength: 80,
+    choices: null,
+    pattern: null,
+  },
+} as const;
+
+export const descriptionFlag = {
+  name: "--description",
+  aliases: [],
+  summary:
+    "The written description of an infographic: what the picture shows, in a few sentences. Needed to approve one, saved beside the picture, and refused on audio and memes.",
+  required: false,
+  repeatable: false,
+  value: {
+    kind: "string",
+    minLength: 1,
+    maxLength: descriptionLimit,
     choices: null,
     pattern: null,
   },
@@ -145,13 +167,19 @@ export function artifactPromotePlan(wiring: Wiring, catalogue: Catalogue) {
     route: ["artifact", "promote", "plan"],
     summary:
       "Show the Plan for artifact promote: the Settings, resolved again without the draft Profile for audio, any Studio Job and the Keep copy. Changes nothing.",
-    input: { ...emptyInput, arguments: [artifactKeyArgument] },
+    input: {
+      ...emptyInput,
+      arguments: [artifactKeyArgument],
+      options: [descriptionFlag],
+    },
     capabilities: {},
     stations: [
       unchangedStation(promoteIdentity, "The Plan was resolved."),
       artifactUnknownStation(promoteIdentity),
       notPreviewStation(promoteIdentity),
       memeImageFinalStation(promoteIdentity),
+      infographicDescriptionStation(promoteIdentity),
+      infographicFinalStation(promoteIdentity),
       runRecordStation(promoteIdentity),
       stateUnreadableStation(promoteIdentity),
       packStation(promoteIdentity),
@@ -159,12 +187,45 @@ export function artifactPromotePlan(wiring: Wiring, catalogue: Catalogue) {
       settingsChangedStation(promoteIdentity),
     ],
     run: async (input, context) => {
-      const checked = findPreview(catalogue, wiring.packs, input.artifact);
+      const checked = findPreview(
+        catalogue,
+        wiring.packs,
+        input.artifact,
+        input["--description"],
+      );
       if (!checked.ok)
         return context.result(
           { commandIdentity: promoteIdentity, causeCode: checked.causeCode },
           { message: checked.message, data: null, effects: unchangedEffects },
         );
+      if (checked.kind === "infographic") {
+        const planned = infographicPromotePlan(
+          catalogue,
+          checked.preview,
+          input["--description"],
+          keepSettingsFor(wiring.ports.keep),
+        );
+        return planned.ok
+          ? context.result(
+              {
+                commandIdentity: promoteIdentity,
+                causeCode:
+                  "SUCCESS_UNCHANGED" satisfies keyof typeof commonCauses,
+              },
+              planned.facts,
+            )
+          : context.result(
+              {
+                commandIdentity: promoteIdentity,
+                causeCode: planned.causeCode,
+              },
+              {
+                message: planned.message,
+                data: null,
+                effects: unchangedEffects,
+              },
+            );
+      }
       const { key, preview, settings } = checked;
       const { plan } = artifactKinds[preview.kind];
       const keepSettings = keepSettingsFor(wiring.ports.keep);

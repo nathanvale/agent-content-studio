@@ -78,3 +78,14 @@ export function outlineStudio(
 }
 
 export const artifact = "art-run-test-1";
+export const description = "A crab sits under a rock beside a low tide mark.";
+
+type Runner = Pick<ReturnType<typeof skeleton>, "run">;
+
+export function promotePlan({ run }: Runner, words: string = description) {
+  return run(["artifact", "promote", "plan", artifact, "--description", words]);
+}
+
+export function keepYes(cli: Runner, words: string = description) {
+  return yesCommandFrom(promotePlan(cli, words));
+}

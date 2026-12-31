@@ -22,6 +22,7 @@ export function studioMarkOf(studio: string | null): StudioMark | undefined {
 }
 
 export type KeepCopy = {
+  readonly kind?: ArtifactKind;
   readonly madeBy?: StudioMark;
   readonly name: string;
   readonly contentHash: string;
@@ -118,7 +119,7 @@ export function keepCopyFor(found: {
   readonly kind: ArtifactKind;
   readonly artifact: string;
   readonly bytes: Uint8Array;
-  readonly sourceText: string;
+  readonly sourceText: string | Uint8Array;
   readonly provenance: unknown;
   readonly extraFiles?: readonly KeepEntry[];
   readonly madeBy?: StudioMark | undefined;
@@ -130,7 +131,13 @@ export function keepCopyFor(found: {
       path: "data/provenance.json",
       bytes: encoder.encode(`${JSON.stringify(found.provenance, null, 2)}\n`),
     },
-    { path: paths.source, bytes: encoder.encode(found.sourceText) },
+    {
+      path: paths.source,
+      bytes:
+        typeof found.sourceText === "string"
+          ? encoder.encode(found.sourceText)
+          : found.sourceText,
+    },
     ...(found.extraFiles ?? []),
   ];
   const manifestBytes = encoder.encode(
@@ -138,6 +145,7 @@ export function keepCopyFor(found: {
   );
   const contentHash = sha256Of(manifestBytes);
   return {
+    kind: found.kind,
     ...(found.madeBy === undefined ? {} : { madeBy: found.madeBy }),
     name: `${found.artifact}-${contentHash.slice(0, 12)}`,
     contentHash,
@@ -151,6 +159,19 @@ export function keepCopyFor(found: {
       ...payload,
       { path: "manifest-sha256.txt", bytes: manifestBytes },
     ],
+  };
+}
+
+export function fakeCopyRefusal(
+  copy: Pick<KeepCopy, "kind" | "madeBy">,
+): { readonly cause: string; readonly repair: string } | null {
+  if (copy.kind !== "infographic" || copy.madeBy === "real") return null;
+  return {
+    cause:
+      copy.madeBy === "fake"
+        ? "A pretend Studio made this infographic, so it is not saved to your real Keep folder"
+        : "Nothing says a real Studio made this infographic, so it is not saved to your real Keep folder",
+    repair: "Make one with a real infographic Studio, then approve that one",
   };
 }
 

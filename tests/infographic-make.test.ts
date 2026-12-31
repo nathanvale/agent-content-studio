@@ -5,6 +5,7 @@ import { sha256Of } from "../src/keep/rules.ts";
 import { infographicMakeProcessPath } from "./support/infographic-make-process.ts";
 import { setTestSpendingCap } from "./support/meme.ts";
 import {
+  keepYes,
   keyMessage,
   madeUpOutline,
   noteStudio,
@@ -470,4 +471,17 @@ test("a broken picture with no known cost keeps its estimate held on a paid Stud
   expect((await paid.run(["spending", "show"])).message).toContain(
     "total 7 US cents",
   );
+});
+
+test("make for a picture that is already final says it is kept, not that it waits", async () => {
+  const studio = noteStudio();
+  const command = await studio.yes();
+  await studio.run(command);
+  await studio.run(await keepYes(studio));
+  const again = await studio.run(command);
+  expect(again.causeCode).toBe("DOMAIN_RUN_USED");
+  expect(again.message).toBe(
+    `${opening} Picture: ${join(studio.stateRoot, "catalogue/artifacts/art-run-test-1.final.png")}. It is final, and your Keep folder holds its copy. There is nothing more to do.`,
+  );
+  expect(studio.drawing.sent).toHaveLength(1);
 });

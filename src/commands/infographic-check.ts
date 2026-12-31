@@ -85,7 +85,7 @@ export function infographicCheck(catalogue: Catalogue) {
           causeCode: "SUCCESS_UNCHANGED" satisfies keyof typeof commonCauses,
         },
         {
-          message: `Infographic ${JSON.stringify(keyMessage)}. Picture: ${saved.imagePath}. Give this Check brief to an agent that did not write the Outline. What it finds is a warning, never a refusal. Next: read what it finds. This version cannot approve an infographic yet.`,
+          message: `Infographic ${JSON.stringify(keyMessage)}. Picture: ${saved.imagePath}. Give this Check brief to an agent that did not write the Outline. What it finds is a warning, never a refusal. Next: run artifact promote plan ${key} --description with the written description it writes.`,
           data: {
             artifact: key,
             ...checkBriefFor({

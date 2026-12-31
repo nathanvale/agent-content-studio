@@ -11,6 +11,7 @@ type PictureFiles<Preview extends PictureRecord> = {
   readonly bytes: Uint8Array;
   readonly finalPath: string;
   readonly copy: KeepCopy;
+  readonly beforeKeep?: () => Promise<void>;
   readonly parts: Extract<ArtifactContent, { kind: Preview["kind"] }>;
 };
 
@@ -19,7 +20,9 @@ type PictureKind<Preview extends PictureRecord> = {
   readonly previewOf: (record: ArtifactRecord) => Preview | null;
   readonly filesOf: (
     preview: Preview,
-  ) => PictureFiles<Preview> | CauseRefused<"DOMAIN_STATE_UNREADABLE">;
+  ) =>
+    | PictureFiles<Preview>
+    | CauseRefused<"DOMAIN_STATE_UNREADABLE" | "DOMAIN_DESCRIPTION_REFUSED">;
 };
 
 export function pictureFinal<Preview extends PictureRecord>(
@@ -43,6 +46,7 @@ export function pictureFinal<Preview extends PictureRecord>(
   return {
     ok: true,
     contentHash: planned.copy.contentHash,
+    copy: planned.copy,
     start: () =>
       Promise.resolve({
         ok: true,
@@ -61,7 +65,7 @@ export function pictureFinal<Preview extends PictureRecord>(
             return {
               ending: {
                 kind: "refused",
-                causeCode: checked.causeCode,
+                causeCode: "DOMAIN_STATE_UNREADABLE",
                 message: checked.message,
               },
               made: null,
@@ -75,10 +79,10 @@ export function pictureFinal<Preview extends PictureRecord>(
             effect: "job.start",
             reason: "A picture becomes final exactly as it is.",
           });
-          const { bytes, finalPath, copy, parts } = checked;
+          const { bytes, finalPath, copy, parts, beforeKeep } = checked;
           return {
             ending: { kind: "ended", ending: { kind: "unconfirmed" } },
-            made: { bytes, path: finalPath, copy, parts },
+            made: { bytes, path: finalPath, copy, parts, beforeKeep },
           };
         },
       }),

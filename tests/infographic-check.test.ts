@@ -1,9 +1,10 @@
 import { expect, test } from "bun:test";
-import { readFileSync, rmSync, writeFileSync } from "node:fs";
+import { rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { setTestSpendingCap } from "./support/meme.ts";
 import {
   artifact,
+  keepYes,
   keyMessage,
   madeUpOutline,
   noteStudio,
@@ -41,7 +42,7 @@ test("the Check brief gives the picture and the note as it was sent, even after 
     },
   });
   expect(checked.message).toBe(
-    `${opening} Picture: ${picture}. Give this Check brief to an agent that did not write the Outline. What it finds is a warning, never a refusal. Next: read what it finds. This version cannot approve an infographic yet.`,
+    `${opening} Picture: ${picture}. Give this Check brief to an agent that did not write the Outline. What it finds is a warning, never a refusal. Next: run artifact promote plan ${artifact} --description with the written description it writes.`,
   );
   expect(checked.message).not.toContain(stateRoot.concat("/runs"));
 });
@@ -78,6 +79,38 @@ test("a picture drawn from an Outline is compared with the Outline and not the n
     },
   });
   expect(JSON.stringify(checked.data)).not.toContain("tides.md");
+});
+
+test("a changed picture, a changed saved note, a final infographic, other work and an unknown key get no Check brief", async () => {
+  const changedPicture = await waitingNote();
+  writeFileSync(changedPicture.picture, "made-up other bytes");
+  const pictureRefused = await changedPicture.run(check);
+  const changedNote = await waitingNote();
+  writeFileSync(
+    join(changedNote.stateRoot, `catalogue/artifacts/${artifact}.source.md`),
+    "other",
+  );
+  const noteRefused = await changedNote.run(check);
+  const finished = await waitingNote();
+  await finished.run(await keepYes(finished));
+  const finalRefused = await finished.run(check);
+  const other = noteStudio();
+  await other.run(["artifact", "make", "--source", other.note]);
+  expect([
+    pictureRefused.causeCode,
+    noteRefused.causeCode,
+    finalRefused.causeCode,
+    (await other.run(check)).causeCode,
+    (await other.run(["infographic", "check", "art-none"])).causeCode,
+  ]).toEqual([
+    "DOMAIN_STATE_UNREADABLE",
+    "DOMAIN_STATE_UNREADABLE",
+    "DOMAIN_INFOGRAPHIC_FINAL",
+    "DOMAIN_INFOGRAPHIC_REFUSED",
+    "DOMAIN_ARTIFACT_UNKNOWN",
+  ]);
+  expect(pictureRefused.message).toContain("The picture of");
+  expect(noteRefused.message).toContain("The note of");
 });
 
 test("state report lists a waiting infographic by its key message, with its picture and next step, and never as overdue", async () => {
@@ -123,47 +156,16 @@ test("state report says when the note changed, went away or cannot be read, and 
   });
 });
 
-test("a changed picture, a changed saved note, other work and an unknown key get no Check brief", async () => {
-  const changedPicture = await waitingNote();
-  writeFileSync(changedPicture.picture, "made-up other bytes");
-  const pictureRefused = await changedPicture.run(check);
-  const changedNote = await waitingNote();
-  writeFileSync(
-    join(changedNote.stateRoot, `catalogue/artifacts/${artifact}.source.md`),
-    "other",
-  );
-  const noteRefused = await changedNote.run(check);
-  const other = noteStudio();
-  await other.run(["artifact", "make", "--source", other.note]);
-  expect([
-    pictureRefused.causeCode,
-    noteRefused.causeCode,
-    (await other.run(check)).causeCode,
-    (await other.run(["infographic", "check", "art-none"])).causeCode,
-  ]).toEqual([
-    "DOMAIN_STATE_UNREADABLE",
-    "DOMAIN_STATE_UNREADABLE",
-    "DOMAIN_INFOGRAPHIC_REFUSED",
-    "DOMAIN_ARTIFACT_UNKNOWN",
-  ]);
-  expect(pictureRefused.message).toContain("The picture of");
-  expect(noteRefused.message).toContain("The note of");
-});
-
-test("approving an infographic is refused in this version, and leaves the picture as it was", async () => {
+test("a final infographic is in state report, and no longer waits", async () => {
   const studio = await waitingNote();
-  const before = readFileSync(studio.picture);
-  for (const command of [
-    ["artifact", "promote", artifact],
-    ["artifact", "promote", "plan", artifact],
-    ["artifact", "promote", artifact, "--yes", "0".repeat(64)],
-  ]) {
-    const refused = await studio.run(command);
-    expect(refused.causeCode).toBe("DOMAIN_ARTIFACT_NOT_PREVIEW");
-    expect(refused.message).toContain("cannot approve one yet");
-  }
-  expect(readFileSync(studio.picture)).toEqual(before);
-  expect(await studio.run(["state", "report"])).toMatchObject({
-    data: { artifacts: [{ artifact, stage: "preview" }] },
+  await studio.run(await keepYes(studio));
+  const reported = await studio.run(report);
+  expect(reported.message).toBe(
+    "0 unfinished changes, 1 Artifacts, 0 Episodes.",
+  );
+  expect(reported).toMatchObject({
+    data: {
+      infographics: [{ artifact, keyMessage, isWaiting: false, note: "same" }],
+    },
   });
 });

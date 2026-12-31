@@ -6,6 +6,7 @@ import type { Catalogue } from "../catalogue/catalogue.ts";
 import { sourceFromBytes } from "../catalogue/source.ts";
 import { keepCheckEntriesOf, keepCopyFor, sha256Of } from "../keep/rules.ts";
 import type { KeepCheckEntry, KeepCopy } from "../keep/rules.ts";
+import { infographicKeepPlan } from "./infographic-final.ts";
 import { memeKeepPlan } from "./meme-final.ts";
 
 type ExpectedCopy =
@@ -67,6 +68,20 @@ function audioExpectedCopy(
   return { ok: true, copy, entries: keepCheckEntriesOf(copy) };
 }
 
+function pictureExpectedCopy(
+  planned:
+    | { readonly ok: true; readonly copy: KeepCopy }
+    | { readonly ok: false; readonly message: string },
+): ExpectedCopy {
+  return planned.ok
+    ? {
+        ok: true,
+        copy: planned.copy,
+        entries: keepCheckEntriesOf(planned.copy),
+      }
+    : { ok: false, cause: planned.message, repair: restoreLocalRepair };
+}
+
 export function expectedCopyFor(
   catalogue: Catalogue,
   record: ArtifactRecord,
@@ -83,22 +98,11 @@ export function expectedCopyFor(
       rebuilt = audioExpectedCopy(catalogue, record);
       break;
     case "infographic":
-      return {
-        ok: false,
-        cause: "This version cannot keep an infographic",
-        repair: "Use a version that can approve one",
-      };
-    case "meme-image": {
-      const planned = memeKeepPlan(catalogue, record);
-      rebuilt = planned.ok
-        ? {
-            ok: true,
-            copy: planned.copy,
-            entries: keepCheckEntriesOf(planned.copy),
-          }
-        : { ok: false, cause: planned.message, repair: restoreLocalRepair };
+      rebuilt = pictureExpectedCopy(infographicKeepPlan(catalogue, record));
       break;
-    }
+    case "meme-image":
+      rebuilt = pictureExpectedCopy(memeKeepPlan(catalogue, record));
+      break;
     default: {
       const unhandled: never = record;
       return unhandled;

@@ -1,13 +1,10 @@
 import { changing, emptyInput, unchangedEffects } from "agent-cli-kernel";
-import type { commonCauses, ProgramsCapability } from "agent-cli-kernel";
+import type { commonCauses } from "agent-cli-kernel";
 import type { stateAddon } from "agent-cli-kernel/addons/state";
-import { artifactKinds, requestKeyFor } from "../artifact/rules.ts";
-import type {
-  AudioOverviewRecord,
-  MemeImageRecord,
-} from "../catalogue/artifact-record.ts";
+import { artifactKinds } from "../artifact/rules.ts";
 import type { ArtifactRecord, Catalogue } from "../catalogue/catalogue.ts";
-import { keepCopyFor, sha256Of, studioMarkOf } from "../keep/rules.ts";
+import { audioFinal } from "./audio-final.ts";
+import type { AudioPlan, StudioPrograms } from "./audio-final.ts";
 import { keepAndRecord } from "./artifact-final.ts";
 import type {
   FinalPlan,
@@ -16,7 +13,13 @@ import type {
   KeepPlan,
   PromoteStepEnding,
 } from "./artifact-final.ts";
-import { artifactKeyArgument } from "./artifact-plan.ts";
+import { artifactKeyArgument, descriptionFlag } from "./artifact-plan.ts";
+import { infographicImageFinal } from "./infographic-final.ts";
+import { finishedInfographic, promoteWords } from "./infographic-promote.ts";
+import {
+  infographicDescriptionStation,
+  infographicFinalStation,
+} from "./infographic-stations.ts";
 import { memeImageFinal } from "./meme-final.ts";
 import { keptAddressFor } from "./keep-address.ts";
 import { endPromoteChange } from "./end-change.ts";
@@ -38,12 +41,12 @@ import {
   coordinationCause,
   endingMessage,
   keepFor,
-  startStudio,
   unchangedRefusal,
 } from "./preflight.ts";
 import type { CauseRefused } from "./preflight.ts";
 
-import { findPreview, pinnedFolderFor, sourceOf } from "./promote-checks.ts";
+import { findPreview, pinnedFolderFor } from "./promote-checks.ts";
+import type { FoundPreview } from "./promote-checks.ts";
 import { jobRecordStations } from "./job-record-stations.ts";
 import {
   adapterStation,
@@ -58,8 +61,11 @@ import {
   studioJobStations,
   successStation,
 } from "./stations.ts";
-import { jobCoordination, recordAndWait } from "./studio-job.ts";
-import { lockedNotes, promoteLocksFor } from "./promote-locks.ts";
+import {
+  lockedNotes,
+  promoteLocksFor,
+  packsAndArchetypesOf,
+} from "./promote-locks.ts";
 import type { Wiring } from "./wiring.ts";
 import { keepEnding, causeFrom, unknownText } from "./change-ending.ts";
 import type { ChangeEnding, NotRun } from "./change-ending.ts";
@@ -76,47 +82,6 @@ type PromotePlan = KeepPlan & {
   readonly step: FinalStep;
   readonly rerun: string;
 };
-
-type AudioPlan = Parameters<typeof recordAndWait>[1] & {
-  readonly preview: AudioOverviewRecord;
-};
-
-async function makeAgain(
-  transaction: FinalChange,
-  plan: AudioPlan,
-): ReturnType<FinalStep> {
-  const ending = await recordAndWait(transaction, plan);
-  if (ending.kind === "refused") return { ending, made: null };
-  if (ending.kind !== "completed")
-    return { ending: { kind: "ended", ending }, made: null };
-  const { key: jobKey, audio } = ending.job;
-  const parts = {
-    kind: plan.preview.kind,
-    jobKey,
-    audioSha256: sha256Of(audio),
-    provenance: {
-      ...plan.preview.provenance,
-      studio: plan.studio.capabilities.studio,
-      settings: plan.settings,
-    },
-  } as const;
-  return {
-    ending: { kind: "ended", ending },
-    made: {
-      bytes: audio,
-      path: plan.catalogue.audioPath(plan.preview.key, "final"),
-      copy: keepCopyFor({
-        kind: parts.kind,
-        artifact: plan.preview.key.text,
-        bytes: audio,
-        sourceText: plan.source.text,
-        provenance: parts.provenance,
-        madeBy: studioMarkOf(parts.provenance.studio),
-      }),
-      parts,
-    },
-  };
-}
 
 type PromoteEnding =
   | PromoteStepEnding
@@ -201,72 +166,33 @@ async function promote(
   return ending;
 }
 
-type StudioPrograms = {
-  readonly inspect: ProgramsCapability["inspect"];
-};
-
-function audioFinal(
-  wiring: Wiring,
-  plan: Pick<
-    AudioPlan,
-    "catalogue" | "preview" | "settings" | "timeoutSeconds" | "signal"
-  > &
-    StudioPrograms,
-): FinalPlan {
-  const { catalogue, preview, settings } = plan;
-  const snapshot = sourceOf(catalogue, preview);
-  if (!snapshot.ok) return snapshot;
-  const { source } = snapshot;
-  const requestKey = requestKeyFor(preview.key.text, "final");
-  return {
-    ok: true,
-    start: async () => {
-      const start = await startStudio(wiring.ports, plan.inspect, catalogue, {
-        requestKey,
-        sourceSha256: source.sha256,
-        settings,
-      });
-      if (!start.ok) return start;
-      const { studio } = start;
-      return {
-        ok: true,
-        scope: jobCoordination(preview.key, studio),
-        step: (transaction) =>
-          makeAgain(transaction, {
-            ...plan,
-            studio,
-            wiring,
-            requestKey,
-            source,
-          }),
-      };
-    },
-  };
-}
-
 function finalPlan(
   wiring: Wiring,
-  plan: Pick<
-    AudioPlan,
-    "catalogue" | "settings" | "timeoutSeconds" | "signal"
-  > &
+  found: FoundPreview,
+  plan: Pick<AudioPlan, "catalogue" | "timeoutSeconds" | "signal"> &
     StudioPrograms & {
-      readonly preview: AudioOverviewRecord | MemeImageRecord;
       readonly yes: string | undefined;
+      readonly description: string | undefined;
     },
 ): FinalPlan {
-  const { preview, yes } = plan;
+  const { yes, description, catalogue } = plan;
+  if (found.kind === "infographic")
+    return infographicImageFinal(catalogue, found.preview, {
+      yes,
+      description,
+    });
+  const { preview, settings } = found;
   switch (preview.kind) {
     case "audio-overview":
       return yes === undefined
-        ? audioFinal(wiring, { ...plan, preview })
+        ? audioFinal(wiring, { ...plan, preview, settings })
         : {
             ok: false,
             causeCode: "DOMAIN_YES_UNEXPECTED",
             message: `Audio promote does not take --yes. Run artifact promote ${preview.key.text} without --yes.`,
           };
     case "meme-image":
-      return memeImageFinal(plan.catalogue, preview, yes);
+      return memeImageFinal(catalogue, preview, yes);
     default: {
       const unhandled: never = preview;
       return unhandled;
@@ -275,11 +201,27 @@ function finalPlan(
 }
 
 function rerunFor(preview: ArtifactRecord, yes: string | undefined): string {
+  if (preview.kind === "infographic")
+    return "the same artifact promote command, with the same yes and written description";
   const command = `artifact promote ${preview.key.text}`;
   return artifactKinds[preview.kind].becomesFinal === "as-it-is" &&
     yes !== undefined
     ? `${command} --yes ${yes}`
     : command;
+}
+
+function lockedPlace(
+  wiring: Wiring,
+  catalogue: Catalogue,
+  preview: ArtifactRecord,
+  contentHash: string | undefined,
+) {
+  const locks = promoteLocksFor(wiring, packsAndArchetypesOf(preview));
+  if (!locks.ok) return locks;
+  const pinned = pinnedFolderFor(catalogue, contentHash);
+  return pinned.ok
+    ? ({ ok: true, folder: pinned.folder, locks: locks.value } as const)
+    : pinned;
 }
 
 export function artifactPromote(
@@ -295,7 +237,12 @@ export function artifactPromote(
     input: {
       ...emptyInput,
       arguments: [artifactKeyArgument],
-      options: [timeoutFlag, promotePlanFlag, promoteEndingFlag],
+      options: [
+        timeoutFlag,
+        promotePlanFlag,
+        descriptionFlag,
+        promoteEndingFlag,
+      ],
       constraints: promoteConstraints,
     },
     capabilities: { programs: true },
@@ -316,6 +263,8 @@ export function artifactPromote(
       runRecordStation(identity),
       promotePlanRefusedStation(identity),
       promoteNotImageStation(identity),
+      infographicDescriptionStation(identity),
+      infographicFinalStation(identity),
       stateUnreadableStation(identity),
       packStation(identity),
       adapterStation(identity),
@@ -336,14 +285,17 @@ export function artifactPromote(
       }),
     ],
     run: async (input, context) => {
+      const words = promoteWords(catalogue, input.artifact);
       const refuse = (
         causeCode:
           | "DOMAIN_ARTIFACT_UNKNOWN"
           | "DOMAIN_ARTIFACT_NOT_PREVIEW"
           | "DOMAIN_IMAGE_FINAL"
+          | "DOMAIN_INFOGRAPHIC_FINAL"
           | "DOMAIN_RUN_USED"
           | "DOMAIN_YES_MISMATCH"
           | "DOMAIN_YES_UNEXPECTED"
+          | "DOMAIN_DESCRIPTION_REFUSED"
           | "DOMAIN_STATE_UNREADABLE"
           | "DOMAIN_PACK_UNREADABLE"
           | "DOMAIN_ADAPTER_MISSING"
@@ -362,7 +314,11 @@ export function artifactPromote(
       ) =>
         context.result(
           { commandIdentity: identity, causeCode },
-          { message, data: null, effects: unchangedEffects },
+          {
+            message: words.refused(message),
+            data: null,
+            effects: unchangedEffects,
+          },
         );
       if (input["--give-up"] === true) {
         const ended = await endPromoteChange(
@@ -386,25 +342,38 @@ export function artifactPromote(
             )
           : refuse(ended.causeCode, ended.message);
       }
-      const checked = findPreview(catalogue, wiring.packs, input.artifact);
+      const finished = await finishedInfographic(
+        catalogue,
+        wiring.ports.keep,
+        context.programs,
+        input.artifact,
+      );
+      if (finished !== null)
+        return context.result(
+          { commandIdentity: identity, causeCode: "DOMAIN_INFOGRAPHIC_FINAL" },
+          finished,
+        );
+      const checked = findPreview(
+        catalogue,
+        wiring.packs,
+        input.artifact,
+        input["--description"],
+      );
       if (!checked.ok) return refuse(checked.causeCode, checked.message);
       const { key, preview, settings } = checked;
       const removal = await artifactRemoveRefusal(catalogue, preview);
       if (removal !== null) return refuse(removal.causeCode, removal.message);
-      const inputs = finalPlan(wiring, {
+      const inputs = finalPlan(wiring, checked, {
         catalogue,
-        preview,
-        settings,
         yes: input["--yes"],
+        description: input["--description"],
         timeoutSeconds: input["--timeout"],
         signal: context.signal,
         inspect: context.programs.inspect,
       });
       if (!inputs.ok) return refuse(inputs.causeCode, inputs.message);
-      const locks = promoteLocksFor(wiring, preview.provenance.settings);
-      if (!locks.ok) return refuse(locks.causeCode, locks.message);
-      const pinned = pinnedFolderFor(catalogue, inputs.contentHash);
-      if (!pinned.ok) return refuse(pinned.causeCode, pinned.message);
+      const place = lockedPlace(wiring, catalogue, preview, inputs.contentHash);
+      if (!place.ok) return refuse(place.causeCode, place.message);
       const keepEffect: KeepPlan["keepEffect"] = {
         current: undefined,
       };
@@ -412,7 +381,11 @@ export function artifactPromote(
         wiring.ports.keep,
         context.programs,
         keepEffect,
-        { folder: pinned.folder, contentHash: inputs.contentHash },
+        {
+          folder: place.folder,
+          contentHash: inputs.contentHash,
+          copy: inputs.copy,
+        },
       );
       if (!keep.ok) return refuse(keep.causeCode, keep.message);
       const start = await inputs.start();
@@ -436,7 +409,7 @@ export function artifactPromote(
               preview,
               step: start.step,
               rerun,
-              locks: locks.value,
+              locks: place.locks,
             }),
           ),
       );
@@ -459,7 +432,7 @@ export function artifactPromote(
         return context.result(
           { commandIdentity: identity, causeCode: ended.causeCode },
           {
-            message: `${key.text}: ${ended.message}`,
+            message: words.unfinished(`${key.text}: ${ended.message}`),
             data: null,
             transaction: proof,
             ...facts,
@@ -470,7 +443,9 @@ export function artifactPromote(
         return context.result(
           { commandIdentity: identity, causeCode: "DOMAIN_CHANGE_UNCONFIRMED" },
           {
-            message: `Promoting ${key.text} ${unknownText(outcome, ending, rerun)}`,
+            message: words.unfinished(
+              `Promoting ${key.text} ${unknownText(outcome, ending, rerun)}`,
+            ),
             data: null,
             transaction: proof,
             ...facts,
@@ -483,7 +458,10 @@ export function artifactPromote(
           causeCode: "SUCCESS_COMPLETED" satisfies keyof typeof commonCauses,
         },
         {
-          message: `${key.text} is final, and the Keep Port holds its copy.${lockedNotes(wiring, preview.provenance.settings)}${saved.note}`,
+          message: words.kept(
+            `${key.text} is final, and the Keep Port holds its copy.${lockedNotes(wiring, packsAndArchetypesOf(preview))}`,
+            saved,
+          ),
           data: {
             artifact: key.text,
             stage: "final",
