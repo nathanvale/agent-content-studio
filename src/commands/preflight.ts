@@ -218,8 +218,18 @@ async function signInRefusal(
       };
 }
 
+function signInPortFor(
+  adapter: Ports["signIn"],
+  inspect: ProgramsCapability["inspect"],
+): ReturnType<typeof adapterFor<SignInPort>> {
+  return adapter.kind === "per-run"
+    ? { ok: true, port: adapter.make(inspect) }
+    : adapterFor(adapter, "Sign-in");
+}
+
 export async function startStudio(
   ports: Ports,
+  inspect: ProgramsCapability["inspect"],
   catalogue: Catalogue,
   request: Parameters<typeof admitJob>[2],
 ): Promise<
@@ -236,7 +246,7 @@ export async function startStudio(
       | "DOMAIN_STEP_FAILED"
     >
 > {
-  const signIn = adapterFor(ports.signIn, "Sign-in");
+  const signIn = signInPortFor(ports.signIn, inspect);
   if (!signIn.ok) return signIn;
   const studio = adapterFor(ports.studio, "Studio");
   if (!studio.ok) return studio;

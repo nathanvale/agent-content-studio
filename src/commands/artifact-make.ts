@@ -191,7 +191,7 @@ export function artifactMake(
         timeoutFlag,
       ],
     },
-    capabilities: {},
+    capabilities: { programs: true },
     effectClass: "external",
     effects: ["job.start", "record.preview"],
     ifNoResult: state.descriptor.ifNoResult,
@@ -266,11 +266,16 @@ export function artifactMake(
       const blocked = makeBlock(catalogue, key);
       if (blocked !== null) return refuse(blocked.causeCode, blocked.message);
       const requestKey = requestKeyFor(run.value.text, "preview");
-      const start = await startStudio(wiring.ports, catalogue, {
-        requestKey,
-        sourceSha256: source.sha256,
-        settings,
-      });
+      const start = await startStudio(
+        wiring.ports,
+        context.programs.inspect,
+        catalogue,
+        {
+          requestKey,
+          sourceSha256: source.sha256,
+          settings,
+        },
+      );
       if (!start.ok)
         return refuse(
           start.causeCode,

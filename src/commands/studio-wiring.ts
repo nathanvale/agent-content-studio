@@ -1,5 +1,9 @@
 import { boundary } from "agent-cli-kernel";
+import { studioSignIn } from "../studio/sign-in-answer.ts";
+import type { SignInQuestion } from "../studio/sign-in-answer.ts";
 import { studioSignInChecks } from "../studio/sign-in-checks.ts";
+import type { ProgramRun } from "../doctor/rules.ts";
+import type { Ports } from "../shared/ports.ts";
 import { localSignIn } from "../shared/local-sign-in.ts";
 import type { LocalSignIn } from "../shared/local-sign-in.ts";
 import { studioSignInFix } from "../studio/sign-in-fix.ts";
@@ -12,19 +16,66 @@ import { programExit } from "./program-exit.ts";
 import { programStart } from "./program-start.ts";
 import type { Wiring } from "./wiring.ts";
 
+const defaultMilliseconds = 10_000;
+
+function nlmEnvironmentFrom(environment: Environment) {
+  return programEnvironment(environment, {
+    NOTEBOOKLM_DISABLE_HEADLESS_REFRESH: "1",
+  });
+}
+
+function nlmThrough(
+  inspect: ProgramRun,
+  nlm: ProgramFind,
+  environment: ReturnType<typeof nlmEnvironmentFrom>,
+): SignInQuestion["nlm"] {
+  return async (args, timeoutMilliseconds) => {
+    const found = await nlm(inspect);
+    if (found.kind !== "found") return found;
+    return programExit(
+      await inspect({
+        executable: boundary.path(found.path),
+        args,
+        environment,
+        timeoutMilliseconds,
+        outputLimitBytes: 65_536,
+        shutdownMilliseconds: 2_000,
+      }),
+    );
+  };
+}
+
+export function studioSignInFor(
+  stateRoot: string,
+  find: ProgramFind,
+  limits: { readonly timeoutMilliseconds: number } = {
+    timeoutMilliseconds: defaultMilliseconds,
+  },
+  environment: Environment = process.env,
+): Ports["signIn"] {
+  return {
+    kind: "per-run",
+    module: "notebooklm",
+    make: (inspect) =>
+      studioSignIn({
+        account: studioAccountFromState(stateRoot),
+        nlm: nlmThrough(inspect, find, nlmEnvironmentFrom(environment)),
+        timeoutMilliseconds: limits.timeoutMilliseconds,
+      }),
+  };
+}
+
 export function studioSignInChecksFor(
   stateRoot: string,
   find: ProgramFind,
   limits: {
     readonly timeoutMilliseconds: number;
     readonly signInMilliseconds?: number;
-  } = { timeoutMilliseconds: 10_000 },
+  } = { timeoutMilliseconds: defaultMilliseconds },
   environment: Environment = process.env,
   screen: LocalSignIn = localSignIn(environment, process.platform),
 ): Wiring["checks"] {
-  const nlmEnvironment = programEnvironment(environment, {
-    NOTEBOOKLM_DISABLE_HEADLESS_REFRESH: "1",
-  });
+  const nlmEnvironment = nlmEnvironmentFrom(environment);
   return (inspect) => {
     const account = studioAccountFromState(stateRoot);
     const nlm = keepFind(find);
@@ -48,20 +99,7 @@ export function studioSignInChecksFor(
             kind: "elsewhere",
             cause: screen.cause,
           },
-      nlm: async (args, timeoutMilliseconds) => {
-        const found = await nlm(inspect);
-        if (found.kind !== "found") return found;
-        return programExit(
-          await inspect({
-            executable: boundary.path(found.path),
-            args,
-            environment: nlmEnvironment,
-            timeoutMilliseconds,
-            outputLimitBytes: 65_536,
-            shutdownMilliseconds: 2_000,
-          }),
-        );
-      },
+      nlm: nlmThrough(inspect, nlm, nlmEnvironment),
       timeoutMilliseconds: limits.timeoutMilliseconds,
     });
   };

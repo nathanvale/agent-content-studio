@@ -1,12 +1,13 @@
 import { artifactKinds } from "../artifact/rules.ts";
 import type { JobKey } from "../artifact/rules.ts";
+import { setupCommand } from "../doctor/rules.ts";
 import type { Check, Fix } from "../doctor/rules.ts";
 import type { Parsed, Refused } from "../pack/rules.ts";
 import type { ResolvedSettings } from "../settings/rules.ts";
 
 export type SignInState =
   | { readonly kind: "signed-in"; readonly account: string }
-  | { readonly kind: "expired"; readonly account: string }
+  | { readonly kind: "expired" }
   | { readonly kind: "signed-out" };
 
 export type Job =
@@ -58,12 +59,12 @@ export function decideSignIn(state: SignInState): Parsed<"signed-in"> {
     case "expired":
       return refuse(
         "The Studio Account's sign-in expired",
-        "Sign in to the Studio again, then run this command again.",
+        `Run ${setupCommand} at this Mac's own screen, or through screen sharing, to sign in to the Studio again, then run this command again.`,
       );
     case "signed-out":
       return refuse(
         "No Studio Account is signed in",
-        "Sign in to the Studio first, then run this command again.",
+        `Run ${setupCommand} at this Mac's own screen, or through screen sharing, to sign in to the Studio, then run this command again.`,
       );
     default: {
       const unhandled: never = state;
