@@ -19,7 +19,9 @@ export function parseArchetypeRecord(
   const privateSha256 = sha256TextOf(rawSha256);
   if (
     !name ||
-    (rawSha256 !== undefined && privateSha256 === undefined) ||
+    (rawSha256 !== undefined &&
+      (privateSha256 === undefined ||
+        parsePackReference(`${name}@${String(version)}`) === undefined)) ||
     (version !== null &&
       (typeof version !== "number" ||
         !Number.isSafeInteger(version) ||
@@ -42,7 +44,7 @@ export function parsePackRecord(raw: unknown): PackRecord | undefined {
   if (
     reference === undefined ||
     sha256 === undefined ||
-    (isPrivate !== undefined && isPrivate !== true) ||
+    (isPrivate !== undefined && (isPrivate !== true || sha256 === null)) ||
     unknownFieldOf(raw, packRecordFields) !== undefined
   )
     return undefined;

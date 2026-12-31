@@ -372,6 +372,25 @@ test.each([
   },
 );
 
+test.each([
+  [
+    parsePackRecord,
+    { reference: "raincoat-cast@1", sha256: null },
+    { private: true },
+  ],
+  [
+    parseArchetypeRecord,
+    { name: "raincoat-ink", version: null },
+    { privateSha256: "a".repeat(64) },
+  ],
+])(
+  "a saved record that marks a version private but cannot name what to lock is refused",
+  (parse, record, mark) => {
+    expect<unknown>(parse(record)).toEqual(record);
+    expect(parse({ ...record, ...mark })).toBeUndefined();
+  },
+);
+
 test("pack next never reuses the number of a locked version whose file is gone", async () => {
   const { folder, studio } = await lockedStudio();
   await (await planNext(folder, undefined, studio)).sayYes();

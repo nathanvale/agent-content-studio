@@ -11,10 +11,11 @@ import {
 import type { PackReference, Parsed, Refused } from "../pack/rules.ts";
 import { codeOf } from "../shared/remove-path.ts";
 import { readBytes } from "../shared/read-bytes.ts";
-import { parseStrictJson } from "../shared/strict-text.ts";
+import { hasKeyProblem } from "../shared/json-keys.ts";
+import { decodeStrict, parseStrictJson } from "../shared/strict-text.ts";
 import {
   allNamesIn,
-  isPartialWrite,
+  partialWriteOf,
   whyNotWritten,
 } from "./pack-next-write.ts";
 import { packByteLimit, packsPart, refuse } from "./private-parts.ts";
@@ -100,8 +101,8 @@ function leftBehindIn(
 ): string | undefined {
   const name = basename(lockNameOf(target));
   const names = allNamesIn(folder, lockedFolder);
-  return names.ok && isPartialWrite(folder, lockedFolder, name, names.value)
-    ? names.value.find((each) => each.startsWith(`.${name}.tmp-`))
+  return names.ok
+    ? partialWriteOf(folder, lockedFolder, name, names.value)
     : undefined;
 }
 
@@ -115,7 +116,13 @@ export function readLock(
     return isInCloud(folder, target) ? { kind: "damaged" } : { kind: "none" };
   if (read.kind !== "read") return { kind: "damaged" };
   const json = parseStrictJson(read.bytes);
-  if (json.kind !== "ok") return { kind: "damaged" };
+  const decoded = decodeStrict(read.bytes);
+  if (
+    json.kind !== "ok" ||
+    decoded.kind !== "ok" ||
+    hasKeyProblem(decoded.text)
+  )
+    return { kind: "damaged" };
   const sha256 = sha256TextOf(fieldOf(json.value, "sha256"));
   return sha256 !== undefined &&
     fieldOf(json.value, "lockFormat") === lockFormat &&
@@ -144,10 +151,10 @@ export function damagedLock(
 function archetypeNamesUsed(
   folder: string,
   part: FolderPart,
-): readonly string[] {
+): readonly string[] | undefined {
   const saved = allNamesIn(folder, part);
   const locked = lockedNamesIn(folder, part);
-  return [...(saved.ok ? saved.value : []), ...(locked.ok ? locked.value : [])];
+  return saved.ok && locked.ok ? [...saved.value, ...locked.value] : undefined;
 }
 
 export function nextRepair(
@@ -157,7 +164,9 @@ export function nextRepair(
   if (part === packsPart)
     return `run pack next plan ${reference}, then the yesCommand it shows`;
   const { name } = packIdentityOf(reference);
-  const next = freeReferenceFor(name, archetypeNamesUsed(folder, part), []);
+  const names = archetypeNamesUsed(folder, part);
+  const next =
+    names === undefined ? undefined : freeReferenceFor(name, names, []);
   return next === undefined
     ? "save it under another name"
     : `save a copy beside it as ${next}.json, with version ${String(packIdentityOf(next).version)} in it`;

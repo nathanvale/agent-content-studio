@@ -11,7 +11,7 @@ import { parseMemePack } from "../pack/rules.ts";
 import type { PackReference, Parsed, Refused } from "../pack/rules.ts";
 import { allNamesIn, isPartialWrite } from "./pack-next-write.ts";
 import type { NextVersion, SourceVersion } from "./pack-next-write.ts";
-import { lockedNamesIn, readLock } from "./pack-locks.ts";
+import { lockedNamesIn, damagedLock, readLock } from "./pack-locks.ts";
 import { privatePacksIn } from "./private-packs.ts";
 import {
   archetypesPart,
@@ -200,10 +200,12 @@ function packChoice(
   if (newer !== undefined) {
     const usable = usablePack(folder, newer);
     if (!usable.ok) return usable;
+    const nextTarget = { part: packsPart, reference: newer } as const;
+    const lock = readLock(folder, nextTarget);
+    if (lock.kind === "damaged") return damagedLock(folder, nextTarget);
     const alreadyThere = {
       sha256: usable.value.sha256,
-      locked:
-        readLock(folder, { part: packsPart, reference: newer }).kind !== "none",
+      locked: lock.kind === "locked",
       differs: !sameApartFromVersion(file.value, usable.value),
     };
     return {

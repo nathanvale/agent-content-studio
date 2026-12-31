@@ -51,28 +51,35 @@ export function allNamesIn(
   }
 }
 
+export function partialWriteOf(
+  folder: string,
+  part: string,
+  name: string,
+  fileNames: readonly string[],
+): string | undefined {
+  try {
+    const saved = lstatSync(join(folder, part, name));
+    return saved.isFile() && saved.nlink === 2
+      ? fileNames
+          .filter((other) => other.startsWith(`.${name}.tmp-`))
+          .find((other) => {
+            const found = lstatSync(join(folder, part, other));
+            return found.dev === saved.dev && found.ino === saved.ino;
+          })
+      : undefined;
+  } catch (error) {
+    if (codeOf(error) === undefined) throw error;
+    return undefined;
+  }
+}
+
 export function isPartialWrite(
   folder: string,
   part: string,
   name: string,
   fileNames: readonly string[],
 ): boolean {
-  try {
-    const saved = lstatSync(join(folder, part, name));
-    return (
-      saved.isFile() &&
-      saved.nlink === 2 &&
-      fileNames
-        .filter((other) => other.startsWith(`.${name}.tmp-`))
-        .some((other) => {
-          const found = lstatSync(join(folder, part, other));
-          return found.dev === saved.dev && found.ino === saved.ino;
-        })
-    );
-  } catch (error) {
-    if (codeOf(error) === undefined) throw error;
-    return false;
-  }
+  return partialWriteOf(folder, part, name, fileNames) !== undefined;
 }
 
 export function whyNotWritten(

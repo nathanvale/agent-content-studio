@@ -2,10 +2,12 @@ import { expect, test } from "bun:test";
 import { chmodSync, linkSync, mkdirSync, renameSync, rmSync } from "node:fs";
 import { join } from "node:path";
 
+import { packSha256Of } from "../src/pack/rules.ts";
 import { planMeme, planPromoteMeme, promoteMeme } from "./support/meme.ts";
 import { jsonIn, planNext, privateFiles } from "./support/pack-next.ts";
 import {
   pickRaincoat,
+  raincoatArchetype,
   raincoatConcept,
   raincoatPack,
   refusedPlan,
@@ -13,6 +15,7 @@ import {
 } from "./support/private-packs.ts";
 
 import {
+  editedPack,
   packLock,
   recordOf,
   saveLockRecord,
@@ -121,6 +124,13 @@ test.each([
     }),
   ],
   [
+    "with two fingerprints",
+    JSON.stringify(recordOf("packs", "raincoat-cast@1", editedPack)).replace(
+      /\}$/,
+      `,"sha256":"${packSha256Of(raincoatPack)}"}`,
+    ),
+  ],
+  [
     "with a field it should not have",
     JSON.stringify({
       ...recordOf("packs", "raincoat-cast@1", raincoatPack),
@@ -168,10 +178,48 @@ test("a lock record iCloud has not downloaded is never taken as no lock", async 
 test("a lock record whose writer was killed before it tidied up says which leftover to remove, and works again after that", async () => {
   const { folder, studio } = await lockedStudio();
   const leftover = "locked/.packs.raincoat-cast@1.json.tmp-1-made-up";
+  const other = writePrivateFile(folder, "packs", "parked", "another file");
+  renameSync(
+    other,
+    join(folder, "locked/.packs.raincoat-cast@1.json.tmp-0-unrelated"),
+  );
   linkSync(join(folder, packLock), join(folder, leftover));
   expect((await refusedPlan(folder)).message).toContain(
     `the record is whole. Remove only its hidden leftover, ${leftover}, from the private folder`,
   );
   rmSync(join(folder, leftover));
   await planMeme(studio, raincoatConcept, pickRaincoat);
+});
+
+test("pack next refuses when the next version is there with a damaged lock record, and says how to mend it", async () => {
+  const { folder, studio } = await lockedStudio();
+  const second = { ...raincoatPack, version: 2 };
+  writePrivateFile(
+    folder,
+    "packs",
+    "raincoat-cast@2.json",
+    JSON.stringify(second),
+  );
+  const parked = writePrivateFile(folder, "packs", "parked", "{ torn");
+  renameSync(parked, join(folder, "locked/packs.raincoat-cast@2.json"));
+  const { planned } = await planNext(folder, undefined, studio);
+  expect(planned.causeCode).toBe("DOMAIN_PACK_UNREADABLE");
+  expect(planned.message).toContain(
+    "The lock record of private Pack raincoat-cast@2 is damaged",
+  );
+  expect(planned.message).toContain(
+    "Restore locked/packs.raincoat-cast@2.json",
+  );
+});
+
+test("an edited Archetype is given no version number while the lock records cannot be listed", async () => {
+  const { folder } = await lockedStudio();
+  const edited = { ...raincoatArchetype, about: "My edit" };
+  const first = "raincoat-ink@1.json";
+  writePrivateFile(folder, "archetypes", first, JSON.stringify(edited));
+  chmodSync(join(folder, "locked"), 0o300);
+  const refused = await refusedPlan(folder);
+  chmodSync(join(folder, "locked"), 0o700);
+  expect(refused.message).toContain("save it under another name");
+  expect(refused.message).not.toContain("raincoat-ink@2");
 });
