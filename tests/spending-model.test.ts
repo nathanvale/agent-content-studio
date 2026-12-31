@@ -200,9 +200,7 @@ function reserveAllowedInModel(
 ): { readonly allowed: boolean; readonly isOpen: boolean } {
   const existing = state.runs.get(runName);
   const stop = modelStopState(state);
-  const isOpen =
-    existing !== undefined &&
-    (existing.ending === null || existing.ending === "in-doubt");
+  const isOpen = existing !== undefined && existing.ending === null;
   const canReopen = existing === undefined || existing.ending === "not-sent";
   const totals = modelTotals(state, day, month);
   const blockedByTrial =

@@ -451,11 +451,7 @@ export function decideReserve(input: {
     }
   | { readonly ok: false; readonly message: string } {
   const { cap, resets, runs, run, existing, cost, day, month } = input;
-  if (cap === null)
-    return {
-      ok: false,
-      message: missingCapMessage,
-    };
+  if (cap === null) return { ok: false, message: missingCapMessage };
   const limitMode = decideLimitState(resets, runs);
   if (limitMode.kind === "reset")
     return {
@@ -472,7 +468,7 @@ export function decideReserve(input: {
       ok: false,
       message: `After a reset, only one picture may run at a time, and Run ${limitMode.openRun.run} is not finished. Run its own meme make command again to finish it, or run spending reset plan to go on without it.`,
     };
-  if (existing?.ending === null || existing?.ending === "in-doubt") {
+  if (existing?.ending === null) {
     const fromOrder = resets[resets.length - 1]?.fromOrder ?? 1;
     return {
       ok: true,
@@ -482,7 +478,7 @@ export function decideReserve(input: {
   if (existing !== undefined && existing.ending !== "not-sent")
     return {
       ok: false,
-      message: `Run ${run} already settled as ${existing.ending} and cannot reserve spending again.`,
+      message: `Run ${run} ${existing.ending === "in-doubt" ? "is in doubt: its request may have been sent and paid for, and its files no longer say" : `already settled as ${existing.ending} and cannot reserve spending again`}. Nothing was sent now. Put its files back, or look at the Studio's own usage page before you start a new Run.`,
     };
   const summary = monthTotalOf({ cap, resets, runs, month, today: day });
   if (summary.dayCount >= spendingDayLimit)
