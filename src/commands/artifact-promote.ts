@@ -4,7 +4,7 @@ import type { stateAddon } from "agent-cli-kernel/addons/state";
 import { artifactKinds, requestKeyFor } from "../artifact/rules.ts";
 import type { AudioOverviewRecord } from "../catalogue/artifact-record.ts";
 import type { ArtifactRecord, Catalogue } from "../catalogue/catalogue.ts";
-import { keepCopyFor, sha256Of } from "../keep/rules.ts";
+import { keepCopyFor, sha256Of, studioMarkOf } from "../keep/rules.ts";
 import { keepAndRecord } from "./artifact-final.ts";
 import type {
   FinalPlan,
@@ -15,6 +15,7 @@ import type {
 } from "./artifact-final.ts";
 import { artifactKeyArgument } from "./artifact-plan.ts";
 import { memeImageFinal } from "./meme-final.ts";
+import { keptAddressFor } from "./keep-address.ts";
 import { endPromoteChange } from "./end-change.ts";
 import {
   promoteConstraints,
@@ -101,6 +102,7 @@ async function makeAgain(
         bytes: audio,
         sourceText: plan.source.text,
         provenance: parts.provenance,
+        madeBy: studioMarkOf(parts.provenance.studio),
       }),
       parts,
     },
@@ -456,14 +458,20 @@ export function artifactPromote(
             ...facts,
           },
         );
+      const saved = await keptAddressFor(catalogue, keep.port, key);
       return context.result(
         {
           commandIdentity: identity,
           causeCode: "SUCCESS_COMPLETED" satisfies keyof typeof commonCauses,
         },
         {
-          message: `${key.text} is final, and the Keep Port holds its copy.`,
-          data: { artifact: key.text, stage: "final", settings },
+          message: `${key.text} is final, and the Keep Port holds its copy.${saved.note}`,
+          data: {
+            artifact: key.text,
+            stage: "final",
+            settings,
+            link: saved.link,
+          },
           transaction: proof,
           ...facts,
         },

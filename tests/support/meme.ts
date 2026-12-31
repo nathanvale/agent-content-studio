@@ -48,7 +48,7 @@ export function textIn(value: unknown, ...path: readonly string[]): string {
   return found;
 }
 
-function yesCommandIn(data: unknown, label: string): readonly string[] {
+export function yesCommandIn(data: unknown, label: string): readonly string[] {
   const yesCommand: unknown = Reflect.get(Object(data), "yesCommand");
   if (!Array.isArray(yesCommand))
     throw new Error(`The ${label} gave no yes command.`);

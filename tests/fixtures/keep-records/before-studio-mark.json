@@ -1,0 +1,100 @@
+{
+  "audio": {
+    "key": "art-run-old-audio",
+    "kind": "audio-overview",
+    "stage": "final",
+    "jobKey": "fake-job-2",
+    "audioSha256": "0bbf7d5b54439ecd6755fb1a1d759c2a62232fe36a076f55c2f39560808cd375",
+    "provenance": {
+      "sourceName": "note.md",
+      "sourceSha256": "22e925e56047cb26f43864f19aee1a8a3d413387b92e9c4ecbc6e29c569767ff",
+      "studio": "fake-studio",
+      "settings": {
+        "archetypes": [
+          {
+            "name": "audio-overview",
+            "version": 1
+          }
+        ],
+        "packs": [
+          {
+            "reference": "audio-overview@1",
+            "sha256": "d727403bed38906d60248293c5f7defe11657632683119ba1c047ad138946c1b"
+          }
+        ],
+        "profile": null,
+        "values": [
+          {
+            "name": "language",
+            "value": "en",
+            "layer": "declared-default",
+            "from": "audio-overview Setting declaration"
+          },
+          {
+            "name": "format",
+            "value": "deep-dive",
+            "layer": "pack",
+            "from": "audio-overview@1"
+          },
+          {
+            "name": "length",
+            "value": "default",
+            "layer": "pack",
+            "from": "audio-overview@1"
+          },
+          {
+            "name": "focus",
+            "value": "Explain the main ideas of the Source for a general listener.",
+            "layer": "pack",
+            "from": "audio-overview@1"
+          }
+        ]
+      }
+    },
+    "kept": {
+      "name": "art-run-old-audio-7102c6699599",
+      "contentHash": "7102c6699599966d916dee20c15dcf0e4ff2f400a7698b230e4c37550c91d9e7",
+      "place": "fake-place-7102c6699599"
+    }
+  },
+  "meme": {
+    "key": "art-run-test-1",
+    "kind": "meme-image",
+    "stage": "final",
+    "imageSha256": "fa77367371424ac7992ba9627cf26ee2bd0a09d09c9889cf1890e974c59ecddf",
+    "provenance": {
+      "kind": "drawn",
+      "conceptSha256": "d8e11af301212cd8e9c81791252eb42eda9e7421c52f40802f43471603129223",
+      "requestSha256": "4dcd0531eccb6a5a4145be84737a03f689a0abad076b5f3e97b59acca37d89b2",
+      "sent": {
+        "caption": "A made-up crab waits.",
+        "prompt": "A made-up crab holds a tiny umbrella on a wide beach",
+        "size": "1024x1536",
+        "quality": "medium",
+        "references": []
+      },
+      "studio": "fake-image-studio",
+      "askedBy": "me",
+      "costUsCents": 6.4,
+      "settings": {
+        "archetypes": [
+          {
+            "name": "meme-image",
+            "version": 1
+          }
+        ],
+        "packs": [],
+        "profile": null,
+        "values": []
+      },
+      "style": null,
+      "items": [],
+      "references": []
+    },
+    "kept": {
+      "name": "art-run-test-1-9cd36f8bfa88",
+      "contentHash": "9cd36f8bfa8889d1b22820538cd2221910c300915df32c10b7ce362ed360dbc2",
+      "place": "fake-place-9cd36f8bfa88"
+    }
+  }
+}

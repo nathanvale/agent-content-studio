@@ -146,6 +146,31 @@ export function publishContract(
 
 export function keepContract(adapter: string, make: () => KeepPort): void {
   describe(`Keep Port contract: ${adapter}`, () => {
+    test("a kept file has one link, the same after keeping it again, and a copy that was never kept has none", async () => {
+      const keep = make();
+      const copy = keepCopyFor({
+        kind: "meme-image",
+        artifact: `art-contract-${crypto.randomUUID()}`,
+        bytes: new TextEncoder().encode("made-up picture bytes"),
+        sourceText: "{}",
+        provenance: { studio: "made-up" },
+      });
+      const target = {
+        contentHash: copy.contentHash,
+        path: "data/image.png",
+      };
+      expect(await keep.addressOf?.(target)).toMatchObject({
+        kind: "not-found",
+      });
+      const { place } = await keep.put(copy);
+      const first = await keep.addressOf?.({ ...target, place });
+      expect(first?.kind === "found" ? first.link : "none").toMatch(
+        /^https:\/\//,
+      );
+      await keep.put(copy);
+      expect(await keep.addressOf?.(target)).toEqual(first);
+    });
+
     test("a kept copy is found by the SHA-256 of its manifest, and keeping it again keeps one copy", async () => {
       const keep = make();
       const copy = keepCopyFor({

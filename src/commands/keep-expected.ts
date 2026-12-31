@@ -4,7 +4,12 @@ import type {
 } from "../catalogue/artifact-record.ts";
 import type { Catalogue } from "../catalogue/catalogue.ts";
 import { sourceFromBytes } from "../catalogue/source.ts";
-import { keepCheckEntriesOf, keepCopyFor, sha256Of } from "../keep/rules.ts";
+import {
+  keepCheckEntriesOf,
+  keepCopyFor,
+  sha256Of,
+  studioMarkOf,
+} from "../keep/rules.ts";
 import type { KeepCheckEntry, KeepCopy } from "../keep/rules.ts";
 import { memeKeepPlan } from "./meme-final.ts";
 
@@ -63,6 +68,7 @@ function audioExpectedCopy(
     bytes: audio.bytes,
     sourceText: source.value.text,
     provenance,
+    madeBy: studioMarkOf(provenance.studio),
   });
   return { ok: true, copy, entries: keepCheckEntriesOf(copy) };
 }

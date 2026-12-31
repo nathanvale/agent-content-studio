@@ -5,6 +5,8 @@ import type {
   KeepCheckAnswer,
   KeepCheckTarget,
   KeepCopy,
+  KeepAddressAnswer,
+  KeepAddressTarget,
 } from "../keep/rules.ts";
 import { sha256TextOf } from "../pack/rules.ts";
 import type { Parsed } from "../pack/rules.ts";
@@ -12,6 +14,7 @@ import { removeKeepAccount } from "../shared/account-text.ts";
 import type { KeepPort } from "../shared/ports.ts";
 import { binDriveCopy } from "./keep-bin.ts";
 import { checkDriveCopy, checkFinishedCopy } from "./keep-check.ts";
+import { driveCopyAddress } from "./keep-address.ts";
 import {
   baseOf,
   notInstalled,
@@ -262,6 +265,10 @@ export class DriveKeep implements KeepPort {
 
   bin(target: KeepBinTarget): Promise<KeepBinAnswer> {
     return binDriveCopy(this.tools, target);
+  }
+
+  addressOf(target: KeepAddressTarget): Promise<KeepAddressAnswer> {
+    return driveCopyAddress(this.tools, target);
   }
 
   async find(copy: KeepCopy): Promise<KeptCopy | undefined> {

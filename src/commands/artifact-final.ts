@@ -157,6 +157,7 @@ export async function keepAndRecord(
       name: stored.name,
       contentHash: stored.contentHash,
       place: stored.place,
+      ...(copy.madeBy === undefined ? {} : { madeBy: copy.madeBy }),
     },
   };
   const sha256 = contentSha256Of(record);

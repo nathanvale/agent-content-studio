@@ -5,7 +5,24 @@ import type { Check, KeepSetupCheck, Fix } from "../doctor/rules.ts";
 
 export type KeepEntry = { readonly path: string; readonly bytes: Uint8Array };
 
+const studioMarks = ["real", "fake"] as const;
+
+export type StudioMark = (typeof studioMarks)[number];
+
+export function studioMarkFrom(raw: unknown): StudioMark | undefined {
+  return studioMarks.find((mark) => mark === raw);
+}
+
+const realStudios: ReadonlySet<string> = new Set(["openai"]);
+
+export function studioMarkOf(studio: string | null): StudioMark | undefined {
+  if (studio === null) return undefined;
+  if (realStudios.has(studio)) return "real";
+  return studio.startsWith("fake-") ? "fake" : undefined;
+}
+
 export type KeepCopy = {
+  readonly madeBy?: StudioMark;
   readonly name: string;
   readonly contentHash: string;
   readonly files: readonly KeepEntry[];
@@ -53,6 +70,20 @@ export type KeepCheckAnswer =
       readonly repair: string;
     };
 
+export type KeepAddressTarget = {
+  readonly contentHash: string;
+  readonly place?: string;
+  readonly path: string;
+};
+
+export type KeepAddressAnswer =
+  | { readonly kind: "found"; readonly link: string }
+  | {
+      readonly kind: "not-found";
+      readonly cause: string;
+      readonly repair: string;
+    };
+
 export type KeepBinTarget = {
   readonly contentHash: string;
   readonly place?: string;
@@ -94,6 +125,7 @@ export function keepCopyFor(found: {
   readonly sourceText: string;
   readonly provenance: unknown;
   readonly extraFiles?: readonly KeepEntry[];
+  readonly madeBy?: StudioMark | undefined;
 }): KeepCopy {
   const paths = artifactKinds[found.kind].keepPaths;
   const payload: readonly KeepEntry[] = [
@@ -110,6 +142,7 @@ export function keepCopyFor(found: {
   );
   const contentHash = sha256Of(manifestBytes);
   return {
+    ...(found.madeBy === undefined ? {} : { madeBy: found.madeBy }),
     name: `${found.artifact}-${contentHash.slice(0, 12)}`,
     contentHash,
     files: [

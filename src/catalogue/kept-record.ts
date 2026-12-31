@@ -1,10 +1,13 @@
 import { fieldOf, sha256TextOf, unknownFieldOf } from "../pack/rules.ts";
+import { studioMarkFrom } from "../keep/rules.ts";
+import type { StudioMark } from "../keep/rules.ts";
 import { textOf } from "./store.ts";
 
 export type KeptRecord = {
   readonly name: string;
   readonly contentHash: string;
   readonly place?: string;
+  readonly madeBy?: StudioMark;
 };
 
 export type KeepPlace = {
@@ -12,7 +15,7 @@ export type KeepPlace = {
   readonly folder: string;
 };
 
-const keptFields = ["name", "contentHash", "place"];
+const keptFields = ["name", "contentHash", "place", "madeBy"];
 const keepPlaceFields = ["contentHash", "folder"];
 
 function hasControlChar(text: string): boolean {
@@ -40,9 +43,20 @@ export function parseKept(raw: unknown): KeptRecord | null | undefined {
   const contentHash = textOf(raw, "contentHash");
   if (!name || !contentHash) return undefined;
   const rawPlace = fieldOf(raw, "place");
-  if (rawPlace === undefined) return { name, contentHash };
   const place = validPlaceText(rawPlace);
-  return place !== undefined ? { name, contentHash, place } : undefined;
+  const rawMadeBy = fieldOf(raw, "madeBy");
+  const madeBy = studioMarkFrom(rawMadeBy);
+  if (
+    (rawPlace !== undefined && place === undefined) ||
+    (rawMadeBy !== undefined && madeBy === undefined)
+  )
+    return undefined;
+  return {
+    name,
+    contentHash,
+    ...(place === undefined ? {} : { place }),
+    ...(madeBy === undefined ? {} : { madeBy }),
+  };
 }
 
 export function parseKeepPlace(raw: unknown): KeepPlace | undefined {
