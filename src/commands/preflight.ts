@@ -34,7 +34,9 @@ export function adapterFor<P>(
       return {
         ok: false,
         causeCode: "DOMAIN_ADAPTER_MISSING",
-        message: `The ${port} Port has no Adapter in this release: the ${adapter.module} module arrives in a later release.`,
+        message:
+          adapter.cause ??
+          `The ${port} Port has no Adapter in this release: the ${adapter.module} module arrives in a later release.`,
       };
     default: {
       const unhandled: never = adapter;

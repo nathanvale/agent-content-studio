@@ -188,12 +188,7 @@ writeFileSync("preload-ran.txt", "yes");
     }
   });
 
-  test("released CLI and its transitive imports never reference PictureProgramStudio or api.openai.com, and wire HandedInImageStudio", () => {
-    const cliText = readFileSync(join(repoRoot, "src/cli.ts"), "utf8");
-    expect(cliText).toContain("HandedInImageStudio");
-    expect(cliText).not.toContain("PictureProgramStudio");
-    expect(cliText).not.toContain("api.openai.com");
-
+  test("the released CLI never imports program-entry.ts, the one file that makes a request, and its bundle never names api.openai.com", () => {
     const visited = new Set<string>();
     const queue = [join(repoRoot, "src/cli.ts")];
     while (queue.length > 0) {
@@ -201,23 +196,18 @@ writeFileSync("preload-ran.txt", "yes");
       if (current === undefined || visited.has(current)) continue;
       visited.add(current);
       const text = readFileSync(current, "utf8");
-      expect(text).not.toContain("PictureProgramStudio");
-      expect(text).not.toContain("api.openai.com");
-      const matches = text.matchAll(/from\s+["'](\.[^"']+)["']/g);
-      for (const match of matches) {
-        const rel = match[1];
-        if (rel === undefined) continue;
-        const target = resolve(current, "..", rel);
-        if (existsSync(target) && !visited.has(target)) queue.push(target);
+      for (const match of text.matchAll(/from\s+["'](\.[^"']+)["']/g)) {
+        const target = resolve(current, "..", match[1] ?? "");
+        if (existsSync(target)) queue.push(target);
       }
     }
-
-    const bundlePath = join(repoRoot, "dist/agent-content-studio.mjs");
-    if (existsSync(bundlePath)) {
-      const bundleText = readFileSync(bundlePath, "utf8");
-      expect(bundleText).not.toContain("PictureProgramStudio");
-      expect(bundleText).not.toContain("api.openai.com");
-    }
+    expect(visited).toContain(
+      join(repoRoot, "src/image-studio/image-studio.ts"),
+    );
+    expect(visited).not.toContain(releaseEntryPath);
+    expect(
+      readFileSync(join(repoRoot, "dist/agent-content-studio.mjs"), "utf8"),
+    ).not.toContain("api.openai.com");
   });
 
   test("only program-entry.ts names fetch and only rules.ts names api.openai.com across src/", () => {

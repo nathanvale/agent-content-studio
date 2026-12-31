@@ -228,7 +228,7 @@ export function memeMake(
       options: memeMakeFlags,
       constraints: memeMakeConstraints,
     },
-    capabilities: {},
+    capabilities: { programs: true },
     effectClass: "external",
     effects: makeEffects,
     ifNoResult: state.descriptor.ifNoResult,
@@ -343,6 +343,7 @@ export function memeMake(
               clock: wiring.clock,
               askedBy: input["--asked-by"],
               signal: context.signal,
+              programs: context.programs,
             }),
           ),
       );

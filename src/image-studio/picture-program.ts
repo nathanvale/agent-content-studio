@@ -14,6 +14,7 @@ import {
   type NextRecord,
   type ProgramRequestSent,
   type RequestRecord,
+  type ResultOutcome,
   type ResultRecord,
 } from "./rules.ts";
 import {
@@ -223,6 +224,7 @@ async function executeRequest(
   readonly model: string | null;
   readonly outcome: ResultRecord["outcome"];
   readonly pictureBytes: Uint8Array | null;
+  readonly unusableBytes: Uint8Array | null;
 }> {
   const controller = new AbortController();
   const stopState: { reason: "none" | "deadline" | "stopped" } = {
@@ -266,11 +268,27 @@ async function executeRequest(
       model: null,
       outcome: unknownOutcomeFor(failureReason),
       pictureBytes: null,
+      unusableBytes: null,
     };
   } finally {
     clearTimeout(timer);
     externalSignal.removeEventListener("abort", onStop);
   }
+}
+
+function keepUnusable(
+  runFolder: string,
+  outcome: ResultOutcome,
+  bytes: Uint8Array | null,
+): ResultOutcome {
+  if (outcome.kind !== "failed" || bytes === null) return outcome;
+  const kept = tryWriteRunBytes(runFolder, "unusable.png", bytes);
+  return {
+    ...outcome,
+    message: kept
+      ? `${outcome.message} The file it sent is kept at ${join(runFolder, "unusable.png")}.`
+      : `${outcome.message} The file it sent could not be saved.`,
+  };
 }
 
 export async function runPictureProgram(
@@ -320,6 +338,11 @@ export async function runPictureProgram(
     );
     if (answer.outcome.kind === "done" && answer.pictureBytes !== null)
       writeRunBytes(runFolder, "picture.png", answer.pictureBytes);
+    const outcome = keepUnusable(
+      runFolder,
+      answer.outcome,
+      answer.unusableBytes,
+    );
     const record: ResultRecord = {
       version: 1,
       run: request.run,
@@ -330,7 +353,7 @@ export async function runPictureProgram(
       referenceSha256s: outgoing.referenceSha256s,
       openAiRequestId: answer.openAiRequestId,
       model: answer.model,
-      outcome: answer.outcome,
+      outcome,
     };
     writeRunBytes(
       runFolder,
