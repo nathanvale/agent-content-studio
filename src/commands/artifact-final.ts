@@ -11,7 +11,7 @@ import { keepReadyRefusal } from "./preflight.ts";
 import type { PromoteLocks } from "./promote-locks.ts";
 import type { CauseRefused, startStudio } from "./preflight.ts";
 
-type PromoteEffect = "job.start" | "keep.copy" | "record.final";
+type PromoteEffect = "job.start" | "keep.copy" | "pack.lock" | "record.final";
 
 export type FinalChange = {
   record<T>(
@@ -20,7 +20,7 @@ export type FinalChange = {
     readBack: (result: T) => Promise<boolean>,
   ): Promise<T>;
   notNeeded(input: {
-    readonly effect: "job.start";
+    readonly effect: "job.start" | "pack.lock";
     readonly reason: string;
   }): Promise<void>;
 };
@@ -119,6 +119,27 @@ async function targetKeepFolder(
   return recorded.value.folder;
 }
 
+async function lockUsedVersions(
+  transaction: FinalChange,
+  { locks, save, isSaved }: PromoteLocks,
+): Promise<void> {
+  if (locks.length === 0) {
+    await transaction.notNeeded({
+      effect: "pack.lock",
+      reason: "No private Pack or Archetype was used.",
+    });
+    return;
+  }
+  await transaction.record(
+    "pack.lock",
+    () => {
+      save();
+      return Promise.resolve(true);
+    },
+    () => Promise.resolve(isSaved()),
+  );
+}
+
 export async function keepAndRecord(
   transaction: FinalChange,
   plan: KeepPlan,
@@ -126,6 +147,7 @@ export async function keepAndRecord(
 ): Promise<void> {
   const { catalogue, keep } = plan;
   const { key } = plan.preview;
+  await lockUsedVersions(transaction, plan.locks);
   const kept = await completedFrom<Awaited<ReturnType<KeepPort["put"]>>>(
     (readBack) =>
       transaction.record(
@@ -133,7 +155,6 @@ export async function keepAndRecord(
         async (recorded) => {
           plan.keepEffect.current = recorded;
           try {
-            plan.locks.save();
             const existing = await keep.find(copy);
             if (existing !== undefined) return existing;
             const folder = await targetKeepFolder(

@@ -12,7 +12,11 @@ import type { PackReference, Parsed, Refused } from "../pack/rules.ts";
 import { codeOf } from "../shared/remove-path.ts";
 import { readBytes } from "../shared/read-bytes.ts";
 import { parseStrictJson } from "../shared/strict-text.ts";
-import { allNamesIn, isPartialWrite } from "./pack-next-write.ts";
+import {
+  allNamesIn,
+  isPartialWrite,
+  whyNotWritten,
+} from "./pack-next-write.ts";
 import { packByteLimit, packsPart, refuse } from "./private-parts.ts";
 import type { FolderPart } from "./private-parts.ts";
 
@@ -42,6 +46,18 @@ function lockNameOf({
   return join(lockedFolder, `${part}.${reference}.json`);
 }
 
+function lockFolderProblem(folder: string): Refused | null {
+  const found = lstatSync(join(folder, lockedFolder), {
+    throwIfNoEntry: false,
+  });
+  return found === undefined || found.isDirectory()
+    ? null
+    : refuse(
+        `${lockedFolder} in the private folder is a link or a file, and the lock records need a real folder of that name`,
+        `Move it out of the private folder. If it is a link, put the folder it points to in its place.`,
+      );
+}
+
 function isInCloud(
   folder: string,
   target: Pick<LockTarget, "part" | "reference">,
@@ -57,6 +73,8 @@ export function lockedNamesIn(
   folder: string,
   part: FolderPart,
 ): Parsed<readonly string[]> {
+  const problem = lockFolderProblem(folder);
+  if (problem !== null) return problem;
   const names = allNamesIn(folder, lockedFolder);
   return names.ok
     ? {
@@ -84,6 +102,7 @@ export function readLock(
   folder: string,
   target: Pick<LockTarget, "part" | "reference">,
 ): LockRead {
+  if (lockFolderProblem(folder) !== null) return { kind: "damaged" };
   const read = readBytes(folder, lockNameOf(target), packByteLimit);
   if (read.kind === "missing")
     return isInCloud(folder, target) ? { kind: "damaged" } : { kind: "none" };
@@ -104,11 +123,13 @@ export function damagedLock(
   folder: string,
   target: Pick<LockTarget, "part" | "reference">,
 ): Refused {
+  const problem = lockFolderProblem(folder);
+  if (problem !== null) return problem;
   const leftBehind = leftBehindIn(folder, target);
   return refuse(
     `The lock record of private ${nounOf(target.part)} ${target.reference} is damaged or cannot be read`,
     leftBehind === undefined
-      ? `Restore ${lockNameOf(target)} in the private folder from a backup, or let iCloud download it, and check that your user can read it.`
+      ? `Restore ${lockNameOf(target)} in the private folder from a backup, or let iCloud download it, and check that your user can read it. With no backup, move that one file out of the private folder: its lock is then forgotten, and the next final picture that used this version locks it again.`
       : `A run was stopped while it saved that record, and the record is whole. Remove only its hidden leftover, ${join(lockedFolder, leftBehind)}, from the private folder.`,
   );
 }
@@ -135,9 +156,12 @@ export function nextRepair(
     : `save a copy beside it as ${next}.json, with version ${String(packIdentityOf(next).version)} in it`;
 }
 
+export type LockCheck = "refuse" | "allow";
+
 export function lockProblemFor(
   folder: string,
   target: LockTarget,
+  lockCheck: LockCheck,
 ): Refused | null {
   const lock = readLock(folder, target);
   switch (lock.kind) {
@@ -146,7 +170,7 @@ export function lockProblemFor(
     case "damaged":
       return damagedLock(folder, target);
     case "locked":
-      return lock.sha256 === target.sha256
+      return lock.sha256 === target.sha256 || lockCheck === "allow"
         ? null
         : {
             ok: false,
@@ -166,17 +190,18 @@ function ensureLockedFolder(folder: string): void {
   } catch (error) {
     if (codeOf(error) !== "EEXIST")
       throw new Error(
-        `the ${lockedFolder} folder in the private folder could not be made (${codeOf(error) ?? "error"})`,
+        `the ${lockedFolder} folder in the private folder could not be made (${codeOf(error) ?? "error"}). Check that your user can write in the private folder`,
         { cause: error },
       );
   }
 }
 
 export function keepLock(folder: string, target: LockTarget): void {
+  let reason = "its lock record cannot be read";
   if (readLock(folder, target).kind === "none") {
     ensureLockedFolder(folder);
     const { part, reference, sha256 } = target;
-    writeRootedFile(
+    const written = writeRootedFile(
       folder,
       lockNameOf(target),
       new TextEncoder().encode(
@@ -184,10 +209,11 @@ export function keepLock(folder: string, target: LockTarget): void {
       ),
       { mode: 0o600, createOnly: true },
     );
+    if (written.kind !== "written") reason = whyNotWritten(written);
   }
   if (readLock(folder, target).kind !== "locked")
     throw new Error(
-      `${target.reference} could not be locked, so the picture is still a Preview`,
+      `${target.reference} could not be locked (${reason}), so the picture is still a Preview. Check that your user can write in the ${lockedFolder} folder in the private folder`,
     );
 }
 

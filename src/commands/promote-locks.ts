@@ -1,7 +1,6 @@
 import type { ResolvedSettings } from "../settings/rules.ts";
-import { packIdentityOf, versionsOf } from "../pack/next-version.ts";
 import { parsePackReference } from "../pack/rules.ts";
-import type { Parsed, Refused } from "../pack/rules.ts";
+import type { PackReference, Parsed, Refused } from "../pack/rules.ts";
 import {
   damagedLock,
   nextRepair,
@@ -10,15 +9,11 @@ import {
   sha256InFolder,
 } from "./pack-locks.ts";
 import type { LockTarget } from "./pack-locks.ts";
+import { packReferencesIn, privatePacksIn } from "./private-packs.ts";
 import { privateFolderFor } from "./pack-next-plan.ts";
 import type { CauseRefused } from "./preflight.ts";
-import {
-  archetypesPart,
-  namesIn,
-  packsPart,
-  referenceOfName,
-  rootProblem,
-} from "./private-parts.ts";
+import { archetypesPart, packsPart, rootProblem } from "./private-parts.ts";
+import type { FolderPart } from "./private-parts.ts";
 import type { Wiring } from "./wiring.ts";
 
 type PackLock = {
@@ -30,6 +25,7 @@ type PackLock = {
 export type PromoteLocks = {
   readonly locks: readonly PackLock[];
   readonly save: () => void;
+  readonly isSaved: () => boolean;
 };
 
 function targetsIn(settings: ResolvedSettings): readonly LockTarget[] {
@@ -56,20 +52,18 @@ function targetsIn(settings: ResolvedSettings): readonly LockTarget[] {
   return [...packs, ...archetypes];
 }
 
-function hasNewerVersion(
-  folder: string,
-  { part, reference }: LockTarget,
-): boolean {
-  const names = namesIn(folder, part);
-  const found = (names.ok ? names.value : []).flatMap((name) => {
-    const each = referenceOfName(name);
-    return each === null ? [] : [each];
-  });
-  const [newest] = versionsOf(packIdentityOf(reference).name, found);
-  return newest !== undefined && newest !== reference;
+type NotInUse = Readonly<Record<FolderPart, readonly PackReference[]>>;
+
+function notInUseIn(wiring: Wiring, folder: string): NotInUse {
+  const found = privatePacksIn(folder, packReferencesIn(wiring.packs));
+  return found.ok ? found.value.notInUse : { packs: [], archetypes: [] };
 }
 
-function lockFor(folder: string, target: LockTarget): Parsed<PackLock> {
+function lockFor(
+  folder: string,
+  target: LockTarget,
+  notInUse: NotInUse,
+): Parsed<PackLock> {
   const lock = readLock(folder, target);
   if (lock.kind === "damaged") return damagedLock(folder, target);
   const lockedSha256 = lock.kind === "locked" ? lock.sha256 : target.sha256;
@@ -87,7 +81,7 @@ function lockFor(folder: string, target: LockTarget): Parsed<PackLock> {
       nextRepair:
         current === null ||
         current === lockedSha256 ||
-        hasNewerVersion(folder, target)
+        notInUse[target.part].includes(target.reference)
           ? null
           : nextRepair(folder, target),
     },
@@ -115,15 +109,16 @@ export function promoteLocksFor(
   if (targets.length === 0)
     return {
       ok: true,
-      value: { locks: [], save: () => undefined },
+      value: { locks: [], save: () => undefined, isSaved: () => true },
     };
   const folder = privateFolderFor(wiring);
   if (!folder.ok) return refusal(folder);
   const root = rootProblem(folder.value);
   if (root !== null) return refusal(root);
+  const notInUse = notInUseIn(wiring, folder.value);
   const locks: PackLock[] = [];
   for (const target of targets) {
-    const lock = lockFor(folder.value, target);
+    const lock = lockFor(folder.value, target, notInUse);
     if (!lock.ok) return refusal(lock);
     locks.push(lock.value);
   }
@@ -134,6 +129,10 @@ export function promoteLocksFor(
       save: () => {
         for (const target of targets) keepLock(folder.value, target);
       },
+      isSaved: () =>
+        targets.every(
+          (target) => readLock(folder.value, target).kind === "locked",
+        ),
     },
   };
 }

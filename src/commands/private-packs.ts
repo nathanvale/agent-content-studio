@@ -28,6 +28,7 @@ import {
 } from "./private-parts.ts";
 import type { PrivateJson, ActiveVersions } from "./private-parts.ts";
 import { lockProblemFor } from "./pack-locks.ts";
+import type { LockCheck } from "./pack-locks.ts";
 import type { Wiring } from "./wiring.ts";
 
 export type MemePacks = {
@@ -82,6 +83,7 @@ function privatePack(
   folder: string,
   { reference, read }: PrivateJson,
   builtIn: ReadonlySet<string>,
+  lockCheck: LockCheck,
 ): unknown {
   const name = reference ?? missingNameText;
   if (!read.ok) return new RefusedPack(name, read);
@@ -96,11 +98,15 @@ function privatePack(
   const locked =
     reference === null
       ? null
-      : lockProblemFor(folder, {
-          part: packsPart,
-          reference,
-          sha256: packSha256Of(read.value.raw),
-        });
+      : lockProblemFor(
+          folder,
+          {
+            part: packsPart,
+            reference,
+            sha256: packSha256Of(read.value.raw),
+          },
+          lockCheck,
+        );
   if (locked !== null) return new RefusedPack(name, locked);
   return parseMemePack(read.value.raw).ok
     ? read.value.raw
@@ -119,6 +125,7 @@ function privateArchetype(
   { reference, read }: PrivateJson,
   builtInNames: ReadonlySet<string>,
   loadedPacks: ReadonlySet<string>,
+  lockCheck: LockCheck,
 ): unknown {
   const name = reference?.replace(/@\d+$/, "") ?? missingNameText;
   if (!read.ok) return new RefusedArchetype(name, read);
@@ -133,11 +140,15 @@ function privateArchetype(
   const locked =
     reference === null
       ? null
-      : lockProblemFor(folder, {
-          part: archetypesPart,
-          reference,
-          sha256: packSha256Of(read.value.raw),
-        });
+      : lockProblemFor(
+          folder,
+          {
+            part: archetypesPart,
+            reference,
+            sha256: packSha256Of(read.value.raw),
+          },
+          lockCheck,
+        );
   if (locked !== null) return new RefusedArchetype(name, locked);
   const parsed = parseArchetype(read.value.raw);
   if (!parsed.ok)
@@ -266,10 +277,13 @@ function withPrivateFiles(
     packs: { fileNames, references: all },
     notInUse,
   }: PrivateJsonFound,
+  lockCheck: LockCheck,
 ): MemePacks {
   const builtIn = packReferencesIn(wiring.packs);
   const files = fileNames.map((name) => privateJson(folder, packsPart, name));
-  const packs = files.map((file) => privatePack(folder, file, builtIn));
+  const packs = files.map((file) =>
+    privatePack(folder, file, builtIn, lockCheck),
+  );
   const references = new Set(all);
   const builtInNames = new Set(
     builtInArchetypesOf(wiring.archetypes).map(({ name }) => name),
@@ -280,6 +294,7 @@ function withPrivateFiles(
       file,
       builtInNames,
       new Set([...builtIn, ...references]),
+      lockCheck,
     ),
   );
   const refusedNames = new Set(
@@ -309,7 +324,10 @@ function withPrivateFiles(
   };
 }
 
-export function memePacksOf(wiring: PackWiring): MemePacks {
+export function memePacksOf(
+  wiring: PackWiring,
+  lockCheck: LockCheck = "refuse",
+): MemePacks {
   const { archetypes, packs, packsFolder } = wiring;
   const builtInOnly = (folderProblem: Refused | null): MemePacks => ({
     archetypes,
@@ -337,7 +355,7 @@ export function memePacksOf(wiring: PackWiring): MemePacks {
         packReferencesIn(wiring.packs),
       );
       return files.ok
-        ? withPrivateFiles(wiring, setting.path, files.value)
+        ? withPrivateFiles(wiring, setting.path, files.value, lockCheck)
         : builtInOnly(files);
     }
     default: {

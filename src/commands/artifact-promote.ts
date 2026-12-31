@@ -62,7 +62,12 @@ import { keepEnding, causeFrom, unknownText } from "./change-ending.ts";
 import type { ChangeEnding, NotRun } from "./change-ending.ts";
 
 const identity = "agent-content-studio.artifact-promote";
-const promoteEffects = ["job.start", "keep.copy", "record.final"] as const;
+const promoteEffects = [
+  "job.start",
+  "keep.copy",
+  "pack.lock",
+  "record.final",
+] as const;
 
 type PromotePlan = KeepPlan & {
   readonly step: FinalStep;

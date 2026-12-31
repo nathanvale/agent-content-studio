@@ -1,7 +1,11 @@
 import { expect, test } from "bun:test";
-import { linkSync, renameSync, rmSync } from "node:fs";
+import { rmSync } from "node:fs";
 import { join } from "node:path";
-import { sha256Of } from "../src/keep/rules.ts";
+import {
+  parseArchetypeRecord,
+  parsePackRecord,
+} from "../src/catalogue/version-record.ts";
+
 import { packSha256Of } from "../src/pack/rules.ts";
 import {
   fieldIn,
@@ -15,12 +19,9 @@ import {
 import { jsonIn, planNext, privateFiles } from "./support/pack-next.ts";
 import {
   listFor,
-  memePack,
   namesIn,
   pickRaincoat,
   privateFolderWith,
-  privateLooks,
-  privatePicture,
   raincoatArchetype,
   raincoatConcept,
   raincoatPack,
@@ -29,67 +30,16 @@ import {
 } from "./support/private-packs.ts";
 import { skeleton } from "./support/skeleton.ts";
 
-const packLock = "locked/packs.raincoat-cast@1.json";
-const archetypeLock = "locked/archetypes.raincoat-ink@1.json";
-const editedPack = memePack("raincoat-cast", {
-  characters: {
-    raincoat: {
-      looksLike: privateLooks,
-      meaning: "My edit",
-      image: { file: "raincoat.png", sha256: sha256Of(privatePicture) },
-    },
-  },
-});
-
-function recordOf(part: string, reference: string, raw: unknown) {
-  return { lockFormat: 1, part, reference, sha256: packSha256Of(raw) };
-}
-
-function savePack(folder: string, pack: unknown) {
-  writePrivateFile(
-    folder,
-    "packs",
-    "raincoat-cast@1.json",
-    JSON.stringify(pack),
-  );
-}
-
-function saveLockRecord(folder: string, content: string) {
-  const parked = writePrivateFile(folder, "packs", "parked", content);
-  const target = join(folder, packLock);
-  rmSync(target, { force: true });
-  renameSync(parked, target);
-}
-
-async function studioWithPreview(folder = privateFolderWith()) {
-  const studio = skeleton({ privateFolder: folder });
-  await setTestSpendingCap(studio.stateRoot);
-  const preview = async () => {
-    const { run, yes } = await planMeme(studio, raincoatConcept, pickRaincoat);
-    const made = await studio.run(yes);
-    expect(made.causeCode, made.message).toBe("SUCCESS_COMPLETED");
-    return `art-${run}`;
-  };
-  return { folder, studio, preview, artifact: await preview() };
-}
-
-async function lockedStudio() {
-  const made = await studioWithPreview();
-  const done = await promoteMeme(made.studio, made.artifact);
-  expect(done.causeCode, done.message).toBe("SUCCESS_COMPLETED");
-  return made;
-}
-
-async function stageOf(
-  studio: ReturnType<typeof skeleton>,
-  artifact: string,
-): Promise<unknown> {
-  const report = await studio.run(["state", "report"]);
-  const found = listIn(report.data, "artifacts").find(
-    (each) => fieldIn(each, "artifact") === artifact,
-  );
-  return fieldIn(found, "stage");
-}
+import {
+  packLock,
+  archetypeLock,
+  editedPack,
+  recordOf,
+  savePack,
+  studioWithPreview,
+  lockedStudio,
+  stageOf,
+} from "./support/version-lock.ts";
 
 test("approving a picture locks the private Pack and Archetype it used, after the Plan said so", async () => {
   const { folder, studio, artifact } = await studioWithPreview();
@@ -243,79 +193,92 @@ test("a stop between the lock and the final picture is finished by the same yes,
   expect(keep.puts).toHaveLength(1);
 });
 
-test("a lock record that cannot be saved stops the picture before any copy is kept", async () => {
+test("a picture already sent is still saved by its own yes after its Pack was locked to other wording, and is not sent twice", async () => {
   const { folder, studio, artifact } = await studioWithPreview();
+  savePack(folder, editedPack);
+  const { run, yes } = await planMeme(studio, raincoatConcept, pickRaincoat);
+  const { imageStudio } = studio.fakes;
+  const draw = imageStudio.draw.bind(imageStudio);
+  imageStudio.draw = async (...request) => {
+    await draw(...request);
+    throw new Error("made-up stop after the picture was sent");
+  };
+  expect((await studio.run(yes)).causeCode).not.toBe("SUCCESS_COMPLETED");
+  imageStudio.draw = draw;
+  const sent = imageStudio.sent.length;
+  await promoteMeme(studio, artifact);
+  expect((await refusedPlan(folder)).message).toContain("was edited after");
+  const saved = await studio.run(yes);
+  expect(saved.causeCode, saved.message).toBe("SUCCESS_COMPLETED");
+  expect(imageStudio.sent).toHaveLength(sent);
+  const done = await promoteMeme(studio, `art-${run}`);
+  expect(done.message).toContain(
+    "Already locked to other wording than this picture used: raincoat-cast@1",
+  );
+});
+
+test("a yes that sent nothing yet is refused once its Pack was locked to other wording", async () => {
+  const { folder, studio, artifact } = await studioWithPreview();
+  savePack(folder, editedPack);
+  const { yes } = await planMeme(studio, raincoatConcept, pickRaincoat);
+  const sent = studio.fakes.imageStudio.sent.length;
+  await promoteMeme(studio, artifact);
+  const refused = await studio.run(yes);
+  expect(refused.causeCode).toBe("DOMAIN_PACK_UNREADABLE");
+  expect(refused.message).toContain("was edited after a final meme used it");
+  expect(studio.fakes.imageStudio.sent).toHaveLength(sent);
+});
+
+test("the yes for a meme does not depend on which of its Packs are private", async () => {
+  const studio = skeleton({ privateFolder: privateFolderWith() });
+  await setTestSpendingCap(studio.stateRoot);
+  const { yes } = await planMeme(studio, raincoatConcept, pickRaincoat);
+  const { imageStudio } = studio.fakes;
+  const draw = imageStudio.draw.bind(imageStudio);
+  let planText = "";
+  imageStudio.draw = (...request) => {
+    planText = JSON.stringify(request);
+    return draw(...request);
+  };
+  await studio.run(yes);
+  expect(planText).toContain("raincoat-cast@1");
+  expect(planText).not.toContain("private");
+});
+
+test("an edit to an older Pack that another Archetype still uses is told, though a newer one exists", async () => {
+  const folder = privateFolderWith(
+    {
+      "raincoat-cast@1.json": raincoatPack,
+      "raincoat-cast@2.json": { ...raincoatPack, version: 2 },
+    },
+    {
+      "raincoat-ink@1.json": raincoatArchetype,
+      "newer-ink@1.json": {
+        ...raincoatArchetype,
+        name: "newer-ink",
+        packs: ["ink-style@1", "raincoat-cast@2"],
+      },
+    },
+  );
+  const { studio, artifact } = await studioWithPreview(folder);
   const { yes } = await planPromoteMeme(studio, artifact);
-  const inTheWay = writePrivateFile(folder, "packs", "parked", "not a folder");
-  renameSync(inTheWay, join(folder, "locked"));
-  const stopped = await studio.run(yes);
-  expect(stopped.causeCode).not.toBe("SUCCESS_COMPLETED");
-  expect(JSON.stringify(stopped)).not.toContain(folder);
-  expect(await stageOf(studio, artifact)).toBe("preview");
-  expect(studio.fakes.keep.puts).toEqual([]);
+  savePack(folder, editedPack);
+  expect((await studio.run(yes)).message).toContain(
+    "raincoat-cast@1 in your private folder has been edited since",
+  );
 });
 
 test.each([
-  ["torn", "{ torn"],
-  [
-    "for another version",
-    JSON.stringify(recordOf("packs", "raincoat-cast@2", raincoatPack)),
-  ],
-  [
-    "with a field it should not have",
-    JSON.stringify({
-      ...recordOf("packs", "raincoat-cast@1", raincoatPack),
-      more: 1,
-    }),
-  ],
+  [parsePackRecord, { reference: "raincoat-cast@1", sha256: null }, "private"],
+  [parseArchetypeRecord, { name: "raincoat-ink", version: 1 }, "privateSha256"],
 ])(
-  "a lock record that is %s refuses that Pack and any picture that used it, with a repair",
-  async (_, content) => {
-    const { folder, studio, preview, artifact } = await studioWithPreview();
-    const second = await preview();
-    const { yes } = await planPromoteMeme(studio, second);
-    await promoteMeme(studio, artifact);
-    saveLockRecord(folder, content);
-    const before = privateFiles(folder);
-    const refusals = [
-      await refusedPlan(folder),
-      await studio.run(["artifact", "promote", "plan", second]),
-      await studio.run(yes),
-    ];
-    for (const refused of refusals) {
-      expect(refused.causeCode).toBe("DOMAIN_PACK_UNREADABLE");
-      expect(refused.message).toContain(
-        `The lock record of private Pack raincoat-cast@1 is damaged or cannot be read. Restore ${packLock} in the private folder`,
-      );
-      expect(refused.message).not.toContain(folder);
-    }
-    expect(await stageOf(studio, second)).toBe("preview");
-    expect(studio.fakes.keep.puts).toHaveLength(1);
-    expect(privateFiles(folder)).toEqual(before);
+  "a saved record whose private mark makes no sense is refused, and one with none is read as before",
+  (parse, record, mark) => {
+    expect<unknown>(parse(record)).toEqual(record);
+    for (const wrong of [false, "yes", null, 1])
+      expect(parse({ ...record, [mark]: wrong })).toBeUndefined();
   },
 );
-
-test("a lock record iCloud has not downloaded is never taken as no lock", async () => {
-  const { folder } = await lockedStudio();
-  renameSync(
-    join(folder, packLock),
-    join(folder, "locked", ".packs.raincoat-cast@1.json.icloud"),
-  );
-  expect((await refusedPlan(folder)).message).toContain(
-    "let iCloud download it",
-  );
-});
-
-test("a lock record whose writer was killed before it tidied up says which leftover to remove, and works again after that", async () => {
-  const { folder, studio } = await lockedStudio();
-  const leftover = "locked/.packs.raincoat-cast@1.json.tmp-1-made-up";
-  linkSync(join(folder, packLock), join(folder, leftover));
-  expect((await refusedPlan(folder)).message).toContain(
-    `the record is whole. Remove only its hidden leftover, ${leftover}, from the private folder`,
-  );
-  rmSync(join(folder, leftover));
-  await planMeme(studio, raincoatConcept, pickRaincoat);
-});
 
 test("an older picture is not told to version an edit that already has a newer version", async () => {
   const { folder, studio, preview, artifact } = await studioWithPreview();
@@ -378,6 +341,12 @@ test("pack next never reuses the number of a locked version whose file is gone",
   );
   rmSync(join(folder, "packs", "raincoat-cast@2.json"));
   rmSync(join(folder, "archetypes", "raincoat-ink@2.json"));
+  const edited = { ...raincoatArchetype, about: "My edit" };
+  const first = "raincoat-ink@1.json";
+  writePrivateFile(folder, "archetypes", first, JSON.stringify(edited));
+  expect((await refusedPlan(folder)).message).toContain(
+    "save a copy beside it as raincoat-ink@3.json, with version 3 in it",
+  );
   await (await planNext(folder, undefined, studio)).sayYes();
   expect(jsonIn(folder, "archetypes/raincoat-ink@3.json")).toMatchObject({
     packs: ["ink-style@1", "raincoat-cast@3"],

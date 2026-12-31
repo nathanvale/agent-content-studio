@@ -75,7 +75,7 @@ export function isPartialWrite(
   }
 }
 
-function whyNotWritten(
+export function whyNotWritten(
   written: Exclude<RootedWriteResult, { readonly kind: "written" }>,
 ): string {
   switch (written.kind) {
