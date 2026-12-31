@@ -3,8 +3,12 @@ import {
   infographicShapes,
   infographicTextLimit,
 } from "../infographic/rules.ts";
+import { namedInfographicStudios } from "../shared/ports.ts";
+import type { InfographicStudioPort, Ports } from "../shared/ports.ts";
 import type { InfographicAsked } from "./infographic-request.ts";
 import { askedByFlag, runText } from "./meme-flags.ts";
+import { adapterFor } from "./preflight.ts";
+import type { CauseRefused } from "./preflight.ts";
 
 const lineText = {
   kind: "string",
@@ -71,8 +75,17 @@ const requestFlags = [
   },
 ] as const;
 
+const namedStudioFlag = {
+  ...one,
+  name: "--studio",
+  summary:
+    "The Studio to use instead of the default. openai draws from an Outline and costs money.",
+  value: { ...lineText, choices: [...namedInfographicStudios] },
+} as const;
+
 export const infographicPlanFlags = [
   ...requestFlags,
+  namedStudioFlag,
   {
     ...one,
     name: "--private-detail",
@@ -91,6 +104,7 @@ export const infographicPlanFlags = [
 
 export const infographicMakeFlags = [
   ...requestFlags,
+  namedStudioFlag,
   {
     ...one,
     name: "--run",
@@ -135,6 +149,21 @@ export function infographicAskedFrom(input: RequestInput): InfographicAsked {
       style: input["--style"] ?? null,
     },
   };
+}
+
+export function infographicStudioFor(
+  ports: Ports,
+  named: string | undefined,
+):
+  | { readonly ok: true; readonly port: InfographicStudioPort }
+  | CauseRefused<"DOMAIN_ADAPTER_MISSING"> {
+  const studio = namedInfographicStudios.find((name) => name === named);
+  return adapterFor(
+    studio === undefined
+      ? ports.infographicStudio
+      : ports.namedInfographicStudios[studio],
+    "infographic Studio",
+  );
 }
 
 export const infographicPlanConstraints = [

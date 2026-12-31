@@ -14,6 +14,7 @@ import {
   infographicAskedFrom,
   infographicMakeConstraints,
   infographicMakeFlags,
+  infographicStudioFor,
 } from "./infographic-flags.ts";
 import { planInfographic } from "./infographic-request.ts";
 import type { InfographicAsked, RequestCause } from "./infographic-request.ts";
@@ -30,7 +31,7 @@ import {
   infographicStudioStation,
 } from "./infographic-stations.ts";
 import { infographicYesFor } from "./infographic-yes.ts";
-import { adapterFor, coordinationCause } from "./preflight.ts";
+import { coordinationCause } from "./preflight.ts";
 import type { CauseRefused } from "./preflight.ts";
 import {
   spendingRefusedStation,
@@ -140,6 +141,8 @@ async function readyToMake(
   catalogue: Catalogue,
   given: {
     readonly asked: InfographicAsked;
+    readonly studio: string | undefined;
+    readonly programs: InfographicWork["programs"];
     readonly run: string;
     readonly yes: string;
     readonly askedBy: string | undefined;
@@ -156,10 +159,7 @@ async function readyToMake(
 > {
   const { asked, yes, signal } = given;
   const note = basename(asked.sourcePath);
-  const adapter = adapterFor(
-    wiring.ports.infographicStudio,
-    "infographic Studio",
-  );
+  const adapter = infographicStudioFor(wiring.ports, given.studio);
   if (!adapter.ok)
     return { ok: false, name: note, studio: null, refusal: adapter };
   const { port } = adapter;
@@ -197,6 +197,7 @@ async function readyToMake(
     askedBy: given.askedBy ?? "me",
     hasStarted: catalogue.run(run.value).kind !== "missing",
     signal,
+    ...(given.programs === undefined ? {} : { programs: given.programs }),
   };
   const blocked = await infographicRunBlock(work);
   if (blocked !== null) return stop(blocked);
@@ -245,7 +246,7 @@ export function infographicMake(
       options: infographicMakeFlags,
       constraints: infographicMakeConstraints,
     },
-    capabilities: {},
+    capabilities: { programs: true },
     effectClass: "external",
     effects: makeEffects,
     ifNoResult: state.descriptor.ifNoResult,
@@ -273,6 +274,8 @@ export function infographicMake(
         );
       const ready = await readyToMake(wiring, catalogue, {
         asked: infographicAskedFrom(input),
+        studio: input["--studio"],
+        programs: context.programs,
         run: input["--run"],
         yes: input["--yes"],
         askedBy: input["--asked-by"],

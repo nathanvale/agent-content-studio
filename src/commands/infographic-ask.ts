@@ -16,7 +16,7 @@ import type {
   InfographicLook,
 } from "../shared/ports.ts";
 import { parsePictureBytes } from "../shared/picture-bytes.ts";
-import { causeFrom } from "./change-ending.ts";
+import { causeFrom, messageText } from "./change-ending.ts";
 
 type InfographicAsk = {
   readonly catalogue: Catalogue;
@@ -139,6 +139,10 @@ function unlisted(
   );
 }
 
+export function isNotSent(answer: Pick<Asked, "kind">): boolean {
+  return ["not-taken", "limit", "sign-in"].includes(answer.kind);
+}
+
 async function lookAtSent(ask: NotDrawn, number: number): Promise<Sent> {
   const { catalogue, run, studio } = ask;
   const held = sentPictureOf(catalogue.root, { run, number }, "picture");
@@ -184,6 +188,11 @@ async function withNoSentRecord(
   try {
     const look = await ask.look(ask.run);
     if (look.kind === "not-sent") return { kind: look.kind, number };
+    if (look.kind === "in-doubt" && look.sent !== true)
+      return {
+        kind: "unreadable",
+        reason: `${messageText(look.message)}. This command sent nothing`,
+      };
     const { catalogue, run, requestSha256, studio } = ask;
     await createSentRecord(catalogue.root, {
       run,
@@ -235,7 +244,7 @@ export async function askStudio(ask: InfographicAsk): Promise<Asked> {
     ask.draw,
     `the request was sent to ${studio}, and no answer came back`,
   );
-  if (answer.kind === "limit" || answer.kind === "sign-in")
+  if (isNotSent(answer))
     await recordNotSent(ask.catalogue.root, record, answer.kind);
   return answer.kind === "done" ? received(ask, record.number, answer) : answer;
 }

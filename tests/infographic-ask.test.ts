@@ -151,6 +151,7 @@ test.each([
   { kind: "limit", until: "2027-01-02T00:00:00Z" },
   { kind: "limit", until: null },
   { kind: "sign-in", repair: "Sign in again." },
+  { kind: "not-taken", cause: "No key.", repair: "Store the key." },
 ] as const)("after %o the next ask is sent, once", async (stopped) => {
   const { ask, look, drawing, files } = opened();
   drawing.answer = stopped;
@@ -220,5 +221,27 @@ test("a damaged sent record stops the ask", async () => {
   await ask();
   writeFileSync(sentFile, "{");
   expect((await ask()).kind).toBe("unreadable");
+  expect(drawing.sent).toHaveLength(1);
+});
+
+test("a Studio that cannot tell whether it got a request nobody recorded leaves no sent record, and the next ask is sent", async () => {
+  const { ask, drawing, files } = opened();
+  const unsure = await ask({
+    look: () =>
+      Promise.resolve({
+        kind: "in-doubt",
+        causeCode: "made-up",
+        message: "The lock is broken.",
+        sent: "unknown",
+        paid: "unknown",
+      }),
+  });
+  expect(unsure).toEqual({
+    kind: "unreadable",
+    reason: "The lock is broken. This command sent nothing",
+  });
+  expect(files()).toEqual([]);
+  expect(drawing.sent).toEqual([]);
+  expect((await ask()).kind).toBe("done");
   expect(drawing.sent).toHaveLength(1);
 });

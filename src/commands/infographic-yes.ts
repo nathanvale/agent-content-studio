@@ -3,7 +3,7 @@ import type { InfographicSettings } from "../infographic/rules.ts";
 import { sha256Of } from "../keep/rules.ts";
 import type { InfographicPlanned } from "./infographic-request.ts";
 
-export function infographicYesFor(
+export function infographicPlanTextFor(
   run: RunKey,
   studio: string,
   settings: InfographicSettings,
@@ -11,7 +11,7 @@ export function infographicYesFor(
 ): string {
   const { studioPlan, focus, keyMessage, source, outlineSha256 } = planned;
   const { shape, detail, style } = settings;
-  const shown = {
+  return JSON.stringify({
     run: run.text,
     studio,
     usCents: studioPlan.usCents,
@@ -19,6 +19,12 @@ export function infographicYesFor(
     keyMessage,
     source: { name: source.name, sha256: source.sha256 },
     outlineSha256,
-  };
-  return sha256Of(new TextEncoder().encode(JSON.stringify(shown)));
+    ...(studioPlan.sends === undefined ? {} : { sends: studioPlan.sends }),
+  });
+}
+
+export function infographicYesFor(
+  ...shown: Parameters<typeof infographicPlanTextFor>
+): string {
+  return sha256Of(new TextEncoder().encode(infographicPlanTextFor(...shown)));
 }

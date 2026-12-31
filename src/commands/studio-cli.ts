@@ -53,7 +53,7 @@ export function studioCli(wiring: Wiring) {
       artifactPromotePlan(wiring, catalogue),
       infographicCheck(catalogue),
       infographicMake(state, wiring, catalogue),
-      infographicMakePlan(wiring),
+      infographicMakePlan(wiring, catalogue),
       memeBrief(wiring, catalogue),
       memeMake(state, wiring, catalogue),
       memeMakePlan(wiring, catalogue),

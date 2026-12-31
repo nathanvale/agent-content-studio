@@ -14,7 +14,10 @@ import {
   googleClientQuestion,
   keepProgram,
 } from "./commands/keep-wiring.ts";
-import { imageStudioFor } from "./commands/image-studio-wiring.ts";
+import {
+  imageStudioFor,
+  openAiInfographicStudioFor,
+} from "./commands/image-studio-wiring.ts";
 import { readPrivateFolderSetting } from "./commands/private-folder-settings.ts";
 import { programFind } from "./commands/program-find.ts";
 import { studioCli } from "./commands/studio-cli.ts";
@@ -40,11 +43,16 @@ const find = (tool: string) => programFind(checkout, misePath, tool);
 
 const missing = (module: string) => ({ kind: "missing", module }) as const;
 
+const credentialsProgram = Bun.which("credentials");
+
 const ports = {
   signIn: studioSignInFor(stateRoot, find("nlm")),
   studio: missing("notebooklm"),
-  imageStudio: imageStudioFor(stateRoot, Bun.which("credentials")),
+  imageStudio: imageStudioFor(stateRoot, credentialsProgram),
   infographicStudio: missing("infographic"),
+  namedInfographicStudios: {
+    openai: openAiInfographicStudioFor(stateRoot, credentialsProgram),
+  },
   credentials: missing("credentials"),
   publish: missing("r2"),
   keep: driveKeepFor(stateRoot, find(keepProgram)),

@@ -60,7 +60,12 @@ class PretendDrawing<Request> {
       this.sent.push({ run: run.text, request });
       throw answer;
     }
-    if (answer?.kind === "limit" || answer?.kind === "sign-in") return answer;
+    if (
+      answer?.kind === "limit" ||
+      answer?.kind === "sign-in" ||
+      answer?.kind === "not-taken"
+    )
+      return answer;
     this.sent.push({ run: run.text, request });
     this.runs.set(run.text, { kind: "drawing" });
     await this.onSend?.();

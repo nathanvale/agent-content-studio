@@ -36,6 +36,9 @@ type Options = {
   readonly imageStudio?: FakeImageStudio;
   readonly imageStudioPort?: (stateRoot: string) => ImageStudioPort;
   readonly infographicStudio?: InfographicStudioPort;
+  readonly openAiInfographicStudio?: (
+    stateRoot: string,
+  ) => Ports["infographicStudio"];
   readonly signIn?: SignInState;
   readonly signInAdapter?: Ports["signIn"];
   readonly packs?: readonly unknown[];
@@ -85,6 +88,16 @@ function buildSkeletonPorts(
     infographicStudio: {
       kind: "ready",
       port: options.infographicStudio ?? new FakeNoteInfographicStudio(),
+    },
+    namedInfographicStudios: {
+      get openai() {
+        return (
+          options.openAiInfographicStudio?.(stateRoot) ?? {
+            kind: "missing",
+            module: "openai",
+          }
+        );
+      },
     },
     credentials: { kind: "ready", port: fakes.credentials },
     publish: { kind: "ready", port: fakes.publish },

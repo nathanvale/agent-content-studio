@@ -1,15 +1,21 @@
 import { command, emptyInput, unchangedEffects } from "agent-cli-kernel";
 import type { commonCauses } from "agent-cli-kernel";
 import { RunKey } from "../artifact/rules.ts";
+import type { Catalogue } from "../catalogue/catalogue.ts";
+import { takeawaysWithNoteWords } from "../infographic/rules.ts";
 import type {
   InfographicSettings,
   InfographicSettingName,
 } from "../infographic/rules.ts";
 import type { InfographicStudioPort } from "../shared/ports.ts";
+import { centsToCost } from "../spending/cost.ts";
+import { formatCostCents } from "../spending/rules.ts";
+import { spendingPlanSummary } from "./draw-spending.ts";
 import {
   infographicAskedFrom,
   infographicPlanConstraints,
   infographicPlanFlags,
+  infographicStudioFor,
 } from "./infographic-flags.ts";
 import { planInfographic } from "./infographic-request.ts";
 import type {
@@ -21,7 +27,6 @@ import {
   infographicStudioStation,
 } from "./infographic-stations.ts";
 import { infographicYesFor } from "./infographic-yes.ts";
-import { adapterFor } from "./preflight.ts";
 import { sourceStation, unchangedStation } from "./stations.ts";
 import type { Wiring } from "./wiring.ts";
 
@@ -53,7 +58,7 @@ function copiesText(
 ): string {
   return copies.length === 0
     ? `No copy stays with ${studio}.`
-    : `Copies that stay with ${studio}: ${copies.map(({ what, deleteAt }) => `${what} (delete it at ${deleteAt})`).join("; ")}.`;
+    : `Copies that stay with ${studio}: ${copies.map(({ what, deleteAt }) => `${what} (${deleteAt === null ? "you cannot delete it yourself" : `delete it at ${deleteAt}`})`).join("; ")}.`;
 }
 
 function settingsText(
@@ -72,6 +77,7 @@ function planMessage(
   settings: InfographicSettings,
   privateDetails: PrivateDetails,
   answers: SettingAnswers,
+  spending: string,
 ): string {
   const { studioPlan } = planned;
   const pretend =
@@ -90,15 +96,68 @@ function planMessage(
     answers.onlyAsked.length === 0
       ? ""
       : ` Only requests, which it may not follow: ${answers.onlyAsked.join(", ")}.`;
-  return `Key message: ${JSON.stringify(planned.keyMessage)} Plan: ${port.studio} gets ${studioPlan.gets}.${pretend} ${privateDetailsText(privateDetails)} ${cost} ${copiesText(port.studio, studioPlan.copies)}${followed}${asks} Source: ${planned.source.name}. Settings: ${settingsText(settings, planned.focus)}. Nothing was sent, and nothing is until you say yes with infographic make.`;
+  return `Key message: ${JSON.stringify(planned.keyMessage)} Plan: ${port.studio} gets ${studioPlan.gets}.${pretend} ${privateDetailsText(privateDetails)} ${cost}${spending} ${copiesText(port.studio, studioPlan.copies)}${followed}${asks}${outlineText(planned)} Source: ${planned.source.name}. Settings: ${settingsText(settings, planned.focus)}. Nothing was sent, and nothing is until you say yes with infographic make.`;
+}
+
+function outlineText({
+  outline,
+  source,
+  studioPlan,
+}: InfographicPlanned): string {
+  if (outline === null) return "";
+  const takeaways = takeawaysWithNoteWords(outline, source.text).map(
+    ({ words, picture, noteWords }, at) => {
+      const from =
+        noteWords.length === 0
+          ? "no line of the note is named for it"
+          : `your note says ${noteWords.map(({ line, text }) => `${JSON.stringify(text)} (line ${String(line)})`).join(" and ")}`;
+      return `${String(at + 1)}. ${JSON.stringify(words)}, with a picture of ${JSON.stringify(picture)}; ${from}.`;
+    },
+  );
+  const { instructions = [] } = studioPlan;
+  const fixed =
+    instructions.length === 0
+      ? ""
+      : ` Fixed drawing instructions, word for word: ${instructions.map((line) => JSON.stringify(line)).join(" ")}`;
+  return ` Takeaways: ${takeaways.join(" ")} The words of your note are shown here only and are not sent. Layout: ${JSON.stringify(outline.layout)}.${fixed}`;
+}
+
+async function planSpending(
+  wiring: Wiring,
+  catalogue: Catalogue,
+  port: InfographicStudioPort,
+  run: RunKey,
+  usCents: number | null,
+) {
+  const { data, notice } = await spendingPlanSummary({
+    wiring,
+    catalogue,
+    draw: {
+      run,
+      cost: usCents === null ? null : centsToCost(usCents),
+      look: () => Promise.resolve({ kind: "not-sent" }),
+      studios: [{ name: port.studio, look: (asked) => port.look(asked) }],
+    },
+  });
+  const left =
+    data !== null && "capUsCents" in data && data.capUsCents !== null
+      ? Math.max(0, data.capUsCents - data.totalUsCents)
+      : null;
+  const leftText =
+    left === null
+      ? ""
+      : ` ${formatCostCents(centsToCost(left))} of this month's cap is left before this picture.`;
+  return { data, text: `${leftText}${notice}` };
 }
 
 function yesCommandFor(
   { sourcePath, keyMessage, outlinePath, focus, settings }: InfographicAsked,
+  studio: string | undefined,
   run: RunKey,
   yes: string,
 ): readonly string[] {
   const flags = {
+    "--studio": studio,
     "--source": sourcePath,
     "--outline": outlinePath,
     "--key-message": keyMessage,
@@ -118,7 +177,7 @@ function yesCommandFor(
   ];
 }
 
-export function infographicMakePlan(wiring: Wiring) {
+export function infographicMakePlan(wiring: Wiring, catalogue: Catalogue) {
   return command({
     identity,
     route: ["infographic", "make", "plan"],
@@ -136,11 +195,8 @@ export function infographicMakePlan(wiring: Wiring) {
       sourceStation(identity),
       ...infographicRequestStations(identity),
     ],
-    run: (input, context) => {
-      const adapter = adapterFor(
-        wiring.ports.infographicStudio,
-        "infographic Studio",
-      );
+    run: async (input, context) => {
+      const adapter = infographicStudioFor(wiring.ports, input["--studio"]);
       if (!adapter.ok)
         return context.result(
           { commandIdentity: identity, causeCode: adapter.causeCode },
@@ -165,6 +221,13 @@ export function infographicMakePlan(wiring: Wiring) {
         looked: found.length > 0 || input["--no-private-details"] === true,
         found,
       };
+      const spending = await planSpending(
+        wiring,
+        catalogue,
+        port,
+        run,
+        studioPlan.usCents,
+      );
       const answers: SettingAnswers = {
         followed: planned.given.filter((name) =>
           studioPlan.followed.includes(name),
@@ -185,11 +248,12 @@ export function infographicMakePlan(wiring: Wiring) {
             settings,
             privateDetails,
             answers,
+            spending.text,
           ),
           data: {
             run: run.text,
             fingerprint: yes,
-            yesCommand: yesCommandFor(asked, run, yes),
+            yesCommand: yesCommandFor(asked, input["--studio"], run, yes),
             keyMessage: planned.keyMessage,
             studio: port.studio,
             madeBy: port.madeBy,
@@ -204,6 +268,21 @@ export function infographicMakePlan(wiring: Wiring) {
             source: { name: source.name, sha256: source.sha256 },
             settings: { ...settings, focus: planned.focus },
             outline: planned.outline,
+            ...(planned.outline === null
+              ? {}
+              : {
+                  takeaways: takeawaysWithNoteWords(
+                    planned.outline,
+                    source.text,
+                  ),
+                }),
+            ...(studioPlan.sends === undefined
+              ? {}
+              : {
+                  sends: studioPlan.sends,
+                  instructions: studioPlan.instructions ?? [],
+                }),
+            ...(spending.data === null ? {} : { spending: spending.data }),
           },
           effects: unchangedEffects,
         },

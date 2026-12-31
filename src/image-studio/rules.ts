@@ -374,12 +374,16 @@ export function costUsCentsFrom(tokens: UsageCounts): number {
   return Math.ceil(thousandthsOfCent / 1000) / 10;
 }
 
+export function captionInstruction(caption: string): string {
+  return `Letter this caption in the picture, exactly as written: "${caption}"`;
+}
+
 export function programRequestFor(
   request: RequestRecord,
   referencePngs: readonly Uint8Array[],
   key: string,
 ): ProgramRequestSent {
-  const promptText = `${request.prompt}\nLetter this caption in the picture, exactly as written: "${request.caption}"`;
+  const promptText = `${request.prompt}\n${captionInstruction(request.caption)}`;
   const encoder = new TextEncoder();
   const baseBody = {
     model: pictureProgramModel,

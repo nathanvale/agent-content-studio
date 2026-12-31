@@ -184,6 +184,11 @@ export type InfographicLook = InfographicEnding | { readonly kind: "not-sent" };
 
 export type InfographicAnswer =
   | InfographicEnding
+  | {
+      readonly kind: "not-taken";
+      readonly cause: string;
+      readonly repair: string;
+    }
   | { readonly kind: "limit"; readonly until: string | null }
   | { readonly kind: "sign-in"; readonly repair: string };
 
@@ -197,7 +202,9 @@ type InfographicStudio<Takes extends string, Request> = {
   draw(
     run: RunKey,
     request: Request,
+    yes: ImageYes,
     signal: AbortSignal,
+    start?: ProgramStart,
   ): Promise<InfographicAnswer>;
 };
 
@@ -211,6 +218,10 @@ export type OutlineInfographicStudio = InfographicStudio<
 export type InfographicStudioPort =
   | NoteInfographicStudio
   | OutlineInfographicStudio;
+
+export const namedInfographicStudios = ["openai"] as const;
+
+type NamedInfographicStudio = (typeof namedInfographicStudios)[number];
 
 export interface CredentialGrant {
   readonly credential: string;
@@ -339,6 +350,9 @@ export type Ports = {
   readonly studio: Adapter<StudioPort>;
   readonly imageStudio: Adapter<ImageStudioPort>;
   readonly infographicStudio: Adapter<InfographicStudioPort>;
+  readonly namedInfographicStudios: Readonly<
+    Record<NamedInfographicStudio, Adapter<InfographicStudioPort>>
+  >;
   readonly credentials: Adapter<CredentialsPort>;
   readonly publish: Adapter<PublishPort>;
   readonly keep:

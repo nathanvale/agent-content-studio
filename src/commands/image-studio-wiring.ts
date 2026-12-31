@@ -3,6 +3,7 @@ import { boundary } from "agent-cli-kernel";
 import type { commonCauses } from "agent-cli-kernel";
 import { HandedInImageStudio } from "../handed-in/image-studio.ts";
 import { PictureProgramStudio } from "../image-studio/image-studio.ts";
+import { OpenAiInfographicStudio } from "../image-studio/infographic-studio.ts";
 import { studioLimits } from "../image-studio/rules.ts";
 import { fieldOf } from "../pack/rules.ts";
 import type {
@@ -96,10 +97,14 @@ function credentialsFrom(credentials: string | null): CredentialsPort {
   };
 }
 
-export function imageStudioFor(
+function pictureProgramFrom(
   stateRoot: string,
   credentials: string | null,
-): Ports["imageStudio"] {
+):
+  | { readonly kind: "not-set"; readonly cause: string }
+  | { readonly kind: "refused"; readonly cause: string }
+  | { readonly kind: "ready"; readonly port: PictureProgramStudio } {
+  const where = join(stateRoot, "settings.json");
   const layer = settingsLayerFrom(stateRoot, {
     example: `{ "${settingName}": "<the full path of the picture program>" }`,
     rerun: "this command again",
@@ -109,14 +114,15 @@ export function imageStudioFor(
     : undefined;
   if (chosen === undefined)
     return {
-      kind: "ready",
-      port: new HandedInImageStudio(join(stateRoot, "hand-in"), readBytes),
+      kind: "not-set",
+      cause: layer.ok
+        ? `OpenAI cannot draw an infographic until the ${settingName} Setting in ${where} holds the full path of the picture program. Set it, then run this command again.`
+        : `${layer.cause}. ${layer.repair}`,
     };
   if (typeof chosen !== "string" || !isAbsolute(chosen))
     return {
-      kind: "missing",
-      module: settingName,
-      cause: `The ${settingName} Setting must be the full path of the picture program, or left out to hand in your own pictures. Correct it in ${join(stateRoot, "settings.json")}, then run this command again.`,
+      kind: "refused",
+      cause: `The ${settingName} Setting must be the full path of the picture program, or left out to hand in your own pictures. Correct it in ${where}, then run this command again.`,
     };
   return {
     kind: "ready",
@@ -127,4 +133,36 @@ export function imageStudioFor(
       credential: imageCredential,
     }),
   };
+}
+
+export function imageStudioFor(
+  stateRoot: string,
+  credentials: string | null,
+): Ports["imageStudio"] {
+  const made = pictureProgramFrom(stateRoot, credentials);
+  switch (made.kind) {
+    case "ready":
+      return made;
+    case "refused":
+      return { kind: "missing", module: settingName, cause: made.cause };
+    case "not-set":
+      return {
+        kind: "ready",
+        port: new HandedInImageStudio(join(stateRoot, "hand-in"), readBytes),
+      };
+    default: {
+      const unhandled: never = made;
+      return unhandled;
+    }
+  }
+}
+
+export function openAiInfographicStudioFor(
+  stateRoot: string,
+  credentials: string | null,
+): Ports["infographicStudio"] {
+  const made = pictureProgramFrom(stateRoot, credentials);
+  return made.kind === "ready"
+    ? { kind: "ready", port: new OpenAiInfographicStudio(made.port) }
+    : { kind: "missing", module: settingName, cause: made.cause };
 }
