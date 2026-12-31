@@ -24,8 +24,10 @@ type PackLock = {
 
 export type PromoteLocks = {
   readonly locks: readonly PackLock[];
-  readonly save: () => void;
-  readonly isSaved: () => boolean;
+  readonly change: {
+    readonly save: () => void;
+    readonly isSaved: () => boolean;
+  } | null;
 };
 
 function targetsIn(settings: ResolvedSettings): readonly LockTarget[] {
@@ -109,7 +111,7 @@ export function promoteLocksFor(
   if (targets.length === 0)
     return {
       ok: true,
-      value: { locks: [], save: () => undefined, isSaved: () => true },
+      value: { locks: [], change: null },
     };
   const folder = privateFolderFor(wiring);
   if (!folder.ok) return refusal(folder);
@@ -126,13 +128,15 @@ export function promoteLocksFor(
     ok: true,
     value: {
       locks,
-      save: () => {
-        for (const target of targets) keepLock(folder.value, target);
+      change: {
+        save: () => {
+          for (const target of targets) keepLock(folder.value, target);
+        },
+        isSaved: () =>
+          targets.every(
+            (target) => readLock(folder.value, target).kind === "locked",
+          ),
       },
-      isSaved: () =>
-        targets.every(
-          (target) => readLock(folder.value, target).kind === "locked",
-        ),
     },
   };
 }

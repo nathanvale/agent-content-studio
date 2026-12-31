@@ -121,9 +121,9 @@ async function targetKeepFolder(
 
 async function lockUsedVersions(
   transaction: FinalChange,
-  { locks, save, isSaved }: PromoteLocks,
+  { change }: PromoteLocks,
 ): Promise<void> {
-  if (locks.length === 0) {
+  if (change === null) {
     await transaction.notNeeded({
       effect: "pack.lock",
       reason: "No private Pack or Archetype was used.",
@@ -133,10 +133,10 @@ async function lockUsedVersions(
   await transaction.record(
     "pack.lock",
     () => {
-      save();
+      change.save();
       return Promise.resolve(true);
     },
-    () => Promise.resolve(isSaved()),
+    () => Promise.resolve(change.isSaved()),
   );
 }
 
