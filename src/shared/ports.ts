@@ -12,6 +12,8 @@ import type {
   KeepCheckAnswer,
   KeepCheckTarget,
   KeepCopy,
+  KeepAddressAnswer,
+  KeepAddressTarget,
 } from "../keep/rules.ts";
 import type { Parsed } from "../pack/rules.ts";
 import type { Job, SignInState, StudioSettings } from "../studio/rules.ts";
@@ -244,6 +246,7 @@ export interface KeepPort {
   find(copy: KeepCopy): Promise<KeptCopy | undefined>;
   check(target: KeepCheckTarget): Promise<KeepCheckAnswer>;
   bin(target: KeepBinTarget): Promise<KeepBinAnswer>;
+  addressOf?(target: KeepAddressTarget): Promise<KeepAddressAnswer>;
 }
 
 export type Adapter<P> =

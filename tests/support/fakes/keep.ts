@@ -6,6 +6,8 @@ import type {
   KeepCheckAnswer,
   KeepCheckTarget,
   KeepCopy,
+  KeepAddressAnswer,
+  KeepAddressTarget,
 } from "../../../src/keep/rules.ts";
 import type { KeepPort } from "../../../src/shared/ports.ts";
 import type { KeptCopy } from "./ports.ts";
@@ -110,6 +112,24 @@ export class FakeKeep implements KeepPort {
     if (paths.length > 0)
       return Promise.resolve({ kind: "missing", place: found.place, paths });
     return Promise.resolve({ kind: "valid", place: found.place });
+  }
+  addressOf(target: KeepAddressTarget): Promise<KeepAddressAnswer> {
+    this.calls.push(`link ${target.contentHash}`);
+    const found = this.kept.get(target.contentHash);
+    const stored = this.copies.get(target.contentHash);
+    return Promise.resolve(
+      found !== undefined &&
+        (target.place === undefined || target.place === found.place) &&
+        stored?.files.some(({ path }) => path === target.path) === true
+        ? {
+            kind: "found",
+            link: `https://keep.example/${found.place}/${target.path}`,
+          }
+        : {
+            kind: "not-found",
+            cause: "The Keep Port holds no finished copy",
+          },
+    );
   }
   addUnfinished(
     contentHash: string,

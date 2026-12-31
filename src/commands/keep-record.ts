@@ -145,11 +145,7 @@ async function savePlaces(
       key: parsedKey.value,
       record: {
         ...fresh,
-        kept: {
-          name: fresh.kept.name,
-          contentHash: fresh.kept.contentHash,
-          place: entry.place,
-        },
+        kept: { ...fresh.kept, place: entry.place },
       },
     });
   }
