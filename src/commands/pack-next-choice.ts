@@ -1,3 +1,4 @@
+import { join } from "node:path";
 import { parseArchetype } from "../archetype/rules.ts";
 import { sha256Of } from "../keep/rules.ts";
 import {
@@ -7,15 +8,16 @@ import {
   versionsOf,
 } from "../pack/next-version.ts";
 import { parseMemePack } from "../pack/rules.ts";
-import type { PackReference, Parsed } from "../pack/rules.ts";
-import { allNamesIn, isPartialWrite, jsonNamesIn } from "./pack-next-write.ts";
-import type { NextVersion } from "./pack-next-write.ts";
+import type { PackReference, Parsed, Refused } from "../pack/rules.ts";
+import { allNamesIn, isPartialWrite } from "./pack-next-write.ts";
+import type { NextVersion, SourceVersion } from "./pack-next-write.ts";
 import { privatePacksIn } from "./private-packs.ts";
 import {
   archetypesPart,
   packByteLimit,
-  packCountLimit,
   packsPart,
+  referenceOfName,
+  jsonNamesIn,
   privateJson,
   refuse,
   rootProblem,
@@ -29,8 +31,13 @@ export type NextPlan = {
   readonly packFiles: readonly NextVersion[];
   readonly archetypeFiles: readonly NextVersion[];
   readonly notChecked: readonly string[];
+  readonly source: SourceVersion;
+  readonly alreadyThere: AlreadyThere | null;
+  readonly leftBehind: readonly string[];
   readonly fingerprint: string;
 };
+
+type AlreadyThere = { readonly sha256: string; readonly differs: boolean };
 
 type UsableFile = Extract<PrivateJson["read"], { readonly ok: true }>["value"];
 
@@ -90,10 +97,50 @@ function usablePack(
       );
 }
 
+function renamedCopyProblem(
+  part: FolderPart,
+  reference: PackReference,
+  jsonNames: readonly string[],
+): Refused | null {
+  const { name } = packIdentityOf(reference);
+  const renamed = jsonNames.find(
+    (each) =>
+      each.toLowerCase().startsWith(`${name}@`) &&
+      referenceOfName(each) === null,
+  );
+  return renamed === undefined
+    ? null
+    : refuse(
+        `The ${part} folder holds ${JSON.stringify(renamed)}, which is not named name@version.json. It may be a copy that a sync program renamed, and it may hold your edits`,
+        `Compare it with the others, give the one to keep a name such as ${reference}.json, move the other out of the ${part} folder, ${planAgain}`,
+      );
+}
+
+function sameApartFromVersion(one: UsableFile, other: UsableFile): boolean {
+  const [first, second] = [one, other].map(({ raw }) =>
+    jsonTextWith(raw, { version: 0 }, packByteLimit),
+  );
+  return first === second;
+}
+
 type PackChoice = {
   readonly to: PackReference;
   readonly files: readonly NextVersion[];
+  readonly source: SourceVersion;
+  readonly alreadyThere: AlreadyThere | null;
+  readonly leftBehind: readonly string[];
 };
+
+function partialNamesIn(
+  folder: string,
+  part: FolderPart,
+  jsonNames: readonly string[],
+  fileNames: readonly string[],
+): readonly string[] {
+  return jsonNames.filter((each) =>
+    isPartialWrite(folder, part, each, fileNames),
+  );
+}
 
 function packChoice(
   folder: string,
@@ -113,15 +160,8 @@ function packChoice(
   const inUse = activeVersions(packsPart, jsonNames);
   if (!inUse.ok) return inUse;
   const { references } = inUse.value;
-  const known = new Set(references.map((each) => `${each}.json`));
-  const renamed = jsonNames.find(
-    (each) => each.toLowerCase().startsWith(`${name}@`) && !known.has(each),
-  );
-  if (renamed !== undefined)
-    return refuse(
-      `The packs folder holds ${JSON.stringify(renamed)}, which is not named name@version.json. It may be a copy that a sync program renamed, and it may hold your edits`,
-      `Compare it with the others, give the one to keep a name such as ${from}.json, move the other out of the packs folder, ${planAgain}`,
-    );
+  const renamed = renamedCopyProblem(packsPart, from, jsonNames);
+  if (renamed !== null) return renamed;
   if (!references.includes(from))
     return refuse(
       `The private folder holds no Pack ${from}`,
@@ -129,14 +169,33 @@ function packChoice(
     );
   const file = usablePack(folder, from);
   if (!file.ok) return file;
-  const newer = versionsOf(name, references).find(
-    (each) =>
-      packIdentityOf(each).version > version &&
-      !isPartialWrite(folder, packsPart, `${each}.json`, fileNames),
+  const source = {
+    part: packsPart,
+    from,
+    fromSha256: file.value.sha256,
+  } as const;
+  const higher = versionsOf(name, references).filter(
+    (each) => packIdentityOf(each).version > version,
   );
+  const partial = partialNamesIn(
+    folder,
+    packsPart,
+    higher.map((each) => `${each}.json`),
+    fileNames,
+  );
+  const leftBehind = partial.map((each) => join(packsPart, each));
+  const newer = higher.find((each) => !partial.includes(`${each}.json`));
   if (newer !== undefined) {
     const usable = usablePack(folder, newer);
-    return usable.ok ? { ok: true, value: { to: newer, files: [] } } : usable;
+    if (!usable.ok) return usable;
+    const alreadyThere = {
+      sha256: usable.value.sha256,
+      differs: !sameApartFromVersion(file.value, usable.value),
+    };
+    return {
+      ok: true,
+      value: { to: newer, files: [], source, alreadyThere, leftBehind },
+    };
   }
   const next = nextFileFor({
     part: packsPart,
@@ -147,13 +206,23 @@ function packChoice(
     changes: {},
   });
   return next.ok
-    ? { ok: true, value: { to: next.value.to, files: [next.value] } }
+    ? {
+        ok: true,
+        value: {
+          to: next.value.to,
+          files: [next.value],
+          source,
+          alreadyThere: null,
+          leftBehind,
+        },
+      }
     : next;
 }
 
 type ArchetypeChoice = {
   readonly files: readonly NextVersion[];
   readonly notChecked: readonly string[];
+  readonly leftBehind: readonly string[];
 };
 
 function archetypeChoice(
@@ -165,9 +234,8 @@ function archetypeChoice(
   if (!listed.ok) return listed;
   const fileNames = listed.value;
   const jsonNames = jsonNamesIn(fileNames);
-  const whole = jsonNames.filter(
-    (each) => !isPartialWrite(folder, archetypesPart, each, fileNames),
-  );
+  const partial = partialNamesIn(folder, archetypesPart, jsonNames, fileNames);
+  const whole = jsonNames.filter((each) => !partial.includes(each));
   const inUse = activeVersions(archetypesPart, whole);
   if (!inUse.ok) return inUse;
   const files: NextVersion[] = [];
@@ -181,6 +249,8 @@ function archetypeChoice(
     }
     const { packs } = parsed.value;
     if (!packs.includes(pack)) continue;
+    const renamed = renamedCopyProblem(archetypesPart, reference, jsonNames);
+    if (renamed !== null) return renamed;
     const next = nextFileFor({
       part: archetypesPart,
       from: reference,
@@ -194,7 +264,14 @@ function archetypeChoice(
     if (!next.ok) return next;
     files.push(next.value);
   }
-  return { ok: true, value: { files, notChecked: notChecked.toSorted() } };
+  return {
+    ok: true,
+    value: {
+      files,
+      notChecked: notChecked.toSorted(),
+      leftBehind: partial.map((each) => join(archetypesPart, each)),
+    },
+  };
 }
 
 export function nextPlanFor(
@@ -204,20 +281,24 @@ export function nextPlanFor(
 ): Parsed<NextPlan> {
   const problem = rootProblem(folder);
   if (problem !== null) return problem;
-  const now = privatePacksIn(folder);
+  const now = privatePacksIn(folder, builtIn);
   if (!now.ok) return now;
   const pack = packChoice(folder, from, builtIn);
   if (!pack.ok) return pack;
-  const { to, files: packFiles } = pack.value;
-  if (now.value.packs.fileNames.length + packFiles.length > packCountLimit)
-    return refuse(
-      `The packs folder would hold more than ${String(packCountLimit)} JSON files, not counting older versions`,
-      `Move the ones you no longer use out of it, ${planAgain}`,
-    );
+  const { to, files: packFiles, source, alreadyThere } = pack.value;
   const archetypes = archetypeChoice(folder, from, to);
   if (!archetypes.ok) return archetypes;
   const { files: archetypeFiles, notChecked } = archetypes.value;
-  const planned = { from, to, packFiles, archetypeFiles, notChecked };
+  const planned = {
+    from,
+    to,
+    packFiles,
+    archetypeFiles,
+    notChecked,
+    source,
+    alreadyThere,
+    leftBehind: [...pack.value.leftBehind, ...archetypes.value.leftBehind],
+  };
   return {
     ok: true,
     value: {

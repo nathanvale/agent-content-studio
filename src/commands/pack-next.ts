@@ -10,11 +10,11 @@ import {
   jsonPathOf,
   writeNextVersions,
 } from "./pack-next-write.ts";
-import type { NextVersion } from "./pack-next-write.ts";
+import type { NextVersion, SourceVersion } from "./pack-next-write.ts";
 import {
   nextVersionsView,
   nextVersionsText,
-  notCheckedText,
+  lookFirstText,
   packArgument,
   resolveNextPlan,
 } from "./pack-next-plan.ts";
@@ -58,7 +58,7 @@ type NextEnding =
   | { readonly kind: "stale" }
   | { readonly kind: "done" };
 
-function editedText(edited: readonly NextVersion[], next: string): string {
+function editedText(edited: readonly SourceVersion[], next: string): string {
   return edited.length === 0
     ? ""
     : ` Changed or gone since your yes, and not in the new version: ${edited.map(({ part, from }) => jsonPathOf(part, from)).join(", ")}. Whatever is there now is untouched; copy what you need into ${next} or the new Archetype by hand.`;
@@ -168,6 +168,13 @@ export function packNext(state: ReturnType<typeof stateAddon>, wiring: Wiring) {
         );
       }
       const { proof } = outcome;
+      const edited = changedVersions(folder, [
+        plan.source,
+        ...plan.archetypeFiles,
+      ]);
+      const editedMeanwhile = edited.map(({ part, from }) =>
+        jsonPathOf(part, from),
+      );
       const ending = work.result();
       const reason = ending.kind === "threw" ? ending.reason : "";
       if (proof.transactionState === "unchanged" && ending.kind === "done")
@@ -177,8 +184,13 @@ export function packNext(state: ReturnType<typeof stateAddon>, wiring: Wiring) {
             causeCode: "SUCCESS_UNCHANGED" satisfies keyof typeof commonCauses,
           },
           {
-            message: `Nothing was written: ${nextVersionsText(plan)}. Make your next edits in ${plan.to}.`,
-            data: { pack: plan.from, next: plan.to, newFiles: [] },
+            message: `Nothing was written: ${nextVersionsText(plan)}.${editedText(edited, plan.to)}${lookFirstText(plan)} Make your next edits in ${plan.to}.`,
+            data: {
+              pack: plan.from,
+              next: plan.to,
+              newFiles: [],
+              editedMeanwhile,
+            },
             transaction: proof,
           },
         );
@@ -190,10 +202,6 @@ export function packNext(state: ReturnType<typeof stateAddon>, wiring: Wiring) {
               `Nothing was changed for ${plan.from}: ${reason === "" ? "the change did not start" : reason}.`,
             );
       const idempotency = { idempotencyKey: plan.fingerprint };
-      const edited = changedVersions(folder, [
-        ...plan.packFiles,
-        ...plan.archetypeFiles,
-      ]);
       if (proof.transactionState === "completed")
         return context.result(
           {
@@ -201,15 +209,13 @@ export function packNext(state: ReturnType<typeof stateAddon>, wiring: Wiring) {
             causeCode: "SUCCESS_COMPLETED" satisfies keyof typeof commonCauses,
           },
           {
-            message: `Done: ${nextVersionsText(plan)}. This command changed none of the files you had.${editedText(edited, plan.to)}${notCheckedText(plan)} Make your next edits in ${plan.to}.`,
+            message: `Done: ${nextVersionsText(plan)}. This command changed none of the files you had.${editedText(edited, plan.to)}${lookFirstText(plan)} Make your next edits in ${plan.to}.`,
             data: {
               pack: plan.from,
               next: plan.to,
               newFiles: nextVersionsView(plan),
               notChecked: plan.notChecked,
-              editedMeanwhile: edited.map(({ part, from }) =>
-                jsonPathOf(part, from),
-              ),
+              editedMeanwhile,
             },
             transaction: proof,
             ...idempotency,

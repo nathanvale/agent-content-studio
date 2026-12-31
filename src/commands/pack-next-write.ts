@@ -9,11 +9,14 @@ import { codeOf } from "../shared/remove-path.ts";
 import { packByteLimit, refuse } from "./private-parts.ts";
 import type { FolderPart } from "./private-parts.ts";
 
-export type NextVersion = {
+export type SourceVersion = {
   readonly part: FolderPart;
   readonly from: PackReference;
-  readonly to: PackReference;
   readonly fromSha256: string;
+};
+
+export type NextVersion = SourceVersion & {
+  readonly to: PackReference;
   readonly text: string;
   readonly mode: number;
 };
@@ -46,12 +49,6 @@ export function allNamesIn(
           "Check that your user can open it, then run pack next plan again.",
         );
   }
-}
-
-export function jsonNamesIn(fileNames: readonly string[]): readonly string[] {
-  return fileNames.filter(
-    (name) => !name.startsWith(".") && name.toLowerCase().endsWith(".json"),
-  );
 }
 
 export function isPartialWrite(
@@ -126,9 +123,9 @@ export function hasNextVersions(
 
 export function changedVersions(
   folder: string,
-  files: readonly NextVersion[],
-): readonly NextVersion[] {
-  return files.filter(
+  sources: readonly SourceVersion[],
+): readonly SourceVersion[] {
+  return sources.filter(
     ({ part, from, fromSha256 }) =>
       sha256At(folder, jsonPathOf(part, from)) !== fromSha256,
   );

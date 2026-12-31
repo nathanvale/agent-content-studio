@@ -81,6 +81,24 @@ test.each([
 );
 
 test.each([
+  "raincoat-ink@2 (1).json",
+  "raincoat-ink@1 2.json",
+  "Raincoat-Ink@2.json",
+  "raincoat-ink@2.JSON",
+])(
+  "%s, a renamed copy of an Archetype that would change, is refused by its file name",
+  async (name) => {
+    const folder = privateFolderWith(undefined, {
+      "raincoat-ink@1.json": raincoatArchetype,
+      [name]: { ...raincoatArchetype, version: 2 },
+    });
+    expect(await refusedNext(folder)).toContain(
+      `The archetypes folder holds ${JSON.stringify(name)}`,
+    );
+  },
+);
+
+test.each([
   ["breaks the format", { ...raincoatPack, [secretWord]: secretWord }],
   ["holds another version", { ...raincoatPack, version: 3 }],
 ])("a Pack that %s is refused without quoting it", async (_, pack) => {
@@ -142,19 +160,72 @@ test("the next number is above every file of that name, hidden ones too", async 
   const folder = privateFolderWith(undefined, {
     "raincoat-ink@1.json": raincoatArchetype,
   });
-  writePrivateFile(folder, "archetypes", ".raincoat-ink@7.json.icloud", "x");
-  writePrivateFile(folder, "packs", "raincoat-cast@4.txt", "notes");
+  writePrivateFile(folder, "archetypes", ".raincoat-ink@7.json.tmp-1", "x");
+  writePrivateFile(folder, "packs", "RAINCOAT-cast@4.txt", "notes");
   await (await planNext(folder)).sayYes();
   expect(jsonIn(folder, "archetypes/raincoat-ink@8.json")).toMatchObject({
     packs: ["ink-style@1", "raincoat-cast@5"],
   });
 });
 
-test("a packs folder with no room for one more is refused at the Plan", async () => {
+test("the next number is above a built-in Pack of that name", () => {
+  const plan = nextPlanFor(
+    privateFolderWith(),
+    "raincoat-cast@1",
+    new Set(["raincoat-cast@6"] as const),
+  );
+  expect(plan.ok && plan.value.to).toBe("raincoat-cast@7");
+});
+
+test("a full packs folder has room for a next version, because the one before it drops out of use", async () => {
   const folder = privateFolderWith();
   for (let at = 0; at < 199; at += 1)
     writePrivateFile(folder, "packs", `spare-${String(at)}@1.json`, "{}");
-  expect(await refusedNext(folder)).toContain("more than 200 JSON files");
+  const { studio, sayYes } = await planNext(folder);
+  expect((await sayYes()).causeCode).toBe("SUCCESS_COMPLETED");
+  const listed = await studio.run(["archetype", "list"]);
+  expect(listed.message).not.toContain("more than 200");
+  expect(listed.message).toContain("Not in use:");
+});
+
+test("a Pack that iCloud has not downloaded is refused, not passed over", async () => {
+  const folder = privateFolderWith();
+  writePrivateFile(folder, "packs", ".raincoat-cast@2.json.icloud", "x");
+  expect(await refusedNext(folder)).toContain("iCloud has not downloaded it");
+});
+
+test("a Pack with the highest version number has no next one", async () => {
+  const highest = Number.MAX_SAFE_INTEGER;
+  const pack = `raincoat-cast@${String(highest)}`;
+  const folder = privateFolderWith({
+    [`${pack}.json`]: { ...raincoatPack, version: highest },
+  });
+  expect(await refusedNext(folder, pack)).toContain("has no next version");
+});
+
+test("a Pack whose next version would be one byte too large is refused", async () => {
+  const sized = (count: number, more: number) =>
+    memePack(
+      "raincoat-cast",
+      {
+        props: Object.fromEntries(
+          Array.from({ length: count }, (_, at) => [
+            `prop-${String(1000 + at)}`,
+            { looksLike: "x".repeat(at < more ? 101 : 100), meaning: "x" },
+          ]),
+        ),
+      },
+      9,
+    );
+  const bytes = (count: number) => JSON.stringify(sized(count, 0)).length;
+  const limit = 256 * 1024;
+  const count = Math.floor((limit - bytes(1)) / (bytes(2) - bytes(1))) + 1;
+  const full = sized(count, limit - bytes(count));
+  expect(JSON.stringify(full)).toHaveLength(limit);
+  const folder = privateFolderWith({ "raincoat-cast@9.json": full });
+  expect(await refusedNext(folder, "raincoat-cast@9")).toContain(
+    "would be larger than 256 KiB",
+  );
 });
 
 test("a one-line Pack too large to space out is saved so it can be read back", async () => {

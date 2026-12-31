@@ -318,6 +318,17 @@ describe("a private Pack or Archetype that cannot be used is refused by name", (
     expect(pack.message).toContain(
       "Private Pack beach-day@1 has the same name and version as a built-in Pack",
     );
+    const withNewer = privateFolderWith(
+      {
+        "beach-day@1.json": { ...beachDayPack },
+        "beach-day@2.json": { ...beachDayPack, version: 2 },
+      },
+      {},
+    );
+    const older = await refusedPlan(withNewer, "beach-ink", madeUpConcept);
+    expect(older.message).toContain(
+      "Private Pack beach-day@1 has the same name and version as a built-in Pack",
+    );
     const sameArchetype = privateFolderWith(undefined, {
       "beach-ink@2.json": {
         ...raincoatArchetype,
@@ -337,6 +348,14 @@ describe("a private Pack or Archetype that cannot be used is refused by name", (
     );
     const listed = await listFor(sameArchetype);
     expect(namesIn(listed.data, "broken")).toEqual(["beach-ink", "meme-image"]);
+  });
+
+  test("a newer Archetype that iCloud has not downloaded is refused, and the older one is not used instead", async () => {
+    const folder = privateFolderWith();
+    writePrivateFile(folder, "archetypes", ".raincoat-ink@2.json.icloud", "x");
+    const refused = await refusedPlan(folder);
+    expect(refused.causeCode).toBe("DOMAIN_ARCHETYPE_INVALID");
+    expect(refused.message).toContain("iCloud has not downloaded it");
   });
 
   test("an Archetype that names an absent Pack, or does not follow the format, is refused", async () => {

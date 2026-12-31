@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { chmodSync, unlinkSync } from "node:fs";
+import { chmodSync, statSync, unlinkSync } from "node:fs";
 import { join } from "node:path";
 import { unchangedEffects } from "agent-cli-kernel";
 import {
@@ -146,8 +146,17 @@ test("a kill between the two names of a new file leaves that number behind, and 
   leaveCutShort(folder, "packs", "raincoat-cast@2.json", "{}");
   leaveCutShort(folder, "archetypes", "raincoat-ink@2.json", "{}");
   const before = privateFiles(folder);
-  const done = await (await planNext(folder)).sayYes();
+  const { planned, sayYes } = await planNext(folder);
+  expect(fieldIn(planned.data, "leftBehind")).toEqual([
+    nextPack,
+    nextArchetype,
+  ]);
+  const done = await sayYes();
   expect(done.causeCode, done.message).toBe("SUCCESS_COMPLETED");
+  for (const { message } of [planned, done])
+    expect(message).toContain(
+      `they are skipped and stay as they are: ${nextPack}, ${nextArchetype}. If you edited one`,
+    );
   expect(privateFiles(folder)).toMatchObject(before);
   expect(jsonIn(folder, "archetypes/raincoat-ink@3.json")).toMatchObject({
     packs: ["ink-style@1", "raincoat-cast@3"],
@@ -159,21 +168,98 @@ const editedPack = JSON.stringify(memePack("raincoat-cast", { props: {} }));
 async function yesWhileEdited(
   folder: string,
   edit: (save: () => void) => void,
+  save = () => {
+    writePrivateFile(folder, "packs", "raincoat-cast@1.json", editedPack);
+  },
 ) {
   const { planned } = await planNext(folder);
   let looks = 0;
   const studio = skeleton({
     privateFolder: () => {
       looks += 1;
-      if (looks === 2)
-        edit(() => {
-          writePrivateFile(folder, "packs", "raincoat-cast@1.json", editedPack);
-        });
+      if (looks === 2) edit(save);
       return { status: "set", path: folder };
     },
   });
   return studio.run(stringListIn(planned.data, "yesCommand"));
 }
+
+const withNextPack = {
+  "raincoat-cast@1.json": raincoatPack,
+  "raincoat-cast@2.json": { ...raincoatPack, version: 2 },
+};
+
+const otherText = (version: number) =>
+  JSON.stringify(
+    memePack(
+      "raincoat-cast",
+      { props: { kite: { looksLike: "red", meaning: "made up" } } },
+      version,
+    ),
+  );
+
+test.each([1, 2])(
+  "with a different next Pack already there, an edit to version %i still makes the yes stale",
+  async (version) => {
+    const folder = privateFolderWith({
+      "raincoat-cast@1.json": raincoatPack,
+      "raincoat-cast@2.json": memePack("raincoat-cast", { props: {} }, 2),
+    });
+    const { sayYes } = await planNext(folder);
+    writePrivateFile(
+      folder,
+      "packs",
+      `raincoat-cast@${String(version)}.json`,
+      otherText(version),
+    );
+    const before = privateFiles(folder);
+    expect((await sayYes()).causeCode).toBe("DOMAIN_YES_MISMATCH");
+    expect(privateFiles(folder)).toEqual(before);
+  },
+);
+
+test("with the next Pack already there, the Plan and the answer say when the first one holds something else", async () => {
+  const folder = privateFolderWith(withNextPack);
+  writePrivateFile(folder, "packs", "raincoat-cast@1.json", editedPack);
+  const same = await planNext(privateFolderWith(withNextPack));
+  expect(same.planned.message).not.toContain("not the same");
+  const { planned, sayYes } = await planNext(folder);
+  expect(fieldIn(planned.data, "nextDiffers")).toBe(true);
+  for (const { message } of [planned, await sayYes()])
+    expect(message).toContain(
+      "check that raincoat-cast@2 has every edit you made in raincoat-cast@1",
+    );
+});
+
+test("with the next Pack already there, an edit to the first one while the yes runs is named", async () => {
+  const folder = privateFolderWith(withNextPack);
+  const done = await yesWhileEdited(folder, queueMicrotask);
+  expect(done.causeCode, done.message).toBe("SUCCESS_COMPLETED");
+  expect(fieldIn(done.data, "editedMeanwhile")).toEqual([
+    "packs/raincoat-cast@1.json",
+  ]);
+});
+
+test("an edit to an Archetype while the yes runs stays where it is and is named", async () => {
+  const folder = privateFolderWith();
+  const edited = JSON.stringify({ ...raincoatArchetype, about: "My edit" });
+  const done = await yesWhileEdited(folder, queueMicrotask, () => {
+    writePrivateFile(folder, "archetypes", "raincoat-ink@1.json", edited);
+  });
+  expect(fieldIn(done.data, "editedMeanwhile")).toEqual([
+    "archetypes/raincoat-ink@1.json",
+  ]);
+  expect(privateFiles(folder)["archetypes/raincoat-ink@1.json"]).toBe(edited);
+});
+
+test("a new version can be opened by the same people as the one it came from", async () => {
+  const folder = privateFolderWith();
+  chmodSync(join(folder, "packs", "raincoat-cast@1.json"), 0o600);
+  chmodSync(join(folder, "archetypes", "raincoat-ink@1.json"), 0o640);
+  await (await planNext(folder)).sayYes();
+  expect(statSync(join(folder, nextPack)).mode & 0o777).toBe(0o600);
+  expect(statSync(join(folder, nextArchetype)).mode & 0o777).toBe(0o640);
+});
 
 test("an edit saved while the yes waits for its lock makes the yes stale, and nothing is written", async () => {
   const folder = privateFolderWith();

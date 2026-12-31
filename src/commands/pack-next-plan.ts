@@ -95,10 +95,23 @@ export function nextVersionsText(plan: NextPlan): string {
   return [...(there === "" ? [] : [there]), ...made].join("; ");
 }
 
-export function notCheckedText({ notChecked, from }: NextPlan): string {
+function notCheckedText({ notChecked, from }: NextPlan): string {
   return notChecked.length === 0
     ? ""
-    : ` These Archetypes could not be read, so check by hand whether they name ${from}: ${notChecked.join(", ")}.`;
+    : ` These Archetypes could not be read, so check by hand whether they name ${from}: ${notChecked.map((name) => JSON.stringify(name)).join(", ")}.`;
+}
+
+export function lookFirstText(plan: NextPlan): string {
+  const { from, to, alreadyThere, leftBehind } = plan;
+  const differs =
+    alreadyThere?.differs === true
+      ? ` ${from} and ${to} are not the same, and this command copies nothing between them: check that ${to} has every edit you made in ${from}.`
+      : "";
+  const left =
+    leftBehind.length === 0
+      ? ""
+      : ` An earlier run stopped while it wrote these, so they are skipped and stay as they are: ${leftBehind.join(", ")}. If you edited one, copy your edits into the version made here.`;
+  return `${differs}${left}${notCheckedText(plan)}`;
 }
 
 export function packNextPlan(wiring: Wiring, catalogue: Catalogue) {
@@ -132,8 +145,8 @@ export function packNextPlan(wiring: Wiring, catalogue: Catalogue) {
       const unfinishedRuns = await unfinishedRunsIn(catalogue);
       const message =
         newFiles.length === 0
-          ? `${nextVersionsText(plan)}.${notCheckedText(plan)} Nothing was changed. Make your next edits in ${plan.to}, or name it to plan the version after it. Only if an earlier pack next stopped before it finished, run the yesCommand once to close it; it writes nothing.`
-          : `Plan: ${nextVersionsText(plan)}. Your files stay where they are, unchanged. The newest version of an Archetype is the one that is used, so the older ones are no longer in use.${notCheckedText(plan)}${unfinishedRunsText(unfinishedRuns)} Run the yesCommand to do it; nothing was changed.`;
+          ? `${nextVersionsText(plan)}.${lookFirstText(plan)} Nothing was changed. Make your next edits in ${plan.to}, or name it to plan the version after it. Only if an earlier pack next stopped before it finished, run the yesCommand once to close it; it writes nothing.`
+          : `Plan: ${nextVersionsText(plan)}. Your files stay where they are, unchanged. The newest version of an Archetype is the one that is used, so the older ones are no longer in use.${lookFirstText(plan)}${unfinishedRunsText(unfinishedRuns)} Run the yesCommand to do it; nothing was changed.`;
       return context.result(
         {
           commandIdentity: planIdentity,
@@ -146,6 +159,8 @@ export function packNextPlan(wiring: Wiring, catalogue: Catalogue) {
             next: plan.to,
             newFiles,
             notChecked: plan.notChecked,
+            leftBehind: plan.leftBehind,
+            nextDiffers: plan.alreadyThere?.differs ?? false,
             unfinishedRuns,
             fingerprint: plan.fingerprint,
             yesCommand: ["pack", "next", plan.from, "--yes", plan.fingerprint],

@@ -14,7 +14,7 @@ export const archetypesPart = "archetypes";
 export type FolderPart = typeof packsPart | typeof archetypesPart;
 
 export const packByteLimit = 256 * 1024;
-export const packCountLimit = 200;
+const packCountLimit = 200;
 const permissionBits = 0o777;
 export const lookAgain = "then run archetype list to check";
 export const missingNameText = "(file name is not name@version.json)";
@@ -58,6 +58,15 @@ export function rootProblem(folder: string): Refused | null {
   }
 }
 
+export function jsonNamesIn(names: readonly string[]): readonly string[] {
+  const here = names.map((name) =>
+    name.replace(/^\.(?<waiting>.+\.json)\.icloud$/i, "$<waiting>"),
+  );
+  return [...new Set(here)].filter(
+    (name) => !name.startsWith(".") && name.toLowerCase().endsWith(".json"),
+  );
+}
+
 export function namesIn(
   folder: string,
   part: FolderPart,
@@ -71,9 +80,7 @@ export function namesIn(
         `${what} is a link or a file, so no private Pack was used`,
         `Make it a real folder, ${lookAgain}.`,
       );
-    const names = readdirSync(join(folder, part)).filter(
-      (name) => !name.startsWith(".") && name.toLowerCase().endsWith(".json"),
-    );
+    const names = jsonNamesIn(readdirSync(join(folder, part)));
     return { ok: true, value: names.toSorted() };
   } catch (error) {
     return folderRefusal(what, codeOf(error));
@@ -101,7 +108,7 @@ export function referenceIn(
     : null;
 }
 
-function fileReferenceOf(fileName: string): PackReference | null {
+export function referenceOfName(fileName: string): PackReference | null {
   return fileName.endsWith(".json")
     ? (parsePackReference(fileName.slice(0, -5)) ?? null)
     : null;
@@ -113,7 +120,7 @@ export function privateJson(
   fileName: string,
 ): PrivateJson {
   const noun = part === packsPart ? "Pack" : "Archetype";
-  const reference = fileReferenceOf(fileName);
+  const reference = referenceOfName(fileName);
   const problem = (why: string): PrivateJson => ({
     reference,
     read: unreadable(noun, reference ?? missingNameText, why),
@@ -123,7 +130,9 @@ export function privateJson(
   const read = readBytes(folder, join(part, fileName), packByteLimit);
   switch (read.kind) {
     case "missing":
-      return problem("went missing while it was read");
+      return problem(
+        "went missing while it was read, or iCloud has not downloaded it to this computer",
+      );
     case "locked":
     case "unopened":
       return problem(`cannot be read (${read.code})`);
@@ -173,7 +182,7 @@ export function activeVersions(
   named: ReadonlySet<PackReference> = new Set(),
 ): Parsed<ActiveVersions> {
   const references = fileNames.flatMap((name) => {
-    const reference = fileReferenceOf(name);
+    const reference = referenceOfName(name);
     return reference === null ? [] : [reference];
   });
   const newest = new Set(activeReferencesOf(references));

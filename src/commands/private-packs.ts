@@ -190,7 +190,10 @@ function packsNamedIn(files: readonly PrivateJson[]): Set<PackReference> {
   );
 }
 
-export function privatePacksIn(folder: string): Parsed<PrivateJsonFound> {
+export function privatePacksIn(
+  folder: string,
+  builtIn: ReadonlySet<PackReference>,
+): Parsed<PrivateJsonFound> {
   const packNames = namesIn(folder, packsPart);
   if (!packNames.ok) return packNames;
   const archetypeNames = namesIn(folder, archetypesPart);
@@ -203,7 +206,7 @@ export function privatePacksIn(folder: string): Parsed<PrivateJsonFound> {
   const packs = activeVersions(
     packsPart,
     packNames.value,
-    packsNamedIn(archetypeFiles),
+    new Set([...builtIn, ...packsNamedIn(archetypeFiles)]),
   );
   return packs.ok
     ? {
@@ -284,7 +287,10 @@ export function memePacksOf(wiring: PackWiring): MemePacks {
     case "set": {
       const root = rootProblem(setting.path);
       if (root !== null) return builtInOnly(root);
-      const files = privatePacksIn(setting.path);
+      const files = privatePacksIn(
+        setting.path,
+        packReferencesIn(wiring.packs),
+      );
       return files.ok
         ? withPrivateFiles(wiring, setting.path, files.value)
         : builtInOnly(files);
