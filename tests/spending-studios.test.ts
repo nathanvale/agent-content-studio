@@ -149,6 +149,15 @@ test.each<[string, readonly SpendingStudio[]]>([
     ],
   ],
   [
+    "answers with a cost that is not a number",
+    [
+      studioThatSays("infographics", {
+        ...freeFailure,
+        usage: { usCents: Number.NaN, costFrom: "usage" },
+      }).studio,
+    ],
+  ],
+  [
     "shares its name with another",
     [
       studioThatSays("infographics", freeFailure).studio,
