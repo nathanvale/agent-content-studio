@@ -137,7 +137,8 @@ test.each(["packs", "archetypes"] as const)(
       [...Object.keys(before), nextPack, nextArchetype].toSorted(),
     );
     const report = await studio.run(["state", "report"]);
-    expect(JSON.stringify(report.data)).not.toContain('"unresolved":[{');
+    expect(report.causeCode).toBe("SUCCESS_UNCHANGED");
+    expect(fieldIn(report.data, "unfinished")).toEqual([]);
   },
 );
 

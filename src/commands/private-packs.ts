@@ -190,7 +190,7 @@ function packsNamedIn(files: readonly PrivateJson[]): Set<PackReference> {
   );
 }
 
-export function privatePacksIn(
+function privatePacksIn(
   folder: string,
   builtIn: ReadonlySet<PackReference>,
 ): Parsed<PrivateJsonFound> {

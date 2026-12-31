@@ -11,13 +11,13 @@ import { parseMemePack } from "../pack/rules.ts";
 import type { PackReference, Parsed, Refused } from "../pack/rules.ts";
 import { allNamesIn, isPartialWrite } from "./pack-next-write.ts";
 import type { NextVersion, SourceVersion } from "./pack-next-write.ts";
-import { privatePacksIn } from "./private-packs.ts";
 import {
   archetypesPart,
   packByteLimit,
   packsPart,
   referenceOfName,
   jsonNamesIn,
+  namesIn,
   privateJson,
   refuse,
   rootProblem,
@@ -186,6 +186,11 @@ function packChoice(
   const leftBehind = partial.map((each) => join(packsPart, each));
   const newer = higher.find((each) => !partial.includes(`${each}.json`));
   if (newer !== undefined) {
+    if (builtIn.has(newer))
+      return refuse(
+        `Private Pack ${newer} has the same name and version as a built-in Pack`,
+        `Give the private Pack another name, ${planAgain}`,
+      );
     const usable = usablePack(folder, newer);
     if (!usable.ok) return usable;
     const alreadyThere = {
@@ -219,6 +224,19 @@ function packChoice(
     : next;
 }
 
+function waitingProblem(
+  folder: string,
+  inUse: readonly string[],
+  fileNames: readonly string[],
+): Refused | null {
+  const waiting = inUse.find((each) => !fileNames.includes(each));
+  if (waiting === undefined) return null;
+  const { read } = privateJson(folder, archetypesPart, waiting);
+  return read.ok
+    ? null
+    : refuse(read.cause, `Download it in Finder, ${planAgain}`);
+}
+
 type ArchetypeChoice = {
   readonly files: readonly NextVersion[];
   readonly notChecked: readonly string[];
@@ -238,6 +256,8 @@ function archetypeChoice(
   const whole = jsonNames.filter((each) => !partial.includes(each));
   const inUse = activeVersions(archetypesPart, whole);
   if (!inUse.ok) return inUse;
+  const waiting = waitingProblem(folder, inUse.value.fileNames, fileNames);
+  if (waiting !== null) return waiting;
   const files: NextVersion[] = [];
   const notChecked: string[] = [];
   for (const fileName of inUse.value.fileNames) {
@@ -281,8 +301,10 @@ export function nextPlanFor(
 ): Parsed<NextPlan> {
   const problem = rootProblem(folder);
   if (problem !== null) return problem;
-  const now = privatePacksIn(folder, builtIn);
-  if (!now.ok) return now;
+  for (const part of [packsPart, archetypesPart] as const) {
+    const listed = namesIn(folder, part);
+    if (!listed.ok) return listed;
+  }
   const pack = packChoice(folder, from, builtIn);
   if (!pack.ok) return pack;
   const { to, files: packFiles, source, alreadyThere } = pack.value;

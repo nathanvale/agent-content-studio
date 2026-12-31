@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { symlinkSync } from "node:fs";
+import { renameSync, symlinkSync } from "node:fs";
 import { join } from "node:path";
 import { unchangedEffects } from "agent-cli-kernel";
 import {
@@ -177,6 +177,25 @@ test("the next number is above a built-in Pack of that name", () => {
   expect(plan.ok && plan.value.to).toBe("raincoat-cast@7");
 });
 
+test("a next version that has a built-in Pack's name and number is refused, so no Archetype is made to name it", () => {
+  const folder = privateFolderWith({
+    "raincoat-cast@1.json": raincoatPack,
+    "raincoat-cast@6.json": { ...raincoatPack, version: 6 },
+  });
+  const plan = nextPlanFor(
+    folder,
+    "raincoat-cast@1",
+    new Set(["raincoat-cast@6"] as const),
+  );
+  expect(plan).toEqual({
+    ok: false,
+    cause:
+      "Private Pack raincoat-cast@6 has the same name and version as a built-in Pack",
+    repair:
+      "Give the private Pack another name, then run pack next plan again.",
+  });
+});
+
 test("a full packs folder has room for a next version, because the one before it drops out of use", async () => {
   const folder = privateFolderWith();
   for (let at = 0; at < 199; at += 1)
@@ -186,6 +205,53 @@ test("a full packs folder has room for a next version, because the one before it
   const listed = await studio.run(["archetype", "list"]);
   expect(listed.message).not.toContain("more than 200");
   expect(listed.message).toContain("Not in use:");
+});
+
+test("a run that stopped in a full packs folder is finished by a new Plan", async () => {
+  const folder = privateFolderWith();
+  for (let at = 0; at < 199; at += 1)
+    writePrivateFile(folder, "packs", `spare-${String(at)}@1.json`, "{}");
+  const [pack] = readyFiles(folder);
+  if (pack === undefined) throw new Error("no Pack was planned");
+  writeNextVersions(folder, [pack]);
+  const before = privateFiles(folder);
+  const { studio, planned, sayYes } = await planNext(folder);
+  expect(planned.causeCode, planned.message).toBe("SUCCESS_UNCHANGED");
+  expect((await sayYes()).causeCode).toBe("SUCCESS_COMPLETED");
+  expect(privateFiles(folder)).toMatchObject(before);
+  expect(jsonIn(folder, "archetypes/raincoat-ink@2.json")).toMatchObject({
+    packs: ["ink-style@1", "raincoat-cast@2"],
+  });
+  const listed = await studio.run(["archetype", "list"]);
+  expect(listed.message).not.toContain("more than 200");
+});
+
+test("a folder with more than 200 Packs in use is refused", async () => {
+  const folder = privateFolderWith();
+  for (let at = 0; at < 200; at += 1)
+    writePrivateFile(folder, "packs", `spare-${String(at)}@1.json`, "{}");
+  expect(await refusedNext(folder)).toContain("more than 200");
+});
+
+test.each(["packs", "archetypes"] as const)(
+  "a %s folder that is a link is refused",
+  async (part) => {
+    const folder = privateFolderWith();
+    const elsewhere = join(testFolder("pack-next-"), part);
+    renameSync(join(folder, part), elsewhere);
+    symlinkSync(elsewhere, join(folder, part));
+    expect(await refusedNext(folder)).toContain(
+      `The ${part} folder in the private folder is a link or a file`,
+    );
+  },
+);
+
+test("a newer Archetype that iCloud has not downloaded is refused, because it may name the Pack", async () => {
+  const folder = privateFolderWith();
+  writePrivateFile(folder, "archetypes", ".raincoat-ink@2.json.icloud", "x");
+  expect(await refusedNext(folder)).toContain(
+    "Private Archetype raincoat-ink@2 went missing while it was read, or iCloud has not downloaded it to this computer. Download it in Finder, then run pack next plan again.",
+  );
 });
 
 test("a Pack that iCloud has not downloaded is refused, not passed over", async () => {
