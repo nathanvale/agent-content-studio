@@ -4,23 +4,25 @@ import type { KeepCopy } from "../keep/rules.ts";
 import type { FinalPlan } from "./artifact-final.ts";
 import type { CauseRefused } from "./preflight.ts";
 
-type PictureFiles = {
+type PictureRecord = Exclude<ArtifactRecord, { kind: "audio-overview" }>;
+
+type PictureFiles<Preview extends PictureRecord> = {
   readonly ok: true;
   readonly bytes: Uint8Array;
   readonly finalPath: string;
   readonly copy: KeepCopy;
-  readonly parts: ArtifactContent;
+  readonly parts: Extract<ArtifactContent, { kind: Preview["kind"] }>;
 };
 
-type PictureKind<Preview extends ArtifactRecord> = {
+type PictureKind<Preview extends PictureRecord> = {
   readonly words: { readonly approving: string; readonly record: string };
   readonly previewOf: (record: ArtifactRecord) => Preview | null;
   readonly filesOf: (
     preview: Preview,
-  ) => PictureFiles | CauseRefused<"DOMAIN_STATE_UNREADABLE">;
+  ) => PictureFiles<Preview> | CauseRefused<"DOMAIN_STATE_UNREADABLE">;
 };
 
-export function pictureFinal<Preview extends ArtifactRecord>(
+export function pictureFinal<Preview extends PictureRecord>(
   kind: PictureKind<Preview>,
   preview: Preview,
   yes: string | undefined,
