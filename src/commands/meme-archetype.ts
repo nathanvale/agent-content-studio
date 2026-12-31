@@ -32,7 +32,7 @@ import {
 import { sha256Of } from "../keep/rules.ts";
 import { readBytes } from "../shared/read-bytes.ts";
 import type { CauseRefused } from "./preflight.ts";
-import { packsPart } from "./private-packs.ts";
+import { packsPart } from "./private-parts.ts";
 import type { MemePacks } from "./private-packs.ts";
 
 type PlannedReferenceView = {

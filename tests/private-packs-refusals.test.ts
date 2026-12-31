@@ -8,7 +8,12 @@ import {
 } from "node:fs";
 import { join } from "node:path";
 import beachDayPack from "../packs/beach-day@1.json" with { type: "json" };
-import { listIn, madeUpConcept } from "./support/meme.ts";
+import {
+  fieldIn,
+  listIn,
+  madeUpConcept,
+  writeConcept,
+} from "./support/meme.ts";
 import {
   listFor,
   namesIn,
@@ -21,7 +26,6 @@ import {
   raincoatPack,
   writePrivateFile,
 } from "./support/private-packs.ts";
-import { writeConcept } from "./support/meme.ts";
 import { skeleton } from "./support/skeleton.ts";
 import { testFolder } from "./support/test-folder.ts";
 
@@ -40,7 +44,7 @@ describe("a private folder that cannot be used says which way", () => {
   const crowded = () => {
     const folder = testFolder("private-crowd-");
     for (let index = 1; index <= 201; index += 1)
-      writePrivateFile(folder, "archetypes", `a@${String(index)}.json`, "{}");
+      writePrivateFile(folder, "archetypes", `a${String(index)}@1.json`, "{}");
     return folder;
   };
   test.each([
@@ -230,15 +234,68 @@ describe("a private Pack or Archetype that cannot be used is refused by name", (
     ]);
   });
 
-  test("two versions of one private Archetype are listed once, as broken", async () => {
+  test("the newest version of a private Archetype is used, and the older one is listed as not in use", async () => {
     const listed = await listFor(
       privateFolderWith(undefined, {
-        "raincoat-ink@1.json": raincoatArchetype,
-        "raincoat-ink@2.json": { ...raincoatArchetype, version: 2 },
+        "raincoat-ink@9.json": { ...raincoatArchetype, version: 9 },
+        "raincoat-ink@10.json": { ...raincoatArchetype, version: 10 },
       }),
     );
-    expect(namesIn(listed.data, "broken")).toEqual(["raincoat-ink"]);
-    expect(namesIn(listed.data, "archetypes")).toHaveLength(4);
+    expect(namesIn(listed.data, "broken")).toEqual([]);
+    expect(namesIn(listed.data, "archetypes", "version")).toContain(10);
+    expect(namesIn(listed.data, "archetypes")).toHaveLength(5);
+    expect(listed.message).toContain("Not in use: raincoat-ink@9.");
+  });
+
+  test("a newest Archetype that cannot be used is refused, and the older one is never used in its place", async () => {
+    const folder = privateFolderWith(undefined, {
+      "raincoat-ink@1.json": raincoatArchetype,
+      "raincoat-ink@2.json": { torn: true },
+    });
+    expect(namesIn((await listFor(folder)).data, "broken")).toEqual([
+      "raincoat-ink",
+    ]);
+    expect((await refusedPlan(folder)).causeCode).toBe(
+      "DOMAIN_ARCHETYPE_INVALID",
+    );
+  });
+
+  test("a Pack is used by its exact version, however many newer ones there are", async () => {
+    const folder = privateFolderWith({
+      "raincoat-cast@1.json": raincoatPack,
+      "raincoat-cast@2.json": { ...raincoatPack, version: 2 },
+      "raincoat-cast@3.json": { ...raincoatPack, version: 3 },
+    });
+    const listed = await listFor(folder);
+    const raincoat = listIn(listed.data, "archetypes").find(
+      (entry) => fieldIn(entry, "name") === "raincoat-ink",
+    );
+    expect(namesIn(raincoat, "packs", "reference")).toEqual([
+      "ink-style@1",
+      "raincoat-cast@1",
+    ]);
+    expect(listed.message).toContain("Not in use: raincoat-cast@2.");
+  });
+
+  test("older versions do not count towards the 200 files", async () => {
+    const folder = privateFolderWith();
+    for (let version = 2; version <= 230; version += 1) {
+      writePrivateFile(
+        folder,
+        "archetypes",
+        `raincoat-ink@${String(version)}.json`,
+        JSON.stringify({ ...raincoatArchetype, version }),
+      );
+      writePrivateFile(
+        folder,
+        "packs",
+        `raincoat-cast@${String(version)}.json`,
+        JSON.stringify({ ...raincoatPack, version }),
+      );
+    }
+    const listed = await listFor(folder);
+    expect(listed.data).toMatchObject({ privateFolder: { status: "read" } });
+    expect(namesIn(listed.data, "archetypes", "version")).toContain(230);
   });
 
   test("a badly named file is counted without showing its name", async () => {
