@@ -130,7 +130,7 @@ describe.each([
   ["src/cli.ts", sourceCli],
   ["dist/agent-content-studio.mjs", bundleCli],
 ])("a try-again journey through %s with stdin closed", (_name, entry) => {
-  test("the first try saves its picture and writes nothing to stderr", () => {
+  test("the first try saves with nothing on stderr, and its own run name can be tried again by the same person", () => {
     const journey = journeyFor("try-first-");
     const { home } = journey;
     const plan = invokeJson(
@@ -155,6 +155,15 @@ describe.each([
       exitCode: 0,
       stderr: "",
     });
+    const run = textIn(plan.data, "run");
+    const again = invokeJson(
+      entry,
+      home,
+      ...planCommand(journey, "Fixed caption", run),
+    );
+    expect(again.causeCode, again.message).toBe("SUCCESS_UNCHANGED");
+    expect(textIn(again.data, "run")).toBe(`${run}-try-2`);
+    expect(stringListIn(again.data, "yesCommand")).toContain("sam-example");
   });
 
   test.each([2, 3])(
@@ -207,7 +216,7 @@ describe.each([
     );
   });
 
-  test("a try saved by a real process can be planned for promote and becomes final", async () => {
+  test("a try saved by a real process becomes final while a later try waits", async () => {
     const journey = journeyFor("try-promote-");
     const { home, studio } = journey;
     const [first] = await savedTries(journey, 1);
@@ -216,6 +225,7 @@ describe.each([
     const made = invokeJson(entry, home, ...second.yes);
     expect(made.causeCode, made.message).toBe("SUCCESS_COMPLETED");
 
+    await waitingTry(journey, "Later caption", second.run);
     const artifact = `art-${second.run}`;
     const plan = invokeJson(
       entry,
