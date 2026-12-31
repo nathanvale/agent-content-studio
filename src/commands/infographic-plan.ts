@@ -21,7 +21,7 @@ import {
   infographicStudioStation,
 } from "./infographic-stations.ts";
 import { infographicYesFor } from "./infographic-yes.ts";
-import { adapterFor } from "./preflight.ts";
+import { infographicStudioPortFor } from "./infographic-studio-wiring.ts";
 import { sourceStation, unchangedStation } from "./stations.ts";
 import type { Wiring } from "./wiring.ts";
 
@@ -137,10 +137,7 @@ export function infographicMakePlan(wiring: Wiring) {
       ...infographicRequestStations(identity),
     ],
     run: (input, context) => {
-      const adapter = adapterFor(
-        wiring.ports.infographicStudio,
-        "infographic Studio",
-      );
+      const adapter = infographicStudioPortFor(wiring.ports.infographicStudio);
       if (!adapter.ok)
         return context.result(
           { commandIdentity: identity, causeCode: adapter.causeCode },

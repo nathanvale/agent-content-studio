@@ -15,6 +15,7 @@ import {
   keepProgram,
 } from "./commands/keep-wiring.ts";
 import { readPrivateFolderSetting } from "./commands/private-folder-settings.ts";
+import { notebookInfographicStudioFor } from "./commands/infographic-studio-wiring.ts";
 import { programFind } from "./commands/program-find.ts";
 import { studioCli } from "./commands/studio-cli.ts";
 import {
@@ -41,14 +42,28 @@ const find = (tool: string) => programFind(checkout, misePath, tool);
 
 const missing = (module: string) => ({ kind: "missing", module }) as const;
 
+const signIn = studioSignInFor(stateRoot, find("nlm"));
+
+const clock = {
+  now: () => Date.now(),
+  wait: async (milliseconds: number, signal: AbortSignal) => {
+    try {
+      await delay(milliseconds, undefined, { signal });
+    } catch (error) {
+      if (!signal.aborted) throw error;
+    }
+  },
+  timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+};
+
 const ports = {
-  signIn: studioSignInFor(stateRoot, find("nlm")),
+  signIn,
   studio: missing("notebooklm"),
   imageStudio: {
     kind: "ready",
     port: new HandedInImageStudio(join(stateRoot, "hand-in"), readBytes),
   },
-  infographicStudio: missing("infographic"),
+  infographicStudio: notebookInfographicStudioFor(signIn, find("nlm"), clock),
   credentials: missing("credentials"),
   publish: missing("r2"),
   keep: driveKeepFor(stateRoot, find(keepProgram)),
@@ -59,17 +74,7 @@ const { contract, setup } = studioCli({
   privateFolder: () => readPrivateFolderSetting(stateRoot, checkout),
   workingFolder: process.cwd(),
   ports,
-  clock: {
-    now: () => Date.now(),
-    wait: async (milliseconds, signal) => {
-      try {
-        await delay(milliseconds, undefined, { signal });
-      } catch (error) {
-        if (!signal.aborted) throw error;
-      }
-    },
-    timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
-  },
+  clock,
   mint: {
     runKey: () =>
       `run-${uuidFrom(Date.now(), crypto.getRandomValues(new Uint8Array(10)))}`,

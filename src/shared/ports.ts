@@ -145,6 +145,8 @@ export type ImageRemoveAnswer =
       readonly repair: string;
     };
 
+export type ProgramStart = (request: ProgramRequest) => Promise<ProgramResult>;
+
 export type ImageStudioHeld =
   | { readonly busy: false }
   | { readonly busy: true; readonly cause: string };
@@ -182,7 +184,11 @@ export type InfographicLook = InfographicEnding | { readonly kind: "not-sent" };
 export type InfographicAnswer =
   | InfographicEnding
   | { readonly kind: "limit"; readonly until: string | null }
-  | { readonly kind: "sign-in"; readonly repair: string };
+  | {
+      readonly kind: "sign-in";
+      readonly repair: string;
+      readonly cause?: string;
+    };
 
 type InfographicStudio<Takes extends string, Request> = {
   readonly takes: Takes;
@@ -195,6 +201,7 @@ type InfographicStudio<Takes extends string, Request> = {
     run: RunKey,
     request: Request,
     signal: AbortSignal,
+    start?: ProgramStart,
   ): Promise<InfographicAnswer>;
 };
 
@@ -316,8 +323,8 @@ type KeepSetting = Parsed<{
 }>;
 
 type KeepPrograms = {
-  readonly inspect: (request: ProgramRequest) => Promise<ProgramResult>;
-  readonly write: (request: ProgramRequest) => Promise<ProgramResult>;
+  readonly inspect: ProgramStart;
+  readonly write: ProgramStart;
 };
 
 export type Ports = {
@@ -330,7 +337,13 @@ export type Ports = {
       };
   readonly studio: Adapter<StudioPort>;
   readonly imageStudio: Adapter<ImageStudioPort>;
-  readonly infographicStudio: Adapter<InfographicStudioPort>;
+  readonly infographicStudio:
+    | Adapter<InfographicStudioPort>
+    | {
+        readonly kind: "per-run";
+        readonly module: string;
+        make(inspect: ProgramStart): InfographicStudioPort;
+      };
   readonly credentials: Adapter<CredentialsPort>;
   readonly publish: Adapter<PublishPort>;
   readonly keep:

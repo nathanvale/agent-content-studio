@@ -90,27 +90,22 @@ test("--feed has no default, so publish without it is a usage refusal", () => {
   }
 });
 
-test("the released CLI, which ships no infographic Studio Adapter yet, says so on infographic make plan", () => {
+test("the released CLI plans an infographic with NotebookLM as its Studio, and changes nothing", () => {
   const home = testFolder("cli-adapters-");
   try {
     writeFileSync(join(home, "note.md"), "# A made-up note\n");
-    expect(
-      invoke(
-        home,
-        "infographic",
-        "make",
-        "plan",
-        "--source",
-        "note.md",
-        "--key-message",
-        "Crabs hide.",
-      ),
-    ).toEqual({
-      exitCode: 3,
-      stdout: "",
-      stderr:
-        "agent-content-studio: The infographic Studio Port has no Adapter in this release: the infographic module arrives in a later release. [DOMAIN_ADAPTER_MISSING]\nRepair: Use a release that ships the Adapter the message names.\n",
-    });
+    const plan = invoke(
+      home,
+      "infographic",
+      "make",
+      "plan",
+      "--source",
+      "note.md",
+      "--key-message",
+      "Crabs hide.",
+    );
+    expect(plan.exitCode, plan.stderr).toBe(0);
+    expect(plan.stdout).toContain("NotebookLM gets the whole note");
     expect(readdirSync(home)).toEqual(["note.md"]);
   } finally {
     rmSync(home, { recursive: true, force: true });

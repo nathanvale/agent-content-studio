@@ -1,6 +1,6 @@
 import { basename } from "node:path";
 import { changing, emptyInput, unchangedEffects } from "agent-cli-kernel";
-import type { commonCauses } from "agent-cli-kernel";
+import type { commonCauses, ProgramsCapability } from "agent-cli-kernel";
 import type { stateAddon } from "agent-cli-kernel/addons/state";
 import { ArtifactKey, RunKey } from "../artifact/rules.ts";
 import type { Catalogue } from "../catalogue/catalogue.ts";
@@ -30,7 +30,8 @@ import {
   infographicStudioStation,
 } from "./infographic-stations.ts";
 import { infographicYesFor } from "./infographic-yes.ts";
-import { adapterFor, coordinationCause } from "./preflight.ts";
+import { infographicStudioPortFor } from "./infographic-studio-wiring.ts";
+import { coordinationCause } from "./preflight.ts";
 import type { CauseRefused } from "./preflight.ts";
 import {
   spendingRefusedStation,
@@ -144,6 +145,7 @@ async function readyToMake(
     readonly yes: string;
     readonly askedBy: string | undefined;
     readonly signal: AbortSignal;
+    readonly programs: ProgramsCapability;
   },
 ): Promise<
   | { readonly ok: true; readonly work: InfographicWork }
@@ -154,11 +156,11 @@ async function readyToMake(
       readonly refusal: Refusal | CauseRefused<MakeRefusedCause>;
     }
 > {
-  const { asked, yes, signal } = given;
+  const { asked, yes, signal, programs } = given;
   const note = basename(asked.sourcePath);
-  const adapter = adapterFor(
+  const adapter = infographicStudioPortFor(
     wiring.ports.infographicStudio,
-    "infographic Studio",
+    programs.inspect,
   );
   if (!adapter.ok)
     return { ok: false, name: note, studio: null, refusal: adapter };
@@ -197,6 +199,7 @@ async function readyToMake(
     askedBy: given.askedBy ?? "me",
     hasStarted: catalogue.run(run.value).kind !== "missing",
     signal,
+    programs,
   };
   const blocked = await infographicRunBlock(work);
   if (blocked !== null) return stop(blocked);
@@ -245,7 +248,7 @@ export function infographicMake(
       options: infographicMakeFlags,
       constraints: infographicMakeConstraints,
     },
-    capabilities: {},
+    capabilities: { programs: true },
     effectClass: "external",
     effects: makeEffects,
     ifNoResult: state.descriptor.ifNoResult,
@@ -277,6 +280,7 @@ export function infographicMake(
         yes: input["--yes"],
         askedBy: input["--asked-by"],
         signal: context.signal,
+        programs: context.programs,
       });
       if (!ready.ok)
         return refuse(refusedText(catalogue, ready, ready.refusal));

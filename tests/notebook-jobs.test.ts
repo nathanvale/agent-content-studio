@@ -1,0 +1,244 @@
+import { expect, test } from "bun:test";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { NotebookJobs } from "../src/notebooklm/jobs.ts";
+import type {
+  JobAnswer,
+  JobLook,
+  NotebookTools,
+} from "../src/notebooklm/jobs.ts";
+import {
+  FakeNotebookNlm,
+  madeUpInfographic,
+} from "./support/fakes/notebook-nlm.ts";
+import { programExitOf } from "./support/fakes/program-text.ts";
+import { madeUpClock } from "./support/notebook-studio.ts";
+import { testFolder } from "./support/test-folder.ts";
+
+const name = "Content Studio made-up-run";
+const request = { name, text: "# Tides\n", options: ["--format", "short"] };
+
+function jobsOver(
+  fake: FakeNotebookNlm,
+  tools: Partial<NotebookTools> = {},
+): NotebookJobs {
+  const answer = (args: readonly string[]) =>
+    Promise.resolve(programExitOf(fake.answer(args)));
+  return new NotebookJobs(
+    {
+      inspect: answer,
+      writeWith: () => answer,
+      signedIn: () => Promise.resolve({ kind: "ready" }),
+      files: {
+        withText: (file, text, use) => {
+          const path = join(testFolder("notebook-jobs-"), file);
+          writeFileSync(path, text);
+          return use(path);
+        },
+        filledBy: async (file, _limit, fill) => {
+          const path = join(testFolder("notebook-jobs-"), file);
+          return (await fill(path)) && existsSync(path)
+            ? new Uint8Array(readFileSync(path))
+            : undefined;
+        },
+      },
+      clock: madeUpClock(),
+      ...tools,
+    },
+    { type: "report", fileName: "report.bin", fileLimitBytes: 1000 },
+  );
+}
+
+function causeIn(kind: JobAnswer["kind"], answer: JobAnswer | JobLook): string {
+  if (answer.kind !== kind || !("cause" in answer))
+    throw new Error(`Got ${answer.kind}.`);
+  return answer.cause;
+}
+
+function failureOf(look: Promise<unknown>): Promise<string> {
+  return look.then(() => "no failure", String);
+}
+
+const signal = new AbortController().signal;
+const make = (fake: FakeNotebookNlm, tools?: Partial<NotebookTools>) =>
+  jobsOver(fake, tools).make(request, { signal });
+
+test("one Job of any type is started once, on the whole text, in a Notebook with the given name", async () => {
+  const fake = new FakeNotebookNlm({ looksUntilDone: 2 });
+  expect(await make(fake)).toEqual({
+    kind: "completed",
+    file: new Uint8Array(madeUpInfographic),
+  });
+  expect(fake.notebooks).toMatchObject([
+    { title: name, sources: [{ title: `${name}.md`, text: request.text }] },
+  ]);
+  expect(fake.jobs.map(({ args }) => args)).toEqual([
+    [
+      "report",
+      "create",
+      "made-up-notebook-1",
+      "--format",
+      "short",
+      "--source-ids",
+      "made-up-source-1",
+      "--confirm",
+      "--json",
+    ],
+  ]);
+});
+
+test("a Job that is already there is followed and never started again", async () => {
+  const fake = new FakeNotebookNlm();
+  await make(fake);
+  expect((await make(fake)).kind).toBe("completed");
+  expect(fake.jobs).toHaveLength(1);
+  expect(fake.countOf("source", "add")).toBe(1);
+});
+
+test("a Job whose answer was lost is found by the Notebook's name, even when it is listed late", async () => {
+  const fake = new FakeNotebookNlm({
+    create: "lost-answer",
+    looksUntilListed: 2,
+  });
+  expect((await make(fake)).kind).toBe("completed");
+  expect(fake.jobs).toHaveLength(1);
+});
+
+test("a Job that is not listed after three looks is unclear, and a later look finds it", async () => {
+  const fake = new FakeNotebookNlm({
+    create: "no-clear-answer",
+    looksUntilListed: 3,
+  });
+  expect(causeIn("unclear", await make(fake))).toContain(
+    "not listed there yet",
+  );
+  expect((await jobsOver(fake).look(name)).kind).toBe("completed");
+});
+
+test("a rejection without a clear limit is unclear, never a limit", async () => {
+  expect(await make(new FakeNotebookNlm({ create: "rejected" }))).toMatchObject(
+    { kind: "unclear" },
+  );
+});
+
+test.each([
+  ["usage-both", "2027-01-05T03:00:00.000Z"],
+  ["usage-unknown", null],
+] as const)(
+  "a clear limit with no Job listed is a limit (%s), and the next try uses the same Notebook and Source",
+  async (usage, until) => {
+    const fake = new FakeNotebookNlm({ create: "limit", usage });
+    expect(await make(fake)).toEqual({ kind: "limit", until });
+    expect(await jobsOver(fake).look(name)).toEqual({ kind: "not-started" });
+    fake.become({ create: "started" });
+    expect((await make(fake)).kind).toBe("completed");
+    expect(fake.countOf("notebook", "create")).toBe(1);
+    expect(fake.countOf("source", "add")).toBe(1);
+  },
+);
+
+test("a limit is not believed when a Job is listed, or when the list cannot be read", async () => {
+  const listed = new FakeNotebookNlm({ create: "limit-and-started" });
+  expect((await make(listed)).kind).toBe("completed");
+  const unreadable = new FakeNotebookNlm({
+    create: "limit",
+    studioStatus: "unreadable",
+  });
+  expect(causeIn("unclear", await make(unreadable))).toContain(
+    "cannot say whether it started",
+  );
+});
+
+test("two Jobs under one name are unclear, and neither is taken", async () => {
+  const fake = new FakeNotebookNlm();
+  await make(fake);
+  const [notebook] = fake.notebooks;
+  fake.answer(["report", "create", notebook?.id ?? ""]);
+  expect(causeIn("unclear", await jobsOver(fake).look(name))).toContain(
+    "holds 2 of them",
+  );
+  expect(fake.countOf("download")).toBe(1);
+});
+
+test("a failed Job says so, and a Job that takes too long is still running", async () => {
+  expect(await make(new FakeNotebookNlm({ ending: "failed" }))).toEqual({
+    kind: "failed",
+  });
+  expect(await make(new FakeNotebookNlm({ looksUntilDone: 1000 }))).toEqual({
+    kind: "running",
+  });
+});
+
+test.each(["failed", "missing"] as const)(
+  "a %s download is unclear, and a later look downloads it",
+  async (download) => {
+    const fake = new FakeNotebookNlm({ download });
+    expect(causeIn("unclear", await make(fake))).toContain(
+      "could not be downloaded",
+    );
+    fake.become({ download: "whole" });
+    expect((await jobsOver(fake).look(name)).kind).toBe("completed");
+  },
+);
+
+test.each([
+  [{ version: "old-version" }, "not version 0.20.3"],
+  [{ studioStatus: "unreadable" }, "nlm studio status exited 1"],
+  [{ sourceAdd: "failed" }, "nlm source add exited 1"],
+  [{ notebookCreate: "lost-answer" }, "nlm notebook create did not finish"],
+] as const)(
+  "with %o no Job is started, and the cause is said",
+  async (script, cause) => {
+    const fake = new FakeNotebookNlm(script);
+    if ("studioStatus" in script) fake.addNotebook(name);
+    expect(causeIn("not-ready", await make(fake))).toContain(cause);
+    expect(fake.jobs).toEqual([]);
+  },
+);
+
+test("a Notebook whose answer was lost is used on the next try, not made again", async () => {
+  const fake = new FakeNotebookNlm({ notebookCreate: "lost-answer" });
+  await make(fake);
+  expect((await make(fake)).kind).toBe("completed");
+  expect(fake.notebooks).toHaveLength(1);
+});
+
+test("a stopped command starts no Job", async () => {
+  const fake = new FakeNotebookNlm();
+  const answer = await jobsOver(fake).make(request, {
+    signal: AbortSignal.abort(),
+  });
+  expect(answer.kind).toBe("not-ready");
+  expect(fake.jobs).toEqual([]);
+});
+
+test("a look says it cannot tell, and never that nothing was started, when NotebookLM cannot be asked", async () => {
+  const fake = new FakeNotebookNlm();
+  await make(fake);
+  expect(
+    await failureOf(
+      jobsOver(fake, {
+        signedIn: () => Promise.resolve({ kind: "sign-in", repair: "sign in" }),
+      }).look(name),
+    ),
+  ).toContain("needs a new sign-in");
+  fake.become({ version: "old-version" });
+  expect(await failureOf(jobsOver(fake).look(name))).toContain("not version");
+  fake.become({ version: "version", studioStatus: "unreadable" });
+  expect(await failureOf(jobsOver(fake).look(name))).toContain(
+    "nlm studio status",
+  );
+});
+
+test("nlm that is missing, or that cannot be started, is said without starting a Job", async () => {
+  const fake = new FakeNotebookNlm();
+  expect(
+    await make(fake, { inspect: () => Promise.resolve({ kind: "not-found" }) }),
+  ).toMatchObject({ kind: "not-ready", cause: "nlm is not on PATH" });
+  expect(
+    await make(fake, {
+      writeWith: () => () => Promise.reject(new Error("made-up refusal")),
+    }),
+  ).toMatchObject({ kind: "not-ready", cause: "made-up refusal" });
+  expect(fake.jobs).toEqual([]);
+});

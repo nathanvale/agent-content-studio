@@ -28,6 +28,7 @@
     "regenerate": "bun run build:bundles",
     "record:drive": "bun scripts/record-drive.ts",
     "record:keep-checks": "bun scripts/record-keep-checks.ts",
+    "record:notebook-jobs": "bun scripts/record-notebook-jobs.ts",
     "record:studio-checks": "bun scripts/record-studio-checks.ts",
     "check:skip-branch-gates": "bun scripts/skip-branch-gates.ts",
     "check:changesets": "bun scripts/check-gated-paths.ts && bun run --bun changeset status --since \"${BASE:-origin/main}\"",

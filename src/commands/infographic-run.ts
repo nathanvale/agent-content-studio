@@ -1,3 +1,4 @@
+import type { ProgramsCapability, RecordedEffect } from "agent-cli-kernel";
 import { ArtifactKey, requestKeyFor } from "../artifact/rules.ts";
 import type { RunKey } from "../artifact/rules.ts";
 import type { InfographicArtifact } from "../catalogue/artifact-record.ts";
@@ -31,7 +32,7 @@ type InfographicEffect =
 type InfographicChange = {
   record<T>(
     effect: InfographicEffect,
-    operation: () => Promise<T>,
+    operation: (effect?: RecordedEffect<InfographicEffect>) => Promise<T>,
     readBack: (result: T) => Promise<boolean>,
   ): Promise<T>;
   notNeeded(input: {
@@ -51,6 +52,7 @@ type InfographicWork = {
   readonly askedBy: string;
   readonly hasStarted: boolean;
   readonly signal: AbortSignal;
+  readonly programs?: Pick<ProgramsCapability, "domain">;
 };
 
 type RunBlocked =
@@ -278,10 +280,17 @@ export async function runInfographic(
   const seen = { stands: false };
   const answer = await transaction.record<Asked>(
     "infographic.ask",
-    () =>
+    (effect) =>
       askStudio({
         ...askFor(work),
-        draw: () => planned.draw(run, signal),
+        draw: () =>
+          planned.draw(
+            run,
+            signal,
+            effect === undefined
+              ? undefined
+              : work.programs?.domain(effect).start,
+          ),
       }),
     async (given) => {
       seen.stands = await answerStands(work, given);

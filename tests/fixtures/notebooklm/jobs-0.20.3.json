@@ -1,0 +1,182 @@
+{
+  "nlm": "0.20.3",
+  "about": "MADE UP, none of it recorded. These are hand-made nlm 0.20.3 answers for starting and finding one NotebookLM Job, written from the source of notebooklm-mcp-cli 0.20.3, whose files each source field names. Every id, name and time is made up. bun run record:notebook-jobs writes real recordings beside this file, in recorded-jobs-0.20.3.json.",
+  "outputs": {
+    "version": {
+      "handMade": true,
+      "args": ["--version"],
+      "exitCode": 0,
+      "stdout": "nlm version 0.20.3\nYou are on the latest version.\n",
+      "stderr": "",
+      "source": "cli/main.py:1520-1528"
+    },
+    "old-version": {
+      "handMade": true,
+      "args": ["--version"],
+      "exitCode": 0,
+      "stdout": "nlm version 0.15.8\n",
+      "stderr": "",
+      "source": "cli/main.py:1520-1523, with a made-up older version"
+    },
+    "notebooks": {
+      "handMade": true,
+      "args": ["notebook", "list", "--json"],
+      "exitCode": 0,
+      "stdout": "[\n  {\n    \"id\": \"made-up-notebook-01\",\n    \"title\": \"Content Studio made-up-run\",\n    \"source_count\": 1,\n    \"updated_at\": \"2026-12-01T00:00:00Z\"\n  },\n  {\n    \"id\": \"made-up-notebook-02\",\n    \"title\": \"Rock pools\",\n    \"source_count\": 3\n  }\n]\n",
+      "stderr": "",
+      "source": "cli/formatters.py:26"
+    },
+    "notebook-made": {
+      "handMade": true,
+      "args": ["notebook", "create", "Content Studio made-up-run", "--json"],
+      "exitCode": 0,
+      "stdout": "{\n  \"notebook_id\": \"made-up-notebook-01\",\n  \"title\": \"Content Studio made-up-run\",\n  \"url\": \"https://notebooklm.google.com/notebook/made-up-notebook-01\",\n  \"message\": \"Created notebook: Content Studio made-up-run\"\n}\n",
+      "stderr": "",
+      "source": "cli/formatters.py:26"
+    },
+    "source-added": {
+      "handMade": true,
+      "args": [
+        "source",
+        "add",
+        "made-up-notebook-01",
+        "--file",
+        "/made-up/note.md",
+        "--wait",
+        "--json"
+      ],
+      "exitCode": 0,
+      "stdout": "{\n  \"source_type\": \"file\",\n  \"source_id\": \"made-up-source-01\",\n  \"title\": \"Content Studio made-up-run.md\"\n}\n",
+      "stderr": "",
+      "source": "cli/formatters.py:26"
+    },
+    "sources": {
+      "handMade": true,
+      "args": ["source", "list", "made-up-notebook-01", "--json"],
+      "exitCode": 0,
+      "stdout": "[\n  {\n    \"id\": \"made-up-source-01\",\n    \"title\": \"Content Studio made-up-run.md\",\n    \"type\": \"uploaded_file\",\n    \"url\": null,\n    \"status\": 2\n  },\n  {\n    \"id\": \"made-up-source-02\",\n    \"title\": \"other.md\",\n    \"type\": \"uploaded_file\",\n    \"url\": null,\n    \"status\": 1\n  }\n]\n",
+      "stderr": "",
+      "source": "core/sources.py:103-106 gives the status numbers"
+    },
+    "job-started": {
+      "handMade": true,
+      "args": [
+        "infographic",
+        "create",
+        "made-up-notebook-01",
+        "--confirm",
+        "--json"
+      ],
+      "exitCode": 0,
+      "stdout": "{\n  \"artifact_type\": \"infographic\",\n  \"artifact_id\": \"made-up-job-01\",\n  \"status\": \"in_progress\",\n  \"message\": \"Infographic generation started.\"\n}\n",
+      "stderr": "",
+      "source": "cli/commands/studio.py:1275-1313"
+    },
+    "jobs": {
+      "handMade": true,
+      "args": ["studio", "status", "made-up-notebook-01", "--json"],
+      "exitCode": 0,
+      "stdout": "[\n  {\n    \"id\": \"made-up-job-01\",\n    \"artifact_id\": \"made-up-job-01\",\n    \"type\": \"infographic\",\n    \"status\": \"completed\",\n    \"custom_instructions\": \"A made-up focus.\"\n  },\n  {\n    \"id\": \"made-up-job-02\",\n    \"artifact_id\": \"made-up-job-02\",\n    \"type\": \"audio\",\n    \"status\": \"completed\",\n    \"custom_instructions\": \"A made-up focus.\"\n  },\n  {\n    \"id\": \"made-up-job-03\",\n    \"artifact_id\": \"made-up-job-03\",\n    \"type\": \"infographic\",\n    \"status\": \"failed\",\n    \"custom_instructions\": \"A made-up focus.\"\n  },\n  {\n    \"id\": \"made-up-job-04\",\n    \"artifact_id\": \"made-up-job-04\",\n    \"type\": \"unknown\",\n    \"status\": \"unknown\",\n    \"custom_instructions\": \"A made-up focus.\"\n  },\n  {\n    \"id\": \"made-up-job-05\",\n    \"artifact_id\": \"made-up-job-05\",\n    \"type\": \"infographic\",\n    \"status\": \"queued\",\n    \"custom_instructions\": \"A made-up focus.\"\n  },\n  {\n    \"id\": \"made-up-job-06\",\n    \"artifact_id\": \"made-up-job-06\",\n    \"type\": \"infographic\",\n    \"status\": \"suggested\",\n    \"custom_instructions\": \"A made-up focus.\"\n  }\n]\n",
+      "stderr": "",
+      "source": "core/studio.py:238 and core/studio.py:1430"
+    },
+    "jobs-none": {
+      "handMade": true,
+      "args": ["studio", "status", "made-up-notebook-01", "--json"],
+      "exitCode": 0,
+      "stdout": "[]\n",
+      "stderr": "",
+      "source": "cli/formatters.py:26"
+    },
+    "limit": {
+      "handMade": true,
+      "args": [
+        "infographic",
+        "create",
+        "made-up-notebook-01",
+        "--confirm",
+        "--json"
+      ],
+      "exitCode": 1,
+      "stdout": "{\n  \"status\": \"error\",\n  \"error\": \"Rate limited — API error (code 8): RESOURCE_EXHAUSTED. Wait before trying again.\",\n  \"hint\": \"NotebookLM limits how frequently artifacts can be created. Wait 1-2 minutes and try again.\"\n}\n",
+      "stderr": "",
+      "source": "services/studio.py:738-741"
+    },
+    "rejected": {
+      "handMade": true,
+      "args": [
+        "infographic",
+        "create",
+        "made-up-notebook-01",
+        "--confirm",
+        "--json"
+      ],
+      "exitCode": 1,
+      "stdout": "{\n  \"status\": \"error\",\n  \"error\": \"NotebookLM rejected infographic creation. Try again later or create from NotebookLM UI for diagnosis.\"\n}\n",
+      "stderr": "",
+      "source": "services/studio.py:355-357"
+    },
+    "no-clear-answer": {
+      "handMade": true,
+      "args": [
+        "infographic",
+        "create",
+        "made-up-notebook-01",
+        "--confirm",
+        "--json"
+      ],
+      "exitCode": 1,
+      "stdout": "{\n  \"status\": \"error\",\n  \"error\": \"Could not create infographic.\"\n}\n",
+      "stderr": "",
+      "source": "services/studio.py:773"
+    },
+    "signed-out-error": {
+      "handMade": true,
+      "args": ["notebook", "list", "--json"],
+      "exitCode": 1,
+      "stdout": "{\n  \"status\": \"error\",\n  \"error\": \"Authentication expired for studio@example.com.\",\n  \"hint\": \"Run 'nlm login' to re-authenticate.\"\n}\n",
+      "stderr": "",
+      "source": "cli/utils.py:86-116"
+    },
+    "usage-both": {
+      "handMade": true,
+      "args": ["usage", "--json"],
+      "exitCode": 0,
+      "stdout": "{\n  \"windows\": [\n    {\n      \"window\": \"rolling\",\n      \"percent_used\": 100,\n      \"percent_remaining\": 0,\n      \"resets_at\": \"2027-01-02T03:00:00+00:00\"\n    },\n    {\n      \"window\": \"weekly\",\n      \"percent_used\": 100,\n      \"percent_remaining\": 0,\n      \"resets_at\": \"2027-01-05T03:00:00+00:00\"\n    }\n  ],\n  \"tier\": \"made-up\"\n}\n",
+      "stderr": "",
+      "source": "cli/commands/usage.py:73"
+    },
+    "usage-rolling": {
+      "handMade": true,
+      "args": ["usage", "--json"],
+      "exitCode": 0,
+      "stdout": "{\n  \"windows\": [\n    {\n      \"window\": \"rolling\",\n      \"percent_used\": 100,\n      \"percent_remaining\": 0,\n      \"resets_at\": \"2027-01-02T03:00:00+00:00\"\n    },\n    {\n      \"window\": \"weekly\",\n      \"percent_used\": 40,\n      \"percent_remaining\": 60,\n      \"resets_at\": \"2027-01-05T03:00:00+00:00\"\n    }\n  ],\n  \"tier\": \"made-up\"\n}\n",
+      "stderr": "",
+      "source": "cli/commands/usage.py:73"
+    },
+    "usage-unknown": {
+      "handMade": true,
+      "args": ["usage", "--json"],
+      "exitCode": 0,
+      "stdout": "{\n  \"windows\": [\n    {\n      \"window\": \"rolling\",\n      \"percent_used\": 100,\n      \"percent_remaining\": 0,\n      \"resets_at\": null\n    },\n    {\n      \"window\": \"weekly\",\n      \"percent_used\": 100,\n      \"percent_remaining\": 0,\n      \"resets_at\": \"2027-01-05T03:00:00+00:00\"\n    }\n  ],\n  \"tier\": \"made-up\"\n}\n",
+      "stderr": "",
+      "source": "cli/commands/usage.py:73"
+    },
+    "usage-left": {
+      "handMade": true,
+      "args": ["usage", "--json"],
+      "exitCode": 0,
+      "stdout": "{\n  \"windows\": [\n    {\n      \"window\": \"rolling\",\n      \"percent_used\": 12,\n      \"percent_remaining\": 88,\n      \"resets_at\": \"2027-01-02T03:00:00+00:00\"\n    }\n  ],\n  \"tier\": \"made-up\"\n}\n",
+      "stderr": "",
+      "source": "cli/commands/usage.py:73"
+    },
+    "not-json": {
+      "handMade": true,
+      "args": ["studio", "status", "made-up-notebook-01", "--json"],
+      "exitCode": 1,
+      "stdout": "Error: Profile 'made-up' not found.\n",
+      "stderr": "",
+      "source": "cli/utils.py prints this line as text, even with --json"
+    }
+  }
+}

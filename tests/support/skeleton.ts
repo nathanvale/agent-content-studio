@@ -36,6 +36,7 @@ type Options = {
   readonly imageStudio?: FakeImageStudio;
   readonly imageStudioPort?: (stateRoot: string) => ImageStudioPort;
   readonly infographicStudio?: InfographicStudioPort;
+  readonly infographicAdapter?: Ports["infographicStudio"];
   readonly signIn?: SignInState;
   readonly signInAdapter?: Ports["signIn"];
   readonly packs?: readonly unknown[];
@@ -82,7 +83,7 @@ function buildSkeletonPorts(
         return fakes.imageStudio;
       },
     },
-    infographicStudio: {
+    infographicStudio: options.infographicAdapter ?? {
       kind: "ready",
       port: options.infographicStudio ?? new FakeNoteInfographicStudio(),
     },
