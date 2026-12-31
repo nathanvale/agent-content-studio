@@ -3,6 +3,7 @@ import {
   chmodSync,
   existsSync,
   mkdirSync,
+  readdirSync,
   readFileSync,
   rmSync,
   writeFileSync,
@@ -10,6 +11,7 @@ import {
 import { join, resolve } from "node:path";
 import { Catalogue } from "../src/catalogue/catalogue.ts";
 import { openAiInfographicStudioFor } from "../src/commands/image-studio-wiring.ts";
+import { sha256Of } from "../src/keep/rules.ts";
 import {
   keepYes,
   keyMessage,
@@ -85,6 +87,11 @@ function openAi(step: FakeNetworkStep = drawn) {
     pictures,
     refuse: () => credentialsSay("DOMAIN_CREDENTIALS_UNAPPROVED"),
     allow: () => credentialsSay("SUCCESS_COMPLETED", program),
+    vanish: () =>
+      credentialsSay(
+        "SUCCESS_COMPLETED",
+        `${program}; mv '${join(pictures, "run-test-1")}' '${join(folder, "moved")}'`,
+      ),
     requests: () => readRecordedRequests(network),
     plan: (source = "tides.md", ...flags: readonly string[]) =>
       cli.run([
@@ -215,9 +222,25 @@ describe("the request OpenAI gets", () => {
     expect(fakes.keep.puts).toHaveLength(1);
     expect(requests()).toHaveLength(1);
     expect(JSON.stringify([made, kept])).not.toContain(madeUpKey);
-    expect(
-      readFileSync(join(stateRoot, "pictures/run-test-1/request.json"), "utf8"),
-    ).not.toContain("tides");
+    const saved = readdirSync(join(stateRoot, "pictures/run-test-1"));
+    expect(saved).toContain("yes.json");
+    for (const name of saved) {
+      const text = readFileSync(
+        join(stateRoot, "pictures/run-test-1", name),
+        "utf8",
+      );
+      expect(text, name).not.toContain("tides");
+      expect(text, name).not.toContain(sha256Of(Buffer.from(noteText)));
+    }
+  });
+
+  test("a Run folder that vanishes while the picture is drawn leaves the Run in doubt, and one yes sends one request", async () => {
+    const { run, yes, requests, vanish } = await capped();
+    vanish();
+    const made = await run(yes);
+    expect(made.causeCode, made.message).toBe("DOMAIN_IMAGE_IN_DOUBT");
+    expect((await run(yes)).causeCode).toBe("DOMAIN_IMAGE_IN_DOUBT");
+    expect(requests()).toHaveLength(1);
   });
 
   test("another note, note name or line number changes no byte of it, and another word does", async () => {

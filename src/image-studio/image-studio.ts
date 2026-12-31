@@ -1,3 +1,4 @@
+import { existsSync } from "node:fs";
 import { join } from "node:path";
 import type { RunKey } from "../artifact/rules.ts";
 import type { ImageRequest } from "../concept/rules.ts";
@@ -396,6 +397,13 @@ export class PictureProgramStudio implements ImageStudioPort {
         "folder-unusable",
         snapshot.message,
         snapshot.hasSent ? true : "unknown",
+      );
+    const runFolder = join(this.picturesFolder, run.text);
+    if (!existsSync(runFolder))
+      return inDoubt(
+        "folder-unusable",
+        `The Run folder ${runFolder} was gone when the picture program ended, so this cannot tell whether the request was sent. Look for that folder and put it back.`,
+        "unknown",
       );
     const hasSent = snapshot.kind === "sent-only";
     const unfinished = this.finishUnfinished(
