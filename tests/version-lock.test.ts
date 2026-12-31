@@ -87,6 +87,20 @@ test("a picture from built-in Packs only locks nothing", async () => {
   expect(privateFiles(folder)).toEqual(before);
 });
 
+test("a plain picture does not lock a private Archetype that shares the plain name and is refused", async () => {
+  const folder = privateFolderWith(undefined, {
+    "meme-image@1.json": { ...raincoatArchetype, name: "meme-image" },
+  });
+  const studio = skeleton({ privateFolder: folder });
+  await setTestSpendingCap(studio.stateRoot);
+  const run = await makePicture(studio);
+  const before = privateFiles(folder);
+  const done = await promoteMeme(studio, `art-${run}`);
+  expect(done.causeCode, done.message).toBe("SUCCESS_COMPLETED");
+  expect(done.message).not.toContain("Locked");
+  expect(privateFiles(folder)).toEqual(before);
+});
+
 test("an audio approval that stops at the Studio does not list a lock as still to do", async () => {
   const studio = skeleton();
   const key = await makePreview(studio, "run-audio");

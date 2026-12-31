@@ -317,7 +317,11 @@ function withPrivateFiles(
     privatePacks: {
       folder,
       references,
-      archetypeSha256s: archetypeSha256sIn(archetypeFiles),
+      archetypeSha256s: archetypeSha256sIn(
+        archetypeFiles.filter(
+          (_file, index) => !(archetypes[index] instanceof RefusedArchetype),
+        ),
+      ),
       notInUse,
     },
     folderProblem: null,
