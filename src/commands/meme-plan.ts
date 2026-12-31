@@ -29,7 +29,8 @@ import {
   type TryAgainPlan,
 } from "./meme-plan-try-again.ts";
 import { memePacksOf } from "./private-packs.ts";
-import { spendingPlanSummary } from "./meme-spending.ts";
+import { spendingPlanSummary } from "./draw-spending.ts";
+import { centsToCost } from "../spending/cost.ts";
 import {
   answerPictureStation,
   archetypeRefusedStation,
@@ -298,7 +299,7 @@ async function planSuccessOutput(input: {
   readonly studio: ImageStudioPort;
   readonly entries: readonly MemePlanEntry[];
   readonly first: MemePlanEntry;
-  readonly firstRun: Parameters<typeof spendingPlanSummary>[0]["run"];
+  readonly firstRun: Parameters<typeof spendingPlanSummary>[0]["draw"]["run"];
   readonly styleNotice: string;
   readonly lensNotice: string;
   readonly tryAgainPlan: TryAgainPlan | null;
@@ -321,9 +322,11 @@ async function planSuccessOutput(input: {
   const spending = await spendingPlanSummary({
     wiring,
     catalogue,
-    studio,
-    run: firstRun,
-    usCents: maxUsCents,
+    draw: {
+      run: firstRun,
+      cost: maxUsCents === null ? null : centsToCost(maxUsCents),
+      look: (run) => studio.look(run),
+    },
   });
   const spendingField =
     spending.data === null ? {} : { spending: spending.data };
