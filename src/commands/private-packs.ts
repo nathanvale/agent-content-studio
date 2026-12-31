@@ -18,7 +18,8 @@ import {
 import type { PackReference, Parsed, Refused } from "../pack/rules.ts";
 import { codeOf } from "../reaction/folder-check.ts";
 import { readBytes } from "../shared/read-bytes.ts";
-import { parseStrictJson } from "../shared/strict-text.ts";
+import { hasKeyProblem } from "../shared/json-keys.ts";
+import { decodeStrict, parseStrictJson } from "../shared/strict-text.ts";
 import type { Wiring } from "./wiring.ts";
 
 export const packsPart = "packs";
@@ -154,7 +155,13 @@ function privateFile(
       );
     case "read": {
       const json = parseStrictJson(read.bytes);
-      if (json.kind !== "ok") return problem("is not UTF-8 JSON");
+      const decoded = decodeStrict(read.bytes);
+      if (json.kind !== "ok" || decoded.kind !== "ok")
+        return problem("is not UTF-8 JSON");
+      if (hasKeyProblem(decoded.text))
+        return problem(
+          "uses the same name twice in one place, and only the last one would be used",
+        );
       return referenceIn(json.value, noun) === reference
         ? { reference, read: { ok: true, value: json.value } }
         : problem("holds a different name or version from its file name");
