@@ -11,6 +11,7 @@ import { checkFileLock } from "agent-cli-kernel/file-lock";
 import { RunKey } from "../../src/artifact/rules.ts";
 import type { ImageRequest } from "../../src/concept/rules.ts";
 import { PictureProgramStudio } from "../../src/image-studio/image-studio.ts";
+import type { StudioLimits } from "../../src/image-studio/rules.ts";
 import { FakeCredentials } from "./fakes/credentials.ts";
 import { createPictureBytes } from "./picture-bytes.ts";
 import {
@@ -138,6 +139,41 @@ export function pidAlive(pid: number): boolean {
   }
 }
 
+export function lockStudioFor(
+  folders: {
+    readonly picturesFolder: string;
+    readonly planFolder: string;
+    readonly home: string;
+  },
+  limits: StudioLimits = {
+    programMilliseconds: 4000,
+    studioMilliseconds: 4800,
+  },
+): PictureProgramStudio {
+  const { picturesFolder, planFolder, home } = folders;
+  return new PictureProgramStudio({
+    picturesFolder,
+    credentials: new FakeCredentials(new Map([["openai-api-key", madeUpKey]]), {
+      programs: new Map([
+        [
+          "picture-program",
+          {
+            command: [process.execPath, testEntryPath, planFolder],
+            workingFolder: picturesFolder,
+            home,
+            envKey: "OPENAI_API_KEY",
+            limitMilliseconds: limits.studioMilliseconds + 1000,
+            graceMilliseconds: 200,
+          },
+        ],
+      ]),
+    }),
+    program: "picture-program",
+    credential: "openai-api-key",
+    limits,
+  });
+}
+
 export type SpawnedCommand = {
   readonly pid: number;
   readonly resultFile: string;
@@ -161,33 +197,8 @@ export function createLockSetup(prefix = "acs-one-") {
   const setPlan = (plan: Omit<FakeNetworkPlan, "expectedKey">) =>
     writeNetworkPlan(planFolder, { expectedKey: madeUpKey, ...plan });
 
-  const makeStudio = (
-    limits = { programMilliseconds: 4000, studioMilliseconds: 4800 },
-  ) =>
-    new PictureProgramStudio({
-      picturesFolder,
-      credentials: new FakeCredentials(
-        new Map([["openai-api-key", madeUpKey]]),
-        {
-          programs: new Map([
-            [
-              "picture-program",
-              {
-                command: [process.execPath, testEntryPath, planFolder],
-                workingFolder: picturesFolder,
-                home,
-                envKey: "OPENAI_API_KEY",
-                limitMilliseconds: limits.studioMilliseconds + 1000,
-                graceMilliseconds: 200,
-              },
-            ],
-          ]),
-        },
-      ),
-      program: "picture-program",
-      credential: "openai-api-key",
-      limits,
-    });
+  const makeStudio = (limits?: StudioLimits) =>
+    lockStudioFor({ picturesFolder, planFolder, home }, limits);
 
   const spawnCommand = (input: {
     readonly action?: "draw" | "look";
