@@ -478,10 +478,7 @@ export function decideReserve(input: {
   if (existing !== undefined && existing.ending !== "not-sent")
     return {
       ok: false,
-      message:
-        existing.ending === "in-doubt"
-          ? `Run ${run} is in doubt: its request may have been sent and paid for, and its files no longer say. Nothing was sent now. Put its files back, or look at the Studio's own usage page before you start a new Run.`
-          : `Run ${run} already settled as ${existing.ending} and cannot reserve spending again.`,
+      message: `Run ${run} ${existing.ending === "in-doubt" ? "is in doubt: its request may have been sent and paid for, and its files no longer say" : `already settled as ${existing.ending} and cannot reserve spending again`}. Nothing was sent now. Put its files back, or look at the Studio's own usage page before you start a new Run.`,
     };
   const summary = monthTotalOf({ cap, resets, runs, month, today: day });
   if (summary.dayCount >= spendingDayLimit)
