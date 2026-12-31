@@ -79,7 +79,7 @@ export function infographicRunStations<const I extends string>(identity: I) {
         identity,
         "DOMAIN_YES_MISMATCH",
         "The yes is not for this exact request, so this command changed nothing.",
-        "Run infographic make plan, read the Plan, then run the command it gives.",
+        "If this Run already started, put back what changed and run the same command. If it never started, run infographic make plan and use the command it gives.",
       ),
       commandIdentity: identity,
       causeCode: "DOMAIN_YES_MISMATCH",

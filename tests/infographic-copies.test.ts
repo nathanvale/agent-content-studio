@@ -263,6 +263,9 @@ test("a note changed after the request went out asks for it back, and never for 
     "Put back what changed, then run the same command.",
   );
   expect(changed.message).not.toContain("infographic make plan");
+  expect(changed.repairAction).toStartWith(
+    "If this Run already started, put back what changed and run the same command.",
+  );
   writeFileSync(note, noteText);
   studio.drawing.finish(run);
   expect((await studio.make()).causeCode).toBe("SUCCESS_COMPLETED");
