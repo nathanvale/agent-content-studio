@@ -67,7 +67,7 @@ What Content Studio gives a fresh agent so it can compare an infographic's
 Preview with its Outline, or with its Source when it has no Outline. The check
 warns and never blocks. A Joke brief comes before Concepts are written; a Check
 brief comes after a picture is made. See also Joke brief, Outline and Preview.
-_Avoid_: review, test (for a check brief)
+_Avoid_: review (for a check brief)
 
 **Concept**:
 One written idea for a meme, before any picture is made: its captions, what the
