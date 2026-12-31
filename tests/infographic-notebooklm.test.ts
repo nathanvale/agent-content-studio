@@ -257,6 +257,19 @@ test("nlm gets no sign-in, folder rule or colour from the environment, and never
   ).toEqual([{ PATH: "/made-up", NOTEBOOKLM_DISABLE_HEADLESS_REFRESH: "1" }]);
 });
 
+test("a draw that was given no way to start a program changes nothing, and says so", async () => {
+  const fake = new FakeNotebookNlm();
+  const port = notebookAdapter("/made-up/nlm").make(startsIn(fake).start);
+  if (port.takes !== "note") throw new Error("It takes a note.");
+  expect(causeIn(await port.draw(run, plainRequest, signal))).toContain(
+    "this command starts no program",
+  );
+  expect({ notebooks: fake.notebooks, jobs: fake.jobs }).toEqual({
+    notebooks: [],
+    jobs: [],
+  });
+});
+
 type Options = NonNullable<Parameters<typeof skeleton>[0]>;
 
 async function planned(options: Options) {
