@@ -89,8 +89,8 @@ export type InfographicStudioPlan =
     };
 
 export const infographicTextLimit = 300;
-export const takeawayLimit = 3;
-export const takeawayWordLimit = 15;
+const takeawayLimit = 3;
+const takeawayWordLimit = 15;
 const outlineFields = ["keyMessage", "takeaways", "layout"];
 const takeawayFields = ["words", "picture", "lines"];
 const oneLine = `one line of 1 to ${String(infographicTextLimit)} characters`;

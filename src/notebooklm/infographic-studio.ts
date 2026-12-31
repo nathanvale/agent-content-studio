@@ -1,5 +1,4 @@
 import type { RunKey } from "../artifact/rules.ts";
-import { takeawayLimit, takeawayWordLimit } from "../infographic/rules.ts";
 import type {
   InfographicStudioPlan,
   NoteRequest,
@@ -41,7 +40,7 @@ function focusTextOf({
 }: Pick<NoteRequest, "keyMessage" | "focus">): string {
   return [
     `Get this one message across above all else: ${keyMessage}`,
-    `Show 1 to ${String(takeawayLimit)} takeaways. Give each one fewer than ${String(takeawayWordLimit)} words and a picture that matches it.`,
+    "Show 1 to 3 takeaways. Give each one fewer than 15 words and a picture that matches it.",
     "Lay it out with a clear reading direction, white space and strong contrast.",
     ...(focus === null ? [] : [`Focus on: ${focus}`]),
   ].join("\n");
