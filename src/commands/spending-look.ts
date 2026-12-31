@@ -1,5 +1,6 @@
 import type { RunKey } from "../artifact/rules.ts";
 import type { Catalogue } from "../catalogue/catalogue.ts";
+import type { RunRecord } from "../catalogue/run-record.ts";
 import type {
   ImageLook,
   ImageResult,
@@ -12,6 +13,7 @@ import {
   listOpenSpendingRuns,
 } from "../spending/store.ts";
 import type { SpendingErrorCode } from "../spending/store.ts";
+import { stepResult } from "./preflight.ts";
 
 export type SpendingRefusal = {
   readonly ok: false;
@@ -20,6 +22,11 @@ export type SpendingRefusal = {
 };
 
 export type LookAtRun = (run: RunKey) => Promise<ImageLook>;
+
+export type SpendingStudio = {
+  readonly name: string;
+  readonly look: LookAtRun;
+};
 
 export type OtherEnding = {
   readonly run: RunKey;
@@ -90,9 +97,26 @@ export function lookIsSent(look: ImageLook): boolean {
   }
 }
 
+async function lookAtItsStudio(
+  studios: readonly SpendingStudio[],
+  record: RunRecord,
+): Promise<"drawing" | SpendingSettleAnswer | null> {
+  if (record.kind === "left" || record.imageStudio.kind !== "studio")
+    return null;
+  const { studio } = record.imageStudio;
+  const [only, ...rest] = studios.filter(({ name }) => name === studio);
+  if (only === undefined || rest.length > 0) return null;
+  const looked = await stepResult(async () => {
+    const look = await only.look(record.run);
+    if (look.kind === "drawing") return look.kind;
+    return lookIsSent(look) ? spendingAnswerOf(look) : null;
+  });
+  return looked.ok ? looked.value : null;
+}
+
 async function otherEndings(input: {
   readonly catalogue: Catalogue;
-  readonly look: LookAtRun;
+  readonly studios: readonly SpendingStudio[];
   readonly run: RunKey;
 }): Promise<
   | { readonly ok: true; readonly endings: readonly OtherEnding[] }
@@ -101,15 +125,15 @@ async function otherEndings(input: {
   const openRuns = await listOpenSpendingRuns(input);
   if (!openRuns.ok) return openRuns;
   const endings: OtherEnding[] = [];
-  for (const { run } of openRuns.value) {
-    const look = await input.look(run);
-    if (look.kind === "drawing")
+  for (const record of openRuns.value) {
+    const { run } = record;
+    const answer = await lookAtItsStudio(input.studios, record);
+    if (answer === "drawing")
       return {
         ok: false,
         causeCode: "DOMAIN_CHANGE_HELD",
         message: `Run ${run.text} is currently drawing a picture. Wait for it to finish, then run this command again.`,
       };
-    const answer = lookIsSent(look) ? spendingAnswerOf(look) : null;
     if (answer !== null) endings.push({ run, answer });
   }
   return { ok: true, endings };
@@ -119,6 +143,7 @@ export async function lookBeforeDraw(input: {
   readonly catalogue: Catalogue;
   readonly clock: SpendingClock;
   readonly look: LookAtRun;
+  readonly studios: readonly SpendingStudio[];
   readonly run: RunKey;
   readonly cost: number;
 }): Promise<

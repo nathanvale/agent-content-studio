@@ -30,7 +30,7 @@ import {
 } from "./meme-plan-try-again.ts";
 import { memePacksOf } from "./private-packs.ts";
 import { spendingPlanSummary } from "./draw-spending.ts";
-import { centsToCost } from "../spending/cost.ts";
+import { memeDrawWithCost } from "./meme-draw.ts";
 import {
   answerPictureStation,
   archetypeRefusedStation,
@@ -322,11 +322,7 @@ async function planSuccessOutput(input: {
   const spending = await spendingPlanSummary({
     wiring,
     catalogue,
-    draw: {
-      run: firstRun,
-      cost: maxUsCents === null ? null : centsToCost(maxUsCents),
-      look: (run) => studio.look(run),
-    },
+    draw: memeDrawWithCost(studio, firstRun, maxUsCents),
   });
   const spendingField =
     spending.data === null ? {} : { spending: spending.data };
