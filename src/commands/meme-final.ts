@@ -7,6 +7,7 @@ import type { Concept, ReferenceRole } from "../concept/rules.ts";
 import { keepCopyFor, sha256Of, studioMarkOf } from "../keep/rules.ts";
 import type { KeepCopy, KeepEntry } from "../keep/rules.ts";
 import type { FinalPlan } from "./artifact-final.ts";
+import { pictureFinal } from "./picture-final.ts";
 import type { CauseRefused } from "./preflight.ts";
 
 function bytesWith(
@@ -119,78 +120,18 @@ export function memeKeepPlan(
   };
 }
 
-function yesMismatch(key: ArtifactKey): CauseRefused<"DOMAIN_YES_MISMATCH"> {
-  return {
-    ok: false,
-    causeCode: "DOMAIN_YES_MISMATCH",
-    message: `This command promoted and kept nothing for ${key.text}: --yes does not match the Keep copy fingerprint. Run artifact promote plan ${key.text} to review it and get a fresh yes.`,
-  };
-}
-
 export function memeImageFinal(
   catalogue: Catalogue,
   preview: MemeImageRecord,
   yes: string | undefined,
 ): FinalPlan {
-  const { key } = preview;
-  if (yes === undefined)
-    return {
-      ok: false,
-      causeCode: "DOMAIN_YES_MISMATCH",
-      message: `This command promoted and kept nothing for ${key.text}: approving a meme requires --yes from artifact promote plan ${key.text}.`,
-    };
-  const planned = memeKeepPlan(catalogue, preview);
-  if (!planned.ok) return planned;
-  if (yes !== planned.copy.contentHash) return yesMismatch(key);
-  return {
-    ok: true,
-    contentHash: planned.copy.contentHash,
-    start: () =>
-      Promise.resolve({
-        ok: true,
-        scope: { resources: [{ resource: "artifact", key: key.text }] },
-        step: async (transaction, fresh) => {
-          if (fresh.kind !== "meme-image")
-            return {
-              ending: {
-                kind: "refused",
-                causeCode: "DOMAIN_STATE_UNREADABLE",
-                message: `The record of ${key.text} is no longer a meme image.`,
-              },
-              made: null,
-            };
-          const checked = memeKeepPlan(catalogue, fresh);
-          if (!checked.ok)
-            return {
-              ending: {
-                kind: "refused",
-                causeCode: checked.causeCode,
-                message: checked.message,
-              },
-              made: null,
-            };
-          if (yes !== checked.copy.contentHash)
-            return {
-              ending: {
-                kind: "yes-mismatch",
-                message: yesMismatch(key).message,
-              },
-              made: null,
-            };
-          await transaction.notNeeded({
-            effect: "job.start",
-            reason: "A picture becomes final exactly as it is.",
-          });
-          return {
-            ending: { kind: "ended", ending: { kind: "unconfirmed" } },
-            made: {
-              bytes: checked.bytes,
-              path: checked.finalPath,
-              copy: checked.copy,
-              parts: checked.parts,
-            },
-          };
-        },
-      }),
-  };
+  return pictureFinal(
+    {
+      words: { approving: "a meme", record: "a meme image" },
+      previewOf: (record) => (record.kind === "meme-image" ? record : null),
+      filesOf: (meme) => memeKeepPlan(catalogue, meme),
+    },
+    preview,
+    yes,
+  );
 }
