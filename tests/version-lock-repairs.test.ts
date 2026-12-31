@@ -178,11 +178,11 @@ test("a lock record iCloud has not downloaded is never taken as no lock", async 
 test("a lock record whose writer was killed before it tidied up says which leftover to remove, and works again after that", async () => {
   const { folder, studio } = await lockedStudio();
   const leftover = "locked/.packs.raincoat-cast@1.json.tmp-1-made-up";
-  const other = writePrivateFile(folder, "packs", "parked", "another file");
-  renameSync(
-    other,
-    join(folder, "locked/.packs.raincoat-cast@1.json.tmp-0-unrelated"),
-  );
+  for (const each of ["0", "1-made", "2", "5", "9", "a", "z"])
+    renameSync(
+      writePrivateFile(folder, "packs", "parked", "another file"),
+      join(folder, `locked/.packs.raincoat-cast@1.json.tmp-${each}`),
+    );
   linkSync(join(folder, packLock), join(folder, leftover));
   expect((await refusedPlan(folder)).message).toContain(
     `the record is whole. Remove only its hidden leftover, ${leftover}, from the private folder`,
