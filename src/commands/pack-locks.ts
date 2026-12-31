@@ -47,15 +47,22 @@ function lockNameOf({
 }
 
 function lockFolderProblem(folder: string): Refused | null {
-  const found = lstatSync(join(folder, lockedFolder), {
-    throwIfNoEntry: false,
-  });
-  return found === undefined || found.isDirectory()
-    ? null
-    : refuse(
-        `${lockedFolder} in the private folder is a link or a file, and the lock records need a real folder of that name`,
-        `Move it out of the private folder. If it is a link, put the folder it points to in its place.`,
-      );
+  try {
+    const found = lstatSync(join(folder, lockedFolder), {
+      throwIfNoEntry: false,
+    });
+    return found === undefined || found.isDirectory()
+      ? null
+      : refuse(
+          `${lockedFolder} in the private folder is a link or a file, and the lock records need a real folder of that name`,
+          `Move it out of the private folder. If it is a link, put the folder it points to in its place.`,
+        );
+  } catch (error) {
+    return refuse(
+      `The private folder cannot be opened (${codeOf(error) ?? "error"})`,
+      `Check that your user can read and open it.`,
+    );
+  }
 }
 
 function isInCloud(

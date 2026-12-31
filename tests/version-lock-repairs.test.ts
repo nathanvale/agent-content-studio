@@ -47,6 +47,25 @@ test.each([
   },
 );
 
+test("a private folder that cannot be opened is named as that, and the same yes works once mended", async () => {
+  const { folder, studio, artifact } = await studioWithPreview();
+  const { yes } = await planPromoteMeme(studio, artifact);
+  chmodSync(folder, 0o600);
+  const refused = [
+    await studio.run(["artifact", "promote", "plan", artifact]),
+    await studio.run(yes),
+  ];
+  chmodSync(folder, 0o700);
+  for (const { causeCode, message } of refused) {
+    expect(causeCode).toBe("DOMAIN_PACK_UNREADABLE");
+    expect(message).toContain(
+      "The private folder cannot be opened (EACCES). Check that your user can read and open it",
+    );
+    expect(message).not.toContain(folder);
+  }
+  expect((await studio.run(yes)).causeCode).toBe("SUCCESS_COMPLETED");
+});
+
 test("a file where the locked folder belongs is named as that, and moving it out mends it", async () => {
   const { folder, studio, artifact } = await studioWithPreview();
   const { yes } = await planPromoteMeme(studio, artifact);

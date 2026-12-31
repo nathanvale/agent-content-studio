@@ -1,4 +1,5 @@
 import { expect, test } from "bun:test";
+import { chmodSync } from "node:fs";
 import { rmSync } from "node:fs";
 import { join } from "node:path";
 import {
@@ -28,7 +29,7 @@ import {
   refusedPlan,
   writePrivateFile,
 } from "./support/private-packs.ts";
-import { skeleton } from "./support/skeleton.ts";
+import { makePreview, skeleton } from "./support/skeleton.ts";
 
 import {
   packLock,
@@ -84,6 +85,18 @@ test("a picture from built-in Packs only locks nothing", async () => {
   expect(fieldIn(plan.data, "privateVersions")).toBeUndefined();
   expect((await studio.run(yes)).causeCode).toBe("SUCCESS_COMPLETED");
   expect(privateFiles(folder)).toEqual(before);
+});
+
+test("an audio approval that stops at the Studio does not list a lock as still to do", async () => {
+  const studio = skeleton();
+  const key = await makePreview(studio, "run-audio");
+  chmodSync(join(studio.stateRoot, "catalogue", "jobs"), 0o500);
+  const stopped = await studio.run(["artifact", "promote", key]);
+  chmodSync(join(studio.stateRoot, "catalogue", "jobs"), 0o700);
+  expect(stopped.causeCode).not.toBe("SUCCESS_COMPLETED");
+  expect(stopped.effects).toMatchObject({
+    remaining: ["keep.copy", "record.final"],
+  });
 });
 
 test("an edit to a locked Pack is refused until pack next makes it the next version", async () => {
@@ -193,29 +206,59 @@ test("a stop between the lock and the final picture is finished by the same yes,
   expect(keep.puts).toHaveLength(1);
 });
 
-test("a picture already sent is still saved by its own yes after its Pack was locked to other wording, and is not sent twice", async () => {
-  const { folder, studio, artifact } = await studioWithPreview();
-  savePack(folder, editedPack);
-  const { run, yes } = await planMeme(studio, raincoatConcept, pickRaincoat);
-  const { imageStudio } = studio.fakes;
-  const draw = imageStudio.draw.bind(imageStudio);
-  imageStudio.draw = async (...request) => {
-    await draw(...request);
-    throw new Error("made-up stop after the picture was sent");
-  };
-  expect((await studio.run(yes)).causeCode).not.toBe("SUCCESS_COMPLETED");
-  imageStudio.draw = draw;
-  const sent = imageStudio.sent.length;
-  await promoteMeme(studio, artifact);
-  expect((await refusedPlan(folder)).message).toContain("was edited after");
-  const saved = await studio.run(yes);
-  expect(saved.causeCode, saved.message).toBe("SUCCESS_COMPLETED");
-  expect(imageStudio.sent).toHaveLength(sent);
-  const done = await promoteMeme(studio, `art-${run}`);
-  expect(done.message).toContain(
-    "Already locked to other wording than this picture used: raincoat-cast@1",
-  );
-});
+const editedArchetype = { ...raincoatArchetype, about: "My edit" };
+
+test.each([
+  {
+    noun: "Pack",
+    part: "packs",
+    reference: "raincoat-cast@1",
+    edited: editedPack,
+    stopped: "already sent",
+    sentAgain: 0,
+  },
+  {
+    noun: "Archetype",
+    part: "archetypes",
+    reference: "raincoat-ink@1",
+    edited: editedArchetype,
+    stopped: "already sent",
+    sentAgain: 0,
+  },
+  {
+    noun: "Pack",
+    part: "packs",
+    reference: "raincoat-cast@1",
+    edited: editedPack,
+    stopped: "approved but never sent",
+    sentAgain: 1,
+  },
+] as const)(
+  "after its $noun was locked to other wording, a picture $stopped is still made by its own yes",
+  async ({ part, reference, edited, stopped, sentAgain }) => {
+    const { folder, studio, artifact } = await studioWithPreview();
+    writePrivateFile(folder, part, `${reference}.json`, JSON.stringify(edited));
+    const { run, yes } = await planMeme(studio, raincoatConcept, pickRaincoat);
+    const { imageStudio } = studio.fakes;
+    const draw = imageStudio.draw.bind(imageStudio);
+    imageStudio.draw = async (...request) => {
+      if (stopped === "already sent") await draw(...request);
+      throw new Error("made-up stop");
+    };
+    expect((await studio.run(yes)).causeCode).not.toBe("SUCCESS_COMPLETED");
+    imageStudio.draw = draw;
+    const sent = imageStudio.sent.length;
+    await promoteMeme(studio, artifact);
+    expect((await refusedPlan(folder)).message).toContain("was edited after");
+    const saved = await studio.run(yes);
+    expect(saved.causeCode, saved.message).toBe("SUCCESS_COMPLETED");
+    expect(imageStudio.sent).toHaveLength(sent + sentAgain);
+    const done = await promoteMeme(studio, `art-${run}`);
+    expect(done.message).toContain(
+      `Already locked to other wording than this picture used: ${reference}`,
+    );
+  },
+);
 
 test("a yes that sent nothing yet is refused once its Pack was locked to other wording", async () => {
   const { folder, studio, artifact } = await studioWithPreview();

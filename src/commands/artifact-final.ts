@@ -122,22 +122,21 @@ async function targetKeepFolder(
 async function lockUsedVersions(
   transaction: FinalChange,
   { change }: PromoteLocks,
-): Promise<void> {
-  if (change === null) {
-    await transaction.notNeeded({
-      effect: "pack.lock",
-      reason: "No private Pack or Archetype was used.",
-    });
-    return;
-  }
-  await transaction.record(
-    "pack.lock",
-    () => {
-      change.save();
-      return Promise.resolve(true);
-    },
-    () => Promise.resolve(change.isSaved()),
-  );
+): Promise<{ readonly kind: "confirmed" | "unconfirmed" }> {
+  return change === null
+    ? { kind: "confirmed" }
+    : await completedFrom(
+        (readBack) =>
+          transaction.record(
+            "pack.lock",
+            () => {
+              change.save();
+              return Promise.resolve(true);
+            },
+            readBack,
+          ),
+        () => Promise.resolve(change.isSaved()),
+      );
 }
 
 export async function keepAndRecord(
@@ -147,7 +146,8 @@ export async function keepAndRecord(
 ): Promise<void> {
   const { catalogue, keep } = plan;
   const { key } = plan.preview;
-  await lockUsedVersions(transaction, plan.locks);
+  const locked = await lockUsedVersions(transaction, plan.locks);
+  if (locked.kind === "unconfirmed") return;
   const kept = await completedFrom<Awaited<ReturnType<KeepPort["put"]>>>(
     (readBack) =>
       transaction.record(

@@ -188,6 +188,11 @@ async function promote(
     };
   const removal = await artifactRemoveRefusal(plan.catalogue, again.value);
   if (removal !== null) return { ...removal, kind: "being-removed" };
+  if (plan.locks.change === null)
+    await transaction.notNeeded({
+      effect: "pack.lock",
+      reason: "No private Pack or Archetype was used.",
+    });
   const { ending, made } = await plan.step(transaction, again.value);
   if (made !== null) await keepAndRecord(transaction, plan, made);
   return ending;
