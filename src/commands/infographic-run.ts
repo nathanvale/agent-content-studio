@@ -17,7 +17,7 @@ import { causeFrom, completedFrom } from "./change-ending.ts";
 import type { EndingCause, NotRun } from "./change-ending.ts";
 import { reserveDrawSpending, settleDrawSpending } from "./draw-spending.ts";
 import type { SpendingDraw } from "./draw-spending.ts";
-import { askStudio, lookAtRun } from "./infographic-ask.ts";
+import { askStudio, isNotSent, lookAtRun } from "./infographic-ask.ts";
 import type { InfographicPlanned } from "./infographic-request.ts";
 import type { CauseRefused } from "./preflight.ts";
 import type { SpendingRefusal } from "./spending-look.ts";
@@ -197,8 +197,7 @@ async function answerStands(
   if (answer.kind === "in-doubt" || answer.kind === "unreadable") return false;
   if (answer.kind === "done") return true;
   const look = await lookAtRun(askFor(work));
-  if (answer.kind === "limit" || answer.kind === "sign-in")
-    return look.kind === "not-sent";
+  if (isNotSent(answer)) return look.kind === "not-sent";
   return look.kind === answer.kind;
 }
 

@@ -98,7 +98,7 @@
         "--json"
       ],
       "exitCode": 1,
-      "stdout": "{\n  \"status\": \"error\",\n  \"error\": \"Rate limited — API error (code 8): RESOURCE_EXHAUSTED. Wait before trying again.\",\n  \"hint\": \"NotebookLM limits how frequently artifacts can be created. Wait 1-2 minutes and try again.\"\n}\n",
+      "stdout": "{\n  \"status\": \"error\",\n  \"error\": \"Rate limited — API error (code 8): RESOURCE_EXHAUSTED. Wait a few minutes before retrying infographic creation.\",\n  \"hint\": \"NotebookLM limits how frequently artifacts can be created. Wait 1-2 minutes and try again.\"\n}\n",
       "stderr": "",
       "source": "services/studio.py:738-741"
     },

@@ -58,6 +58,7 @@ export function spendingAnswerOf(
       };
     case "in-doubt":
       return { kind: "in-doubt", causeCode: answer.causeCode };
+    case "not-taken":
     case "limit":
     case "sign-in":
       return { kind: "not-sent", causeCode: answer.kind };

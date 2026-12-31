@@ -80,7 +80,7 @@ test("one Job of any type is started once, on the whole text, in a Notebook with
       "--format",
       "short",
       "--source-ids",
-      "made-up-source-1",
+      "NotARealSource-0000000000000000-1",
       "--confirm",
       "--json",
     ],
@@ -153,7 +153,13 @@ test("two Jobs under one name are unclear, and neither is taken", async () => {
   const fake = new FakeNotebookNlm();
   await make(fake);
   const [notebook] = fake.notebooks;
-  fake.answer(["report", "create", notebook?.id ?? ""]);
+  fake.answer([
+    "report",
+    "create",
+    notebook?.id ?? "",
+    "--source-ids",
+    "NotARealSource-0000000000000000-1",
+  ]);
   expect(causeIn("unclear", await jobsOver(fake).look(name))).toContain(
     "holds 2 of them",
   );
@@ -174,7 +180,9 @@ test.each(["failed", "missing"] as const)(
   async (download) => {
     const fake = new FakeNotebookNlm({ download });
     expect(causeIn("unclear", await make(fake))).toContain(
-      "could not be downloaded",
+      download === "failed"
+        ? "could not be downloaded: nlm download report said: Error: made-up failure"
+        : "the file was missing",
     );
     fake.become({ download: "whole" });
     expect((await jobsOver(fake).look(name)).kind).toBe("completed");
@@ -183,8 +191,8 @@ test.each(["failed", "missing"] as const)(
 
 test.each([
   [{ version: "old-version" }, "not version 0.20.3"],
-  [{ studioStatus: "unreadable" }, "nlm studio status exited 1"],
-  [{ sourceAdd: "failed" }, "nlm source add exited 1"],
+  [{ studioStatus: "unreadable" }, "nlm studio status said: Error: Profile"],
+  [{ sourceAdd: "failed" }, "nlm source add said: Error: Profile"],
   [{ notebookCreate: "lost-answer" }, "nlm notebook create did not finish"],
 ] as const)(
   "with %o no Job is started, and the cause is said",
@@ -241,4 +249,67 @@ test("nlm that is missing, or that cannot be started, is said without starting a
     }),
   ).toMatchObject({ kind: "not-ready", cause: "made-up refusal" });
   expect(fake.jobs).toEqual([]);
+});
+
+test("a note that NotebookLM is still reading is waited for, never added again", async () => {
+  const fake = new FakeNotebookNlm({ sourceAdd: "slow" });
+  expect(causeIn("not-ready", await make(fake))).toContain(
+    "the note may already be in the Notebook",
+  );
+  expect(causeIn("not-ready", await make(fake))).toBe(
+    "NotebookLM is still reading the note",
+  );
+  fake.finishReading();
+  expect((await make(fake)).kind).toBe("completed");
+  expect(fake.countOf("source", "add")).toBe(1);
+});
+
+test("a Job that started behind a limit and is listed late is found on the next try, not started again", async () => {
+  const fake = new FakeNotebookNlm({
+    create: "limit-and-started",
+    looksUntilListed: 6,
+  });
+  expect((await make(fake)).kind).toBe("limit");
+  expect((await make(fake)).kind).toBe("completed");
+  expect(fake.jobs).toHaveLength(1);
+});
+
+test("a next try that cannot read the list starts nothing", async () => {
+  const fake = new FakeNotebookNlm({ create: "limit" });
+  await make(fake);
+  const answer = (args: readonly string[]) => {
+    if (args[0] === "source") fake.become({ studioStatus: "unreadable" });
+    return Promise.resolve(programExitOf(fake.answer(args)));
+  };
+  expect(causeIn("not-ready", await make(fake, { inspect: answer }))).toContain(
+    "nlm studio status",
+  );
+  expect(fake.countOf("report", "create")).toBe(1);
+});
+
+test("a temporary folder that cannot be written, or a program that cannot start, is said and starts no Job", async () => {
+  const fake = new FakeNotebookNlm();
+  const full = () => Promise.reject(new Error("made-up full disk"));
+  expect(
+    causeIn(
+      "not-ready",
+      await make(fake, { files: { withText: full, filledBy: full } }),
+    ),
+  ).toBe("made-up full disk");
+  expect(causeIn("not-ready", await make(fake, { inspect: full }))).toBe(
+    "made-up full disk",
+  );
+  expect(fake.jobs).toEqual([]);
+});
+
+test("a limit stays a limit when its end cannot be asked for", async () => {
+  const fake = new FakeNotebookNlm({ create: "limit" });
+  const answer = (args: readonly string[]) =>
+    args[0] === "usage"
+      ? Promise.reject(new Error("made-up refusal"))
+      : Promise.resolve(programExitOf(fake.answer(args)));
+  expect(await make(fake, { inspect: answer })).toEqual({
+    kind: "limit",
+    until: null,
+  });
 });

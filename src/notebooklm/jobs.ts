@@ -1,8 +1,5 @@
-import type { FoundProgramExit } from "../doctor/rules.ts";
-import { unknownCause } from "../doctor/rules.ts";
 import type { ProgramStart } from "../shared/ports.ts";
 import {
-  errorIn,
   isPinned,
   jobsIn,
   limitEndIn,
@@ -12,13 +9,10 @@ import {
   sourcesIn,
 } from "./answers.ts";
 import type { ListedJob } from "./answers.ts";
+import { causeOf, endOf, textOf } from "./nlm.ts";
+import type { Nlm } from "./nlm.ts";
 
 export const nlmVersion = "0.20.3";
-
-type Nlm = (
-  args: readonly string[],
-  timeoutMilliseconds: number,
-) => Promise<FoundProgramExit>;
 
 type NotReady = {
   readonly kind: "not-ready";
@@ -91,6 +85,15 @@ export type JobAnswer =
 
 type NotebookJob = ListedJob & { readonly notebook: string };
 
+type ReadySource = {
+  readonly ok: true;
+  readonly notebook: string;
+  readonly id: string;
+  readonly isHeld: boolean;
+};
+
+type NotReadySource = { readonly ok: false; readonly cause: string };
+
 type Seen =
   | { readonly kind: "listed"; readonly jobs: readonly NotebookJob[] }
   | { readonly kind: "none" }
@@ -111,30 +114,6 @@ const followMilliseconds = 300_000;
 const startLooks = 3;
 const later =
   "wait a minute, check that this Mac is online, and check the sign-in with agent-content-studio doctor";
-
-function causeOf(
-  exit: FoundProgramExit,
-  args: readonly string[],
-  timeoutMilliseconds: number,
-): string {
-  const command = `nlm ${args.slice(0, 2).join(" ")}`;
-  if (exit.kind === "not-found") return "nlm is not on PATH";
-  if (exit.kind !== "exited")
-    return unknownCause(exit, {
-      program: "nlm",
-      command,
-      reader: "Content Studio",
-      timeLimit: `${String(timeoutMilliseconds / 1000)}-second time limit`,
-    });
-  const said = errorIn(exit.stdout);
-  return said === undefined
-    ? `${command} exited ${String(exit.exitCode)} with no answer Content Studio can read`
-    : `${command} said: ${said}`;
-}
-
-function textOf(error: unknown): string {
-  return error instanceof Error ? error.message : String(error);
-}
 
 function notReady(cause: string, repair: string = later): NotReady {
   return { kind: "not-ready", cause, repair };
@@ -189,10 +168,15 @@ export class NotebookJobs {
     const asking = { request, write: this.tools.writeWith(start), signal };
     const source = await this.sourceFor(asking, found.notebooks[0]);
     if (!source.ok) return notReady(source.cause);
+    if (source.isHeld) {
+      const seen = await this.listedLate(source.notebook, signal);
+      if (seen.kind === "listed") return this.follow(name, seen.jobs, signal);
+      if (seen.kind === "unread") return notReady(seen.cause);
+    }
     if (signal.aborted)
       return notReady(
         "this command was stopped",
-        "check that you still want the picture",
+        "check that you still want it",
       );
     return this.start(asking, source);
   }
@@ -200,7 +184,7 @@ export class NotebookJobs {
   private async readiness(): Promise<NotebookReadiness> {
     if (this.isReady) return { kind: "ready" };
     const args = ["--version"];
-    const exit = await this.tools.inspect(args, readMilliseconds);
+    const exit = await endOf(this.tools.inspect, args, readMilliseconds);
     if (exit.kind !== "exited" || exit.exitCode !== 0)
       return notReady(causeOf(exit, args, readMilliseconds));
     if (!isPinned(exit.stdout, nlmVersion))
@@ -217,7 +201,7 @@ export class NotebookJobs {
     args: readonly string[],
     rowsIn: (stdout: string) => T | undefined,
   ): Promise<T> {
-    const exit = await this.tools.inspect(args, readMilliseconds);
+    const exit = await endOf(this.tools.inspect, args, readMilliseconds);
     const rows =
       exit.kind === "exited" && exit.exitCode === 0
         ? rowsIn(exit.stdout)
@@ -236,12 +220,7 @@ export class NotebookJobs {
     | { readonly ok: true; readonly id: string }
     | { readonly ok: false; readonly cause: string; readonly isLimit: boolean }
   > {
-    let exit: FoundProgramExit;
-    try {
-      exit = await write(args, timeoutMilliseconds);
-    } catch (error) {
-      return { ok: false, cause: textOf(error), isLimit: false };
-    }
+    const exit = await endOf(write, args, timeoutMilliseconds);
     const id =
       exit.kind === "exited" && exit.exitCode === 0
         ? madeIn(exit.stdout, key)
@@ -277,25 +256,11 @@ export class NotebookJobs {
   private async sourceFor(
     { request: { name, text }, write }: Asking,
     found: string | undefined,
-  ): Promise<
-    | { readonly ok: true; readonly notebook: string; readonly id: string }
-    | { readonly ok: false; readonly cause: string }
-  > {
+  ): Promise<ReadySource | NotReadySource> {
     const fileName = `${name}.md`;
     if (found !== undefined) {
-      try {
-        const sources = await this.read(
-          ["source", "list", found, "--json"],
-          sourcesIn,
-        );
-        const ready = sources.find(
-          ({ title, isReady }) => title === fileName && isReady,
-        );
-        if (ready !== undefined)
-          return { ok: true, notebook: found, id: ready.id };
-      } catch (error) {
-        return { ok: false, cause: textOf(error) };
-      }
+      const held = await this.heldSource(found, fileName);
+      if (held !== undefined) return held;
     }
     const notebook =
       found === undefined
@@ -306,27 +271,55 @@ export class NotebookJobs {
           )
         : ({ ok: true, id: found } as const);
     if (!notebook.ok) return notebook;
-    const source = await this.tools.files.withText(fileName, text, (path) =>
-      this.write(
-        write,
-        [
-          "source",
-          "add",
-          notebook.id,
-          "--file",
-          path,
-          "--wait",
-          "--wait-timeout",
-          String(sourceSeconds),
-          "--json",
-        ],
-        "source_id",
-        sourceMilliseconds,
-      ),
-    );
-    return source.ok
-      ? { ok: true, notebook: notebook.id, id: source.id }
-      : source;
+    try {
+      const source = await this.tools.files.withText(fileName, text, (path) =>
+        this.write(
+          write,
+          [
+            "source",
+            "add",
+            notebook.id,
+            "--file",
+            path,
+            "--wait",
+            "--wait-timeout",
+            String(sourceSeconds),
+            "--json",
+          ],
+          "source_id",
+          sourceMilliseconds,
+        ),
+      );
+      return source.ok
+        ? { ok: true, notebook: notebook.id, id: source.id, isHeld: false }
+        : {
+            ok: false,
+            cause: `the note may already be in the Notebook ${name}, and nothing else was asked for: ${source.cause}`,
+          };
+    } catch (error) {
+      return { ok: false, cause: textOf(error) };
+    }
+  }
+
+  private async heldSource(
+    notebook: string,
+    fileName: string,
+  ): Promise<ReadySource | NotReadySource | undefined> {
+    try {
+      const sources = await this.read(
+        ["source", "list", notebook, "--json"],
+        sourcesIn,
+      );
+      const ours = sources.filter(({ title }) => title === fileName);
+      const ready = ours.find(({ state }) => state === "ready");
+      if (ready !== undefined)
+        return { ok: true, notebook, id: ready.id, isHeld: true };
+      return ours.some(({ state }) => state === "reading")
+        ? { ok: false, cause: "NotebookLM is still reading the note" }
+        : undefined;
+    } catch (error) {
+      return { ok: false, cause: textOf(error) };
+    }
   }
 
   private async start(
@@ -390,7 +383,8 @@ export class NotebookJobs {
   }
 
   private async limitEnd(): Promise<string | null> {
-    const exit = await this.tools.inspect(
+    const exit = await endOf(
+      this.tools.inspect,
       ["usage", "--json"],
       readMilliseconds,
     );
@@ -453,7 +447,11 @@ export class NotebookJobs {
           path,
           "--no-progress",
         ];
-        const exit = await this.tools.inspect(args, downloadMilliseconds);
+        const exit = await endOf(
+          this.tools.inspect,
+          args,
+          downloadMilliseconds,
+        );
         const isDone = exit.kind === "exited" && exit.exitCode === 0;
         if (!isDone) cause = causeOf(exit, args, downloadMilliseconds);
         return isDone;

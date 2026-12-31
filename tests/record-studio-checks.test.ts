@@ -200,6 +200,17 @@ describe("scripts/record-studio-checks.ts, with a made-up nlm only", () => {
     ).toEqual([]);
   });
 
+  test("one token keeps one made-up id across outputs that share their ids", () => {
+    const ids = new Map<string, string>();
+    const output = (stdout: string) =>
+      scrubbed({ args: [], exitCode: 0, stdout, stderr: "" }, ids).stdout;
+    const other = `${madeUpToken}x`;
+    expect(output(`${other} ${madeUpToken}`)).toBe(
+      "made-up-id-01 made-up-id-02",
+    );
+    expect(output(madeUpToken)).toBe("made-up-id-02");
+  });
+
   test("the recorded nlm outputs this repository keeps hold no address but the made-up one, no long token and no private path", () => {
     const recorded = Object.entries(
       new Object(outputsIn(fixtureFolder)),

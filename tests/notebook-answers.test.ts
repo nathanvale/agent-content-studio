@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import {
-  errorIn,
+  causeIn,
   isPinned,
   jobsIn,
   limitEndIn,
@@ -29,10 +29,10 @@ describe("made-up nlm 0.20.3 answers, written from its source and not recorded",
       { id: "made-up-notebook-02", title: "Rock pools" },
     ]);
     expect(
-      sourcesIn(out("sources"))?.map(({ id, isReady }) => [id, isReady]),
+      sourcesIn(out("sources"))?.map(({ id, state }) => [id, state]),
     ).toEqual([
-      ["made-up-source-01", true],
-      ["made-up-source-02", false],
+      ["made-up-source-01", "ready"],
+      ["made-up-source-02", "reading"],
     ]);
     expect(madeIn(out("notebook-made"), "notebook_id")).toBe(
       "made-up-notebook-01",
@@ -71,11 +71,16 @@ describe("made-up nlm 0.20.3 answers, written from its source and not recorded",
   });
 
   test("an error is one line with no account in it", () => {
-    expect(errorIn(out("signed-out-error"))).toBe(
+    expect(causeIn(out("signed-out-error"), "")).toBe(
       "Authentication expired for <an account>",
     );
-    expect(errorIn(out("job-started"))).toBeUndefined();
-    expect(errorIn('{"status":"error","error":" . "}')).toBeUndefined();
+    expect(
+      causeIn("", "\u001b[31mError:\u001b[0m made-up\nstudio@example.com.\n"),
+    ).toBe("Error: made-up <an account>");
+    expect(causeIn(out("not-json"), "")).toBe(
+      "Error: Profile 'made-up' not found",
+    );
+    expect(causeIn(" . ", "")).toBeUndefined();
   });
 
   test.each([

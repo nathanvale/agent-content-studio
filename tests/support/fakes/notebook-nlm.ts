@@ -123,6 +123,13 @@ export class FakeNotebookNlm {
     this.save({ ...state, script: { ...state.script, ...script } });
   }
 
+  finishReading(): void {
+    this.change(({ notebooks }) => {
+      for (const { sources } of notebooks)
+        for (const source of sources) source.status = 2;
+    });
+  }
+
   addNotebook(title: string): void {
     this.change(({ notebooks }) =>
       notebooks.push({
@@ -186,8 +193,8 @@ export class FakeNotebookNlm {
           : printed(args, this.listed(notebook?.jobs ?? [])),
       "infographic create": () => this.create(script, notebook, args),
       "report create": () => this.create(script, notebook, args),
-      "download infographic": () => this.download(script, args),
-      "download report": () => this.download(script, args),
+      "download infographic": () => this.download(script, notebook, args),
+      "download report": () => this.download(script, notebook, args),
     };
     const answer = answers[`${group} ${verb}`.trim()];
     if (answer === undefined)
@@ -216,14 +223,16 @@ export class FakeNotebookNlm {
     if (script.sourceAdd === "failed" || notebook === undefined)
       return outputOf("not-json");
     const path = after(args, "--file");
-    const id = `made-up-source-${String(notebook.sources.length + 1)}`;
+    const id = `NotARealSource-0000000000000000-${String(notebook.sources.length + 1)}`;
     notebook.sources.push({
       id,
       title: basename(path),
       text: readFileSync(path, "utf8"),
-      status: 2,
+      status: script.sourceAdd === "slow" || !args.includes("--wait") ? 1 : 2,
     });
-    return printed(args, { source_type: "file", source_id: id });
+    return script.sourceAdd === "slow"
+      ? { args, exitCode: null, stdout: "", stderr: "" }
+      : printed(args, { source_type: "file", source_id: id });
   }
 
   private listed(jobs: readonly MadeUpJob[]): readonly unknown[] {
@@ -245,7 +254,11 @@ export class FakeNotebookNlm {
   ): HandMade {
     if (script.create === "limit" || script.create === "rejected")
       return outputOf(script.create);
-    const id = `made-up-job-${String((notebook?.jobs.length ?? 0) + 1)}`;
+    const source = notebook?.sources.find(
+      ({ id }) => id === after(args, "--source-ids"),
+    );
+    if (source?.status !== 2) return outputOf("rejected");
+    const id = `NotARealJob-0000000000000000-${String((notebook?.jobs.length ?? 0) + 1)}`;
     notebook?.jobs.push({
       id,
       type: args[0] ?? "",
@@ -270,8 +283,15 @@ export class FakeNotebookNlm {
     }
   }
 
-  private download(script: NotebookScript, args: readonly string[]): HandMade {
-    if (script.download === "failed")
+  private download(
+    script: NotebookScript,
+    notebook: MadeUpNotebook | undefined,
+    args: readonly string[],
+  ): HandMade {
+    const isListed = notebook?.jobs.some(
+      ({ id }) => id === after(args, "--id"),
+    );
+    if (script.download === "failed" || isListed !== true)
       return {
         args,
         exitCode: 1,

@@ -57,8 +57,10 @@ function stopText(stop: InfographicStop, studio: string): string {
       return `This command sent nothing to a Studio. ${stop.message} Try again once that is done.`;
     case "held":
       return `This command sent nothing to a Studio. ${stop.message}`;
+    case "not-taken":
+      return `${studio} did not get the request, and nothing was paid: ${messageText(stop.cause)}. Next: ${messageText(stop.repair)}. Try again once that is done.`;
     case "sign-in":
-      return `${stop.cause === undefined ? `${studio} needs you to sign in, so it did not take the request` : `${studio} did not take the request: ${messageText(stop.cause)}`}. Next: ${messageText(stop.repair)}, then ${sameCommand}. Try again as soon as ${stop.cause === undefined ? "you are signed in" : "that is done"}.`;
+      return `${studio} needs you to sign in, so it did not take the request. Next: ${messageText(stop.repair)}, then ${sameCommand}. Try again as soon as you are signed in.`;
     case "limit":
       return `${studio} has reached its limit, so it did not take the request. Next: ${sameCommand}, once the limit has passed. ${limitTime(stop.until)}`;
     case "drawing":

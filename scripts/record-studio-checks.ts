@@ -78,8 +78,10 @@ function leaksIn(
   return [...patterned, ...named];
 }
 
-function scrubbed(output: Output): Output {
-  const ids = new Map<string, string>();
+function scrubbed(
+  output: Output,
+  ids: Map<string, string> = new Map(),
+): Output {
   const scrub = (text: string) =>
     text
       .replaceAll(

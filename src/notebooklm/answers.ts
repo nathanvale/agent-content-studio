@@ -8,7 +8,7 @@ type Named = { readonly id: string; readonly title: string };
 type ListedSource = {
   readonly id: string;
   readonly title: string;
-  readonly isReady: boolean;
+  readonly state: "reading" | "ready" | "failed";
 };
 
 export type ListedJob = {
@@ -17,7 +17,7 @@ export type ListedJob = {
 };
 
 const idPattern = /^[A-Za-z0-9][\w-]*$/;
-const readyStatus = 2;
+const sourceStatus = { ready: 2, failed: 3 };
 const unreadableType = "unknown";
 const onlyOffered = "suggested";
 const errorTextLimit = 300;
@@ -66,12 +66,17 @@ export function notebooksIn(stdout: string): readonly Named[] | undefined {
   return listIn(stdout, namedIn);
 }
 
+function sourceStateOf(status: unknown): ListedSource["state"] {
+  if (status === sourceStatus.ready) return "ready";
+  return status === sourceStatus.failed ? "failed" : "reading";
+}
+
 export function sourcesIn(stdout: string): readonly ListedSource[] | undefined {
   return listIn(stdout, (raw) => {
     const named = namedIn(raw);
     return named === undefined
       ? undefined
-      : { ...named, isReady: fieldOf(raw, "status") === readyStatus };
+      : { ...named, state: sourceStateOf(fieldOf(raw, "status")) };
   });
 }
 
@@ -108,16 +113,24 @@ export function madeIn(
   return idOf(jsonIn(stdout), key);
 }
 
-export function errorIn(stdout: string): string | undefined {
+function errorLine(text: string): string | undefined {
+  const line = removeAccounts(stripVTControlCharacters(text))
+    .replaceAll(/\s+/gu, " ")
+    .trim()
+    .replace(/[\s.]+$/u, "");
+  return line === "" ? undefined : line.slice(0, errorTextLimit);
+}
+
+export function causeIn(stdout: string, stderr: string): string | undefined {
+  return errorIn(stdout) ?? errorLine(stderr) ?? errorLine(stdout);
+}
+
+function errorIn(stdout: string): string | undefined {
   const raw = jsonIn(stdout);
   const error = fieldOf(raw, "error");
   if (fieldOf(raw, "status") !== "error" || typeof error !== "string")
     return undefined;
-  const line = removeAccounts(error)
-    .replaceAll(/\s+/gu, " ")
-    .trim()
-    .replace(/\.+$/u, "");
-  return line === "" ? undefined : line.slice(0, errorTextLimit);
+  return errorLine(error);
 }
 
 export function isLimitAnswer(stdout: string): boolean {

@@ -73,7 +73,7 @@ describe("what reaches NotebookLM", () => {
       "standard",
       `--focus=${wholeFocus}`,
       "--source-ids",
-      "made-up-source-1",
+      "NotARealSource-0000000000000000-1",
       "--confirm",
       "--json",
     ]);
@@ -187,8 +187,7 @@ describe("the Plan", () => {
 });
 
 function causeIn(answer: InfographicAnswer): string {
-  if (answer.kind !== "sign-in" || answer.cause === undefined)
-    throw new Error(`Got ${answer.kind}.`);
+  if (answer.kind !== "not-taken") throw new Error(`Got ${answer.kind}.`);
   return answer.cause;
 }
 
@@ -339,7 +338,7 @@ describe("infographic make with NotebookLM", () => {
     "lost-answer",
   ] as const;
   const lateness = (create: (typeof creates)[number]) =>
-    create === "limit-and-started" ? [0, 1, 2] : [0, 2, 4, 1000];
+    create === "limit-and-started" ? [0, 2, 4, 7] : [0, 2, 4, 1000];
   const cases = creates.flatMap((create) =>
     lateness(create).flatMap((looksUntilListed) =>
       [0, 3].flatMap((looksUntilDone) =>
@@ -353,7 +352,7 @@ describe("infographic make with NotebookLM", () => {
     ),
   );
 
-  test("whatever nlm answers and however late a Job is listed, one yes never starts a second Job, unless a clear limit was untrue for over three looks", async () => {
+  test("whatever nlm answers and however late a Job is listed, one yes never starts a second Job, unless a clear limit was untrue for over seven looks", async () => {
     for (const script of cases) {
       const fake = new FakeNotebookNlm(script);
       const cli = await planned({ infographicStudio: notebookStudio(fake) });
@@ -369,7 +368,10 @@ describe("infographic make with NotebookLM", () => {
       let last = "";
       for (let attempt = 0; attempt < 10; attempt += 1)
         last = (await cli.make()).message;
-      expect(fake.jobs.length, about).toBeLessThanOrEqual(1);
+      const neverStarted =
+        script.create === "rejected" ||
+        (script.create === "limit" && script.studioStatus === "unreadable");
+      expect(fake.jobs.length, about).toBe(neverStarted ? 0 : 1);
       if (fake.jobs.length === 1 && script.looksUntilListed < 1000)
         expect(last, about).toContain("Preview");
       if (fake.jobs.length === 0 || script.looksUntilListed === 1000)

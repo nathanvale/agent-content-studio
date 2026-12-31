@@ -13,7 +13,7 @@ const choices = {
     "lost-answer",
   ],
   notebookCreate: ["made", "lost-answer"],
-  sourceAdd: ["added", "failed"],
+  sourceAdd: ["added", "failed", "slow"],
   studioStatus: ["listed", "unreadable"],
   download: ["whole", "broken", "failed", "missing"],
   ending: ["completed", "failed"],
@@ -41,7 +41,7 @@ export type MadeUpNotebook = {
     readonly id: string;
     readonly title: string;
     readonly text: string;
-    readonly status: number;
+    status: number;
   }[];
   readonly jobs: MadeUpJob[];
 };

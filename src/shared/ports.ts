@@ -185,10 +185,11 @@ export type InfographicAnswer =
   | InfographicEnding
   | { readonly kind: "limit"; readonly until: string | null }
   | {
-      readonly kind: "sign-in";
+      readonly kind: "not-taken";
+      readonly cause: string;
       readonly repair: string;
-      readonly cause?: string;
-    };
+    }
+  | { readonly kind: "sign-in"; readonly repair: string };
 
 type InfographicStudio<Takes extends string, Request> = {
   readonly takes: Takes;

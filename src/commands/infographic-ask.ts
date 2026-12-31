@@ -217,6 +217,10 @@ async function beforeDraw(
       };
 }
 
+export function isNotSent(answer: Pick<Asked, "kind">): boolean {
+  return ["not-taken", "limit", "sign-in"].includes(answer.kind);
+}
+
 export async function lookAtRun(
   ask: NotDrawn,
 ): Promise<InfographicLook | Unreadable> {
@@ -235,7 +239,7 @@ export async function askStudio(ask: InfographicAsk): Promise<Asked> {
     ask.draw,
     `the request was sent to ${studio}, and no answer came back`,
   );
-  if (answer.kind === "limit" || answer.kind === "sign-in")
+  if (isNotSent(answer))
     await recordNotSent(ask.catalogue.root, record, answer.kind);
   return answer.kind === "done" ? received(ask, record.number, answer) : answer;
 }

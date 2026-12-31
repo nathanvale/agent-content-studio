@@ -2,6 +2,7 @@ import { expect, setDefaultTimeout, test } from "bun:test";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { recordNotebookJobs } from "../scripts/record-notebook-jobs.ts";
+import { jobsIn, madeIn } from "../src/notebooklm/answers.ts";
 import { fieldOf } from "../src/pack/rules.ts";
 import { notebookNlmProgram } from "./support/fakes/notebook-nlm.ts";
 import { testFolder } from "./support/test-folder.ts";
@@ -65,6 +66,14 @@ test("with a made-up nlm only, it records one Job from start to picture, marked 
     ),
   ).toBe(true);
   expect(readFileSync(place.file, "utf8")).not.toContain("A private Notebook");
+  expect(readFileSync(place.file, "utf8")).not.toContain("NotAReal");
+  const stdoutOf = (name: string) =>
+    String(fieldOf(fieldOf(outputs, name), "stdout"));
+  const started = madeIn(stdoutOf("job-started"), "artifact_id");
+  expect(started).toStartWith("made-up-id-");
+  expect(jobsIn(stdoutOf("jobs-ended"), "infographic")).toEqual([
+    { id: String(started), state: "completed" },
+  ]);
   expect(place.fake.jobs).toHaveLength(1);
   expect(place.lines.join("")).toContain("a whole PNG");
   expect(place.lines.join("")).toContain("delete it at");

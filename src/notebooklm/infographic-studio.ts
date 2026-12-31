@@ -100,7 +100,11 @@ function drawAnswerOf(answer: JobAnswer): InfographicAnswer {
     case "sign-in":
       return answer;
     case "not-ready":
-      return { kind: "sign-in", cause: answer.cause, repair: answer.repair };
+      return {
+        kind: "not-taken",
+        cause: answer.cause,
+        repair: `${answer.repair}, then run the same infographic make command`,
+      };
     case "running":
     case "completed":
     case "failed":

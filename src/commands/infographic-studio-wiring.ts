@@ -20,7 +20,7 @@ import { programExit } from "./program-exit.ts";
 import { keepFind } from "./program-find.ts";
 import type { ProgramFind } from "./program-find.ts";
 
-const nlmChanges = {
+export const nlmChanges = {
   NOTEBOOKLM_DISABLE_HEADLESS_REFRESH: "1",
   NOTEBOOKLM_COOKIES: undefined,
   NOTEBOOKLM_DOWNLOAD_DIR: undefined,

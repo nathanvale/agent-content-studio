@@ -8,6 +8,8 @@ import {
   madeIn,
   notebooksIn,
 } from "../src/notebooklm/answers.ts";
+import { nlmChanges } from "../src/commands/infographic-studio-wiring.ts";
+import { programEnvironment } from "../src/commands/program-environment.ts";
 import { nlmVersion } from "../src/notebooklm/jobs.ts";
 import {
   parsePictureBytes,
@@ -53,7 +55,7 @@ const host: Host = {
 function nlmOn(on: Host, nlm: string) {
   return (...args: readonly string[]): Output => {
     const ran = runChildAndWait([nlm, ...args], {
-      env: { ...on.env, NOTEBOOKLM_DISABLE_HEADLESS_REFRESH: "1" },
+      env: programEnvironment(on.env, nlmChanges),
       limitMilliseconds,
       outputLimitBytes: 4_194_304,
     });
@@ -103,6 +105,8 @@ function recordJob(
         "--file",
         join(folder, noteFile),
         "--wait",
+        "--wait-timeout",
+        "300",
         "--json",
       ),
     ),
@@ -193,13 +197,14 @@ function record(on: Host = host): number {
   }
   const left = `The Notebook "${notebookName}" stays in NotebookLM: delete it at https://notebooklm.google.com.`;
   const today = new Date().toISOString().slice(0, 10);
+  const ids = new Map<string, string>();
   const cases = Object.fromEntries(
     [...outputs].map(([name, output]) => [
       name,
       {
         recorded: true,
         source: `Recorded from nlm ${nlmVersion} by scripts/record-notebook-jobs.ts on ${today} on a made-up note, then scrubbed. The notebooks case keeps only the made-up Notebook.`,
-        ...scrubbed(output),
+        ...scrubbed(output, ids),
       },
     ]),
   );
