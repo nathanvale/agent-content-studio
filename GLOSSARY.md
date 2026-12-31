@@ -72,8 +72,8 @@ _Avoid_: review, test (for a check brief)
 **Concept**:
 One written idea for a meme, before any picture is made: its captions, what the
 picture shows, the Pack items it uses and why it is funny. The person's agent
-writes Concepts and the person picks one. An infographic has an Outline instead.
-See also Lens and Outline.
+writes Concepts and the person picks one. An infographic may have an Outline
+instead. See also Lens and Outline.
 _Avoid_: draft, prompt (for a concept)
 
 **Content Studio**:
@@ -125,8 +125,8 @@ _Avoid_: upload, import (for a handed-in picture)
 
 **In doubt**:
 The state of a Run whose request may have reached the Studio, when nobody can
-tell what came of it. The request is never sent again, and any cost still
-counts. A Run that failed is not in doubt. See also Run and Studio.
+tell what came of it. A picture's request is never sent again, and any cost
+still counts. A Run that failed is not in doubt. See also Run and Studio.
 _Avoid_: unknown, lost (for a Run in doubt)
 
 **Job**:
@@ -196,7 +196,7 @@ _Avoid_: scope, level, tier (for a layer)
 A kind of Pack that teaches one way of being funny: a book, its author, one
 grounding line and written rules, such as dry wit or puns. A Lens is either a
 delivery (how the joke is said) or a trick (the wordplay), and a meme has one
-delivery and at most one trick. See also Concept and Joke brief.
+delivery and at most one trick. See also Concept.
 _Avoid_: tone, persona, studio archetype (for a lens)
 
 **Merge key**:
@@ -210,7 +210,7 @@ _Avoid_: id, slug (for a merge key)
 **Notebook**:
 A collection of Sources in one Account that the NotebookLM Studio generates
 Artifacts from. A Notebook is known only within its Account; image Studios have
-no Notebook. See also Source and Account.
+no Notebook.
 _Avoid_: project, workspace (for a notebook)
 
 **Off-limits list**:
@@ -263,8 +263,8 @@ _Avoid_: dry run, simulation (for a plan)
 **Port**:
 One purposeful conversation between this tool and an outside system, named by
 what it is for. The Ports are Studio, Sign-in, Credentials, Publish and Keep;
-the Feed is not a Port. The Studio Port is a family of three, one each for
-audio, images and infographics. Each Port has one or more Adapters. See also
+the Feed is not a Port. The Studio Port is a family, one each for audio, images
+and, once built, infographics. Each Port has one or more Adapters. See also
 Adapter and Studio.
 _Avoid_: integration, interface (for a port)
 
@@ -322,8 +322,9 @@ _Avoid_: image type, tag, outfit (for a reference role)
 
 **Remake**:
 Generate a final Artifact again from everything its Provenance records, as a new
-final Artifact, or for an image a new Preview. Replace can put a remade audio
-Artifact into an existing Episode. See also Promote, Provenance and Replace.
+final Artifact, or for an image or infographic a new Preview. Replace can put a
+remade audio Artifact into an existing Episode. See also Promote, Provenance and
+Replace.
 _Avoid_: regenerate, rerun (for remake)
 
 **Remove marker**:
@@ -377,7 +378,7 @@ _Avoid_: auth, authentication, login (the act, for sign-in)
 **Source**:
 The text an Artifact is made from, such as a spec, notes or a web page. The
 NotebookLM Studio holds it as an item in a Notebook, known by its ID within that
-Notebook. Another Studio may never receive it, as when an infographic is drawn
+Notebook. Another Studio might not receive it, as when an infographic is drawn
 from its Outline. See also Notebook and Outline.
 _Avoid_: document, file, input (for a source)
 
