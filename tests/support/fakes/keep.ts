@@ -119,6 +119,7 @@ export class FakeKeep implements KeepPort {
     const stored = this.copies.get(target.contentHash);
     return Promise.resolve(
       found !== undefined &&
+        (target.place === undefined || target.place === found.place) &&
         stored?.files.some(({ path }) => path === target.path) === true
         ? {
             kind: "found",
@@ -127,7 +128,6 @@ export class FakeKeep implements KeepPort {
         : {
             kind: "not-found",
             cause: "The Keep Port holds no finished copy",
-            repair: "Look for the copy by hand.",
           },
     );
   }

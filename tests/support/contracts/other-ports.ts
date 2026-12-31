@@ -169,6 +169,9 @@ export function keepContract(adapter: string, make: () => KeepPort): void {
       );
       await keep.put(copy);
       expect(await keep.addressOf?.(target)).toEqual(first);
+      expect(
+        await keep.addressOf?.({ ...target, place: "made-up-other-place" }),
+      ).toMatchObject({ kind: "not-found" });
     });
 
     test("a kept copy is found by the SHA-256 of its manifest, and keeping it again keeps one copy", async () => {

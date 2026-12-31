@@ -140,7 +140,9 @@ describe("the link to a kept file", () => {
       return found;
     };
     entry("manifest-sha256.txt").name = "manifest-sha256.txt.pending";
+    const writes = drive.writes.length;
     await ask();
+    expect(drive.writes.length).toBe(writes);
     entry("manifest-sha256.txt.pending").name = "manifest-sha256.txt";
     entry("audio.m4a").trashed = true;
     await ask();
@@ -158,13 +160,80 @@ describe("the link to a kept file", () => {
     if (bag !== undefined) bag.trashed = true;
     await ask();
     expect(causes).toEqual([
-      "Drive holds no such Keep copy outside its bin",
-      "The Keep copy in Drive is not finished",
-      `The Keep copy has no single ${audioPath}`,
-      `The Keep copy has no single ${audioPath}`,
-      "The Keep copy has no single folder data",
-      "Drive holds no such Keep copy outside its bin",
+      "Drive did not list the copy outside its bin",
+      "Drive did not list a finished copy",
+      `Drive did not list one ${audioPath} in the copy`,
+      `Drive did not list one ${audioPath} in the copy`,
+      "Drive did not list one folder data in the copy",
+      "Drive did not list the copy outside its bin",
     ]);
+  });
+
+  test("a copy whose folder was renamed is found by its saved place, and an odd file ID is made safe", async () => {
+    const drive = new RecordedDrive();
+    const keep = driveKeep(drive);
+    const contentHash = "b".repeat(64);
+    const bag = "made-up-renamed-bag";
+    const inBag = { parent: bag, folder: false };
+    drive.seedItem({
+      id: bag,
+      name: "renamed by hand",
+      parent: keepFolder,
+      folder: true,
+    });
+    drive.seedItem({ ...inBag, id: "odd/id?", name: "bagit.txt" });
+    drive.seedItem({ ...inBag, id: "manifest", name: "manifest-sha256.txt" });
+    const target = { contentHash, path: "bagit.txt" };
+    expect((await keep.addressOf(target)).kind).toBe("not-found");
+    expect(await keep.addressOf({ ...target, place: bag })).toEqual({
+      kind: "found",
+      link: "https://drive.google.com/file/d/odd%2Fid%3F/view",
+    });
+  });
+
+  test("a Drive that limits only the lookup leaves one saved copy, and never says to run the promote again", async () => {
+    const drive = new RecordedDrive();
+    let saved = false;
+    const limited = new RecordedDrive({ rateLimited: true });
+    const keep = new DriveKeep({
+      folder: keepFolder,
+      account: { ok: true, value: "made-up@example.com" },
+      gog: (args) => (saved ? limited.gog(args) : drive.gog(args)),
+      write: async (args) => {
+        const answer = await drive.write(args);
+        if (args.includes("rename")) saved = true;
+        return answer;
+      },
+      stage: drive.stage,
+    });
+    const studio = skeleton({ keepPort: keep });
+    try {
+      const artifact = `art-${await makePicture(studio)}`;
+      const { yes } = await planPromoteMeme(studio, artifact);
+      const real = DriveKeep.prototype.find.bind(keep);
+      keep.find = async (copy) => {
+        const limitedNow = saved;
+        saved = false;
+        const found = await real(copy);
+        saved = limitedNow;
+        return found;
+      };
+      const promoted = await studio.run(yes);
+      expect(promoted).toMatchObject({
+        causeCode: "SUCCESS_COMPLETED",
+        data: { stage: "final", link: null },
+      });
+      expect(promoted.message).toContain("The copy is saved, but");
+      expect(promoted.message).toContain("rate limited");
+      expect(promoted.message).not.toMatch(/run .* again/i);
+      const writes = drive.writes.length;
+      const again = await studio.run(yes);
+      expect(again.causeCode).toBe("DOMAIN_IMAGE_FINAL");
+      expect(drive.writes.length).toBe(writes);
+      expect(fileLink(drive, "image.png")).toContain("/file/d/");
+    } finally {
+      rmSync(studio.home, { recursive: true });
+    }
   });
 
   test("artifact promote ends with the link of a kept meme and of a kept audio overview", async () => {
@@ -201,7 +270,7 @@ describe("the link to a kept file", () => {
         data: { stage: "final", link: null },
       });
       expect(promoted.message).toContain(
-        "Its link could not be found: The Keep Port lost its connection. Look for the copy in your Keep folder.",
+        "The copy is saved, but its link could not be found: The Keep Port lost its connection. Look for the folder ",
       );
       expect(keptOf(studio.stateRoot, artifact).kept).not.toBeNull();
     } finally {

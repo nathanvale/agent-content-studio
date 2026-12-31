@@ -16,8 +16,7 @@ async function askForAddress(
   } catch (error) {
     return {
       kind: "not-found",
-      cause: messageText(error instanceof Error ? error.message : "no answer"),
-      repair: "Look for the copy in your Keep folder.",
+      cause: error instanceof Error ? error.message : "no answer",
     };
   }
 }
@@ -36,11 +35,12 @@ export async function keptAddressFor(
     ...(kept.place === undefined ? {} : { place: kept.place }),
     path: artifactKinds[kind].keepPaths.artifact,
   });
-  if (answer === null) return { link: null, note: "" };
+  if (answer === null)
+    return { link: null, note: " This Keep Port gives no link to it." };
   return answer.kind === "found"
     ? { link: answer.link, note: ` Open it: ${answer.link}` }
     : {
         link: null,
-        note: ` Its link could not be found: ${answer.cause}. ${answer.repair}`,
+        note: ` The copy is saved, but its link could not be found: ${messageText(answer.cause)}. Look for the folder ${kept.name} in your Keep folder.`,
       };
 }

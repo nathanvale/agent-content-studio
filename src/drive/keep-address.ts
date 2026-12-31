@@ -8,14 +8,13 @@ import {
 import type { DriveFolderEntries, DriveRead } from "./keep-read.ts";
 
 const manifestPath = "manifest-sha256.txt";
-const lookByHand = "Look for the copy in your Keep folder in Drive.";
 
 type Listed =
   | { readonly ok: true; readonly children: DriveFolderEntries }
-  | { readonly ok: false; readonly cause: string; readonly repair: string };
+  | { readonly ok: false; readonly cause: string };
 
 function notFound(cause: string): KeepAddressAnswer {
-  return { kind: "not-found", cause, repair: lookByHand };
+  return { kind: "not-found", cause };
 }
 
 function onlyLive(
@@ -42,8 +41,7 @@ async function listParent(
       id === undefined
         ? {
             ok: false,
-            cause: `The Keep copy has no single folder ${name}`,
-            repair: lookByHand,
+            cause: `Drive did not list one folder ${name} in the copy`,
           }
         : await listFolderEntries(reader, id);
   }
@@ -55,21 +53,18 @@ export async function driveCopyAddress(
   { contentHash, place, path }: KeepAddressTarget,
 ): Promise<KeepAddressAnswer> {
   const found = await findCopyFolder(reader, contentHash, place);
-  if (found.kind === "not-checked")
-    return { kind: "not-found", cause: found.cause, repair: found.repair };
+  if (found.kind === "not-checked") return notFound(found.cause);
   if (found.kind !== "found")
-    return notFound("Drive holds no such Keep copy outside its bin");
+    return notFound("Drive did not list the copy outside its bin");
   const bag = await listFolderEntries(reader, found.bag.id);
-  if (!bag.ok)
-    return { kind: "not-found", cause: bag.cause, repair: bag.repair };
+  if (!bag.ok) return notFound(bag.cause);
   if (onlyLive(bag.children, manifestPath, false) === undefined)
-    return notFound("The Keep copy in Drive is not finished");
+    return notFound("Drive did not list a finished copy");
   const parent = await listParent(reader, bag.children, path);
-  if (!parent.ok)
-    return { kind: "not-found", cause: parent.cause, repair: parent.repair };
+  if (!parent.ok) return notFound(parent.cause);
   const id = onlyLive(parent.children, baseOf(path), false);
   return id === undefined
-    ? notFound(`The Keep copy has no single ${path}`)
+    ? notFound(`Drive did not list one ${path} in the copy`)
     : {
         kind: "found",
         link: `https://drive.google.com/file/d/${encodeURIComponent(id)}/view`,

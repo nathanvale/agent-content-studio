@@ -78,11 +78,7 @@ export type KeepAddressTarget = {
 
 export type KeepAddressAnswer =
   | { readonly kind: "found"; readonly link: string }
-  | {
-      readonly kind: "not-found";
-      readonly cause: string;
-      readonly repair: string;
-    };
+  | { readonly kind: "not-found"; readonly cause: string };
 
 export type KeepBinTarget = {
   readonly contentHash: string;
