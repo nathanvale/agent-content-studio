@@ -23,6 +23,7 @@ import type {
   LookAtRun,
   OtherEnding,
   SpendingRefusal,
+  SpendingStudio,
 } from "./spending-look.ts";
 import { spendingMonthData } from "./spending-month.ts";
 import type { Wiring } from "./wiring.ts";
@@ -43,6 +44,7 @@ export type SpendingDraw = {
   readonly run: RunKey;
   readonly cost: number | null;
   readonly look: LookAtRun;
+  readonly studios: readonly SpendingStudio[];
 };
 
 function costIsHeld(catalogue: Catalogue, run: RunKey): boolean {
@@ -60,12 +62,13 @@ export async function preflightDrawSpending(input: {
   readonly catalogue: Catalogue;
   readonly draw: SpendingDraw;
 }): Promise<{ readonly ok: true } | SpendingRefusal> {
-  const { run, cost, look } = input.draw;
+  const { run, cost, look, studios } = input.draw;
   if (cost === null) return { ok: true };
   const looked = await lookBeforeDraw({
     catalogue: input.catalogue,
     clock: input.wiring.clock,
     look,
+    studios,
     run,
     cost,
   });
@@ -107,7 +110,7 @@ export async function reserveDrawSpending(input: {
   { readonly ok: true; readonly isFresh: boolean } | SpendingRefusal
 > {
   const { catalogue, clock, signal } = input;
-  const { run, cost, look } = input.draw;
+  const { run, cost, look, studios } = input.draw;
   if (cost === null) {
     await input.transaction.notNeeded({
       effect: "spending.reserve",
@@ -119,6 +122,7 @@ export async function reserveDrawSpending(input: {
     catalogue,
     clock,
     look,
+    studios,
     run,
     cost,
   });
@@ -290,7 +294,7 @@ export async function spendingPlanSummary(input: {
   readonly data: SpendingPlanData | null;
   readonly notice: string;
 }> {
-  const { run, cost, look } = input.draw;
+  const { run, cost, look, studios } = input.draw;
   if (cost === null) return { data: null, notice: "" };
   const summary = await readSpendingMonth({
     catalogue: input.catalogue,
@@ -305,6 +309,7 @@ export async function spendingPlanSummary(input: {
     catalogue: input.catalogue,
     clock: input.wiring.clock,
     look,
+    studios,
     run,
     cost,
   });
