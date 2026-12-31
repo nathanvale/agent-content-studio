@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { existsSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { ActiveRunRecord } from "../src/catalogue/run-record.ts";
 import { Catalogue } from "../src/catalogue/catalogue.ts";
@@ -22,12 +22,18 @@ import { memeMakeProcessPath } from "./support/meme-make-process.ts";
 import { skeleton } from "./support/skeleton.ts";
 import { testFolder } from "./support/test-folder.ts";
 
+const longLimits = {
+  programMilliseconds: 30_000,
+  studioMilliseconds: 31_000,
+};
+
 describe("two yeses never send two requests", () => {
   test("the same yes given by another process while the first request is out is refused and sends nothing", async () => {
     const h = createLockSetup("two-yeses-");
+    const reachedFile = join(h.planFolder, "reached");
+    const holdUntilFile = join(h.planFolder, "release");
+    const started: Promise<unknown>[] = [];
     try {
-      const reachedFile = join(h.planFolder, "reached");
-      const holdUntilFile = join(h.planFolder, "release");
       h.setPlan({
         steps: [
           okResponseStep({ reachedFile, holdUntilFile }),
@@ -36,7 +42,7 @@ describe("two yeses never send two requests", () => {
       });
       const studio = skeleton({
         stateFolder: join(h.root, "state"),
-        imageStudioPort: () => h.makeStudio(),
+        imageStudioPort: () => h.makeStudio(longLimits),
       });
       await setTestSpendingCap(studio.stateRoot);
       const { yes } = await planMeme(studio, {
@@ -45,6 +51,7 @@ describe("two yeses never send two requests", () => {
       });
 
       const first = studio.run(yes);
+      started.push(first);
       await waitUntil(() => existsSync(reachedFile), "the first request");
       const second = Bun.spawn(
         [
@@ -58,6 +65,8 @@ describe("two yeses never send two requests", () => {
         ],
         { cwd: h.root, stdin: "ignore", stdout: "pipe", stderr: "inherit" },
       );
+      h.trackPid(second.pid);
+      started.push(second.exited);
       const answer: unknown = JSON.parse(
         await new Response(second.stdout).text(),
       );
@@ -73,31 +82,40 @@ describe("two yeses never send two requests", () => {
       });
       expect(made.causeCode, made.message).toBe("SUCCESS_COMPLETED");
     } finally {
+      writeFileSync(holdUntilFile, "go\n");
+      await Promise.allSettled(started);
       await h.cleanup();
     }
-  });
+  }, 20_000);
 
   test.each([
-    { rival: false, requests: 1 },
-    { rival: true, requests: 0 },
+    { change: "nothing changed", requests: 1 },
+    { change: "another program wrote sent first", requests: 0 },
+    { change: "sent cannot be written", requests: 0 },
   ])(
-    "a program at its last step sends $requests when another program wrote sent first: $rival",
-    async ({ rival, requests }) => {
+    "a program at its last step sends $requests when $change",
+    async ({ change, requests }) => {
       const h = pictureProgramSetup();
+      const request = pictureRequestFor("run-last-step");
+      const runFolder = join(h.picturesFolder, request.run.text);
+      const sentPath = join(runFolder, "sent");
       try {
-        const request = pictureRequestFor("run-last-step");
-        const sentPath = join(h.picturesFolder, request.run.text, "sent");
         const sentBefore: boolean[] = [];
         h.useProgramNow(() => {
           sentBefore.push(existsSync(sentPath));
-          if (rival && sentBefore.length === 2)
-            writeFileSync(sentPath, "", { mode: 0o600 });
+          if (sentBefore.length === 2) {
+            if (change === "another program wrote sent first")
+              writeFileSync(sentPath, "", { mode: 0o600 });
+            if (change === "sent cannot be written")
+              chmodSync(runFolder, 0o500);
+          }
           return baseNowMilliseconds;
         });
         await h.studio.draw(request, yesForRequest(request), never);
         expect(sentBefore).toEqual([false, false]);
         expect(h.requests()).toBe(requests);
       } finally {
+        if (existsSync(runFolder)) chmodSync(runFolder, 0o700);
         h.cleanup();
       }
     },
