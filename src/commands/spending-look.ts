@@ -19,6 +19,8 @@ export type SpendingRefusal = {
   readonly message: string;
 };
 
+export type LookAtRun = (run: RunKey) => Promise<ImageLook>;
+
 export type OtherEnding = {
   readonly run: RunKey;
   readonly answer: SpendingSettleAnswer;
@@ -90,7 +92,7 @@ export function lookIsSent(look: ImageLook): boolean {
 
 async function otherEndings(input: {
   readonly catalogue: Catalogue;
-  readonly studio: ImageStudioPort;
+  readonly look: LookAtRun;
   readonly run: RunKey;
 }): Promise<
   | { readonly ok: true; readonly endings: readonly OtherEnding[] }
@@ -100,7 +102,7 @@ async function otherEndings(input: {
   if (!openRuns.ok) return openRuns;
   const endings: OtherEnding[] = [];
   for (const { run } of openRuns.value) {
-    const look = await input.studio.look(run);
+    const look = await input.look(run);
     if (look.kind === "drawing")
       return {
         ok: false,
@@ -116,7 +118,7 @@ async function otherEndings(input: {
 export async function lookBeforeDraw(input: {
   readonly catalogue: Catalogue;
   readonly clock: SpendingClock;
-  readonly studio: ImageStudioPort;
+  readonly look: LookAtRun;
   readonly run: RunKey;
   readonly cost: number;
 }): Promise<
@@ -129,7 +131,7 @@ export async function lookBeforeDraw(input: {
     }
   | SpendingRefusal
 > {
-  if (lookIsSent(await input.studio.look(input.run)))
+  if (lookIsSent(await input.look(input.run)))
     return { ok: true, kind: "sent" };
   const others = await otherEndings(input);
   if (!others.ok) return others;

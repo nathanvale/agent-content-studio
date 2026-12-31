@@ -23,7 +23,8 @@ import type { MemeEnding } from "./meme-run.ts";
 import {
   preflightDrawSpending,
   spendingMessageAfterMake,
-} from "./meme-spending.ts";
+} from "./draw-spending.ts";
+import { memeDraw } from "./meme-draw.ts";
 import { artifactState } from "./meme-state.ts";
 import {
   answerText,
@@ -199,8 +200,7 @@ async function readyToAsk(
   const spending = await preflightDrawSpending({
     wiring,
     catalogue,
-    studio: next.studio,
-    request: next.request,
+    draw: memeDraw(next.studio, next.request),
   });
   return spending.ok
     ? { ok: true, ...next }
@@ -374,8 +374,7 @@ export function memeMake(
       const spendingNotice = await spendingMessageAfterMake({
         wiring,
         catalogue,
-        studio,
-        run,
+        draw: memeDraw(studio, request),
         pictureSaved: ending.kind === "saved",
       });
       if (proof.transactionState === "unknown") {
