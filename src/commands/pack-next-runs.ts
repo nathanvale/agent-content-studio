@@ -4,6 +4,15 @@ import { findRun, listMemeRunNames } from "./meme-state.ts";
 
 const shownRuns = 5;
 
+function isUnfinished({
+  record,
+  artifact,
+}: Extract<ReturnType<typeof findRun>, { readonly kind: "found" }>): boolean {
+  if (record.kind === "left" || artifact !== null) return false;
+  const ending = record.spending?.ending;
+  return ending !== "blocked" && ending !== "failed";
+}
+
 export async function unfinishedRunsIn(
   catalogue: Catalogue,
 ): Promise<readonly string[] | null> {
@@ -15,12 +24,9 @@ export async function unfinishedRunsIn(
     const run = RunKey.parse(name.replace(/\.json$/, ""));
     if (!run.ok) return null;
     const found = findRun(catalogue, run.value);
+    if (found.kind === "infographic") continue;
     if (found.kind !== "found") return null;
-    const { record, artifact } = found;
-    if (record.kind === "left" || artifact !== null) continue;
-    const ending = record.spending?.ending;
-    if (ending !== "blocked" && ending !== "failed")
-      unfinished.push(run.value.text);
+    if (isUnfinished(found)) unfinished.push(run.value.text);
   }
   return unfinished;
 }

@@ -6,6 +6,7 @@ import type { Catalogue } from "../catalogue/catalogue.ts";
 import type { ActiveRunRecord } from "../catalogue/run-record.ts";
 import type { ImageStudioPort } from "../shared/ports.ts";
 import { memeRunFrom } from "./meme-flags.ts";
+import { notMemeRunText } from "./meme-state.ts";
 import { studioForRuns } from "./meme-remove-checks.ts";
 import { artifactRemoveRefusal, runRemoveRefusal } from "./meme-remove-text.ts";
 import { coordinationCause, stepResult } from "./preflight.ts";
@@ -134,7 +135,10 @@ async function runToGiveUp(
         : {
             ok: false,
             causeCode: "DOMAIN_RUN_USED",
-            message: `Run ${run.text} was removed, so there is nothing to give up.`,
+            message:
+              found.value.kind === "infographic"
+                ? `${notMemeRunText(run)} Nothing was given up.`
+                : `Run ${run.text} was removed, so there is nothing to give up.`,
           };
     default: {
       const unhandled: never = found;

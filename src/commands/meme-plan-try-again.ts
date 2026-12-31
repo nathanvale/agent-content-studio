@@ -12,7 +12,11 @@ import {
   activeRemovePlanFor,
   formatRemoveCommand,
 } from "./meme-remove-text.ts";
-import { listMemeRunNames, runMatchesStudio } from "./meme-state.ts";
+import {
+  listMemeRunNames,
+  notMemeRunText,
+  runMatchesStudio,
+} from "./meme-state.ts";
 import type { CauseRefused } from "./preflight.ts";
 
 export type TryAgainData = {
@@ -66,6 +70,12 @@ export async function resolveTryAgain(
       ok: false,
       causeCode: "DOMAIN_STATE_UNREADABLE",
       message: record.reason,
+    };
+  if (record.value.kind === "infographic")
+    return {
+      ok: false,
+      causeCode: "DOMAIN_RUN_USED",
+      message: `${notMemeRunText(fromRun)} --try-again starts only from a meme Run.`,
     };
   if (record.value.kind === "left")
     return {

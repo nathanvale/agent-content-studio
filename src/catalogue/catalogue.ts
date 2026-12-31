@@ -313,7 +313,7 @@ export class Catalogue {
     );
   }
 
-  async folderNames(folder: "runs" | "artifacts"): Promise<
+  async folderNames(folder: "runs" | "artifacts" | "sent"): Promise<
     | { readonly kind: "listed"; readonly names: readonly string[] }
     | {
         readonly kind: "unlisted";

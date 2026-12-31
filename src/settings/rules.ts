@@ -108,6 +108,13 @@ export const audioOverviewSettings: KindSettings = {
   names: ["language", "format", "length", "focus"],
 };
 
+export const infographicSettings: KindSettings = {
+  archetype: "infographic",
+  archetypeVersion: 1,
+  packReferences: [],
+  names: [],
+};
+
 export const memeImageSettings: KindSettings = {
   archetype: "meme-image",
   archetypeVersion: 1,

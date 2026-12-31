@@ -48,6 +48,7 @@ const ports = {
     kind: "ready",
     port: new HandedInImageStudio(join(stateRoot, "hand-in"), readBytes),
   },
+  infographicStudio: missing("infographic"),
   credentials: missing("credentials"),
   publish: missing("r2"),
   keep: driveKeepFor(stateRoot, find(keepProgram)),

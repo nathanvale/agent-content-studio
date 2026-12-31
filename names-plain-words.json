@@ -96,6 +96,11 @@
       "approved": "PR #30: owner approved in review, 2026-12-19"
     },
     {
+      "word": "description",
+      "reason": "The written description saved with an infographic, as in createDescription.",
+      "approved": "Nathan in the coordinator session, 2027-01-01 08:59: \"Yes.\""
+    },
+    {
       "word": "dist",
       "reason": "The conventional build output folder, as in dist/agent-content-studio.mjs, the executable bundle that package.json declares.",
       "approved": "PR #30: owner approved in review, 2026-12-19"
@@ -179,6 +184,11 @@
       "word": "image",
       "reason": "Plain noun for what the image Studio is asked for and answers with, as in ImageRequest.",
       "approved": "PR #85: owner approved, 2026-12-23"
+    },
+    {
+      "word": "infographic",
+      "reason": "The Artifact kind, as in infographic make.",
+      "approved": "Nathan in the coordinator session, 2027-01-01 08:59: \"Yes.\""
     },
     {
       "word": "ink",

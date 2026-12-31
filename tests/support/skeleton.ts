@@ -5,6 +5,7 @@ import { runInProcess } from "agent-cli-kernel";
 import { runProcessRecorded } from "agent-cli-kernel/testing";
 import type {
   ImageStudioPort,
+  InfographicStudioPort,
   KeepPort,
   Ports,
 } from "../../src/shared/ports.ts";
@@ -20,6 +21,7 @@ import {
 } from "../../src/commands/settings.ts";
 import { FakeCheckout } from "./fakes/checkout.ts";
 import { FakeImageStudio } from "./fakes/image-studio.ts";
+import { FakeNoteInfographicStudio } from "./fakes/infographic-studio.ts";
 import { FakeCredentials } from "./fakes/credentials.ts";
 import { FakeKeep } from "./fakes/keep.ts";
 import { FakePublish } from "./fakes/publish.ts";
@@ -33,6 +35,7 @@ type Options = {
   readonly studio?: FakeStudio;
   readonly imageStudio?: FakeImageStudio;
   readonly imageStudioPort?: (stateRoot: string) => ImageStudioPort;
+  readonly infographicStudio?: InfographicStudioPort;
   readonly signIn?: SignInState;
   readonly signInAdapter?: Ports["signIn"];
   readonly packs?: readonly unknown[];
@@ -78,6 +81,10 @@ function buildSkeletonPorts(
         fakes.imageStudio.onReady?.();
         return fakes.imageStudio;
       },
+    },
+    infographicStudio: {
+      kind: "ready",
+      port: options.infographicStudio ?? new FakeNoteInfographicStudio(),
     },
     credentials: { kind: "ready", port: fakes.credentials },
     publish: { kind: "ready", port: fakes.publish },

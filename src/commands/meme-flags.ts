@@ -20,7 +20,7 @@ const fileText = {
   pattern: null,
 } as const;
 
-const runText = { ...fileText, maxLength: 64 } as const;
+export const runText = { ...fileText, maxLength: 64 } as const;
 
 const planConceptFlag = {
   name: "--concept",
@@ -87,7 +87,7 @@ export const promotePlanFlag = {
   value: { ...fileText, maxLength: 64 },
 } as const;
 
-const askedByFlag = {
+export const askedByFlag = {
   name: "--asked-by",
   aliases: [],
   summary:

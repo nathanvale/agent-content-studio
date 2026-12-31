@@ -5,6 +5,11 @@ import type {
   ImageSize,
   RequestContent,
 } from "../concept/rules.ts";
+import type {
+  InfographicStudioPlan,
+  NoteRequest,
+  OutlineRequest,
+} from "../infographic/rules.ts";
 import type { EpisodeGuid, FeedName } from "../episode/rules.ts";
 import type {
   KeepBinAnswer,
@@ -157,6 +162,53 @@ export interface ImageStudioPort {
   busy(): Promise<ImageStudioHeld>;
 }
 
+type InfographicEnding =
+  | { readonly kind: "drawing" }
+  | {
+      readonly kind: "done";
+      readonly image: Uint8Array;
+      readonly usage: ImageUsage | null;
+    }
+  | { readonly kind: "blocked"; readonly cause: string }
+  | ({
+      readonly kind: "failed";
+      readonly usage: ImageUsage | null;
+      readonly sent: true;
+    } & Omit<ImageCause, "sent">)
+  | ({ readonly kind: "in-doubt" } & ImageCause);
+
+export type InfographicLook = InfographicEnding | { readonly kind: "not-sent" };
+
+export type InfographicAnswer =
+  | InfographicEnding
+  | { readonly kind: "limit"; readonly until: string | null }
+  | { readonly kind: "sign-in"; readonly repair: string };
+
+type InfographicStudio<Takes extends string, Request> = {
+  readonly takes: Takes;
+  readonly studio: string;
+  readonly madeBy: "real" | "fake";
+  readonly styles: readonly string[];
+  plan(request: Request): InfographicStudioPlan;
+  look(run: RunKey): Promise<InfographicLook>;
+  draw(
+    run: RunKey,
+    request: Request,
+    signal: AbortSignal,
+  ): Promise<InfographicAnswer>;
+};
+
+export type NoteInfographicStudio = InfographicStudio<"note", NoteRequest>;
+
+export type OutlineInfographicStudio = InfographicStudio<
+  "outline",
+  OutlineRequest
+>;
+
+export type InfographicStudioPort =
+  | NoteInfographicStudio
+  | OutlineInfographicStudio;
+
 export interface CredentialGrant {
   readonly credential: string;
   deliver(into: (secret: string) => void): void;
@@ -275,6 +327,7 @@ export type Ports = {
       };
   readonly studio: Adapter<StudioPort>;
   readonly imageStudio: Adapter<ImageStudioPort>;
+  readonly infographicStudio: Adapter<InfographicStudioPort>;
   readonly credentials: Adapter<CredentialsPort>;
   readonly publish: Adapter<PublishPort>;
   readonly keep:

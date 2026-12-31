@@ -257,7 +257,7 @@ export function artifactMake(
       if (memeRun.kind === "found")
         return refuse(
           "DOMAIN_RUN_KEY_INVALID",
-          `Run ${run.value.text} is a meme Run. Leave out --run to start a new Run.`,
+          `Run ${run.value.text} is ${memeRun.value.kind === "infographic" ? "an infographic" : "a meme"} Run. Leave out --run to start a new Run.`,
         );
       const inputs = previewSource(input["--source"], wiring);
       if (!inputs.ok) return refuse(inputs.causeCode, inputs.message);

@@ -30,7 +30,13 @@ import {
 import { reserveDrawSpending, settleDrawSpending } from "./draw-spending.ts";
 import { memeDraw } from "./meme-draw.ts";
 import type { MemeChange } from "./meme-draw.ts";
-import { findRun, listMemeRunNames, runMatchesStudio } from "./meme-state.ts";
+import {
+  commandNote,
+  findRun,
+  listMemeRunNames,
+  notMemeRunText,
+  runMatchesStudio,
+} from "./meme-state.ts";
 import type { SpendingClock } from "../spending/rules.ts";
 import type { SpendingErrorCode } from "../spending/store.ts";
 
@@ -69,12 +75,6 @@ type MemePlan = {
   readonly askedBy: string | undefined;
   readonly signal: AbortSignal;
 };
-
-function commandNote(studio: ImageStudioPort): string {
-  return studio.capabilities.kind === "draw"
-    ? " This command sent nothing to an image Studio and spent nothing."
-    : "";
-}
 
 type FoundRun = Extract<ReturnType<typeof findRun>, { readonly kind: "found" }>;
 
@@ -199,6 +199,8 @@ export async function runBlock(
         causeCode: "DOMAIN_STATE_UNREADABLE",
         message: found.reason,
       };
+    case "infographic":
+      return used(notMemeRunText(run), "");
     case "missing":
       return blockMissingRun(catalogue, given.studio, run, (message) =>
         used(message, missingTryAgainNote),

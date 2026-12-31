@@ -6,9 +6,12 @@ import {
 } from "../artifact/rules.ts";
 import type { KindEntry } from "../artifact/rules.ts";
 import type { ResolvedSettings } from "../settings/rules.ts";
-import type { AudioOverviewRecord } from "../catalogue/artifact-record.ts";
+import type {
+  AudioOverviewRecord,
+  MemeImageRecord,
+} from "../catalogue/artifact-record.ts";
 import { artifactIn } from "../catalogue/catalogue.ts";
-import type { ArtifactRecord, Catalogue } from "../catalogue/catalogue.ts";
+import type { Catalogue } from "../catalogue/catalogue.ts";
 import type { Source } from "../catalogue/source.ts";
 import { sourceFromBytes } from "../catalogue/source.ts";
 import type { CauseRefused } from "./preflight.ts";
@@ -18,7 +21,7 @@ type FoundPreview =
   | {
       readonly ok: true;
       readonly key: ArtifactKey;
-      readonly preview: ArtifactRecord;
+      readonly preview: AudioOverviewRecord | MemeImageRecord;
       readonly settings: ResolvedSettings;
     }
   | CauseRefused<
@@ -54,15 +57,22 @@ export function findPreview(
 ): FoundPreview {
   const found = artifactIn(catalogue, rawId);
   if (!found.ok) return removedArtifactRefusal(catalogue, rawId) ?? found;
+  const { artifact } = found;
+  if (artifact.kind === "infographic")
+    return {
+      ok: false,
+      causeCode: "DOMAIN_ARTIFACT_NOT_PREVIEW",
+      message: `${artifact.key.text} is an infographic, and this version cannot approve one yet. The picture stays where it is.`,
+    };
   const { becomesFinal, settings: kindSettings }: KindEntry =
-    artifactKinds[found.artifact.kind];
-  if (found.artifact.stage === "final" && becomesFinal === "as-it-is")
+    artifactKinds[artifact.kind];
+  if (artifact.stage === "final" && becomesFinal === "as-it-is")
     return {
       ok: false,
       causeCode: "DOMAIN_IMAGE_FINAL",
-      message: `${found.artifact.key.text} is already final, and a final Artifact never changes.`,
+      message: `${artifact.key.text} is already final, and a final Artifact never changes.`,
     };
-  const decided = decidePromote(found.artifact.stage);
+  const decided = decidePromote(artifact.stage);
   if (!decided.ok)
     return {
       ok: false,
@@ -71,7 +81,7 @@ export function findPreview(
     };
   const settings =
     becomesFinal === "as-it-is"
-      ? ({ ok: true, value: found.artifact.provenance.settings } as const)
+      ? ({ ok: true, value: artifact.provenance.settings } as const)
       : settingsFor(kindSettings, packs, null);
   if (!settings.ok)
     return {
@@ -81,8 +91,8 @@ export function findPreview(
     };
   return {
     ok: true,
-    key: found.artifact.key,
-    preview: found.artifact,
+    key: artifact.key,
+    preview: artifact,
     settings: settings.value,
   };
 }

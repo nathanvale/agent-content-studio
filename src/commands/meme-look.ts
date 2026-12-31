@@ -23,6 +23,7 @@ import {
   runMatchesStudio,
   stateWords,
   studioState,
+  notMemeRunText,
 } from "./meme-state.ts";
 import {
   imageStudioStation,
@@ -63,7 +64,8 @@ function tryEntryFor(catalogue: Catalogue, entry: FoundMemeRun): TryEntry {
     image: null,
   };
   const foundRun = catalogue.run(run);
-  if (foundRun.kind !== "found") return unreadable;
+  if (foundRun.kind !== "found" || foundRun.value.kind === "infographic")
+    return unreadable;
   if (foundRun.value.kind === "left")
     return { number, run: run.text, saved: "removed", image: null };
   const artKey = ArtifactKey.forRun(run);
@@ -170,6 +172,33 @@ function savedLookMessage(
   return `Run ${run.text} is done, and its picture is ${stage}.${estimateNote}`;
 }
 
+function notFoundCause(
+  found: Exclude<ReturnType<typeof findRun>, { readonly kind: "found" }>,
+  run: RunKey,
+) {
+  switch (found.kind) {
+    case "unreadable":
+      return {
+        causeCode: "DOMAIN_STATE_UNREADABLE",
+        message: found.reason,
+      } as const;
+    case "infographic":
+      return {
+        causeCode: "DOMAIN_RUN_USED",
+        message: notMemeRunText(run),
+      } as const;
+    case "missing":
+      return {
+        causeCode: "DOMAIN_RUN_UNKNOWN",
+        message: `No meme Run ${run.text} is in user state.`,
+      } as const;
+    default: {
+      const unhandled: never = found;
+      return unhandled;
+    }
+  }
+}
+
 export function memeLook(wiring: Wiring, catalogue: Catalogue) {
   return command({
     identity,
@@ -209,13 +238,10 @@ export function memeLook(wiring: Wiring, catalogue: Catalogue) {
       const listed = await listMemeRunNames(catalogue);
       if (!listed.ok) return refuse(listed.causeCode, listed.message);
       const found = findRun(catalogue, run);
-      if (found.kind === "unreadable")
-        return refuse("DOMAIN_STATE_UNREADABLE", found.reason);
-      if (found.kind === "missing")
-        return refuse(
-          "DOMAIN_RUN_UNKNOWN",
-          `No meme Run ${run.text} is in user state.`,
-        );
+      if (found.kind !== "found") {
+        const { causeCode, message } = notFoundCause(found, run);
+        return refuse(causeCode, message);
+      }
       const { record, artifact } = found;
       const tries = triesFromNames(
         catalogue,
