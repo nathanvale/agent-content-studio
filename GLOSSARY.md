@@ -67,7 +67,6 @@ What Content Studio gives a fresh agent so it can compare an infographic's
 Preview with its Outline, or with its Source when it has no Outline. The check
 warns and never blocks. A Joke brief comes before Concepts are written; a Check
 brief comes after a picture is made. See also Joke brief, Outline and Preview.
-_Avoid_: review (for a check brief)
 
 **Concept**:
 One written idea for a meme, before any picture is made: its captions, what the
@@ -127,7 +126,7 @@ _Avoid_: upload, import (for a handed-in picture)
 The state of a Run whose request may have reached the Studio, when nobody can
 tell what came of it. A picture's request is never sent again, and any cost
 still counts. A Run that failed is not in doubt. See also Run and Studio.
-_Avoid_: unknown, lost (for a Run in doubt)
+_Avoid_: unknown (for a Run in doubt)
 
 **Job**:
 One generation that a Studio queues, from queued to running to completed or
@@ -174,9 +173,9 @@ _Avoid_: vault (for the keep folder)
 
 **Key message**:
 The one sentence an infographic must get across. It also names that infographic
-wherever it is listed. It is part of an Outline when there is one. See also
-Outline.
-_Avoid_: title, headline (for a key message)
+wherever it is listed. Not a title, which an Episode has. It is part of an
+Outline when there is one. See also Outline.
+_Avoid_: headline (for a key message)
 
 **Keyed list**:
 A list Setting whose items each carry a Merge key, so a higher Layer or an
