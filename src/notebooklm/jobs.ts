@@ -92,7 +92,11 @@ type ReadySource = {
   readonly isHeld: boolean;
 };
 
-type NotReadySource = { readonly ok: false; readonly cause: string };
+type NotReadySource = {
+  readonly ok: false;
+  readonly cause: string;
+  readonly repair?: string;
+};
 
 type Seen =
   | { readonly kind: "listed"; readonly jobs: readonly NotebookJob[] }
@@ -115,6 +119,11 @@ const startLooks = 3;
 const later =
   "wait a minute, check that this Mac is online, and check the sign-in with agent-content-studio doctor";
 const installNlm = `run mise install in the Content Studio folder and put that nlm ${nlmVersion} first on PATH`;
+const stopped = {
+  ok: false,
+  cause: "this command was stopped",
+  repair: "check that you still want it",
+} as const;
 
 function notReady(cause: string, repair: string = later): NotReady {
   return { kind: "not-ready", cause, repair };
@@ -166,14 +175,9 @@ export class NotebookJobs {
       return notReady(textOf(error));
     }
     if (found.jobs.length > 0) return this.follow(name, found.jobs, signal);
-    if (signal.aborted)
-      return notReady(
-        "this command was stopped",
-        "check that you still want it",
-      );
     const asking = { request, write: this.tools.writeWith(start), signal };
     const source = await this.sourceFor(asking, found.notebooks[0]);
-    if (!source.ok) return notReady(source.cause);
+    if (!source.ok) return notReady(source.cause, source.repair);
     if (source.isHeld) {
       const seen = await this.listedLate(source.notebook, signal);
       if (seen.kind === "listed") return this.follow(name, seen.jobs, signal);
@@ -184,8 +188,8 @@ export class NotebookJobs {
     }
     if (signal.aborted)
       return notReady(
-        `this command was stopped, and the note is already in the Notebook ${name}`,
-        "check that you still want it",
+        `${stopped.cause}, and the note is already in the Notebook ${name}`,
+        stopped.repair,
       );
     return this.start(asking, source);
   }
@@ -266,9 +270,10 @@ export class NotebookJobs {
   }
 
   private async sourceFor(
-    { request: { name, text }, write }: Asking,
+    { request: { name, text }, write, signal }: Asking,
     found: string | undefined,
   ): Promise<ReadySource | NotReadySource> {
+    if (signal.aborted) return stopped;
     const fileName = `${name}.md`;
     if (found !== undefined) {
       const held = await this.heldSource(found, fileName);
@@ -283,6 +288,7 @@ export class NotebookJobs {
           )
         : ({ ok: true, id: found } as const);
     if (!notebook.ok) return notebook;
+    if (signal.aborted) return stopped;
     try {
       const source = await this.tools.files.withText(fileName, text, (path) =>
         this.write(

@@ -242,6 +242,53 @@ test("a command stopped while listing Notebooks creates no Notebook and adds no 
   expect(fake.jobs).toEqual([]);
 });
 
+const stepsBeforeTheUpload = [
+  "--version",
+  "sign-in",
+  "notebook list",
+  "notebook create",
+  "studio status",
+  "source list",
+];
+
+test.each(stepsBeforeTheUpload)(
+  "a command stopped during %s uploads no note, and the same command then starts one Job",
+  async (step) => {
+    const fake = new FakeNotebookNlm({ sourceAdd: "failed" });
+    if (step === "studio status" || step === "source list") await make(fake);
+    const uploadsBefore = fake.countOf("source", "add");
+    fake.become({ sourceAdd: "added" });
+    const controller = new AbortController();
+    const reached: string[] = [];
+    const reach = (name: string) => {
+      reached.push(name);
+      if (name === step) controller.abort();
+    };
+    const nlm = (args: readonly string[]) => {
+      reach(args[0] === "--version" ? "--version" : args.slice(0, 2).join(" "));
+      return Promise.resolve(programExitOf(fake.answer(args)));
+    };
+    const stopped = await jobsOver(fake, {
+      inspect: nlm,
+      writeWith: () => nlm,
+      signedIn: () => {
+        reach("sign-in");
+        return Promise.resolve({ kind: "ready" });
+      },
+    }).make(request, { signal: controller.signal });
+    expect(reached).toContain(step);
+    expect(stopped).toEqual({
+      kind: "not-ready",
+      cause: "this command was stopped",
+      repair: "check that you still want it",
+    });
+    expect(fake.countOf("source", "add")).toBe(uploadsBefore);
+    await make(fake);
+    expect(fake.notebooks).toHaveLength(1);
+    expect(fake.jobs).toHaveLength(1);
+  },
+);
+
 test("a not-ready answer after the note is in the Notebook says so", async () => {
   const stoppedFake = new FakeNotebookNlm();
   const controller = new AbortController();
