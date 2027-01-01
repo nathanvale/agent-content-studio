@@ -189,6 +189,7 @@ export function planConceptFields(input: {
   readonly offLimits: OffLimitsAnswer;
   readonly askedBy: string | null;
   readonly answerPicture: AnswerPicture | null;
+  readonly defaultArchetype: string | null;
 }) {
   const {
     conceptPath,
@@ -202,6 +203,7 @@ export function planConceptFields(input: {
     offLimits,
     askedBy,
     answerPicture,
+    defaultArchetype,
   } = input;
   const fingerprint = planSha256Of(request, imageStudio, {
     archetypes: composed.settings.archetypes,
@@ -211,6 +213,8 @@ export function planConceptFields(input: {
     answers: answerPicture === null ? null : storedMemeAnswerOf(answerPicture),
   });
   const newField = concept.new === true ? { new: true as const } : {};
+  const defaultArchetypeField =
+    defaultArchetype === null ? {} : { defaultArchetype };
   const answerField =
     answerPicture === null
       ? {}
@@ -255,6 +259,7 @@ export function planConceptFields(input: {
       }),
       ...answerField,
       ...newField,
+      ...defaultArchetypeField,
       path,
       madeWith: imageStudio.madeWith,
       digitalSourceType: imageStudio.digitalSourceType,
@@ -288,6 +293,7 @@ export function planConceptFields(input: {
     }),
     ...answerField,
     ...newField,
+    ...defaultArchetypeField,
     request: requestJson(request),
     cost: { kind: "estimate" as const, usCents },
     offLimits,
