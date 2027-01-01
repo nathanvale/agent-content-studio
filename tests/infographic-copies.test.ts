@@ -277,3 +277,78 @@ test("a note changed after the request went out asks for it back, and never for 
   expect(existsSync(studio.preview)).toBe(true);
   expect(readdirSync(studio.sentFolder)).toHaveLength(3);
 });
+
+test.each<[string, (home: string) => void, string, string, readonly string[]]>([
+  [
+    "a missing note",
+    (home) => rmSync(join(home, "tides.md")),
+    "DOMAIN_SOURCE_UNREADABLE",
+    "No Source file at tides.md",
+    [],
+  ],
+  [
+    "an empty note",
+    (home) => writeFileSync(join(home, "tides.md"), " \n"),
+    "DOMAIN_OUTLINE_INVALID",
+    "the note has 1 lines",
+    [],
+  ],
+  [
+    "a broken Outline",
+    (home) => writeFileSync(join(home, "outline.json"), "{"),
+    "DOMAIN_OUTLINE_INVALID",
+    "The Outline is not UTF-8 JSON",
+    [],
+  ],
+  [
+    "a Studio refusal",
+    () => undefined,
+    "DOMAIN_INFOGRAPHIC_REFUSED",
+    "takes no --focus",
+    ["--focus", "the rocks"],
+  ],
+])(
+  "after a Run started, %s keeps its real cause and warns against a new Plan when no picture is saved, and shows the picture once saved",
+  async (_title, breakInput, causeCode, realCause, extraFlags) => {
+    const freshStudio = async () => {
+      const studio = outlineStudio();
+      await setTestSpendingCap(studio.stateRoot);
+      return { ...studio, command: await studio.yes() };
+    };
+    const open = await freshStudio();
+    open.drawing.answer = { kind: "drawing" };
+    await open.run(open.command);
+    breakInput(open.home);
+    const refused = await open.run([...open.command, ...extraFlags]);
+    expect(refused.causeCode).toBe(causeCode);
+    expect(refused.message).toContain(realCause);
+    expect(refused.message).toContain(
+      `Run ${run} already started with this yes`,
+    );
+    expect(refused.message).toContain(
+      "put back what was there and run the same command",
+    );
+    expect(refused.message).toContain(
+      "a new Plan sends a new request, which may cost again",
+    );
+    expect(open.drawing.sent).toHaveLength(1);
+
+    const saved = await freshStudio();
+    expect((await saved.run(saved.command)).causeCode).toBe(
+      "SUCCESS_COMPLETED",
+    );
+    breakInput(saved.home);
+    const waiting = await saved.run([...saved.command, ...extraFlags]);
+    expect(waiting.causeCode).toBe("DOMAIN_RUN_USED");
+    expect(waiting.message).toContain(`infographic check ${artifact}`);
+    expect(saved.drawing.sent).toHaveLength(1);
+
+    const fresh = await freshStudio();
+    breakInput(fresh.home);
+    const plain = await fresh.run([...fresh.command, ...extraFlags]);
+    expect(plain.causeCode).toBe(causeCode);
+    expect(plain.message).toContain(realCause);
+    expect(plain.message).not.toContain("already started with this yes");
+    expect(fresh.drawing.sent).toEqual([]);
+  },
+);

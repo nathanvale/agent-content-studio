@@ -4,7 +4,12 @@ import type { commonCauses, ProgramsCapability } from "agent-cli-kernel";
 import type { stateAddon } from "agent-cli-kernel/addons/state";
 import { ArtifactKey, RunKey } from "../artifact/rules.ts";
 import type { Catalogue } from "../catalogue/catalogue.ts";
-import { causeFrom, keepEnding, stateText } from "./change-ending.ts";
+import {
+  causeFrom,
+  keepEnding,
+  messageText,
+  stateText,
+} from "./change-ending.ts";
 import {
   preflightDrawSpending,
   spendingMessageAfterMake,
@@ -120,6 +125,7 @@ function startedWith(
   yes: string,
   studio: string,
 ): {
+  readonly run: RunKey;
   readonly isElsewhere: boolean;
   readonly refusal: Refusal | CauseRefused<MakeRefusedCause>;
 } | null {
@@ -134,11 +140,16 @@ function startedWith(
   const isElsewhere = asked !== studio;
   const artifact = catalogue.artifact(ArtifactKey.forRun(run));
   if (artifact.kind === "found" && artifact.value.kind === "infographic")
-    return { isElsewhere, refusal: { ok: false, preview: artifact.value } };
+    return {
+      run,
+      isElsewhere,
+      refusal: { ok: false, preview: artifact.value },
+    };
   const sameStudio = namedInfographicStudios.some((name) => name === asked)
     ? `add --studio ${asked}`
     : "leave out --studio";
   return {
+    run,
     isElsewhere,
     refusal: {
       ok: false,
@@ -187,9 +198,22 @@ async function readyToMake(
     ? startedWith(catalogue, run.value, yes, studio)
     : null;
   const planned = planInfographic(port, asked, wiring.workingFolder);
-  if (!planned.ok && started !== null && started.isElsewhere)
-    return { ok: false, name: note, studio, refusal: started.refusal };
-  if (!planned.ok) return { ok: false, name: note, studio, refusal: planned };
+  if (!planned.ok) {
+    if (started === null)
+      return { ok: false, name: note, studio, refusal: planned };
+    if (started.isElsewhere || "preview" in started.refusal)
+      return { ok: false, name: note, studio, refusal: started.refusal };
+    return {
+      ok: false,
+      name: note,
+      studio,
+      refusal: {
+        ok: false,
+        causeCode: planned.causeCode,
+        message: `${messageText(planned.message)}. Run ${started.run.text} already started with this yes: put back what was there and run the same command. If you cannot, look in ${studio} for the picture first: a new Plan sends a new request, which may cost again.`,
+      },
+    };
+  }
   const stop = (refusal: Refusal | CauseRefused<MakeRefusedCause>) =>
     ({ ok: false, name: planned.keyMessage, studio, refusal }) as const;
   if (!run.ok)
