@@ -380,10 +380,6 @@
     "src/commands/wiring.ts": {
       "absent": true,
       "reason": "Recorded on upgrade"
-    },
-    "src/shared/ports.ts": {
-      "absent": true,
-      "reason": "Recorded on upgrade"
     }
   }
 }
