@@ -250,7 +250,7 @@ test.each([
   [false, "no"],
   [true, "unknown"],
 ] as const)(
-  "a lost answer, unlisted look or failed look has paid %s when isPaid is %s",
+  "when isPaid is %s, a lost answer, an unlisted look and a failed look have paid %s",
   async (isPaid, expectedPaid) => {
     const { ask, drawing } = opened();
     drawing.answer = new Error("made-up lost reply");

@@ -146,7 +146,7 @@ export async function infographicRunBlock(
   const sent = await sentStateOf(catalogue, run);
   return sent.kind === "unreadable"
     ? unreadable(
-        `${sent.reason}. Nothing says whether this request was sent, so it is not sent again. Restore that file, or run infographic make plan for a new Run.`,
+        `${sent.reason}. Nothing says whether this request was sent, so it is not sent again. Restore that file, or look in ${work.port.studio} for the picture before you run infographic make plan for a new Run. A new Plan may cost again.`,
       )
     : null;
 }

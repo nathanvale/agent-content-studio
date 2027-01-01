@@ -401,6 +401,7 @@ test("a damaged sent record stops the command, and nothing is sent", async () =>
   expect(refused.message).toContain(
     "the request may already be with the Studio",
   );
+  expect(refused.message).toContain("A new Plan may cost again.");
   expect(drawing.sent).toEqual([]);
 });
 

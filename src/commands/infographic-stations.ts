@@ -64,7 +64,7 @@ export function infographicRequestStations<const I extends string>(
         identity,
         "DOMAIN_INFOGRAPHIC_REFUSED",
         "This infographic Studio cannot do what was asked.",
-        "Change what the message names, then run infographic make plan again.",
+        "If this Run already started, put back what changed and run the same command. If it never started, change what the message names and run infographic make plan again.",
       ),
       commandIdentity: identity,
       causeCode: "DOMAIN_INFOGRAPHIC_REFUSED",
