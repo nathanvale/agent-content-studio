@@ -197,8 +197,25 @@ export function infographicImageFinal(
     {
       words: { approving: "an infographic", record: "an infographic" },
       previewOf: (record) => (record.kind === "infographic" ? record : null),
-      filesOf: (record) =>
-        infographicKeepPlan(catalogue, record, given.description),
+      filesOf: (record) => {
+        const planned = infographicKeepPlan(
+          catalogue,
+          record,
+          given.description,
+        );
+        if (
+          planned.ok &&
+          planned.descriptionFrom === "saved" &&
+          given.description !== undefined &&
+          given.description !== planned.description
+        )
+          return {
+            ok: false,
+            causeCode: "DOMAIN_DESCRIPTION_REFUSED",
+            message: `An earlier try already saved a written description for ${record.key.text}, so nothing was kept. Run artifact promote plan ${record.key.text} to see the saved written description and the command that keeps it.`,
+          };
+        return planned;
+      },
     },
     preview,
     given.yes,
