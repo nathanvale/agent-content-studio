@@ -9,6 +9,7 @@ import type {
   ImageStudioPort,
   ImageYes,
   ProgramRunResult,
+  ProgramStart,
 } from "../shared/ports.ts";
 import {
   checkStudioLimits,
@@ -48,6 +49,9 @@ import {
 } from "./studio-lock.ts";
 import { parseRequestAndYes } from "./yes-rules.ts";
 
+export type ProgramRunner = Partial<CredentialsPort> &
+  Pick<CredentialsPort, "runProgram">;
+
 const nextJsonByteLimit = 1024 * 1024;
 type DrawStudioCapabilities = Extract<
   ImageStudioPort["capabilities"],
@@ -65,7 +69,7 @@ type StagedRunInput = {
 
 type PictureProgramStudioSettings = {
   readonly picturesFolder: string;
-  readonly credentials: CredentialsPort;
+  readonly credentials: ProgramRunner;
   readonly program: string;
   readonly credential: string;
   readonly limits?: StudioLimits;
@@ -96,7 +100,7 @@ export class PictureProgramStudio implements ImageStudioPort {
     },
   };
   private readonly picturesFolder: string;
-  private readonly credentials: CredentialsPort;
+  private readonly credentials: ProgramRunner;
   private readonly program: string;
   private readonly credential: string;
   private readonly limits: StudioLimits;
@@ -153,6 +157,7 @@ export class PictureProgramStudio implements ImageStudioPort {
     request: ImageRequest,
     yes: ImageYes,
     signal: AbortSignal,
+    start?: ProgramStart,
   ): Promise<DrawImageResult> {
     const limitsCheck = checkStudioLimits(this.limits);
     if (!limitsCheck.ok) return refused(limitsCheck.cause, limitsCheck.repair);
@@ -186,6 +191,7 @@ export class PictureProgramStudio implements ImageStudioPort {
         yesBytes: checked.yesBytes,
         yesSha256: yes.sha256,
         signal,
+        start,
         commandLock,
       });
     } finally {
@@ -205,6 +211,7 @@ export class PictureProgramStudio implements ImageStudioPort {
     readonly yesBytes: Uint8Array;
     readonly yesSha256: string;
     readonly signal: AbortSignal;
+    readonly start: ProgramStart | undefined;
     readonly commandLock: { readonly stillHeld: () => boolean };
   }): Promise<DrawImageResult> {
     const {
@@ -214,6 +221,7 @@ export class PictureProgramStudio implements ImageStudioPort {
       yesBytes,
       yesSha256,
       signal,
+      start,
       commandLock,
     } = input;
     const existing = this.existingAnswer(request.run, requestSha256);
@@ -241,7 +249,7 @@ export class PictureProgramStudio implements ImageStudioPort {
         `Check that nothing is modifying ${this.picturesFolder}, then run the same command again.`,
       );
     }
-    const outcome = await this.invokeProgram(signal);
+    const outcome = await this.invokeProgram(signal, start);
     return this.finishDraw({
       run: request.run,
       requestSha256,
@@ -330,7 +338,10 @@ export class PictureProgramStudio implements ImageStudioPort {
     return { ok: true, nextBytes };
   }
 
-  private async invokeProgram(signal: AbortSignal): Promise<ProgramRunResult> {
+  private async invokeProgram(
+    signal: AbortSignal,
+    start: ProgramStart | undefined,
+  ): Promise<ProgramRunResult> {
     const controller = new AbortController();
     const onAbort = () => controller.abort();
     const timer = setTimeout(
@@ -344,6 +355,7 @@ export class PictureProgramStudio implements ImageStudioPort {
         credential: this.credential,
         longerThanMilliseconds: this.limits.programMilliseconds,
         signal: controller.signal,
+        ...(start === undefined ? {} : { start }),
       });
     } catch (error) {
       if (!(error instanceof Error)) throw error;

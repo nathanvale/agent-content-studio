@@ -145,6 +145,8 @@ export type ImageRemoveAnswer =
       readonly repair: string;
     };
 
+export type ProgramStart = (request: ProgramRequest) => Promise<ProgramResult>;
+
 export type ImageStudioHeld =
   | { readonly busy: false }
   | { readonly busy: true; readonly cause: string };
@@ -156,6 +158,7 @@ export interface ImageStudioPort {
     request: ImageRequest,
     yes: ImageYes,
     signal: AbortSignal,
+    start?: ProgramStart,
   ): Promise<ImageResult>;
   remove(run: RunKey): Promise<ImageRemoveAnswer>;
   hasRunFolder(run: RunKey): Promise<boolean>;
@@ -223,6 +226,7 @@ type ProgramRunRequest = {
   readonly credential: string;
   readonly longerThanMilliseconds: number;
   readonly signal: AbortSignal;
+  readonly start?: ProgramStart;
 };
 
 export type ProgramRunResult =
@@ -306,7 +310,11 @@ export interface KeepPort {
 
 export type Adapter<P> =
   | { readonly kind: "ready"; readonly port: P }
-  | { readonly kind: "missing"; readonly module: string };
+  | {
+      readonly kind: "missing";
+      readonly module: string;
+      readonly cause?: string;
+    };
 
 type KeepSetting = Parsed<{
   readonly name: string;
@@ -316,8 +324,8 @@ type KeepSetting = Parsed<{
 }>;
 
 type KeepPrograms = {
-  readonly inspect: (request: ProgramRequest) => Promise<ProgramResult>;
-  readonly write: (request: ProgramRequest) => Promise<ProgramResult>;
+  readonly inspect: ProgramStart;
+  readonly write: ProgramStart;
 };
 
 export type Ports = {

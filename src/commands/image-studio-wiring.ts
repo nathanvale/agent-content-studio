@@ -1,0 +1,126 @@
+import { isAbsolute, join } from "node:path";
+import { boundary } from "agent-cli-kernel";
+import type { commonCauses } from "agent-cli-kernel";
+import { HandedInImageStudio } from "../handed-in/image-studio.ts";
+import { PictureProgramStudio } from "../image-studio/image-studio.ts";
+import type { ProgramRunner } from "../image-studio/image-studio.ts";
+import { studioLimits } from "../image-studio/rules.ts";
+import { fieldOf } from "../pack/rules.ts";
+import type { Ports, ProgramRunResult } from "../shared/ports.ts";
+import { readBytes } from "../shared/read-bytes.ts";
+import { parseStrictJson } from "../shared/strict-text.ts";
+import { settingsLayerFrom } from "./keep-settings.ts";
+import { programExit } from "./program-exit.ts";
+
+const settingName = "picture-program";
+const imageCredential = "openai-image-key";
+
+const setupRepair =
+  "Check the Credentials setup for the picture program, then run the same command again.";
+
+function textOf(value: unknown): string | undefined {
+  return typeof value === "string" && value !== "" ? value : undefined;
+}
+
+function credentialsAnswer(
+  stdout: string,
+  credential: string,
+): ProgramRunResult {
+  const parsed = parseStrictJson(new TextEncoder().encode(stdout.trim()));
+  const answer = parsed.kind === "ok" ? parsed.value : undefined;
+  const result = fieldOf(answer, "result");
+  switch (fieldOf(result, "causeCode")) {
+    case "SUCCESS_COMPLETED" satisfies keyof typeof commonCauses:
+    case "DOMAIN_CREDENTIALS_CHILD_FAILED":
+      return { kind: "ended" };
+    case "DOMAIN_CREDENTIALS_TIMED_OUT":
+      return { kind: "stopped", by: "limit" };
+    case "DOMAIN_CREDENTIALS_MISSING":
+      return { kind: "missing", credential };
+    default:
+      return {
+        kind: "refused",
+        cause:
+          textOf(fieldOf(answer, "message")) ??
+          "The credentials program gave an answer this tool cannot read.",
+        repair: textOf(fieldOf(result, "repairAction")) ?? setupRepair,
+      };
+  }
+}
+
+function credentialsFrom(credentials: string | null): ProgramRunner {
+  return {
+    runProgram: async ({ program, credential, signal, start }) => {
+      if (start === undefined || credentials === null)
+        return {
+          kind: "refused",
+          cause: "The credentials program is not installed.",
+          repair: "Install agent-credentials, then run the same command again.",
+        };
+      if (signal.aborted) return { kind: "stopped", by: "signal" };
+      const exit = programExit(
+        await start({
+          executable: boundary.path(credentials),
+          args: ["exec", "--label", credential, "--program", program, "--json"],
+          timeoutMilliseconds: studioLimits.studioMilliseconds,
+          outputLimitBytes: 1_048_576,
+          shutdownMilliseconds: 10_000,
+        }),
+      );
+      switch (exit.kind) {
+        case "exited":
+        case "cut-short":
+          return credentialsAnswer(exit.stdout, credential);
+        case "timed-out":
+        case "unstopped":
+          return { kind: "stopped", by: "limit" };
+        case "signalled":
+        case "left-running":
+          return { kind: "stopped", by: "signal" };
+        case "not-started":
+          return {
+            kind: "refused",
+            cause: `The credentials program did not start: ${exit.reason}`,
+            repair: setupRepair,
+          };
+        default: {
+          const unhandled: never = exit;
+          return unhandled;
+        }
+      }
+    },
+  };
+}
+
+export function imageStudioFor(
+  stateRoot: string,
+  credentials: string | null,
+): Ports["imageStudio"] {
+  const layer = settingsLayerFrom(stateRoot, {
+    example: `{ "${settingName}": "<the full path of the picture program>" }`,
+    rerun: "this command again",
+  });
+  const chosen = layer.ok
+    ? fieldOf(layer.value.settings, settingName)
+    : undefined;
+  if (chosen === undefined)
+    return {
+      kind: "ready",
+      port: new HandedInImageStudio(join(stateRoot, "hand-in"), readBytes),
+    };
+  if (typeof chosen !== "string" || !isAbsolute(chosen))
+    return {
+      kind: "missing",
+      module: settingName,
+      cause: `The ${settingName} Setting must be the full path of the picture program, or left out to hand in your own pictures. Correct it in ${join(stateRoot, "settings.json")}, then run this command again.`,
+    };
+  return {
+    kind: "ready",
+    port: new PictureProgramStudio({
+      picturesFolder: join(stateRoot, "pictures"),
+      credentials: credentialsFrom(credentials),
+      program: chosen,
+      credential: imageCredential,
+    }),
+  };
+}
