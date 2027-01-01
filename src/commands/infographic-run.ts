@@ -1,3 +1,4 @@
+import type { ProgramsCapability, RecordedEffect } from "agent-cli-kernel";
 import { ArtifactKey, requestKeyFor } from "../artifact/rules.ts";
 import type { RunKey } from "../artifact/rules.ts";
 import type { InfographicArtifact } from "../catalogue/artifact-record.ts";
@@ -16,8 +17,9 @@ import { causeFrom, completedFrom } from "./change-ending.ts";
 import type { EndingCause, NotRun } from "./change-ending.ts";
 import { reserveDrawSpending, settleDrawSpending } from "./draw-spending.ts";
 import type { SpendingDraw } from "./draw-spending.ts";
-import { askStudio, lookAtRun } from "./infographic-ask.ts";
+import { askStudio, isNotSent, lookAtRun } from "./infographic-ask.ts";
 import type { InfographicPlanned } from "./infographic-request.ts";
+import { infographicPlanTextFor } from "./infographic-yes.ts";
 import type { CauseRefused } from "./preflight.ts";
 import type { SpendingRefusal } from "./spending-look.ts";
 
@@ -31,7 +33,7 @@ type InfographicEffect =
 type InfographicChange = {
   record<T>(
     effect: InfographicEffect,
-    operation: () => Promise<T>,
+    operation: (effect?: RecordedEffect<InfographicEffect>) => Promise<T>,
     readBack: (result: T) => Promise<boolean>,
   ): Promise<T>;
   notNeeded(input: {
@@ -51,6 +53,7 @@ type InfographicWork = {
   readonly askedBy: string;
   readonly hasStarted: boolean;
   readonly signal: AbortSignal;
+  readonly programs?: Pick<ProgramsCapability, "domain">;
 };
 
 type RunBlocked =
@@ -143,7 +146,7 @@ export async function infographicRunBlock(
   const sent = await sentStateOf(catalogue, run);
   return sent.kind === "unreadable"
     ? unreadable(
-        `${sent.reason}. Nothing says whether this request was sent, so it is not sent again. Restore that file, or run infographic make plan for a new Run.`,
+        `${sent.reason}. Nothing says whether this request was sent, so it is not sent again. Restore that file, or look in ${work.port.studio} for the picture before you run infographic make plan for a new Run. A new Plan may cost again.`,
       )
     : null;
 }
@@ -195,8 +198,7 @@ async function answerStands(
   if (answer.kind === "in-doubt" || answer.kind === "unreadable") return false;
   if (answer.kind === "done") return true;
   const look = await lookAtRun(askFor(work));
-  if (answer.kind === "limit" || answer.kind === "sign-in")
-    return look.kind === "not-sent";
+  if (isNotSent(answer)) return look.kind === "not-sent";
   return look.kind === answer.kind;
 }
 
@@ -263,7 +265,11 @@ export async function runInfographic(
     ...given,
     hasStarted: given.catalogue.run(given.run).kind !== "missing",
   };
-  const { catalogue, clock, run, planned, signal } = work;
+  const { catalogue, clock, run, planned, signal, port, settings } = work;
+  const yes = {
+    sha256: work.requestSha256,
+    planText: infographicPlanTextFor(run, port.studio, settings, planned),
+  };
   const blocked = await infographicRunBlock(work);
   if (blocked !== null) return { kind: "refused", refusal: blocked };
   if (!(await beginRun(transaction, work)))
@@ -278,10 +284,18 @@ export async function runInfographic(
   const seen = { stands: false };
   const answer = await transaction.record<Asked>(
     "infographic.ask",
-    () =>
+    (effect) =>
       askStudio({
         ...askFor(work),
-        draw: () => planned.draw(run, signal),
+        draw: () =>
+          planned.draw(
+            run,
+            yes,
+            signal,
+            effect === undefined
+              ? undefined
+              : work.programs?.domain(effect).start,
+          ),
       }),
     async (given) => {
       seen.stands = await answerStands(work, given);

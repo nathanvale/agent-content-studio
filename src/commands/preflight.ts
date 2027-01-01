@@ -232,7 +232,7 @@ async function signInRefusal(
       };
 }
 
-function signInPortFor(
+export function signInPortFor(
   adapter: Ports["signIn"],
   inspect: ProgramsCapability["inspect"],
 ): ReturnType<typeof adapterFor<SignInPort>> {

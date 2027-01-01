@@ -263,7 +263,7 @@ _Avoid_: dry run, simulation (for a plan)
 One purposeful conversation between this tool and an outside system, named by
 what it is for. The Ports are Studio, Sign-in, Credentials, Publish and Keep;
 the Feed is not a Port. The Studio Port is a family, one each for audio, images
-and, once built, infographics. Each Port has one or more Adapters. See also
+and infographics. Each Port has one or more Adapters. See also
 Adapter and Studio.
 _Avoid_: integration, interface (for a port)
 

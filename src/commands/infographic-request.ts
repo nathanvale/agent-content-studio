@@ -15,10 +15,12 @@ import type {
 } from "../infographic/rules.ts";
 import { plainTextOf } from "../pack/rules.ts";
 import type {
+  ImageYes,
   InfographicAnswer,
   InfographicStudioPort,
   NoteInfographicStudio,
   OutlineInfographicStudio,
+  ProgramStart,
 } from "../shared/ports.ts";
 import type { CauseRefused } from "./preflight.ts";
 
@@ -46,7 +48,9 @@ export type InfographicPlanned = {
   readonly outlineSha256: string | null;
   readonly draw: (
     run: RunKey,
+    yes: ImageYes,
     signal: AbortSignal,
+    start?: ProgramStart,
   ) => Promise<InfographicAnswer>;
   readonly studioPlan: Extract<
     InfographicStudioPlan,
@@ -115,7 +119,8 @@ function noteStudioPlan(
       focus,
       outline: null,
       outlineSha256: null,
-      draw: (run, signal) => port.draw(run, request, signal),
+      draw: (run, yes, signal, start) =>
+        port.draw(run, request, yes, signal, start),
       given: focus === null ? given : [...given, "focus"],
     },
     resolve(folder, asked.sourcePath),
@@ -152,7 +157,8 @@ function outlineStudioPlan(
       focus: null,
       outline,
       outlineSha256,
-      draw: (run, signal) => port.draw(run, request, signal),
+      draw: (run, yes, signal, start) =>
+        port.draw(run, request, yes, signal, start),
       given: [...given, "layout"],
     },
     resolve(folder, asked.sourcePath),

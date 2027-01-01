@@ -1,5 +1,6 @@
 import { fieldOf, plainTextOf, unknownFieldOf } from "../pack/rules.ts";
 import type { Parsed, Refused } from "../pack/rules.ts";
+import type { RequestContent } from "../concept/rules.ts";
 
 export const infographicShapes = ["tall", "wide"] as const;
 export const infographicDetails = ["concise", "standard", "detailed"] as const;
@@ -78,9 +79,11 @@ export type InfographicStudioPlan =
       readonly usCents: number | null;
       readonly copies: readonly {
         readonly what: string;
-        readonly deleteAt: string;
+        readonly deleteAt: string | null;
       }[];
       readonly followed: readonly InfographicSettingName[];
+      readonly sends?: RequestContent;
+      readonly instructions?: readonly string[];
     }
   | {
       readonly kind: "refused";
@@ -177,6 +180,23 @@ function parseTakeaway(
 function noteLinesOf(noteText: string): readonly string[] {
   const lines = noteText.split(/\r\n|\r|\n/u);
   return lines.at(-1) === "" ? lines.slice(0, -1) : lines;
+}
+
+type NoteLine = { readonly line: number; readonly text: string };
+
+export function outlineWithNoteWords(
+  outline: Outline,
+  noteText: string,
+): readonly (Takeaway & { readonly noteWords: readonly NoteLine[] })[] {
+  const noteLines = noteLinesOf(noteText);
+  return outline.takeaways.map(({ words, picture, lines }) => ({
+    words,
+    picture,
+    noteWords: lines.map((line) => ({
+      line,
+      text: (noteLines[line - 1] ?? "").trim(),
+    })),
+  }));
 }
 
 export function parseSavedOutline(raw: unknown): Outline | undefined {

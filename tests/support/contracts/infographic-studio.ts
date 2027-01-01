@@ -7,6 +7,7 @@ import type {
   OutlineRequest,
 } from "../../../src/infographic/rules.ts";
 import type {
+  ImageYes,
   InfographicAnswer,
   InfographicStudioPort,
   NoteInfographicStudio,
@@ -17,9 +18,14 @@ import { parsePictureBytes } from "../../../src/shared/picture-bytes.ts";
 type InfographicStudioRunner = {
   readonly adapter: string;
   readonly findsLostPictures: boolean;
+  readonly lostLook?: "not-sent" | "in-doubt";
+  readonly yesFor?: (run: RunKey, plan: InfographicStudioPlan) => ImageYes;
 } & (
   | { readonly takes: "note"; readonly make: () => NoteInfographicStudio }
-  | { readonly takes: "outline"; readonly make: () => OutlineInfographicStudio }
+  | {
+      readonly takes: "outline";
+      readonly make: (answer: "picture" | "lost") => OutlineInfographicStudio;
+    }
 );
 
 const keyMessage = "Low tide is the best time to look for crabs.";
@@ -58,7 +64,11 @@ export function infographicStudioContract(
   runner: InfographicStudioRunner,
 ): void {
   const { adapter } = runner;
-  const opened = (): {
+  const yesFor =
+    runner.yesFor ?? (() => ({ sha256: "0".repeat(64), planText: "{}" }));
+  const opened = (
+    answer: "picture" | "lost" = "picture",
+  ): {
     readonly port: InfographicStudioPort;
     readonly plan: (settings: InfographicSettings) => InfographicStudioPlan;
     readonly draw: (run: RunKey) => Promise<InfographicAnswer>;
@@ -69,15 +79,23 @@ export function infographicStudioContract(
       return {
         port,
         plan: (settings) => port.plan(noteRequest(settings)),
-        draw: (run) => port.draw(run, noteRequest(plainSettings), signal),
+        draw: (run) => {
+          const request = noteRequest(plainSettings);
+          const yes = yesFor(run, port.plan(request));
+          return port.draw(run, request, yes, signal);
+        },
       };
     }
-    const port = runner.make();
+    const port = runner.make(answer);
     const { signal } = new AbortController();
     return {
       port,
       plan: (settings) => port.plan(outlineRequest(settings)),
-      draw: (run) => port.draw(run, outlineRequest(plainSettings), signal),
+      draw: (run) => {
+        const request = outlineRequest(plainSettings);
+        const yes = yesFor(run, port.plan(request));
+        return port.draw(run, request, yes, signal);
+      },
     };
   };
 
@@ -97,7 +115,7 @@ export function infographicStudioContract(
       expect(first.usCents).not.toBe(0);
       for (const { what, deleteAt } of first.copies) {
         expect(what.trim()).not.toBe("");
-        expect(deleteAt.trim()).not.toBe("");
+        expect(deleteAt?.trim()).not.toBe("");
       }
       expect(plan(plainSettings)).toEqual(first);
     });
@@ -128,14 +146,16 @@ export function infographicStudioContract(
     });
 
     test(`it ${runner.findsLostPictures ? "finds" : "cannot find"} a picture again after its answer is lost`, async () => {
-      const { port, draw } = opened();
+      const { port, draw } = opened("lost");
       const run = runKeyOf("first-run");
       const drawn = await draw(run);
-      expect(await port.look(run)).toEqual(
-        runner.findsLostPictures && drawn.kind === "done"
-          ? drawn
-          : { kind: "not-sent" },
-      );
+      const look = await port.look(run);
+      if (runner.findsLostPictures) {
+        expect(look.kind).toBe("done");
+        if (drawn.kind === "done") expect(look).toEqual(drawn);
+      } else {
+        expect(look.kind).toBe(runner.lostLook ?? "not-sent");
+      }
     });
   });
 }

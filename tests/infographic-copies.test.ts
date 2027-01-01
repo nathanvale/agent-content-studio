@@ -13,6 +13,7 @@ import {
 import { join } from "node:path";
 import {
   artifact,
+  keyMessage,
   noteStudio,
   noteText,
   outlineStudio,
@@ -276,4 +277,129 @@ test("a note changed after the request went out asks for it back, and never for 
   expect(studio.drawing.sent).toHaveLength(1);
   expect(existsSync(studio.preview)).toBe(true);
   expect(readdirSync(studio.sentFolder)).toHaveLength(3);
+});
+
+test.each<
+  [string, (home: string) => void, string, string, string, readonly string[]]
+>([
+  [
+    "a missing note",
+    (home) => rmSync(join(home, "tides.md")),
+    "DOMAIN_SOURCE_UNREADABLE",
+    "No Source file at tides.md",
+    "Pass --source with the path of a readable Markdown file",
+    [],
+  ],
+  [
+    "an empty note",
+    (home) => writeFileSync(join(home, "tides.md"), " \n"),
+    "DOMAIN_OUTLINE_INVALID",
+    "the note has 1 lines",
+    "Correct what the message names in the Outline file, then run this command again.",
+    [],
+  ],
+  [
+    "a broken Outline",
+    (home) => writeFileSync(join(home, "outline.json"), "{"),
+    "DOMAIN_OUTLINE_INVALID",
+    "The Outline is not UTF-8 JSON",
+    "Correct what the message names in the Outline file, then run this command again.",
+    [],
+  ],
+  [
+    "a Studio refusal",
+    () => undefined,
+    "DOMAIN_INFOGRAPHIC_REFUSED",
+    "takes no --focus",
+    "If this Run already started, put back what changed and run the same command.",
+    ["--focus", "the rocks"],
+  ],
+])(
+  "after a Run started, %s keeps its real cause and warns against a new Plan when no picture is saved, and shows the picture once saved",
+  async (_title, breakInput, causeCode, realCause, repair, extraFlags) => {
+    const freshStudio = async () => {
+      const studio = outlineStudio();
+      await setTestSpendingCap(studio.stateRoot);
+      return { ...studio, command: await studio.yes() };
+    };
+    const open = await freshStudio();
+    open.drawing.answer = { kind: "drawing" };
+    await open.run(open.command);
+    breakInput(open.home);
+    const refused = await open.run([...open.command, ...extraFlags]);
+    expect(refused.causeCode).toBe(causeCode);
+    expect(refused.message).toContain(realCause);
+    expect(refused.message).toContain(
+      `Run ${run} already started with this yes`,
+    );
+    expect(refused.message).toContain(
+      "put back what was there and run the same command",
+    );
+    expect(refused.message).toContain(
+      "a new Plan sends a new request, which may cost again",
+    );
+    expect(refused.repairAction).toStartWith(repair);
+    expect(open.drawing.sent).toHaveLength(1);
+
+    const saved = await freshStudio();
+    expect((await saved.run(saved.command)).causeCode).toBe(
+      "SUCCESS_COMPLETED",
+    );
+    breakInput(saved.home);
+    const waiting = await saved.run([...saved.command, ...extraFlags]);
+    expect(waiting.causeCode).toBe("DOMAIN_RUN_USED");
+    expect(waiting.message).toContain(`infographic check ${artifact}`);
+    expect(saved.drawing.sent).toHaveLength(1);
+
+    const fresh = await freshStudio();
+    breakInput(fresh.home);
+    const plain = await fresh.run([...fresh.command, ...extraFlags]);
+    expect(plain.causeCode).toBe(causeCode);
+    expect(plain.message).toContain(realCause);
+    expect(plain.message).not.toContain("already started with this yes");
+    expect(fresh.drawing.sent).toEqual([]);
+  },
+);
+
+test("a lost answer says it cost nothing on a free Studio, and keeps its estimate held on a paid one", async () => {
+  const free = noteStudio();
+  free.drawing.answer = new Error("The line dropped");
+  const freeLost = await free.run(await free.yes());
+  expect(freeLost.causeCode).toBe("DOMAIN_IMAGE_IN_DOUBT");
+  expect(freeLost.message).toContain("It cost nothing.");
+  expect(freeLost.message).not.toContain("It may have cost money.");
+
+  const paidOne = outlineStudio();
+  await setTestSpendingCap(paidOne.stateRoot);
+  paidOne.drawing.answer = new Error("The line dropped");
+  const paidLost = await paidOne.run(await paidOne.yes());
+  expect(paidLost.causeCode).toBe("DOMAIN_IMAGE_IN_DOUBT");
+  expect(paidLost.message).toContain("It may have cost money.");
+  expect((await paidOne.run(["spending", "show"])).message).toContain(
+    "total 7 US cents",
+  );
+});
+
+test("showing an existing picture uses the recorded key message, not the one typed now or the note filename", async () => {
+  const studio = noteStudio();
+  const command = await studio.yes();
+  expect((await studio.run(command)).causeCode).toBe("SUCCESS_COMPLETED");
+
+  const retyped = command.map((item, at) =>
+    command[at - 1] === "--key-message" ? "Typed now." : item,
+  );
+  const withNewMessage = await studio.run(retyped);
+  expect(withNewMessage.causeCode).toBe("DOMAIN_RUN_USED");
+  expect(withNewMessage.message).toStartWith(
+    `Infographic ${JSON.stringify(keyMessage)}. Picture: `,
+  );
+  expect(withNewMessage.message).not.toContain("Typed now.");
+
+  rmSync(join(studio.home, "tides.md"));
+  const withoutNote = await studio.run(command);
+  expect(withoutNote.causeCode).toBe("DOMAIN_RUN_USED");
+  expect(withoutNote.message).toStartWith(
+    `Infographic ${JSON.stringify(keyMessage)}. Picture: `,
+  );
+  expect(withoutNote.message).not.toContain('Infographic "tides.md".');
 });

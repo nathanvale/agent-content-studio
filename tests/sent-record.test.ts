@@ -43,8 +43,10 @@ function opened() {
     folder,
     send: (number: number, forRun = run) =>
       createSentRecord(catalogue.root, numbered(number, forRun)),
-    notSent: (number: number) =>
-      recordNotSent(catalogue.root, numbered(number), "limit"),
+    notSent: (
+      number: number,
+      cause: "limit" | "sign-in" | "not-taken" = "limit",
+    ) => recordNotSent(catalogue.root, numbered(number), cause),
     look: (forRun = run) => sentStateOf(catalogue, forRun),
   };
 }
@@ -103,6 +105,16 @@ test("the records of another Run change nothing for this one", async () => {
   expect(await look()).toEqual({ kind: "not-sent", number: 1 });
   expect(await look(other)).toMatchObject({ kind: "sent" });
 });
+
+test.each(["limit", "sign-in", "not-taken"] as const)(
+  "a closing record with cause %s lets the next request go",
+  async (cause) => {
+    const { send, notSent, look } = opened();
+    await send(1);
+    await notSent(1, cause);
+    expect(await look()).toEqual({ kind: "not-sent", number: 2 });
+  },
+);
 
 const sentText = (change: object) =>
   JSON.stringify({
@@ -165,6 +177,15 @@ test.each<[string, (folder: string) => void, string]>([
       writeFileSync(
         join(folder, "low-tide.1.not-sent.json"),
         JSON.stringify({ run: "low-tide", number: 1, causeCode: "" }),
+      ),
+    "low-tide.1.not-sent.json does not say that the request was not sent",
+  ],
+  [
+    "an answer names a cause the code never writes",
+    (folder) =>
+      writeFileSync(
+        join(folder, "low-tide.1.not-sent.json"),
+        JSON.stringify({ run: "low-tide", number: 1, causeCode: "made-up" }),
       ),
     "low-tide.1.not-sent.json does not say that the request was not sent",
   ],

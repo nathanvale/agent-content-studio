@@ -14,8 +14,12 @@ import {
   googleClientQuestion,
   keepProgram,
 } from "./commands/keep-wiring.ts";
-import { imageStudioFor } from "./commands/image-studio-wiring.ts";
+import {
+  imageStudioFor,
+  openAiInfographicStudioFor,
+} from "./commands/image-studio-wiring.ts";
 import { readPrivateFolderSetting } from "./commands/private-folder-settings.ts";
+import { notebookInfographicStudioFor } from "./commands/infographic-studio-wiring.ts";
 import { programFind } from "./commands/program-find.ts";
 import { studioCli } from "./commands/studio-cli.ts";
 import {
@@ -40,11 +44,30 @@ const find = (tool: string) => programFind(checkout, misePath, tool);
 
 const missing = (module: string) => ({ kind: "missing", module }) as const;
 
+const signIn = studioSignInFor(stateRoot, find("nlm"));
+
+const clock = {
+  now: () => Date.now(),
+  wait: async (milliseconds: number, signal: AbortSignal) => {
+    try {
+      await delay(milliseconds, undefined, { signal });
+    } catch (error) {
+      if (!signal.aborted) throw error;
+    }
+  },
+  timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+};
+
+const credentialsProgram = Bun.which("credentials");
+
 const ports = {
-  signIn: studioSignInFor(stateRoot, find("nlm")),
+  signIn,
   studio: missing("notebooklm"),
-  imageStudio: imageStudioFor(stateRoot, Bun.which("credentials")),
-  infographicStudio: missing("infographic"),
+  imageStudio: imageStudioFor(stateRoot, credentialsProgram),
+  infographicStudio: notebookInfographicStudioFor(signIn, find("nlm"), clock),
+  namedInfographicStudios: {
+    openai: openAiInfographicStudioFor(stateRoot, credentialsProgram),
+  },
   credentials: missing("credentials"),
   publish: missing("r2"),
   keep: driveKeepFor(stateRoot, find(keepProgram)),
@@ -55,17 +78,7 @@ const { contract, setup } = studioCli({
   privateFolder: () => readPrivateFolderSetting(stateRoot, checkout),
   workingFolder: process.cwd(),
   ports,
-  clock: {
-    now: () => Date.now(),
-    wait: async (milliseconds, signal) => {
-      try {
-        await delay(milliseconds, undefined, { signal });
-      } catch (error) {
-        if (!signal.aborted) throw error;
-      }
-    },
-    timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
-  },
+  clock,
   mint: {
     runKey: () =>
       `run-${uuidFrom(Date.now(), crypto.getRandomValues(new Uint8Array(10)))}`,

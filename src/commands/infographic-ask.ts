@@ -7,6 +7,7 @@ import {
 } from "../catalogue/sent-picture.ts";
 import {
   createSentRecord,
+  notSentCauseOf,
   recordNotSent,
   sentStateOf,
 } from "../catalogue/sent-record.ts";
@@ -16,7 +17,7 @@ import type {
   InfographicLook,
 } from "../shared/ports.ts";
 import { parsePictureBytes } from "../shared/picture-bytes.ts";
-import { causeFrom } from "./change-ending.ts";
+import { causeFrom, messageText } from "./change-ending.ts";
 
 type InfographicAsk = {
   readonly catalogue: Catalogue;
@@ -37,24 +38,26 @@ type Unreadable = { readonly kind: "unreadable"; readonly reason: string };
 
 function inDoubt(
   message: string,
+  isPaid: boolean,
 ): Extract<InfographicLook, { readonly kind: "in-doubt" }> {
   return {
     kind: "in-doubt",
     causeCode: "no-answer",
     message,
     sent: true,
-    paid: "unknown",
+    paid: isPaid ? "unknown" : "no",
   };
 }
 
 async function answerOr<T>(
   asked: () => Promise<T>,
   about: string,
+  isPaid: boolean,
 ): Promise<T | ReturnType<typeof inDoubt>> {
   try {
     return await asked();
   } catch (error) {
-    return inDoubt(`${about}: ${causeFrom(error).reason}`);
+    return inDoubt(`${about}: ${causeFrom(error).reason}`, isPaid);
   }
 }
 
@@ -136,6 +139,7 @@ function unlisted(
   }
   return inDoubt(
     `the request was sent to ${ask.studio}, which does not list it. It may list it late${copyProblem}`,
+    ask.isPaid,
   );
 }
 
@@ -151,6 +155,7 @@ async function lookAtSent(ask: NotDrawn, number: number): Promise<Sent> {
   const look = await answerOr(
     () => ask.look(run),
     `the request was sent to ${studio}, and it could not say what became of it`,
+    ask.isPaid,
   );
   if (look.kind === "done") return received(ask, number, look);
   return look.kind === "not-sent" ? unlisted(ask, number, copyProblem) : look;
@@ -184,6 +189,11 @@ async function withNoSentRecord(
   try {
     const look = await ask.look(ask.run);
     if (look.kind === "not-sent") return { kind: look.kind, number };
+    if (look.kind === "in-doubt" && look.sent !== true)
+      return {
+        kind: "unreadable",
+        reason: `${messageText(look.message)}. This command sent nothing`,
+      };
     const { catalogue, run, requestSha256, studio } = ask;
     await createSentRecord(catalogue.root, {
       run,
@@ -217,6 +227,10 @@ async function beforeDraw(
       };
 }
 
+export function isNotSent(answer: Pick<Asked, "kind">): boolean {
+  return notSentCauseOf(answer.kind) !== undefined;
+}
+
 export async function lookAtRun(
   ask: NotDrawn,
 ): Promise<InfographicLook | Unreadable> {
@@ -234,8 +248,10 @@ export async function askStudio(ask: InfographicAsk): Promise<Asked> {
   const answer = await answerOr(
     ask.draw,
     `the request was sent to ${studio}, and no answer came back`,
+    ask.isPaid,
   );
-  if (answer.kind === "limit" || answer.kind === "sign-in")
-    await recordNotSent(ask.catalogue.root, record, answer.kind);
+  const notSentCause = notSentCauseOf(answer.kind);
+  if (notSentCause !== undefined)
+    await recordNotSent(ask.catalogue.root, record, notSentCause);
   return answer.kind === "done" ? received(ask, record.number, answer) : answer;
 }

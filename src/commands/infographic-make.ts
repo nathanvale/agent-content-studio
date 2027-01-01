@@ -1,10 +1,15 @@
 import { basename } from "node:path";
 import { changing, emptyInput, unchangedEffects } from "agent-cli-kernel";
-import type { commonCauses } from "agent-cli-kernel";
+import type { commonCauses, ProgramsCapability } from "agent-cli-kernel";
 import type { stateAddon } from "agent-cli-kernel/addons/state";
 import { ArtifactKey, RunKey } from "../artifact/rules.ts";
 import type { Catalogue } from "../catalogue/catalogue.ts";
-import { causeFrom, keepEnding, stateText } from "./change-ending.ts";
+import {
+  causeFrom,
+  keepEnding,
+  messageText,
+  stateText,
+} from "./change-ending.ts";
 import {
   preflightDrawSpending,
   spendingMessageAfterMake,
@@ -14,6 +19,7 @@ import {
   infographicAskedFrom,
   infographicMakeConstraints,
   infographicMakeFlags,
+  infographicStudioFor,
 } from "./infographic-flags.ts";
 import { planInfographic } from "./infographic-request.ts";
 import type { InfographicAsked, RequestCause } from "./infographic-request.ts";
@@ -30,7 +36,8 @@ import {
   infographicStudioStation,
 } from "./infographic-stations.ts";
 import { infographicYesFor } from "./infographic-yes.ts";
-import { adapterFor, coordinationCause } from "./preflight.ts";
+import { namedInfographicStudios } from "../shared/ports.ts";
+import { coordinationCause } from "./preflight.ts";
 import type { CauseRefused } from "./preflight.ts";
 import {
   spendingRefusedStation,
@@ -88,11 +95,15 @@ function refusedText(
   refusal: Refusal | CauseRefused<MakeRefusedCause>,
 ): { readonly causeCode: MakeRefusedCause; readonly message: string } {
   if ("preview" in refusal) {
-    const { key, stage } = refusal.preview;
+    const { key, stage, provenance } = refusal.preview;
     return {
       causeCode: "DOMAIN_RUN_USED",
       message: infographicEndingText(
-        { ...about, picture: catalogue.imagePath(key, stage) },
+        {
+          name: provenance.keyMessage,
+          studio: provenance.studio,
+          picture: catalogue.imagePath(key, stage),
+        },
         stage === "final"
           ? { kind: "kept", note: "" }
           : { kind: "preview", artifact: key.text },
@@ -117,7 +128,11 @@ function startedWith(
   run: RunKey,
   yes: string,
   studio: string,
-): Refusal | CauseRefused<MakeRefusedCause> | null {
+): {
+  readonly run: RunKey;
+  readonly isElsewhere: boolean;
+  readonly refusal: Refusal | CauseRefused<MakeRefusedCause>;
+} | null {
   const found = catalogue.run(run);
   if (
     found.kind !== "found" ||
@@ -125,14 +140,29 @@ function startedWith(
     found.value.requestSha256 !== yes
   )
     return null;
+  const asked = found.value.studio;
+  const isElsewhere = asked !== studio;
   const artifact = catalogue.artifact(ArtifactKey.forRun(run));
-  return artifact.kind === "found" && artifact.value.kind === "infographic"
-    ? { ok: false, preview: artifact.value }
-    : {
-        ok: false,
-        causeCode: "DOMAIN_YES_MISMATCH",
-        message: `Run ${run.text} already started with this yes, and the note, Outline, key message, Settings or cost is different now. Put back what changed, then run the same command. If you cannot, look in ${studio} for the picture first: a new Plan sends a new request, which may cost again.`,
-      };
+  if (artifact.kind === "found" && artifact.value.kind === "infographic")
+    return {
+      run,
+      isElsewhere,
+      refusal: { ok: false, preview: artifact.value },
+    };
+  const sameStudio = namedInfographicStudios.some((name) => name === asked)
+    ? `add --studio ${asked}`
+    : "leave out --studio";
+  return {
+    run,
+    isElsewhere,
+    refusal: {
+      ok: false,
+      causeCode: "DOMAIN_YES_MISMATCH",
+      message: isElsewhere
+        ? `Run ${run.text} already started with this yes in ${asked}, so nothing was sent to ${studio}. Run the same command again, and ${sameStudio}.`
+        : `Run ${run.text} already started with this yes, and the note, Outline, key message, Settings or cost is different now. Put back what changed, then run the same command. If you cannot, look in ${studio} for the picture first: a new Plan sends a new request, which may cost again.`,
+    },
+  };
 }
 
 async function readyToMake(
@@ -140,10 +170,12 @@ async function readyToMake(
   catalogue: Catalogue,
   given: {
     readonly asked: InfographicAsked;
+    readonly studio: string | undefined;
     readonly run: string;
     readonly yes: string;
     readonly askedBy: string | undefined;
     readonly signal: AbortSignal;
+    readonly programs: ProgramsCapability;
   },
 ): Promise<
   | { readonly ok: true; readonly work: InfographicWork }
@@ -154,21 +186,40 @@ async function readyToMake(
       readonly refusal: Refusal | CauseRefused<MakeRefusedCause>;
     }
 > {
-  const { asked, yes, signal } = given;
+  const { asked, yes, signal, programs } = given;
   const note = basename(asked.sourcePath);
-  const adapter = adapterFor(
-    wiring.ports.infographicStudio,
-    "infographic Studio",
+  const adapter = infographicStudioFor(
+    wiring.ports,
+    given.studio,
+    programs.inspect,
   );
   if (!adapter.ok)
     return { ok: false, name: note, studio: null, refusal: adapter };
   const { port } = adapter;
   const { studio } = port;
+  const run = RunKey.parse(given.run);
+  const started = run.ok
+    ? startedWith(catalogue, run.value, yes, studio)
+    : null;
   const planned = planInfographic(port, asked, wiring.workingFolder);
-  if (!planned.ok) return { ok: false, name: note, studio, refusal: planned };
+  if (!planned.ok) {
+    if (started === null)
+      return { ok: false, name: note, studio, refusal: planned };
+    if (started.isElsewhere || "preview" in started.refusal)
+      return { ok: false, name: note, studio, refusal: started.refusal };
+    return {
+      ok: false,
+      name: note,
+      studio,
+      refusal: {
+        ok: false,
+        causeCode: planned.causeCode,
+        message: `${messageText(planned.message)}. Run ${started.run.text} already started with this yes: put back what was there and run the same command. If you cannot, look in ${studio} for the picture first: a new Plan sends a new request, which may cost again.`,
+      },
+    };
+  }
   const stop = (refusal: Refusal | CauseRefused<MakeRefusedCause>) =>
     ({ ok: false, name: planned.keyMessage, studio, refusal }) as const;
-  const run = RunKey.parse(given.run);
   if (!run.ok)
     return stop({
       ok: false,
@@ -179,7 +230,7 @@ async function readyToMake(
   const requestSha256 = infographicYesFor(run.value, studio, settings, planned);
   if (yes !== requestSha256)
     return stop(
-      startedWith(catalogue, run.value, yes, studio) ?? {
+      started?.refusal ?? {
         ok: false,
         causeCode: "DOMAIN_YES_MISMATCH",
         message:
@@ -197,6 +248,7 @@ async function readyToMake(
     askedBy: given.askedBy ?? "me",
     hasStarted: catalogue.run(run.value).kind !== "missing",
     signal,
+    programs,
   };
   const blocked = await infographicRunBlock(work);
   if (blocked !== null) return stop(blocked);
@@ -245,7 +297,7 @@ export function infographicMake(
       options: infographicMakeFlags,
       constraints: infographicMakeConstraints,
     },
-    capabilities: {},
+    capabilities: { programs: true },
     effectClass: "external",
     effects: makeEffects,
     ifNoResult: state.descriptor.ifNoResult,
@@ -273,10 +325,12 @@ export function infographicMake(
         );
       const ready = await readyToMake(wiring, catalogue, {
         asked: infographicAskedFrom(input),
+        studio: input["--studio"],
         run: input["--run"],
         yes: input["--yes"],
         askedBy: input["--asked-by"],
         signal: context.signal,
+        programs: context.programs,
       });
       if (!ready.ok)
         return refuse(refusedText(catalogue, ready, ready.refusal));
