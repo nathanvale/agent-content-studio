@@ -287,7 +287,7 @@ describe("one Keep copy", () => {
       expect(refused.message).toContain(
         "An earlier try already saved a written description",
       );
-      expect(refused.message).toContain("nothing was kept");
+      expect(refused.message).toContain("this command kept nothing");
       expect(refused.message).toContain(`artifact promote plan ${artifact}`);
       expect(drive.writes).toHaveLength(writesBefore);
       const planned = await promotePlan(studio, nextTime);

@@ -212,7 +212,7 @@ export function infographicImageFinal(
           return {
             ok: false,
             causeCode: "DOMAIN_DESCRIPTION_REFUSED",
-            message: `An earlier try already saved a written description for ${record.key.text}, so nothing was kept. Run artifact promote plan ${record.key.text} to see the saved written description and the command that keeps it.`,
+            message: `An earlier try already saved a written description for ${record.key.text}, so this command kept nothing. Run artifact promote plan ${record.key.text} to see the saved written description and the command that keeps it.`,
           };
         return planned;
       },
