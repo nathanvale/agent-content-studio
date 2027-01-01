@@ -352,3 +352,22 @@ test.each<[string, (home: string) => void, string, string, readonly string[]]>([
     expect(fresh.drawing.sent).toEqual([]);
   },
 );
+
+test("a lost answer says it cost nothing on a free Studio, and keeps its estimate held on a paid one", async () => {
+  const free = noteStudio();
+  free.drawing.answer = new Error("The line dropped");
+  const freeLost = await free.run(await free.yes());
+  expect(freeLost.causeCode).toBe("DOMAIN_IMAGE_IN_DOUBT");
+  expect(freeLost.message).toContain("It cost nothing.");
+  expect(freeLost.message).not.toContain("It may have cost money.");
+
+  const paidOne = outlineStudio();
+  await setTestSpendingCap(paidOne.stateRoot);
+  paidOne.drawing.answer = new Error("The line dropped");
+  const paidLost = await paidOne.run(await paidOne.yes());
+  expect(paidLost.causeCode).toBe("DOMAIN_IMAGE_IN_DOUBT");
+  expect(paidLost.message).toContain("It may have cost money.");
+  expect((await paidOne.run(["spending", "show"])).message).toContain(
+    "total 7 US cents",
+  );
+});

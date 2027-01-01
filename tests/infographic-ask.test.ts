@@ -245,3 +245,32 @@ test("a Studio that cannot tell whether it got a request nobody recorded leaves 
   expect((await ask()).kind).toBe("done");
   expect(drawing.sent).toHaveLength(1);
 });
+
+test.each([
+  [false, "no"],
+  [true, "unknown"],
+] as const)(
+  "a lost answer, unlisted look or failed look has paid %s when isPaid is %s",
+  async (isPaid, expectedPaid) => {
+    const { ask, drawing } = opened();
+    drawing.answer = new Error("made-up lost reply");
+    expect(await ask({ isPaid })).toMatchObject({
+      kind: "in-doubt",
+      paid: expectedPaid,
+    });
+    drawing.answer = undefined;
+    expect(await ask({ isPaid })).toMatchObject({
+      kind: "in-doubt",
+      paid: expectedPaid,
+    });
+    expect(
+      await ask({
+        isPaid,
+        look: () => Promise.reject(new Error("made-up outage")),
+      }),
+    ).toMatchObject({
+      kind: "in-doubt",
+      paid: expectedPaid,
+    });
+  },
+);
