@@ -22,6 +22,7 @@ const knownRunFileNames = new Set([
   "sent",
   "result.json",
   "picture.png",
+  "unusable.png",
   "unsent.json",
   "given-1",
   "given-2",

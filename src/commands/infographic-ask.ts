@@ -16,7 +16,7 @@ import type {
   InfographicLook,
 } from "../shared/ports.ts";
 import { parsePictureBytes } from "../shared/picture-bytes.ts";
-import { causeFrom } from "./change-ending.ts";
+import { causeFrom, messageText } from "./change-ending.ts";
 
 type InfographicAsk = {
   readonly catalogue: Catalogue;
@@ -184,6 +184,11 @@ async function withNoSentRecord(
   try {
     const look = await ask.look(ask.run);
     if (look.kind === "not-sent") return { kind: look.kind, number };
+    if (look.kind === "in-doubt" && look.sent !== true)
+      return {
+        kind: "unreadable",
+        reason: `${messageText(look.message)}. This command sent nothing`,
+      };
     const { catalogue, run, requestSha256, studio } = ask;
     await createSentRecord(catalogue.root, {
       run,

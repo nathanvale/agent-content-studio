@@ -158,6 +158,7 @@ export interface ImageStudioPort {
     request: ImageRequest,
     yes: ImageYes,
     signal: AbortSignal,
+    start?: ProgramStart,
   ): Promise<ImageResult>;
   remove(run: RunKey): Promise<ImageRemoveAnswer>;
   hasRunFolder(run: RunKey): Promise<boolean>;
@@ -183,12 +184,12 @@ export type InfographicLook = InfographicEnding | { readonly kind: "not-sent" };
 
 export type InfographicAnswer =
   | InfographicEnding
-  | { readonly kind: "limit"; readonly until: string | null }
   | {
       readonly kind: "not-taken";
       readonly cause: string;
       readonly repair: string;
     }
+  | { readonly kind: "limit"; readonly until: string | null }
   | { readonly kind: "sign-in"; readonly repair: string };
 
 type InfographicStudio<Takes extends string, Request> = {
@@ -201,6 +202,7 @@ type InfographicStudio<Takes extends string, Request> = {
   draw(
     run: RunKey,
     request: Request,
+    yes: ImageYes,
     signal: AbortSignal,
     start?: ProgramStart,
   ): Promise<InfographicAnswer>;
@@ -217,6 +219,10 @@ export type InfographicStudioPort =
   | NoteInfographicStudio
   | OutlineInfographicStudio;
 
+export const namedInfographicStudios = ["openai"] as const;
+
+type NamedInfographicStudio = (typeof namedInfographicStudios)[number];
+
 export interface CredentialGrant {
   readonly credential: string;
   deliver(into: (secret: string) => void): void;
@@ -231,6 +237,7 @@ type ProgramRunRequest = {
   readonly credential: string;
   readonly longerThanMilliseconds: number;
   readonly signal: AbortSignal;
+  readonly start?: ProgramStart;
 };
 
 export type ProgramRunResult =
@@ -314,7 +321,11 @@ export interface KeepPort {
 
 export type Adapter<P> =
   | { readonly kind: "ready"; readonly port: P }
-  | { readonly kind: "missing"; readonly module: string };
+  | {
+      readonly kind: "missing";
+      readonly module: string;
+      readonly cause?: string;
+    };
 
 type KeepSetting = Parsed<{
   readonly name: string;
@@ -328,6 +339,14 @@ type KeepPrograms = {
   readonly write: ProgramStart;
 };
 
+type InfographicStudioAdapter =
+  | Adapter<InfographicStudioPort>
+  | {
+      readonly kind: "per-run";
+      readonly module: string;
+      make(inspect: ProgramStart): InfographicStudioPort;
+    };
+
 export type Ports = {
   readonly signIn:
     | Adapter<SignInPort>
@@ -338,13 +357,10 @@ export type Ports = {
       };
   readonly studio: Adapter<StudioPort>;
   readonly imageStudio: Adapter<ImageStudioPort>;
-  readonly infographicStudio:
-    | Adapter<InfographicStudioPort>
-    | {
-        readonly kind: "per-run";
-        readonly module: string;
-        make(inspect: ProgramStart): InfographicStudioPort;
-      };
+  readonly infographicStudio: InfographicStudioAdapter;
+  readonly namedInfographicStudios: Readonly<
+    Record<NamedInfographicStudio, InfographicStudioAdapter>
+  >;
   readonly credentials: Adapter<CredentialsPort>;
   readonly publish: Adapter<PublishPort>;
   readonly keep:

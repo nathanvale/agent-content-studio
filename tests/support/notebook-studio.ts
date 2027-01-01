@@ -73,6 +73,7 @@ export function notebookStudio(fake: FakeNotebookNlm): NoteInfographicStudio {
     styles,
     plan: (request) => port().plan(request),
     look: (run) => port().look(run),
-    draw: (run, request, signal) => port().draw(run, request, signal, start),
+    draw: (run, request, yes, signal) =>
+      port().draw(run, request, yes, signal, start),
   };
 }

@@ -14,6 +14,7 @@ import {
   infographicAskedFrom,
   infographicMakeConstraints,
   infographicMakeFlags,
+  infographicStudioFor,
 } from "./infographic-flags.ts";
 import { planInfographic } from "./infographic-request.ts";
 import type { InfographicAsked, RequestCause } from "./infographic-request.ts";
@@ -30,7 +31,6 @@ import {
   infographicStudioStation,
 } from "./infographic-stations.ts";
 import { infographicYesFor } from "./infographic-yes.ts";
-import { infographicStudioPortFor } from "./infographic-studio-wiring.ts";
 import { coordinationCause } from "./preflight.ts";
 import type { CauseRefused } from "./preflight.ts";
 import {
@@ -141,6 +141,7 @@ async function readyToMake(
   catalogue: Catalogue,
   given: {
     readonly asked: InfographicAsked;
+    readonly studio: string | undefined;
     readonly run: string;
     readonly yes: string;
     readonly askedBy: string | undefined;
@@ -158,8 +159,9 @@ async function readyToMake(
 > {
   const { asked, yes, signal, programs } = given;
   const note = basename(asked.sourcePath);
-  const adapter = infographicStudioPortFor(
-    wiring.ports.infographicStudio,
+  const adapter = infographicStudioFor(
+    wiring.ports,
+    given.studio,
     programs.inspect,
   );
   if (!adapter.ok)
@@ -276,6 +278,7 @@ export function infographicMake(
         );
       const ready = await readyToMake(wiring, catalogue, {
         asked: infographicAskedFrom(input),
+        studio: input["--studio"],
         run: input["--run"],
         yes: input["--yes"],
         askedBy: input["--asked-by"],

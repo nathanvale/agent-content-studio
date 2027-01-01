@@ -28,8 +28,8 @@ import {
   runRemoveRefusal,
 } from "./meme-remove-text.ts";
 import { reserveDrawSpending, settleDrawSpending } from "./draw-spending.ts";
-import { memeDraw } from "./meme-draw.ts";
-import type { MemeChange } from "./meme-draw.ts";
+import { askStudio, memeDraw } from "./meme-draw.ts";
+import type { MemeChange, MemePrograms } from "./meme-draw.ts";
 import {
   commandNote,
   findRun,
@@ -74,6 +74,7 @@ type MemePlan = {
   readonly answerPicture: AnswerPicture | null;
   readonly askedBy: string | undefined;
   readonly signal: AbortSignal;
+  readonly programs?: MemePrograms;
 };
 
 type FoundRun = Extract<ReturnType<typeof findRun>, { readonly kind: "found" }>;
@@ -433,13 +434,8 @@ export async function runMeme(
   const record = await recordRun(transaction, plan);
   if (record === null) return { kind: "unrecorded" };
   const draw = memeDraw(studio, request);
-  const prepared = await reserveDrawSpending({
-    transaction,
-    catalogue,
-    clock,
-    draw,
-    signal,
-  });
+  const spending = { transaction, catalogue, clock, draw, signal };
+  const prepared = await reserveDrawSpending(spending);
   if (!prepared.ok)
     return {
       kind: "refused",
@@ -449,20 +445,16 @@ export async function runMeme(
   const seen = { stands: false };
   const answer = await transaction.record<ImageResult>(
     "image.ask",
-    async () => studio.draw(request, plan.yes, signal),
+    (effect) => askStudio(plan, effect),
     async (given) => {
       seen.stands = await answerStands(plan, given);
       return seen.stands;
     },
   );
   await settleDrawSpending({
-    transaction,
-    catalogue,
-    clock,
-    draw,
+    ...spending,
     answer,
     isFresh: prepared.isFresh,
-    signal,
   });
   if (!seen.stands || answer.kind === "drawing")
     return { kind: "answered", answer };

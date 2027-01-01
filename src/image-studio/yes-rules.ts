@@ -36,6 +36,17 @@ function referencesMatch(
   return true;
 }
 
+function yesContentOf(raw: unknown): unknown {
+  if (fieldOf(raw, "imageStudio") === undefined)
+    return fieldOf(raw, "studio") === "openai"
+      ? fieldOf(raw, "sends")
+      : undefined;
+  const studio = parseImageRunStudio(fieldOf(raw, "imageStudio"));
+  return studio?.kind === "studio" && studio.studio === "openai"
+    ? raw
+    : undefined;
+}
+
 export function yesMatchesRequest(
   yesBytes: Uint8Array,
   expectedSha256: string,
@@ -49,19 +60,13 @@ export function yesMatchesRequest(
   const parsed = parseStrictJson(yesBytes);
   if (parsed.kind !== "ok") return false;
   const raw = parsed.value;
-  const studio = parseImageRunStudio(fieldOf(raw, "imageStudio"));
-  if (
-    studio === undefined ||
-    studio.kind !== "studio" ||
-    studio.studio !== "openai"
-  )
-    return false;
   if (fieldOf(raw, "run") !== request.run.text) return false;
-  if (fieldOf(raw, "caption") !== request.caption) return false;
-  if (fieldOf(raw, "prompt") !== request.prompt) return false;
-  if (fieldOf(raw, "size") !== request.size) return false;
-  if (fieldOf(raw, "quality") !== request.quality) return false;
-  return referencesMatch(fieldOf(raw, "references"), request.references);
+  const content = yesContentOf(raw);
+  if (fieldOf(content, "caption") !== request.caption) return false;
+  if (fieldOf(content, "prompt") !== request.prompt) return false;
+  if (fieldOf(content, "size") !== request.size) return false;
+  if (fieldOf(content, "quality") !== request.quality) return false;
+  return referencesMatch(fieldOf(content, "references"), request.references);
 }
 
 export function parseRequestAndYes(

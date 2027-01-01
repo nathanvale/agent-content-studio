@@ -48,6 +48,7 @@ function runKeyOf(text: string): RunKey {
 
 const run = runKeyOf("made-up-run");
 const { signal } = new AbortController();
+const yes = { sha256: "0".repeat(64), planText: "{}" };
 
 const wholeFocus = [
   `Get this one message across above all else: ${keyMessage}`,
@@ -62,7 +63,7 @@ function createArgs(fake: FakeNotebookNlm): readonly string[] {
 describe("what reaches NotebookLM", () => {
   test("the whole focus text, the shape and the detail, and no style when none was named", async () => {
     const fake = new FakeNotebookNlm();
-    await notebookStudio(fake).draw(run, plainRequest, signal);
+    await notebookStudio(fake).draw(run, plainRequest, yes, signal);
     expect(createArgs(fake)).toEqual([
       "infographic",
       "create",
@@ -91,6 +92,7 @@ describe("what reaches NotebookLM", () => {
         detail: "concise",
         style: "sketch-note",
       },
+      yes,
       signal,
     );
     expect(createArgs(fake).slice(3, -4)).toEqual([
@@ -106,7 +108,7 @@ describe("what reaches NotebookLM", () => {
 
   test("the whole note, under the Run's name and never the note's own name", async () => {
     const fake = new FakeNotebookNlm();
-    await notebookStudio(fake).draw(run, plainRequest, signal);
+    await notebookStudio(fake).draw(run, plainRequest, yes, signal);
     expect(fake.notebooks).toMatchObject([
       {
         title: "Content Studio made-up-run",
@@ -119,7 +121,7 @@ describe("what reaches NotebookLM", () => {
 
   test("the note's temporary copy is gone afterwards", async () => {
     const fake = new FakeNotebookNlm();
-    await notebookStudio(fake).draw(run, plainRequest, signal);
+    await notebookStudio(fake).draw(run, plainRequest, yes, signal);
     const add = fake.calls.find(([group]) => group === "source") ?? [];
     const path = add[add.indexOf("--file") + 1] ?? "";
     expect(path).not.toBe("");
@@ -197,7 +199,7 @@ describe("the sign-in", () => {
     async (signIn) => {
       const fake = new FakeNotebookNlm({ signIn });
       expect(
-        await notebookStudio(fake).draw(run, plainRequest, signal),
+        await notebookStudio(fake).draw(run, plainRequest, yes, signal),
       ).toEqual({
         kind: "sign-in",
         repair:
@@ -210,7 +212,7 @@ describe("the sign-in", () => {
   test("an account nlm cannot name is refused before the note is sent, with the cause", async () => {
     const fake = new FakeNotebookNlm({ signIn: "no-account-line" });
     expect(
-      causeIn(await notebookStudio(fake).draw(run, plainRequest, signal)),
+      causeIn(await notebookStudio(fake).draw(run, plainRequest, yes, signal)),
     ).toContain("nlm printed no account");
     expect(fake.notebooks).toEqual([]);
   });
@@ -228,7 +230,7 @@ describe("the sign-in", () => {
         {},
       ).make(start);
       if (port.takes !== "note") throw new Error("It takes a note.");
-      return port.draw(run, plainRequest, signal, start);
+      return port.draw(run, plainRequest, yes, signal, start);
     };
     const missing = { kind: "missing", module: "made-up" } as const;
     expect(causeIn(await draw(missing, foundAt("/made-up/nlm")))).toContain(
@@ -261,7 +263,7 @@ test("a draw that was given no way to start a program changes nothing, and says 
   const fake = new FakeNotebookNlm();
   const port = notebookAdapter("/made-up/nlm").make(startsIn(fake).start);
   if (port.takes !== "note") throw new Error("It takes a note.");
-  expect(causeIn(await port.draw(run, plainRequest, signal))).toContain(
+  expect(causeIn(await port.draw(run, plainRequest, yes, signal))).toContain(
     "this command starts no program",
   );
   expect({ notebooks: fake.notebooks, jobs: fake.jobs }).toEqual({

@@ -183,7 +183,7 @@ export function notebookInfographicStudio(
         ? { kind: "not-sent" }
         : endingOf(look);
     },
-    draw: async (run, request, signal, start) =>
+    draw: async (run, request, _yes, signal, start) =>
       drawAnswerOf(
         await jobs.make(
           {

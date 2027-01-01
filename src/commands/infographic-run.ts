@@ -19,6 +19,7 @@ import { reserveDrawSpending, settleDrawSpending } from "./draw-spending.ts";
 import type { SpendingDraw } from "./draw-spending.ts";
 import { askStudio, isNotSent, lookAtRun } from "./infographic-ask.ts";
 import type { InfographicPlanned } from "./infographic-request.ts";
+import { infographicPlanTextFor } from "./infographic-yes.ts";
 import type { CauseRefused } from "./preflight.ts";
 import type { SpendingRefusal } from "./spending-look.ts";
 
@@ -264,7 +265,11 @@ export async function runInfographic(
     ...given,
     hasStarted: given.catalogue.run(given.run).kind !== "missing",
   };
-  const { catalogue, clock, run, planned, signal } = work;
+  const { catalogue, clock, run, planned, signal, port, settings } = work;
+  const yes = {
+    sha256: work.requestSha256,
+    planText: infographicPlanTextFor(run, port.studio, settings, planned),
+  };
   const blocked = await infographicRunBlock(work);
   if (blocked !== null) return { kind: "refused", refusal: blocked };
   if (!(await beginRun(transaction, work)))
@@ -285,6 +290,7 @@ export async function runInfographic(
         draw: () =>
           planned.draw(
             run,
+            yes,
             signal,
             effect === undefined
               ? undefined

@@ -14,6 +14,10 @@ import {
   googleClientQuestion,
   keepProgram,
 } from "./commands/keep-wiring.ts";
+import {
+  imageStudioFor,
+  openAiInfographicStudioFor,
+} from "./commands/image-studio-wiring.ts";
 import { readPrivateFolderSetting } from "./commands/private-folder-settings.ts";
 import { notebookInfographicStudioFor } from "./commands/infographic-studio-wiring.ts";
 import { programFind } from "./commands/program-find.ts";
@@ -24,12 +28,10 @@ import {
 } from "./commands/studio-wiring.ts";
 import { builtInArchetypes, builtInPacks } from "./commands/settings.ts";
 import { uuidFrom } from "./commands/uuid.ts";
-import { HandedInImageStudio } from "./handed-in/image-studio.ts";
 import {
   keepAccountQuestion,
   studioAccountQuestion,
 } from "./settings/rules.ts";
-import { readBytes } from "./shared/read-bytes.ts";
 
 const stateHome =
   xdgBaseFolder(process.env, "state") ?? join(homedir(), ".local", "state");
@@ -56,14 +58,16 @@ const clock = {
   timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
 };
 
+const credentialsProgram = Bun.which("credentials");
+
 const ports = {
   signIn,
   studio: missing("notebooklm"),
-  imageStudio: {
-    kind: "ready",
-    port: new HandedInImageStudio(join(stateRoot, "hand-in"), readBytes),
-  },
+  imageStudio: imageStudioFor(stateRoot, credentialsProgram),
   infographicStudio: notebookInfographicStudioFor(signIn, find("nlm"), clock),
+  namedInfographicStudios: {
+    openai: openAiInfographicStudioFor(stateRoot, credentialsProgram),
+  },
   credentials: missing("credentials"),
   publish: missing("r2"),
   keep: driveKeepFor(stateRoot, find(keepProgram)),
