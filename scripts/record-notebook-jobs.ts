@@ -161,7 +161,8 @@ function recordJob(
   let latest = status();
   keep("jobs-running", latest);
   keep("usage-after", shapeOnly(ask("usage", "--json")));
-  if (job === undefined) return "NotebookLM started no picture";
+  if (job === undefined)
+    return "no Job id came back; a picture may have started, so look in the Notebook before recording again";
   const stateIn = ({ stdout }: Output) =>
     jobsIn(stdout, "infographic")?.find(({ id }) => id === job)?.state;
   for (

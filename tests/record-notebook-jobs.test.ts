@@ -91,7 +91,10 @@ test("with a made-up nlm only, it records one Job from start to picture, marked 
 });
 
 test.each([
-  [{ create: "limit" }, "NotebookLM started no picture"],
+  [
+    { create: "limit" },
+    "no Job id came back; a picture may have started, so look in the Notebook before recording again",
+  ],
   [{ sourceAdd: "failed" }, "the made-up note was not added"],
   [{ notebookCreate: "lost-answer" }, "no Notebook was made"],
   [{ ending: "failed" }, "the picture was not finished"],
