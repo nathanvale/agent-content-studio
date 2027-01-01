@@ -211,12 +211,34 @@ test("a Notebook whose answer was lost is used on the next try, not made again",
   expect(fake.notebooks).toHaveLength(1);
 });
 
-test("a stopped command starts no Job", async () => {
+test("a stopped command starts no Job and creates no Notebook or Source", async () => {
   const fake = new FakeNotebookNlm();
   const answer = await jobsOver(fake).make(request, {
     signal: AbortSignal.abort(),
   });
   expect(answer.kind).toBe("not-ready");
+  expect(fake.countOf("notebook", "create")).toBe(0);
+  expect(fake.countOf("source", "add")).toBe(0);
+  expect(fake.jobs).toEqual([]);
+});
+
+test("a command stopped while listing Notebooks creates no Notebook and adds no Source", async () => {
+  const fake = new FakeNotebookNlm();
+  const controller = new AbortController();
+  const inspect = (args: readonly string[]) => {
+    if (args[0] === "notebook" && args[1] === "list") controller.abort();
+    return Promise.resolve(programExitOf(fake.answer(args)));
+  };
+  const answer = await jobsOver(fake, { inspect }).make(request, {
+    signal: controller.signal,
+  });
+  expect(answer).toEqual({
+    kind: "not-ready",
+    cause: "this command was stopped",
+    repair: "check that you still want it",
+  });
+  expect(fake.countOf("notebook", "create")).toBe(0);
+  expect(fake.countOf("source", "add")).toBe(0);
   expect(fake.jobs).toEqual([]);
 });
 

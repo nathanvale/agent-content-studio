@@ -165,6 +165,11 @@ export class NotebookJobs {
       return notReady(textOf(error));
     }
     if (found.jobs.length > 0) return this.follow(name, found.jobs, signal);
+    if (signal.aborted)
+      return notReady(
+        "this command was stopped",
+        "check that you still want it",
+      );
     const asking = { request, write: this.tools.writeWith(start), signal };
     const source = await this.sourceFor(asking, found.notebooks[0]);
     if (!source.ok) return notReady(source.cause);
