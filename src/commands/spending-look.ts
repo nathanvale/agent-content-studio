@@ -5,6 +5,8 @@ import type {
   ImageLook,
   ImageResult,
   ImageStudioPort,
+  InfographicAnswer,
+  InfographicLook,
 } from "../shared/ports.ts";
 import { centsToCost } from "../spending/cost.ts";
 import type { SpendingClock, SpendingSettleAnswer } from "../spending/rules.ts";
@@ -21,7 +23,7 @@ export type SpendingRefusal = {
   readonly message: string;
 };
 
-export type LookAtRun = (run: RunKey) => Promise<ImageLook>;
+export type LookAtRun = (run: RunKey) => Promise<ImageLook | InfographicLook>;
 
 export type SpendingStudio = {
   readonly name: string;
@@ -34,13 +36,13 @@ export type OtherEnding = {
 };
 
 export function spendingAnswerOf(
-  answer: ImageResult | ImageLook,
+  answer: ImageResult | InfographicAnswer | InfographicLook,
 ): SpendingSettleAnswer | null {
   switch (answer.kind) {
     case "not-sent":
       return { kind: "not-sent", causeCode: "not-sent" };
     case "done":
-      return answer.form === "drawn"
+      return "usage" in answer && answer.usage !== null
         ? { kind: "done", realCost: centsToCost(answer.usage.usCents) }
         : null;
     case "blocked":
@@ -56,6 +58,9 @@ export function spendingAnswerOf(
       };
     case "in-doubt":
       return { kind: "in-doubt", causeCode: answer.causeCode };
+    case "limit":
+    case "sign-in":
+      return { kind: "not-sent", causeCode: answer.kind };
     case "drawing":
     case "waiting":
     case "refused":
@@ -77,7 +82,7 @@ export async function spendingAnswerWithFolder(
     : spendingAnswerOf(look);
 }
 
-export function lookIsSent(look: ImageLook): boolean {
+export function lookIsSent(look: ImageLook | InfographicLook): boolean {
   switch (look.kind) {
     case "done":
     case "blocked":
@@ -97,13 +102,28 @@ export function lookIsSent(look: ImageLook): boolean {
   }
 }
 
+function studioOf(record: RunRecord): string | null {
+  switch (record.kind) {
+    case "left":
+      return null;
+    case "infographic":
+      return record.studio;
+    case "active":
+      return record.imageStudio.kind === "studio"
+        ? record.imageStudio.studio
+        : null;
+    default: {
+      const unhandled: never = record;
+      return unhandled;
+    }
+  }
+}
+
 async function lookAtItsStudio(
   studios: readonly SpendingStudio[],
   record: RunRecord,
 ): Promise<"drawing" | SpendingSettleAnswer | null> {
-  if (record.kind === "left" || record.imageStudio.kind !== "studio")
-    return null;
-  const { studio } = record.imageStudio;
+  const studio = studioOf(record);
   const [only, ...rest] = studios.filter(({ name }) => name === studio);
   if (only === undefined || rest.length > 0) return null;
   const looked = await stepResult(async () => {

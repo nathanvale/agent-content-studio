@@ -30,7 +30,13 @@ import {
 import { reserveDrawSpending, settleDrawSpending } from "./draw-spending.ts";
 import { askStudio, memeDraw } from "./meme-draw.ts";
 import type { MemeChange, MemePrograms } from "./meme-draw.ts";
-import { findRun, listMemeRunNames, runMatchesStudio } from "./meme-state.ts";
+import {
+  commandNote,
+  findRun,
+  listMemeRunNames,
+  notMemeRunText,
+  runMatchesStudio,
+} from "./meme-state.ts";
 import type { SpendingClock } from "../spending/rules.ts";
 import type { SpendingErrorCode } from "../spending/store.ts";
 
@@ -70,12 +76,6 @@ type MemePlan = {
   readonly signal: AbortSignal;
   readonly programs?: MemePrograms;
 };
-
-function commandNote(studio: ImageStudioPort): string {
-  return studio.capabilities.kind === "draw"
-    ? " This command sent nothing to an image Studio and spent nothing."
-    : "";
-}
 
 type FoundRun = Extract<ReturnType<typeof findRun>, { readonly kind: "found" }>;
 
@@ -200,6 +200,8 @@ export async function runBlock(
         causeCode: "DOMAIN_STATE_UNREADABLE",
         message: found.reason,
       };
+    case "infographic":
+      return used(notMemeRunText(run), "");
     case "missing":
       return blockMissingRun(catalogue, given.studio, run, (message) =>
         used(message, missingTryAgainNote),
@@ -432,13 +434,8 @@ export async function runMeme(
   const record = await recordRun(transaction, plan);
   if (record === null) return { kind: "unrecorded" };
   const draw = memeDraw(studio, request);
-  const prepared = await reserveDrawSpending({
-    transaction,
-    catalogue,
-    clock,
-    draw,
-    signal,
-  });
+  const spending = { transaction, catalogue, clock, draw, signal };
+  const prepared = await reserveDrawSpending(spending);
   if (!prepared.ok)
     return {
       kind: "refused",
@@ -455,13 +452,9 @@ export async function runMeme(
     },
   );
   await settleDrawSpending({
-    transaction,
-    catalogue,
-    clock,
-    draw,
+    ...spending,
     answer,
     isFresh: prepared.isFresh,
-    signal,
   });
   if (!seen.stands || answer.kind === "drawing")
     return { kind: "answered", answer };

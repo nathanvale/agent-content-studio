@@ -1,6 +1,8 @@
 import { basename, dirname, resolve } from "node:path";
 import { parseConcept } from "../concept/rules.ts";
 import type { Concept } from "../concept/rules.ts";
+import { parseOutline } from "../infographic/rules.ts";
+import type { Outline } from "../infographic/rules.ts";
 import { sha256Of } from "../keep/rules.ts";
 import type { Parsed } from "../pack/rules.ts";
 import { readBytes } from "../shared/read-bytes.ts";
@@ -9,10 +11,11 @@ import { decodeStrict, parseStrictJson } from "../shared/strict-text.ts";
 export type Source = {
   readonly name: string;
   readonly text: string;
+  readonly bytes: Uint8Array;
   readonly sha256: string;
 };
 
-const sourceLimitBytes = 1024 * 1024;
+export const sourceLimitBytes = 1024 * 1024;
 
 export function sourceFromBytes(
   name: string,
@@ -27,13 +30,13 @@ export function sourceFromBytes(
     };
   return {
     ok: true,
-    value: { name, text: decoded.text, sha256: sha256Of(bytes) },
+    value: { name, text: decoded.text, bytes, sha256: sha256Of(bytes) },
   };
 }
 
 type GivenFile = {
-  readonly noun: "Source" | "Concept";
-  readonly flag: "--source" | "--concept";
+  readonly noun: "Source" | "Concept" | "Outline";
+  readonly flag: "--source" | "--concept" | "--outline";
   readonly format: "Markdown" | "JSON";
 };
 
@@ -90,26 +93,53 @@ export function readSource(path: string, folder: string): Parsed<Source> {
     : given;
 }
 
-export function readConcept(
+function readGivenJson(
   path: string,
   folder: string,
-): Parsed<{ readonly concept: Concept; readonly bytes: Uint8Array }> {
+  noun: "Concept" | "Outline",
+): Parsed<{ readonly raw: unknown; readonly bytes: Uint8Array }> {
   const given = readGivenFile(path, folder, {
-    noun: "Concept",
-    flag: "--concept",
+    noun,
+    flag: noun === "Concept" ? "--concept" : "--outline",
     format: "JSON",
   });
   if (!given.ok) return given;
   const { bytes } = given.value;
   const json = parseStrictJson(bytes);
-  if (json.kind !== "ok")
-    return {
-      ok: false,
-      cause: "The Concept is not UTF-8 JSON",
-      repair: "Save the Concept as UTF-8 JSON, then run this command again.",
-    };
-  const concept = parseConcept(json.value);
+  return json.kind === "ok"
+    ? { ok: true, value: { raw: json.value, bytes } }
+    : {
+        ok: false,
+        cause: `The ${noun} is not UTF-8 JSON`,
+        repair: `Save the ${noun} as UTF-8 JSON, then run this command again.`,
+      };
+}
+
+export function readConcept(
+  path: string,
+  folder: string,
+): Parsed<{ readonly concept: Concept; readonly bytes: Uint8Array }> {
+  const given = readGivenJson(path, folder, "Concept");
+  if (!given.ok) return given;
+  const concept = parseConcept(given.value.raw);
   return concept.ok
-    ? { ok: true, value: { concept: concept.value, bytes } }
+    ? {
+        ok: true,
+        value: { concept: concept.value, bytes: given.value.bytes },
+      }
     : concept;
+}
+
+export function readOutline(
+  path: string,
+  folder: string,
+  noteText: string,
+): Parsed<{ readonly outline: Outline; readonly sha256: string }> {
+  const given = readGivenJson(path, folder, "Outline");
+  if (!given.ok) return given;
+  const { raw, bytes } = given.value;
+  const outline = parseOutline(raw, noteText);
+  return outline.ok
+    ? { ok: true, value: { outline: outline.value, sha256: sha256Of(bytes) } }
+    : outline;
 }

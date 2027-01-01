@@ -1,7 +1,7 @@
 import { costLabelOf } from "../spending/rules.ts";
 import type { RunKey } from "../artifact/rules.ts";
 import type { Catalogue } from "../catalogue/catalogue.ts";
-import type { ImageResult } from "../shared/ports.ts";
+import type { ImageResult, InfographicAnswer } from "../shared/ports.ts";
 import { atCapLimit } from "../spending/cost.ts";
 import type {
   RunSpending,
@@ -51,7 +51,7 @@ function costIsHeld(catalogue: Catalogue, run: RunKey): boolean {
   const back = catalogue.run(run);
   return (
     back.kind === "found" &&
-    back.value.kind === "active" &&
+    back.value.kind !== "left" &&
     back.value.spending !== undefined &&
     back.value.spending.ending === null
   );
@@ -80,7 +80,7 @@ function spendingOf(
   run: RunKey,
 ): RunSpending | undefined {
   const back = catalogue.run(run);
-  return back.kind === "found" && back.value.kind === "active"
+  return back.kind === "found" && back.value.kind !== "left"
     ? back.value.spending
     : undefined;
 }
@@ -114,7 +114,7 @@ export async function reserveDrawSpending(input: {
   if (cost === null) {
     await input.transaction.notNeeded({
       effect: "spending.reserve",
-      reason: "A handed-in picture has no spending.",
+      reason: "This picture costs no money.",
     });
     return { ok: true, isFresh: false };
   }
@@ -159,7 +159,7 @@ export async function reserveDrawSpending(input: {
 
 async function settleAnswerFor(input: {
   readonly draw: SpendingDraw;
-  readonly answer: ImageResult;
+  readonly answer: ImageResult | InfographicAnswer;
   readonly isFresh: boolean;
 }): Promise<SpendingSettleAnswer | null> {
   if (input.answer.kind !== "refused") return spendingAnswerOf(input.answer);
@@ -176,7 +176,7 @@ export async function settleDrawSpending(input: {
   readonly catalogue: Catalogue;
   readonly clock: SpendingClock;
   readonly draw: SpendingDraw;
-  readonly answer: ImageResult;
+  readonly answer: ImageResult | InfographicAnswer;
   readonly isFresh: boolean;
   readonly signal: AbortSignal;
 }): Promise<void> {
@@ -184,14 +184,14 @@ export async function settleDrawSpending(input: {
   if (cost === null) {
     await input.transaction.notNeeded({
       effect: "spending.settle",
-      reason: "A handed-in picture has no spending.",
+      reason: "This picture costs no money.",
     });
     return;
   }
   const existingRun = input.catalogue.run(run);
   if (
     existingRun.kind === "found" &&
-    existingRun.value.kind === "active" &&
+    existingRun.value.kind !== "left" &&
     existingRun.value.spending !== undefined &&
     existingRun.value.spending.ending !== null &&
     existingRun.value.spending.ending !== "in-doubt"
@@ -233,7 +233,7 @@ export async function settleDrawSpending(input: {
       const back = input.catalogue.run(run);
       return Promise.resolve(
         back.kind === "found" &&
-          back.value.kind === "active" &&
+          back.value.kind !== "left" &&
           back.value.spending !== undefined &&
           back.value.spending.ending === settled.ending &&
           back.value.spending.settleCost === settled.settleCost,

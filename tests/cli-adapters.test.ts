@@ -89,3 +89,30 @@ test("--feed has no default, so publish without it is a usage refusal", () => {
     rmSync(home, { recursive: true });
   }
 });
+
+test("the released CLI, which ships no infographic Studio Adapter yet, says so on infographic make plan", () => {
+  const home = testFolder("cli-adapters-");
+  try {
+    writeFileSync(join(home, "note.md"), "# A made-up note\n");
+    expect(
+      invoke(
+        home,
+        "infographic",
+        "make",
+        "plan",
+        "--source",
+        "note.md",
+        "--key-message",
+        "Crabs hide.",
+      ),
+    ).toEqual({
+      exitCode: 3,
+      stdout: "",
+      stderr:
+        "agent-content-studio: The infographic Studio Port has no Adapter in this release: the infographic module arrives in a later release. [DOMAIN_ADAPTER_MISSING]\nRepair: Use a release that ships the Adapter the message names.\n",
+    });
+    expect(readdirSync(home)).toEqual(["note.md"]);
+  } finally {
+    rmSync(home, { recursive: true, force: true });
+  }
+});

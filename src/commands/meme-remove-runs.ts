@@ -30,7 +30,7 @@ import {
   runsForRemove,
 } from "./meme-remove-plans.ts";
 import { removeYesCommand } from "./meme-remove-text.ts";
-import { listMemeRunNames } from "./meme-state.ts";
+import { listMemeRunNames, notMemeRunText } from "./meme-state.ts";
 import type { CauseRefused } from "./preflight.ts";
 import type { Wiring } from "./wiring.ts";
 
@@ -334,6 +334,12 @@ function inspectTry(
           : `Run record catalogue/runs/${run.text}.json is missing while files for ${run.text} exist in user state.`,
     };
   const record: RunRecord = loaded.value;
+  if (record.kind === "infographic")
+    return {
+      ok: false,
+      causeCode: "DOMAIN_RUN_USED",
+      message: `${notMemeRunText(run)} Nothing was removed.`,
+    };
   const { number } = parseMemeRun(run);
   if (record.kind === "active")
     return inspectActiveTry(wiring, catalogue, run, number, record, scope);

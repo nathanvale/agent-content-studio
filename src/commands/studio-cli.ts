@@ -9,6 +9,9 @@ import { artifactMakePlan, artifactPromotePlan } from "./artifact-plan.ts";
 import { artifactPromote } from "./artifact-promote.ts";
 import { Catalogue } from "../catalogue/catalogue.ts";
 import { causes } from "./causes.ts";
+import { infographicCheck } from "./infographic-check.ts";
+import { infographicMake } from "./infographic-make.ts";
+import { infographicMakePlan } from "./infographic-plan.ts";
 import { memeBrief } from "./meme-brief.ts";
 import { memeLook } from "./meme-look.ts";
 import { memeMake } from "./meme-make.ts";
@@ -48,6 +51,9 @@ export function studioCli(wiring: Wiring) {
       artifactMakePlan(wiring),
       artifactPromote(state, wiring, catalogue),
       artifactPromotePlan(wiring, catalogue),
+      infographicCheck(catalogue),
+      infographicMake(state, wiring, catalogue),
+      infographicMakePlan(wiring),
       memeBrief(wiring, catalogue),
       memeMake(state, wiring, catalogue),
       memeMakePlan(wiring, catalogue),

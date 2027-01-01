@@ -225,12 +225,23 @@ export function runMatchesStudio(
   return record.imageStudio.kind === "hand-in";
 }
 
+export function commandNote(studio: ImageStudioPort): string {
+  return studio.capabilities.kind === "draw"
+    ? " This command sent nothing to an image Studio and spent nothing."
+    : "";
+}
+
+export function notMemeRunText(run: RunKey): string {
+  return `Run ${run.text} is an infographic Run, not a meme Run.`;
+}
+
 type RunFound =
   | {
       readonly kind: "found";
-      readonly record: RunRecord;
+      readonly record: Exclude<RunRecord, { readonly kind: "infographic" }>;
       readonly artifact: MemeImageRecord | null;
     }
+  | { readonly kind: "infographic" }
   | { readonly kind: "missing" }
   | { readonly kind: "unreadable"; readonly reason: string };
 
@@ -266,15 +277,17 @@ export async function listMemeRunNames(catalogue: Catalogue): Promise<
 export function findRun(catalogue: Catalogue, run: RunKey): RunFound {
   const record = catalogue.run(run);
   if (record.kind !== "found") return record;
+  const { value } = record;
+  if (value.kind === "infographic") return { kind: value.kind };
   const artifact = catalogue.artifact(ArtifactKey.forRun(run));
   switch (artifact.kind) {
     case "unreadable":
       return artifact;
     case "missing":
-      return { kind: "found", record: record.value, artifact: null };
+      return { kind: "found", record: value, artifact: null };
     case "found":
       return artifact.value.kind === "meme-image"
-        ? { kind: "found", record: record.value, artifact: artifact.value }
+        ? { kind: "found", record: value, artifact: artifact.value }
         : {
             kind: "unreadable",
             reason: `Run ${run.text} is a meme Run, and its Artifact record is of another kind`,

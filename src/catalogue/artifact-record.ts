@@ -30,6 +30,8 @@ import type {
   ResolvedSetting,
   ResolvedSettings,
 } from "../settings/rules.ts";
+import { parseInfographic } from "./infographic-record.ts";
+import type { InfographicParts } from "./infographic-record.ts";
 import { parseKept } from "./kept-record.ts";
 import type { KeptRecord } from "./kept-record.ts";
 import { textOf } from "./store.ts";
@@ -86,7 +88,10 @@ type MemeImageParts = {
   readonly provenance: MemeImageProvenance;
 };
 
-export type ArtifactContent = AudioOverviewParts | MemeImageParts;
+export type ArtifactContent =
+  | AudioOverviewParts
+  | InfographicParts
+  | MemeImageParts;
 
 type OfKind<Parts> = {
   readonly key: ArtifactKey;
@@ -96,7 +101,11 @@ type OfKind<Parts> = {
 
 export type AudioOverviewRecord = OfKind<AudioOverviewParts>;
 export type MemeImageRecord = OfKind<MemeImageParts>;
-export type ArtifactRecord = AudioOverviewRecord | MemeImageRecord;
+export type InfographicArtifact = OfKind<InfographicParts>;
+export type ArtifactRecord =
+  | AudioOverviewRecord
+  | InfographicArtifact
+  | MemeImageRecord;
 
 function parseSetting(
   raw: unknown,
@@ -392,6 +401,7 @@ function parseMemeImage(raw: unknown): MemeImageParts | undefined {
 
 const parsers = {
   "audio-overview": parseAudioOverview,
+  infographic: parseInfographic,
   "meme-image": parseMemeImage,
 } satisfies Record<ArtifactKind, (raw: unknown) => ArtifactContent | undefined>;
 
@@ -426,6 +436,7 @@ export function artifactJson(record: ArtifactRecord): unknown {
         provenance,
         kept,
       };
+    case "infographic":
     case "meme-image":
       return {
         ...shared,
@@ -441,14 +452,7 @@ export function artifactJson(record: ArtifactRecord): unknown {
 }
 
 export function contentSha256Of(record: ArtifactRecord): string {
-  switch (record.kind) {
-    case "audio-overview":
-      return record.audioSha256;
-    case "meme-image":
-      return record.imageSha256;
-    default: {
-      const unhandled: never = record;
-      return unhandled;
-    }
-  }
+  return record.kind === "audio-overview"
+    ? record.audioSha256
+    : record.imageSha256;
 }

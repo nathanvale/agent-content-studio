@@ -105,7 +105,7 @@ export function spendingResetPlan(wiring: Wiring, catalogue: Catalogue) {
           },
         );
       const what = notFinished
-        ? `go on without ${formatResetRuns(runs, true)}, the one picture allowed after the last reset. Say yes only when no picture command is running. Its cost stays in the month's total, and its own meme make command can still finish it.`
+        ? `go on without ${formatResetRuns(runs, true)}, the one picture allowed after the last reset. Say yes only when no picture command is running. Its cost stays in the month's total, and its own make command can still finish it.`
         : `reset the spending stop after ${formatResetRuns(runs, false)}.`;
       return context.result(
         {

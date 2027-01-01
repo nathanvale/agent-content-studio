@@ -466,7 +466,7 @@ export function decideReserve(input: {
   )
     return {
       ok: false,
-      message: `After a reset, only one picture may run at a time, and Run ${limitMode.openRun.run} is not finished. Run its own meme make command again to finish it, or run spending reset plan to go on without it.`,
+      message: `After a reset, only one picture may run at a time, and Run ${limitMode.openRun.run} is not finished. Run its own make command again to finish it, or run spending reset plan to go on without it.`,
     };
   if (existing?.ending === null) {
     const fromOrder = resets[resets.length - 1]?.fromOrder ?? 1;

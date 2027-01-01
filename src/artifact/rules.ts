@@ -1,5 +1,9 @@
 import type { Parsed, Refused } from "../pack/rules.ts";
-import { audioOverviewSettings, memeImageSettings } from "../settings/rules.ts";
+import {
+  audioOverviewSettings,
+  infographicSettings,
+  memeImageSettings,
+} from "../settings/rules.ts";
 import type { KindSettings } from "../settings/rules.ts";
 
 const keyPattern = /^[a-z0-9][a-z0-9-]{2,63}$/;
@@ -114,6 +118,13 @@ function decideAudioPublish(stage: Stage): Parsed<"final"> {
   }
 }
 
+function refuseInfographicPublish(): Refused {
+  return refuse(
+    "The Artifact is an infographic, and only an audio Artifact becomes an Episode",
+    "Publish a final audio Artifact instead.",
+  );
+}
+
 function refuseMemePublish(): Refused {
   return refuse(
     "The Artifact is a meme image, and only an audio Artifact becomes an Episode",
@@ -121,7 +132,11 @@ function refuseMemePublish(): Refused {
   );
 }
 
-const artifactKindNames = ["audio-overview", "meme-image"] as const;
+const artifactKindNames = [
+  "audio-overview",
+  "infographic",
+  "meme-image",
+] as const;
 
 export type ArtifactKind = (typeof artifactKindNames)[number];
 
@@ -179,6 +194,22 @@ export const artifactKinds = {
       studioCalls: ["create one audio Job", "wait for the Job"],
       keepCalls: ["put one copy of the audio, Source and Provenance"],
       quota: { studioJobs: 1 },
+    },
+  },
+  infographic: {
+    settings: infographicSettings,
+    studioShape: "image",
+    becomesFinal: "as-it-is",
+    keepPaths: { artifact: "data/image.png", source: "data/source.md" },
+    decidePublish: refuseInfographicPublish,
+    plan: {
+      finalText: (artifact) =>
+        `Plan: ${artifact.text} becomes final exactly as it is, with nothing sent to a Studio, then the Keep Port keeps its copy.`,
+      studioCalls: [],
+      keepCalls: [
+        "put one copy of the picture, its written description, the note, any Outline and Provenance",
+      ],
+      quota: { studioJobs: 0 },
     },
   },
   "meme-image": {

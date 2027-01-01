@@ -12,6 +12,10 @@ import { decideGuid } from "../episode/rules.ts";
 import type { Catalogue, Loaded } from "../catalogue/catalogue.ts";
 import { causes } from "./causes.ts";
 import { findPublishable } from "./episode-checks.ts";
+import {
+  infographicRows,
+  infographicWaitingText,
+} from "./infographic-waiting.ts";
 import { reportIdentity, stateUnreadableStation } from "./stations.ts";
 
 function foundOnly<T, R>(
@@ -164,6 +168,12 @@ export function stateReport(
         stage: episode.stage,
         audioAddress: episode.audioAddress,
       }));
+      const infographics = infographicRows(
+        catalogue,
+        listed.artifacts.flatMap((item) =>
+          item.kind === "found" ? [item.value] : [],
+        ),
+      );
       const guidIssues = guidFaults(catalogue, listed);
       return context.result(
         {
@@ -171,12 +181,13 @@ export function stateReport(
           causeCode: "SUCCESS_UNCHANGED" satisfies keyof typeof commonCauses,
         },
         {
-          message: `${String(unfinished.length)} unfinished changes, ${String(artifacts.found.length)} Artifacts, ${String(episodes.found.length)} Episodes.`,
+          message: `${String(unfinished.length)} unfinished changes, ${String(artifacts.found.length)} Artifacts, ${String(episodes.found.length)} Episodes.${infographicWaitingText(infographics)}`,
           data: {
             unfinished,
             jobs: jobs.found,
             artifacts: artifacts.found,
             episodes: episodes.found,
+            infographics,
             unreadable: [
               ...jobs.unreadable,
               ...artifacts.unreadable,

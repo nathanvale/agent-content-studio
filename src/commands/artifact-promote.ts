@@ -2,7 +2,10 @@ import { changing, emptyInput, unchangedEffects } from "agent-cli-kernel";
 import type { commonCauses, ProgramsCapability } from "agent-cli-kernel";
 import type { stateAddon } from "agent-cli-kernel/addons/state";
 import { artifactKinds, requestKeyFor } from "../artifact/rules.ts";
-import type { AudioOverviewRecord } from "../catalogue/artifact-record.ts";
+import type {
+  AudioOverviewRecord,
+  MemeImageRecord,
+} from "../catalogue/artifact-record.ts";
 import type { ArtifactRecord, Catalogue } from "../catalogue/catalogue.ts";
 import { keepCopyFor, sha256Of, studioMarkOf } from "../keep/rules.ts";
 import { keepAndRecord } from "./artifact-final.ts";
@@ -248,7 +251,7 @@ function finalPlan(
     "catalogue" | "settings" | "timeoutSeconds" | "signal"
   > &
     StudioPrograms & {
-      readonly preview: ArtifactRecord;
+      readonly preview: AudioOverviewRecord | MemeImageRecord;
       readonly yes: string | undefined;
     },
 ): FinalPlan {

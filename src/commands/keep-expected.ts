@@ -82,6 +82,12 @@ export function expectedCopyFor(
     case "audio-overview":
       rebuilt = audioExpectedCopy(catalogue, record);
       break;
+    case "infographic":
+      return {
+        ok: false,
+        cause: "This version cannot keep an infographic",
+        repair: "Use a version that can approve one",
+      };
     case "meme-image": {
       const planned = memeKeepPlan(catalogue, record);
       rebuilt = planned.ok

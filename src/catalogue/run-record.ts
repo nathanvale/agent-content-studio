@@ -9,6 +9,8 @@ import {
 import type { LeftRunSpending } from "../spending/left/rules.ts";
 import { parseRunSpending, runSpendingJson } from "../spending/rules.ts";
 import type { RunSpending } from "../spending/rules.ts";
+import { infographicRunJson, parseInfographicRun } from "./infographic-run.ts";
+import type { InfographicRunRecord } from "./infographic-run.ts";
 import { textOf } from "./store.ts";
 
 type UnfinishedCopy = {
@@ -42,7 +44,7 @@ export type LeftRunRecord = {
   readonly spending?: LeftRunSpending;
 };
 
-export type RunRecord = ActiveRunRecord | LeftRunRecord;
+export type RunRecord = ActiveRunRecord | LeftRunRecord | InfographicRunRecord;
 
 const activeRunFields = [
   "run",
@@ -158,6 +160,8 @@ function parseLeftRun(raw: unknown): LeftRunRecord | undefined {
 
 export function parseRun(raw: unknown): RunRecord | undefined {
   if (fieldOf(raw, "deleted") !== undefined) return parseLeftRun(raw);
+  if (fieldOf(raw, "infographic") !== undefined)
+    return parseInfographicRun(raw);
   const run = RunKey.parse(textOf(raw, "run") ?? "");
   const requestSha256 = textOf(raw, "requestSha256");
   const askedBy = textOf(raw, "askedBy");
@@ -188,6 +192,7 @@ export function parseRun(raw: unknown): RunRecord | undefined {
 }
 
 export function runJson(record: RunRecord): unknown {
+  if (record.kind === "infographic") return infographicRunJson(record);
   if (record.kind === "left") {
     return {
       run: record.run.text,

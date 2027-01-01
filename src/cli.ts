@@ -44,6 +44,7 @@ const ports = {
   signIn: studioSignInFor(stateRoot, find("nlm")),
   studio: missing("notebooklm"),
   imageStudio: imageStudioFor(stateRoot, Bun.which("credentials")),
+  infographicStudio: missing("infographic"),
   credentials: missing("credentials"),
   publish: missing("r2"),
   keep: driveKeepFor(stateRoot, find(keepProgram)),

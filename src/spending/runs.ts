@@ -8,7 +8,7 @@ import type { RunSpending, SpendingRunView } from "./rules.ts";
 
 export type SpendingRunRecord =
   | {
-      readonly kind: "active";
+      readonly kind: "active" | "infographic";
       readonly run: RunKey;
       readonly askedBy: string;
       readonly spending?: RunSpending;
