@@ -193,7 +193,9 @@ export async function putDriveReadable(
     if (!verdict.ok)
       throw refusedWith(
         verdict.cause,
-        "Run artifact promote plan again to save it under the next free name, then delete the damaged file from your memes folder yourself",
+        checked.md5 === undefined
+          ? `Run ${rerun} again; it checks the uploaded file first`
+          : "Run artifact promote plan again to save it under the next free name, then delete the damaged file from your memes folder yourself",
       );
     return {
       id: checked.id,

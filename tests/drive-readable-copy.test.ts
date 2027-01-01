@@ -274,6 +274,14 @@ describe("DriveKeep readable copy methods over scripted gog output", () => {
     expect(String(failed)).not.toContain("uploads that file again");
   });
 
+  test("an upload Drive gives no MD5 for yet says to run the same command, and never to delete the file", async () => {
+    const failed = await withFolder(new RecordedDrive({ omitMd5: true }))
+      .putReadable(target)
+      .catch((error: unknown) => error);
+    expect(String(failed)).toContain("Run the same artifact promote command");
+    expect(String(failed)).not.toContain("delete");
+  });
+
   test("a folder in a shared drive counts as one other people can see", async () => {
     const drive = new RecordedDrive();
     const keep = driveKeep(drive);
