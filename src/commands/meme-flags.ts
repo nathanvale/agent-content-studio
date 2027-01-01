@@ -127,7 +127,7 @@ const archetypeFlag = {
   name: "--archetype",
   aliases: [],
   summary:
-    "Built-in Archetype name to compose Lenses, style and items from (repeatable; not name@version). Leave out to make a meme with no style or Lens.",
+    "Built-in Archetype name to compose Lenses, style and items from (repeatable; not name@version). Leave out to use the default-archetype Setting when set; otherwise no style or Lens.",
   required: false,
   repeatable: true,
   value: { ...fileText, maxLength: 64 },

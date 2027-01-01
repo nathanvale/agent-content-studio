@@ -6,11 +6,8 @@ import { ArtifactKey } from "../artifact/rules.ts";
 import { parseMemeRun } from "../artifact/run-numbers.ts";
 import type { MemeImageRecord } from "../catalogue/artifact-record.ts";
 import type { Catalogue } from "../catalogue/catalogue.ts";
-import { planTextOf } from "../concept/rules.ts";
-import { storedMemeAnswerOf } from "../handed-in/answer-picture.ts";
-import { sha256Of } from "../keep/rules.ts";
+import { resolveMakeRequest } from "./archetype-settings.ts";
 import { keepEnding, causeFrom, stateText } from "./change-ending.ts";
-import { resolveAnswerPicture, resolveMemePlan } from "./meme-archetype.ts";
 import { memePacksOf } from "./private-packs.ts";
 import { endMakeChange } from "./end-change.ts";
 import {
@@ -154,44 +151,31 @@ async function readyToAsk(
     sourceType: given.sourceType,
   });
   if (!resolved.ok) return resolved;
-  const planned = resolveMemePlan(
-    memePacksOf(wiring, hasStarted(catalogue, found.run) ? "allow" : "refuse"),
-    found.run,
-    found.concept,
-    given.archetype,
-  );
-  if (!planned.ok) return planned;
-  const answer = resolveAnswerPicture(
-    wiring.workingFolder,
-    concept,
-    found.concept,
-    planned.request.references,
-  );
-  if (!answer.ok) return answer;
-  const { answerPicture } = answer;
-  const planText = planTextOf(planned.request, resolved.imageStudio, {
-    archetypes: planned.composed.settings.archetypes,
-    packs: planned.composed.settings.packs,
-    items: planned.composed.items,
-    joke: found.concept.joke,
-    answers: answerPicture === null ? null : storedMemeAnswerOf(answerPicture),
+  const composedRequest = resolveMakeRequest({
+    stateRoot: wiring.stateRoot,
+    workingFolder: wiring.workingFolder,
+    conceptPath: concept,
+    packs: memePacksOf(
+      wiring,
+      hasStarted(catalogue, found.run) ? "allow" : "refuse",
+    ),
+    run: found.run,
+    concept: found.concept,
+    archetype: given.archetype,
+    imageStudio: resolved.imageStudio,
+    studioKind: studio.port.capabilities.kind,
+    yes,
   });
-  const requestSha256 = sha256Of(new TextEncoder().encode(planText));
-  if (yes !== requestSha256)
-    return {
-      ok: false,
-      causeCode: "DOMAIN_YES_MISMATCH",
-      message: `${nothingByCommand(studio.port.capabilities.kind)}: the yes is for a different request. The Concept,${answerPicture === null ? "" : " the original it answers,"} Archetype, Packs, reference images, Run key or picture details are not the ones that were shown.`,
-    };
+  if (!composedRequest.ok) return composedRequest;
   const next = {
     studio: studio.port,
     imageStudio: resolved.imageStudio,
-    composed: planned.composed,
-    request: planned.request,
-    requestSha256,
-    yes: { sha256: yes, planText },
+    composed: composedRequest.composed,
+    request: composedRequest.request,
+    requestSha256: composedRequest.requestSha256,
+    yes: { sha256: yes, planText: composedRequest.planText },
     conceptBytes: found.conceptBytes,
-    answerPicture,
+    answerPicture: composedRequest.answerPicture,
   };
   const blocked = await runBlock(catalogue, {
     ...next,

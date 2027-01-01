@@ -9,7 +9,10 @@ import {
   offLimitsMessageFor,
 } from "../off-limits/rules.ts";
 import {
-  archetypeNamesOf,
+  archetypeSettingRefusalMessage,
+  planArchetypeFromSettings,
+} from "./archetype-settings.ts";
+import {
   folderProblemNote,
   resolveAnswerPicture,
   resolveMemePlan,
@@ -146,7 +149,7 @@ function buildPlanEntries(input: {
     ReturnType<typeof readPlanConcepts>,
     { readonly ok: true }
   >["concepts"];
-  readonly archetypeNames: readonly string[];
+  readonly givenArchetypes: readonly string[] | undefined;
   readonly studio: ImageStudioPort;
   readonly imageStudio: Extract<
     ReturnType<typeof resolveImageRunStudio>,
@@ -167,8 +170,11 @@ function buildPlanEntries(input: {
       | "DOMAIN_ORIGINAL_UNREADABLE"
       | "DOMAIN_PACK_UNREADABLE"
     > {
-  const { wiring, loaded, archetypeNames, studio, imageStudio, askedBy } =
+  const { wiring, loaded, givenArchetypes, studio, imageStudio, askedBy } =
     input;
+  const selected = planArchetypeFromSettings(wiring.stateRoot, givenArchetypes);
+  if (!selected.ok) return selected;
+  const { names: archetypeNames, defaultArchetype, notice } = selected;
   const archetypeArgs = archetypeNames.flatMap((name) => ["--archetype", name]);
   const packs = memePacksOf(wiring);
   const userOffLimits = readStateOffLimits(wiring.stateRoot);
@@ -191,7 +197,11 @@ function buildPlanEntries(input: {
           multiple && isConceptRefusalCause(planned.causeCode),
           item.number,
           item.conceptPath,
-          planned.message,
+          archetypeSettingRefusalMessage(
+            planned.message,
+            defaultArchetype,
+            planned.causeCode,
+          ),
         ),
       };
     const { composed, request, referenceViews } = planned;
@@ -212,10 +222,11 @@ function buildPlanEntries(input: {
           answer.message,
         ),
       };
-    styleNotice =
+    styleNotice = `${notice}${
       composed.style === null
         ? `${noStyleNote(packs.archetypes, packs.packs)}${folderProblemNote(packs)}`
-        : "";
+        : ""
+    }`;
     lensNotice = lensCheckNote(composed.lensCheck);
     const offLimits = checkConceptOffLimits(
       item.concept,
@@ -234,6 +245,7 @@ function buildPlanEntries(input: {
       offLimits,
       askedBy,
       answerPicture: answer.answerPicture,
+      defaultArchetype,
     });
     const usCents =
       studio.capabilities.kind === "draw"
@@ -430,7 +442,7 @@ export function memeMakePlan(wiring: Wiring, catalogue: Catalogue) {
       const built = buildPlanEntries({
         wiring,
         loaded: loaded.concepts,
-        archetypeNames: archetypeNamesOf(input["--archetype"]),
+        givenArchetypes: input["--archetype"],
         studio: studio.port,
         imageStudio: resolved.imageStudio,
         askedBy: tryAgainPlan?.askedBy ?? null,
