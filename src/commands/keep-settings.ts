@@ -7,6 +7,7 @@ import type { Parsed } from "../pack/rules.ts";
 import {
   resolveKeepAccount,
   resolveKeepSetting,
+  resolveMemesFolderSetting,
   resolveStudioAccount,
   studioAccountSetting,
 } from "../settings/rules.ts";
@@ -174,6 +175,26 @@ export function keepCheckSettings(stateRoot: string): {
       resolveKeepAccount(settings, where),
       "--keep-account <the Google account that owns the keep-folder>",
     ),
+  };
+}
+
+export function memesFolderFromState(stateRoot: string): Parsed<{
+  readonly where: string;
+  readonly folder: string | null;
+}> {
+  const layer = settingsLayerFrom(stateRoot, keepWords);
+  if (!layer.ok) return layer;
+  const resolved = resolveMemesFolderSetting(
+    layer.value.settings,
+    layer.value.where,
+  );
+  if (!resolved.ok) return resolved;
+  return {
+    ok: true,
+    value: {
+      where: layer.value.where,
+      folder: resolved.value?.value ?? null,
+    },
   };
 }
 

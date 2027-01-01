@@ -158,8 +158,8 @@ _Avoid_: storage (for keep: the private copy), archive (for keep)
 **Keep copy**:
 One final Artifact as the Keep Port holds it: the Artifact, its Provenance and a
 copy of its inputs, sealed with a fingerprint so any change shows. A Keep copy
-is found by its fingerprint, never by the folder it sits in, so moving or
-renaming folders loses nothing. A Keep copy is part of a Keep folder. See also
+is found by its folder's name: moving that folder is safe, renaming it is not.
+A Keep copy is part of a Keep folder. See also
 Keep, Keep folder, Archetype and Artifact kind.
 _Avoid_: backup, snapshot (for a keep copy)
 
@@ -312,6 +312,9 @@ How a meme went down with one person, typed in, never guessed: loved it, liked
 it or fell flat. The sender's and the recipient's are kept apart, and no
 Reaction means not known. It never joins a Keep copy.
 _Avoid_: rating, score (for a reaction)
+
+**Readable copy**:
+A kept meme's picture, named for its owner to find.
 
 **Reference role**:
 The part an image passed to an image Studio plays: style, layout, frame,

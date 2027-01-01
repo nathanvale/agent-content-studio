@@ -7,6 +7,10 @@ import type {
   KeepCopy,
   KeepAddressAnswer,
   KeepAddressTarget,
+  ReadableLookAnswer,
+  ReadableLookTarget,
+  ReadablePutAnswer,
+  ReadablePutTarget,
 } from "../keep/rules.ts";
 import { sha256TextOf } from "../pack/rules.ts";
 import type { Parsed } from "../pack/rules.ts";
@@ -15,8 +19,10 @@ import type { KeepPort } from "../shared/ports.ts";
 import { binDriveCopy } from "./keep-bin.ts";
 import { checkDriveCopy, checkFinishedCopy } from "./keep-check.ts";
 import { driveCopyAddress } from "./keep-address.ts";
+import { lookDriveReadable, putDriveReadable } from "./readable-copy.ts";
 import {
   baseOf,
+  driveCommandItems,
   notInstalled,
   notStartedRepair,
   parentOf,
@@ -89,58 +95,17 @@ export class DriveKeep implements KeepPort {
     this.keepFolder = tools.folder;
   }
 
-  private async items(
+  private items(
     args: readonly string[],
     channel: "read" | "write" = "read",
   ): Promise<readonly DriveItem[]> {
-    const { account } = this.tools;
-    if (!account.ok)
-      throw refusedWith(account.cause, withAccountRepair(account.repair));
-    const full = ["--account", account.value, ...args, "--json", "--no-input"];
-    const answer = answerOf(
-      await (channel === "write"
-        ? this.tools.write(full)
-        : this.tools.gog(full)),
-      account.value,
+    return driveCommandItems(
+      this.tools.account,
+      (full) =>
+        channel === "write" ? this.tools.write(full) : this.tools.gog(full),
+      args,
+      { rerun, folderSetting: "keep-folder" },
     );
-    switch (answer.kind) {
-      case "answered": {
-        const parsed = parseDrive(answer.json);
-        if (!parsed.ok) throw refusedWith(parsed.cause, parsed.repair);
-        return parsed.value;
-      }
-      case "signed-out":
-        throw refusedWith(
-          `gog is not signed in to Drive (${answer.cause})`,
-          signInRepair(answer.reason),
-        );
-      case "rate-limited":
-        throw refusedWith(
-          `Drive rate limited the Keep Port (${answer.cause})`,
-          `Wait a minute, then run ${rerun} again; it finishes the copy and uploads no file that Drive already holds`,
-        );
-      case "missing":
-        throw refusedWith(
-          `Drive has no item that the Keep Port asked for (${answer.cause})`,
-          `Run ${rerun} again; if it repeats, check the keep-folder Setting`,
-        );
-      case "not-installed":
-        throw refusedWith(notInstalled.cause, notInstalled.repair);
-      case "not-started":
-        throw refusedWith(
-          `gog did not start (${answer.cause})`,
-          notStartedRepair,
-        );
-      case "refused":
-        throw refusedWith(
-          answer.cause,
-          `Run ${rerun} again once gog works from a terminal`,
-        );
-      default: {
-        const unhandled: never = answer;
-        return unhandled;
-      }
-    }
   }
 
   private children(parent: string): Promise<readonly DriveItem[]> {
@@ -269,6 +234,14 @@ export class DriveKeep implements KeepPort {
 
   addressOf(target: KeepAddressTarget): Promise<KeepAddressAnswer> {
     return driveCopyAddress(this.tools, target);
+  }
+
+  lookReadable(target: ReadableLookTarget): Promise<ReadableLookAnswer> {
+    return lookDriveReadable(this.tools, target);
+  }
+
+  putReadable(target: ReadablePutTarget): Promise<ReadablePutAnswer> {
+    return putDriveReadable(this.tools, target);
   }
 
   async find(copy: KeepCopy): Promise<KeptCopy | undefined> {

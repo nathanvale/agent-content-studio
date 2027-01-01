@@ -15,8 +15,11 @@ import { artifactRemoveRefusal } from "./meme-remove-text.ts";
 import { memeImageFinalStation, runRecordStation } from "./meme-stations.ts";
 import { previewSource, sourceFlag } from "./make-flags.ts";
 import { findPreview, pinnedFolderFor, sourceOf } from "./promote-checks.ts";
+import { planMemeReadableCopy, readablePlanDetails } from "./readable-plan.ts";
 import {
+  adapterStation,
   artifactUnknownStation,
+  keepRefusedStation,
   unchangedStation,
   notPreviewStation,
   packStation,
@@ -161,6 +164,61 @@ async function pictureReady(
     : found;
 }
 
+async function memePromotePlanOutcome(input: {
+  readonly wiring: Wiring;
+  readonly catalogue: Catalogue;
+  readonly preview: MemeImageRecord;
+  readonly settings: MemeImageRecord["provenance"]["settings"];
+  readonly keepSettings: ReturnType<typeof keepSettingsFor>;
+  readonly inspect: Parameters<typeof planMemeReadableCopy>[0]["inspect"];
+}) {
+  const { wiring, catalogue, preview, settings, keepSettings, inspect } = input;
+  const ready = await pictureReady(wiring, catalogue, preview);
+  if (!ready.ok) return ready;
+  const { meme, locks } = ready;
+  const fingerprint = meme.copy.contentHash;
+  const readable = await planMemeReadableCopy({
+    wiring,
+    preview,
+    concept: meme.concept,
+    bytes: meme.bytes,
+    contentHash: fingerprint,
+    inspect,
+  });
+  if ("ok" in readable) return readable;
+  const { key } = preview;
+  const { plan } = artifactKinds["meme-image"];
+  const legacyNote = notRecordedNote(preview.provenance.settings);
+  const privateVersions = lockViews(locks);
+  const details = readablePlanDetails(readable, fingerprint);
+  return {
+    ok: true as const,
+    facts: {
+      message: `${plan.finalText(key)}${legacyNote}${lockNotes(locks)}${details.messageNote}`,
+      data: {
+        artifact: key.text,
+        ...(privateVersions.length === 0 ? {} : { privateVersions }),
+        image: meme.imagePath,
+        caption: meme.concept.caption,
+        scene: meme.concept.scene,
+        joke: meme.concept.joke,
+        why: meme.concept.why,
+        references: meme.references,
+        provenance: preview.provenance,
+        fingerprint,
+        yesCommand: ["artifact", "promote", key.text, "--yes", details.yes],
+        settings,
+        studioCalls: plan.studioCalls,
+        keepCalls: plan.keepCalls,
+        keepSettings,
+        quota: plan.quota,
+        ...details.dataFields,
+      },
+      effects: unchangedEffects,
+    },
+  };
+}
+
 export function artifactPromotePlan(wiring: Wiring, catalogue: Catalogue) {
   return command({
     identity: promoteIdentity,
@@ -172,7 +230,7 @@ export function artifactPromotePlan(wiring: Wiring, catalogue: Catalogue) {
       arguments: [artifactKeyArgument],
       options: [descriptionFlag],
     },
-    capabilities: {},
+    capabilities: { programs: true },
     stations: [
       unchangedStation(promoteIdentity, "The Plan was resolved."),
       artifactUnknownStation(promoteIdentity),
@@ -183,6 +241,8 @@ export function artifactPromotePlan(wiring: Wiring, catalogue: Catalogue) {
       runRecordStation(promoteIdentity),
       stateUnreadableStation(promoteIdentity),
       packStation(promoteIdentity),
+      adapterStation(promoteIdentity),
+      keepRefusedStation(promoteIdentity),
       sourceChangedStation(promoteIdentity),
       settingsChangedStation(promoteIdentity),
     ],
@@ -230,50 +290,34 @@ export function artifactPromotePlan(wiring: Wiring, catalogue: Catalogue) {
       const { plan } = artifactKinds[preview.kind];
       const keepSettings = keepSettingsFor(wiring.ports.keep);
       if (preview.kind === "meme-image") {
-        const ready = await pictureReady(wiring, catalogue, preview);
-        if (!ready.ok)
-          return context.result(
-            { commandIdentity: promoteIdentity, causeCode: ready.causeCode },
-            { message: ready.message, data: null, effects: unchangedEffects },
-          );
-        const { meme, locks } = ready;
-        const fingerprint = meme.copy.contentHash;
-        const legacyNote = notRecordedNote(preview.provenance.settings);
-        const privateVersions = lockViews(locks);
-        return context.result(
-          {
-            commandIdentity: promoteIdentity,
-            causeCode: "SUCCESS_UNCHANGED" satisfies keyof typeof commonCauses,
-          },
-          {
-            message: `${plan.finalText(key)}${legacyNote}${lockNotes(locks)}`,
-            data: {
-              artifact: key.text,
-              ...(privateVersions.length === 0 ? {} : { privateVersions }),
-              image: meme.imagePath,
-              caption: meme.concept.caption,
-              scene: meme.concept.scene,
-              joke: meme.concept.joke,
-              why: meme.concept.why,
-              references: meme.references,
-              provenance: preview.provenance,
-              fingerprint,
-              yesCommand: [
-                "artifact",
-                "promote",
-                key.text,
-                "--yes",
-                fingerprint,
-              ],
-              settings,
-              studioCalls: plan.studioCalls,
-              keepCalls: plan.keepCalls,
-              keepSettings,
-              quota: plan.quota,
-            },
-            effects: unchangedEffects,
-          },
-        );
+        const memePlan = await memePromotePlanOutcome({
+          wiring,
+          catalogue,
+          preview,
+          settings,
+          keepSettings,
+          inspect: context.programs.inspect,
+        });
+        return memePlan.ok
+          ? context.result(
+              {
+                commandIdentity: promoteIdentity,
+                causeCode:
+                  "SUCCESS_UNCHANGED" satisfies keyof typeof commonCauses,
+              },
+              memePlan.facts,
+            )
+          : context.result(
+              {
+                commandIdentity: promoteIdentity,
+                causeCode: memePlan.causeCode,
+              },
+              {
+                message: memePlan.message,
+                data: null,
+                effects: unchangedEffects,
+              },
+            );
       }
       const snapshot = sourceOf(catalogue, preview);
       if (!snapshot.ok)

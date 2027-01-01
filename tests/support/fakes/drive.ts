@@ -32,6 +32,7 @@ type DriveEntry = {
   md5: string | undefined;
   sha256?: string | undefined;
   trashed?: boolean;
+  shared?: boolean;
   canAddChildren?: boolean;
 };
 
@@ -158,6 +159,26 @@ export class RecordedDrive {
     this.wrongMd5.clear();
   }
 
+  seedFolder(entry: {
+    readonly id: string;
+    readonly name: string;
+    readonly parent: string;
+    readonly shared?: boolean;
+    readonly trashed?: boolean;
+    readonly canAddChildren?: boolean;
+  }): void {
+    this.entries.set(entry.id, {
+      id: entry.id,
+      name: entry.name,
+      parent: entry.parent,
+      folder: true,
+      md5: undefined,
+      shared: entry.shared === true,
+      trashed: entry.trashed === true,
+      canAddChildren: entry.canAddChildren ?? true,
+    });
+  }
+
   seedItem(entry: {
     readonly id: string;
     readonly name: string;
@@ -279,6 +300,7 @@ export class RecordedDrive {
       )
         filled.sha256Checksum = entry.sha256;
       if (wanted.has("trashed")) filled.trashed = entry.trashed === true;
+      if (wanted.has("shared") && entry.shared === true) filled.shared = true;
       return filled;
     };
     const listOf = (items: unknown) =>
@@ -320,7 +342,11 @@ export class RecordedDrive {
 
   private search(query: string, max: number): Recorded {
     const parent = /'([^']+)' in parents/.exec(query)?.[1];
-    const name = /name = '([^']+)'/.exec(query)?.[1];
+    const rawName = /name = '((?:\\.|[^'\\])*)'/.exec(query)?.[1];
+    const name =
+      rawName === undefined
+        ? undefined
+        : rawName.replaceAll("\\'", "'").replaceAll("\\\\", "\\");
     const foldersOnly = query.includes(`mimeType = '${folderType}'`);
     const liveOnly = query.includes("trashed = false");
     const trashedOnly = query.includes("trashed = true");

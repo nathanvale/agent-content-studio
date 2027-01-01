@@ -5,7 +5,10 @@ import type { KeepAddressAnswer } from "../keep/rules.ts";
 import type { KeepPort } from "../shared/ports.ts";
 import { messageText } from "./change-ending.ts";
 
-type KeptAddress = { readonly link: string | null; readonly note: string };
+export type KeptAddress = {
+  readonly link: string | null;
+  readonly note: string;
+};
 
 async function askForAddress(
   keep: KeepPort,

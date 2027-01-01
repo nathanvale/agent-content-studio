@@ -5,14 +5,8 @@ import { artifactKinds } from "../artifact/rules.ts";
 import type { ArtifactRecord, Catalogue } from "../catalogue/catalogue.ts";
 import { audioFinal } from "./audio-final.ts";
 import type { AudioPlan, StudioPrograms } from "./audio-final.ts";
-import { keepAndRecord } from "./artifact-final.ts";
-import type {
-  FinalPlan,
-  FinalStep,
-  FinalChange,
-  KeepPlan,
-  PromoteStepEnding,
-} from "./artifact-final.ts";
+import { promoteEndingOf, runPromoteTransaction } from "./artifact-final.ts";
+import type { FinalPlan, KeepPlan, PromoteEnding } from "./artifact-final.ts";
 import { artifactKeyArgument, descriptionFlag } from "./artifact-plan.ts";
 import { infographicImageFinal } from "./infographic-final.ts";
 import { finishedInfographic, promoteWords } from "./infographic-promote.ts";
@@ -43,7 +37,6 @@ import {
   keepFor,
   unchangedRefusal,
 } from "./preflight.ts";
-import type { CauseRefused } from "./preflight.ts";
 
 import { findPreview, pinnedFolderFor } from "./promote-checks.ts";
 import type { FoundPreview } from "./promote-checks.ts";
@@ -68,103 +61,20 @@ import {
 } from "./promote-locks.ts";
 import type { Wiring } from "./wiring.ts";
 import { keepEnding, causeFrom, unknownText } from "./change-ending.ts";
-import type { ChangeEnding, NotRun } from "./change-ending.ts";
+import {
+  checkReadableBeforeWrite,
+  readableKeptMessage,
+  readableUnfinishedMessage,
+} from "./readable-promote.ts";
 
 const identity = "agent-content-studio.artifact-promote";
 const promoteEffects = [
   "job.start",
   "keep.copy",
+  "keep.readable",
   "pack.lock",
   "record.final",
 ] as const;
-
-type PromotePlan = KeepPlan & {
-  readonly step: FinalStep;
-  readonly rerun: string;
-};
-
-type PromoteEnding =
-  | PromoteStepEnding
-  | { readonly kind: "image-final"; readonly message: string }
-  | {
-      readonly kind: "being-removed";
-      readonly causeCode: "DOMAIN_RUN_USED" | "DOMAIN_STATE_UNREADABLE";
-      readonly message: string;
-    };
-
-function lateEndingOf(
-  ending: PromoteEnding | NotRun,
-):
-  | { readonly ok: true; readonly ending: ChangeEnding }
-  | CauseRefused<
-      | "DOMAIN_IMAGE_FINAL"
-      | "DOMAIN_YES_MISMATCH"
-      | "DOMAIN_RUN_USED"
-      | "DOMAIN_STATE_UNREADABLE"
-    > {
-  switch (ending.kind) {
-    case "image-final":
-      return {
-        ok: false,
-        causeCode: "DOMAIN_IMAGE_FINAL",
-        message: ending.message,
-      };
-    case "yes-mismatch":
-      return {
-        ok: false,
-        causeCode: "DOMAIN_YES_MISMATCH",
-        message: ending.message,
-      };
-    case "being-removed":
-      return {
-        ok: false,
-        causeCode: ending.causeCode,
-        message: ending.message,
-      };
-    case "refused":
-    case "threw":
-    case "not-run":
-    case "ended":
-      return { ok: true, ending };
-    default: {
-      const unhandled: never = ending;
-      return unhandled;
-    }
-  }
-}
-
-async function promote(
-  transaction: FinalChange,
-  plan: PromotePlan,
-): Promise<PromoteEnding> {
-  const again = plan.catalogue.artifact(plan.preview.key);
-  if (again.kind !== "found")
-    return {
-      kind: "refused",
-      causeCode: "DOMAIN_STATE_UNREADABLE",
-      message: `The record of ${plan.preview.key.text} cannot be read inside its lock. Repair the record that state report names, then run ${plan.rerun} again.`,
-    };
-  const { becomesFinal } = artifactKinds[plan.preview.kind];
-  const waited = `${plan.preview.key.text} became final while this command waited for its lock.`;
-  if (again.value.stage === "final" && becomesFinal === "as-it-is")
-    return { kind: "image-final", message: waited };
-  if (again.value.stage === "final")
-    return {
-      kind: "refused",
-      causeCode: "DOMAIN_ARTIFACT_NOT_PREVIEW",
-      message: `${waited} Publish it with episode publish ${plan.preview.key.text} --feed <name>.`,
-    };
-  const removal = await artifactRemoveRefusal(plan.catalogue, again.value);
-  if (removal !== null) return { ...removal, kind: "being-removed" };
-  if (plan.locks.change === null)
-    await transaction.notNeeded({
-      effect: "pack.lock",
-      reason: "No private Pack or Archetype was used.",
-    });
-  const { ending, made } = await plan.step(transaction, again.value);
-  if (made !== null) await keepAndRecord(transaction, plan, made);
-  return ending;
-}
 
 function finalPlan(
   wiring: Wiring,
@@ -192,7 +102,7 @@ function finalPlan(
             message: `Audio promote does not take --yes. Run artifact promote ${preview.key.text} without --yes.`,
           };
     case "meme-image":
-      return memeImageFinal(catalogue, preview, yes);
+      return memeImageFinal(wiring, catalogue, preview, yes);
     default: {
       const unhandled: never = preview;
       return unhandled;
@@ -222,6 +132,73 @@ function lockedPlace(
   return pinned.ok
     ? ({ ok: true, folder: pinned.folder, locks: locks.value } as const)
     : pinned;
+}
+
+async function preparePromote(input: {
+  readonly wiring: Wiring;
+  readonly catalogue: Catalogue;
+  readonly artifact: string;
+  readonly yes: string | undefined;
+  readonly description: string | undefined;
+  readonly timeoutSeconds: number | undefined;
+  readonly signal: AbortSignal;
+  readonly programs: Parameters<typeof keepFor>[1];
+}) {
+  const {
+    wiring,
+    catalogue,
+    artifact,
+    yes,
+    description,
+    timeoutSeconds,
+    signal,
+    programs,
+  } = input;
+  const checked = findPreview(catalogue, wiring.packs, artifact, description);
+  if (!checked.ok) return checked;
+  const { key, preview, settings } = checked;
+  const removal = await artifactRemoveRefusal(catalogue, preview);
+  if (removal !== null) return removal;
+  const inputs = finalPlan(wiring, checked, {
+    catalogue,
+    yes,
+    description,
+    timeoutSeconds,
+    signal,
+    inspect: programs.inspect,
+  });
+  if (!inputs.ok) return inputs;
+  const place = lockedPlace(wiring, catalogue, preview, inputs.contentHash);
+  if (!place.ok) return place;
+  const keepEffect: KeepPlan["keepEffect"] = { current: undefined };
+  const keep = await keepFor(wiring.ports.keep, programs, keepEffect, {
+    folder: place.folder,
+    contentHash: inputs.contentHash,
+    copy: inputs.copy,
+  });
+  if (!keep.ok) return keep;
+  const readableTarget = inputs.readable ?? null;
+  if (readableTarget !== null) {
+    const readableReady = await checkReadableBeforeWrite(
+      keep.port,
+      readableTarget,
+      key.text,
+    );
+    if (!readableReady.ok) return readableReady;
+  }
+  const start = await inputs.start();
+  if (!start.ok) return start;
+  return {
+    ok: true as const,
+    key,
+    preview,
+    settings,
+    keep: keep.port,
+    keepEffect,
+    readableTarget,
+    locks: place.locks,
+    start,
+  };
 }
 
 export function artifactPromote(
@@ -353,44 +330,29 @@ export function artifactPromote(
           { commandIdentity: identity, causeCode: "DOMAIN_INFOGRAPHIC_FINAL" },
           finished,
         );
-      const checked = findPreview(
+      const prepared = await preparePromote({
+        wiring,
         catalogue,
-        wiring.packs,
-        input.artifact,
-        input["--description"],
-      );
-      if (!checked.ok) return refuse(checked.causeCode, checked.message);
-      const { key, preview, settings } = checked;
-      const removal = await artifactRemoveRefusal(catalogue, preview);
-      if (removal !== null) return refuse(removal.causeCode, removal.message);
-      const inputs = finalPlan(wiring, checked, {
-        catalogue,
+        artifact: input.artifact,
         yes: input["--yes"],
         description: input["--description"],
         timeoutSeconds: input["--timeout"],
         signal: context.signal,
-        inspect: context.programs.inspect,
+        programs: context.programs,
       });
-      if (!inputs.ok) return refuse(inputs.causeCode, inputs.message);
-      const place = lockedPlace(wiring, catalogue, preview, inputs.contentHash);
-      if (!place.ok) return refuse(place.causeCode, place.message);
-      const keepEffect: KeepPlan["keepEffect"] = {
-        current: undefined,
-      };
-      const keep = await keepFor(
-        wiring.ports.keep,
-        context.programs,
+      if (!prepared.ok) return refuse(prepared.causeCode, prepared.message);
+      const {
+        key,
+        preview,
+        settings,
+        keep,
         keepEffect,
-        {
-          folder: place.folder,
-          contentHash: inputs.contentHash,
-          copy: inputs.copy,
-        },
-      );
-      if (!keep.ok) return refuse(keep.causeCode, keep.message);
-      const start = await inputs.start();
-      if (!start.ok) return refuse(start.causeCode, start.message);
+        readableTarget,
+        locks,
+        start,
+      } = prepared;
       const rerun = rerunFor(preview, input["--yes"]);
+      const readableSaved: KeepPlan["readableSaved"] = { current: null };
       const work = keepEnding<PromoteEnding>(causeFrom);
       const outcome = await state.transaction(
         context.state,
@@ -402,14 +364,16 @@ export function artifactPromote(
         },
         (transaction) =>
           work.run(() =>
-            promote(transaction, {
-              keep: keep.port,
+            runPromoteTransaction(transaction, {
+              keep,
               keepEffect,
+              readableSaved,
+              readable: readableTarget,
               catalogue,
               preview,
               step: start.step,
               rerun,
-              locks: place.locks,
+              locks,
             }),
           ),
       );
@@ -419,7 +383,7 @@ export function artifactPromote(
         return refuse(refused.causeCode, `${nothing}. ${refused.message}`);
       }
       const proof = outcome.proof;
-      const settled = lateEndingOf(work.result());
+      const settled = promoteEndingOf(work.result());
       if (!settled.ok) return refuse(settled.causeCode, settled.message);
       const { ending } = settled;
       const facts = { idempotencyKey: key.text };
@@ -432,7 +396,13 @@ export function artifactPromote(
         return context.result(
           { commandIdentity: identity, causeCode: ended.causeCode },
           {
-            message: words.unfinished(`${key.text}: ${ended.message}`),
+            message: words.unfinished(
+              readableUnfinishedMessage({
+                proof,
+                keyText: key.text,
+                body: `${key.text}: ${ended.message}`,
+              }),
+            ),
             data: null,
             transaction: proof,
             ...facts,
@@ -444,29 +414,36 @@ export function artifactPromote(
           { commandIdentity: identity, causeCode: "DOMAIN_CHANGE_UNCONFIRMED" },
           {
             message: words.unfinished(
-              `Promoting ${key.text} ${unknownText(outcome, ending, rerun)}`,
+              readableUnfinishedMessage({
+                proof,
+                keyText: key.text,
+                body: `Promoting ${key.text} ${unknownText(outcome, ending, rerun)}`,
+              }),
             ),
             data: null,
             transaction: proof,
             ...facts,
           },
         );
-      const saved = await keptAddressFor(catalogue, keep.port, key);
+      const saved = await keptAddressFor(catalogue, keep, key);
+      const baseMessage = `${key.text} is final, and the Keep Port holds its copy.${lockedNotes(wiring, packsAndArchetypesOf(preview))}`;
+      const readable = readableSaved.current;
       return context.result(
         {
           commandIdentity: identity,
           causeCode: "SUCCESS_COMPLETED" satisfies keyof typeof commonCauses,
         },
         {
-          message: words.kept(
-            `${key.text} is final, and the Keep Port holds its copy.${lockedNotes(wiring, packsAndArchetypesOf(preview))}`,
-            saved,
-          ),
+          message:
+            readable !== null
+              ? readableKeptMessage(baseMessage, saved, readable)
+              : words.kept(baseMessage, saved),
           data: {
             artifact: key.text,
             stage: "final",
             settings,
             link: saved.link,
+            ...(readable === null ? {} : { readableCopy: readable }),
           },
           transaction: proof,
           ...facts,

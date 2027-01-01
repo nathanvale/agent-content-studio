@@ -1,6 +1,10 @@
 import { describe, expect, test } from "bun:test";
 import { EpisodeGuid, FeedName } from "../../../src/episode/rules.ts";
-import { keepCheckEntriesOf, keepCopyFor } from "../../../src/keep/rules.ts";
+import {
+  keepCheckEntriesOf,
+  keepCopyFor,
+  md5Of,
+} from "../../../src/keep/rules.ts";
 import type {
   CredentialsPort,
   KeepPort,
@@ -172,6 +176,62 @@ export function keepContract(adapter: string, make: () => KeepPort): void {
       expect(
         await keep.addressOf?.({ ...target, place: "made-up-other-place" }),
       ).toMatchObject({ kind: "not-found" });
+    });
+
+    test("a readable copy is looked up by name and MD5, uploaded once, and never replaced by another picture", async () => {
+      const keep = make();
+      if (
+        keep.lookReadable === undefined ||
+        keep.putReadable === undefined ||
+        keep.keepFolder === undefined
+      )
+        return;
+      const folder = keep.keepFolder;
+      const fileName = `Beach umbrella contract ${crypto.randomUUID().slice(0, 8)} (2026-12-24).png`;
+      const firstBytes = new TextEncoder().encode("made-up-first-picture");
+      const secondBytes = new TextEncoder().encode("made-up-second-picture");
+      const firstMd5 = md5Of(firstBytes);
+      const secondMd5 = md5Of(secondBytes);
+
+      const before = await keep.lookReadable({
+        folder,
+        fileName,
+        md5: firstMd5,
+      });
+      expect(before).toMatchObject({
+        kind: "ready",
+        file: { kind: "free" },
+      });
+
+      const uploaded = await keep.putReadable({
+        folder,
+        fileName,
+        bytes: firstBytes,
+        md5: firstMd5,
+      });
+      expect(uploaded.fileName).toBe(fileName);
+      expect(uploaded.link).toMatch(/^https:\/\//);
+
+      const again = await keep.putReadable({
+        folder,
+        fileName,
+        bytes: firstBytes,
+        md5: firstMd5,
+      });
+      expect(again).toEqual(uploaded);
+
+      expect(
+        await keep.lookReadable({ folder, fileName, md5: firstMd5 }),
+      ).toMatchObject({
+        kind: "ready",
+        file: { kind: "same", link: uploaded.link },
+      });
+      expect(
+        await keep.lookReadable({ folder, fileName, md5: secondMd5 }),
+      ).toMatchObject({
+        kind: "ready",
+        file: { kind: "taken" },
+      });
     });
 
     test("a kept copy is found by the SHA-256 of its manifest, and keeping it again keeps one copy", async () => {

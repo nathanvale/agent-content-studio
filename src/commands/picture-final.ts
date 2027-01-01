@@ -3,6 +3,7 @@ import type { ArtifactRecord } from "../catalogue/catalogue.ts";
 import type { KeepCopy } from "../keep/rules.ts";
 import type { FinalPlan } from "./artifact-final.ts";
 import type { CauseRefused } from "./preflight.ts";
+import type { ReadableCopyTarget } from "./readable-promote.ts";
 
 type PictureRecord = Exclude<ArtifactRecord, { kind: "audio-overview" }>;
 
@@ -12,6 +13,7 @@ type PictureFiles<Preview extends PictureRecord> = {
   readonly finalPath: string;
   readonly copy: KeepCopy;
   readonly beforeKeep?: () => Promise<void>;
+  readonly readable?: ReadableCopyTarget | null;
   readonly parts: Extract<ArtifactContent, { kind: Preview["kind"] }>;
 };
 
@@ -23,6 +25,13 @@ type PictureKind<Preview extends PictureRecord> = {
   ) =>
     | PictureFiles<Preview>
     | CauseRefused<"DOMAIN_STATE_UNREADABLE" | "DOMAIN_DESCRIPTION_REFUSED">;
+  readonly checkYes?: (
+    preview: Preview,
+    files: PictureFiles<Preview>,
+    yes: string,
+  ) =>
+    | { readonly ok: true; readonly readable: ReadableCopyTarget | null }
+    | CauseRefused<"DOMAIN_KEEP_REFUSED" | "DOMAIN_YES_MISMATCH">;
 };
 
 export function pictureFinal<Preview extends PictureRecord>(
@@ -41,12 +50,22 @@ export function pictureFinal<Preview extends PictureRecord>(
   const mismatch = `${nothing}: --yes does not match the Keep copy fingerprint. Run artifact promote plan ${key} to review it and get a fresh yes.`;
   const planned = kind.filesOf(preview);
   if (!planned.ok) return planned;
-  if (yes !== planned.copy.contentHash)
-    return { ok: false, causeCode: "DOMAIN_YES_MISMATCH", message: mismatch };
+  const checkedYes =
+    kind.checkYes !== undefined
+      ? kind.checkYes(preview, planned, yes)
+      : yes === planned.copy.contentHash
+        ? ({ ok: true, readable: null } as const)
+        : ({
+            ok: false,
+            causeCode: "DOMAIN_YES_MISMATCH",
+            message: mismatch,
+          } as const);
+  if (!checkedYes.ok) return checkedYes;
   return {
     ok: true,
     contentHash: planned.copy.contentHash,
     copy: planned.copy,
+    readable: checkedYes.readable,
     start: () =>
       Promise.resolve({
         ok: true,
@@ -70,9 +89,26 @@ export function pictureFinal<Preview extends PictureRecord>(
               },
               made: null,
             };
-          if (yes !== checked.copy.contentHash)
+          const freshYes =
+            kind.checkYes !== undefined && fresh !== null
+              ? kind.checkYes(fresh, checked, yes)
+              : yes === checked.copy.contentHash
+                ? ({ ok: true, readable: null } as const)
+                : ({
+                    ok: false,
+                    causeCode: "DOMAIN_YES_MISMATCH",
+                    message: mismatch,
+                  } as const);
+          if (!freshYes.ok)
             return {
-              ending: { kind: "yes-mismatch", message: mismatch },
+              ending:
+                freshYes.causeCode === "DOMAIN_YES_MISMATCH"
+                  ? { kind: "yes-mismatch", message: freshYes.message }
+                  : {
+                      kind: "refused",
+                      causeCode: "DOMAIN_STATE_UNREADABLE",
+                      message: freshYes.message,
+                    },
               made: null,
             };
           await transaction.notNeeded({
@@ -82,7 +118,14 @@ export function pictureFinal<Preview extends PictureRecord>(
           const { bytes, finalPath, copy, parts, beforeKeep } = checked;
           return {
             ending: { kind: "ended", ending: { kind: "unconfirmed" } },
-            made: { bytes, path: finalPath, copy, parts, beforeKeep },
+            made: {
+              bytes,
+              path: finalPath,
+              copy,
+              parts,
+              beforeKeep,
+              readable: freshYes.readable,
+            },
           };
         },
       }),

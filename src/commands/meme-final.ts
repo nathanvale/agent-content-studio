@@ -9,6 +9,8 @@ import type { KeepCopy, KeepEntry } from "../keep/rules.ts";
 import type { FinalPlan } from "./artifact-final.ts";
 import { pictureFinal } from "./picture-final.ts";
 import type { CauseRefused } from "./preflight.ts";
+import { resolveMemeReadableTarget } from "./readable-promote.ts";
+import type { Wiring } from "./wiring.ts";
 
 function bytesWith(
   catalogue: Catalogue,
@@ -121,6 +123,7 @@ export function memeKeepPlan(
 }
 
 export function memeImageFinal(
+  wiring: Wiring,
   catalogue: Catalogue,
   preview: MemeImageRecord,
   yes: string | undefined,
@@ -130,6 +133,24 @@ export function memeImageFinal(
       words: { approving: "a meme", record: "a meme image" },
       previewOf: (record) => (record.kind === "meme-image" ? record : null),
       filesOf: (meme) => memeKeepPlan(catalogue, meme),
+      checkYes: (meme, files, givenYes) => {
+        const ready = memeKeepPlan(catalogue, meme);
+        if (!ready.ok)
+          return {
+            ok: false,
+            causeCode: "DOMAIN_YES_MISMATCH",
+            message: ready.message,
+          };
+        const resolved = resolveMemeReadableTarget({
+          wiring,
+          preview: meme,
+          concept: ready.concept,
+          bytes: files.bytes,
+          contentHash: files.copy.contentHash,
+          yes: givenYes,
+        });
+        return resolved.ok ? { ok: true, readable: resolved.target } : resolved;
+      },
     },
     preview,
     yes,

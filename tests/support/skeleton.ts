@@ -60,6 +60,7 @@ type Options = {
   readonly prompt?: Wiring["prompt"];
   readonly initialNow?: number;
   readonly timeZone?: string;
+  readonly runKey?: () => string;
 };
 
 function buildSkeletonPorts(
@@ -172,6 +173,7 @@ export function skeleton(options: Options = {}) {
     },
     mint: {
       runKey: () => {
+        if (options.runKey !== undefined) return options.runKey();
         minted += 1;
         return `run-test-${String(minted)}`;
       },

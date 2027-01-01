@@ -26,6 +26,7 @@ type DriveItem = {
   readonly md5: string | undefined;
   readonly sha256: string | undefined;
   readonly trashed: boolean | undefined;
+  readonly shared: boolean | undefined;
   readonly writeAccess: WriteAccess;
 };
 
@@ -170,6 +171,7 @@ function itemOf(raw: unknown): DriveItem | undefined {
   const md5 = fieldOf(raw, "md5Checksum");
   const sha256 = fieldOf(raw, "sha256Checksum");
   const trashed = fieldOf(raw, "trashed");
+  const shared = fieldOf(raw, "shared");
   const capabilities = fieldOf(raw, "capabilities");
   if (typeof id !== "string" || id === "" || typeof name !== "string")
     return undefined;
@@ -185,6 +187,7 @@ function itemOf(raw: unknown): DriveItem | undefined {
     return undefined;
   if (mimeType !== undefined && typeof mimeType !== "string") return undefined;
   if (trashed !== undefined && typeof trashed !== "boolean") return undefined;
+  if (shared !== undefined && typeof shared !== "boolean") return undefined;
   return {
     id,
     name,
@@ -193,6 +196,7 @@ function itemOf(raw: unknown): DriveItem | undefined {
     md5,
     sha256,
     trashed,
+    shared,
     writeAccess: writeAccessOf(capabilities),
   };
 }
@@ -282,6 +286,49 @@ export function decideKeepFolder(
     case "unreadable":
       return refuse(
         "gog answered with a keep-folder capabilities.canAddChildren that is not true or false",
+        shapeRepair,
+      );
+    default: {
+      const unhandled: never = item.writeAccess;
+      return unhandled;
+    }
+  }
+}
+
+export function decideReadableFolder(
+  item: DriveItem | undefined,
+): Parsed<{ readonly name: string; readonly shared: boolean }> {
+  const setRepair =
+    "Set the memes-folder Setting to the ID of a live Drive folder this account can write, then run this command again.";
+  if (item?.folder !== true)
+    return refuse(
+      "The memes-folder Setting names a Drive item that is not a folder",
+      setRepair,
+    );
+  if (item.trashed === true)
+    return refuse(
+      "The memes-folder Setting names a Drive folder that is in Drive's bin",
+      `Restore that folder from Drive's bin, or ${setRepair.charAt(0).toLowerCase()}${setRepair.slice(1)}`,
+    );
+  switch (item.writeAccess) {
+    case "writable":
+      return {
+        ok: true,
+        value: { name: item.name, shared: item.shared === true },
+      };
+    case "read-only":
+      return refuse(
+        "The memes-folder Setting names a Drive folder this account can only read",
+        `Ask the folder's owner to give this account edit access, or ${setRepair.charAt(0).toLowerCase()}${setRepair.slice(1)}`,
+      );
+    case "not-asked":
+      return refuse(
+        "gog answered with no capabilities for the memes-folder",
+        shapeRepair,
+      );
+    case "unreadable":
+      return refuse(
+        "gog answered with a memes-folder capabilities.canAddChildren that is not true or false",
         shapeRepair,
       );
     default: {

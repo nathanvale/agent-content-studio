@@ -94,6 +94,53 @@ export function baseOf(path: string): string {
   return path.slice(path.lastIndexOf("/") + 1);
 }
 
+export async function driveCommandItems(
+  account: Parsed<string>,
+  run: (args: readonly string[]) => Promise<GogExit>,
+  args: readonly string[],
+  context: { readonly rerun: string; readonly folderSetting: string },
+): Promise<readonly DriveItem[]> {
+  if (!account.ok)
+    throw new Error(`${account.cause}. ${withAccountRepair(account.repair)}`);
+  const full = ["--account", account.value, ...args, "--json", "--no-input"];
+  const answer = decodeDrive(await run(full), (text) =>
+    removeKeepAccount(text, account.value),
+  );
+  switch (answer.kind) {
+    case "answered": {
+      const parsed = parseDrive(answer.json);
+      if (!parsed.ok) throw new Error(`${parsed.cause}. ${parsed.repair}`);
+      return parsed.value;
+    }
+    case "signed-out":
+      throw new Error(
+        `gog is not signed in to Drive (${answer.cause}). ${signInRepair(answer.reason)}`,
+      );
+    case "rate-limited":
+      throw new Error(
+        `Drive rate limited the Keep Port (${answer.cause}). Wait a minute, then run ${context.rerun} again; it finishes the copy and uploads no file that Drive already holds`,
+      );
+    case "missing":
+      throw new Error(
+        `Drive has no item that the Keep Port asked for (${answer.cause}). Run ${context.rerun} again; if it repeats, check the ${context.folderSetting} Setting`,
+      );
+    case "not-installed":
+      throw new Error(`${notInstalled.cause}. ${notInstalled.repair}`);
+    case "not-started":
+      throw new Error(
+        `gog did not start (${answer.cause}). ${notStartedRepair}`,
+      );
+    case "refused":
+      throw new Error(
+        `${answer.cause}. Run ${context.rerun} again once gog works from a terminal`,
+      );
+    default: {
+      const unhandled: never = answer;
+      return unhandled;
+    }
+  }
+}
+
 async function driveRead(
   reader: DriveRead,
   args: readonly string[],
