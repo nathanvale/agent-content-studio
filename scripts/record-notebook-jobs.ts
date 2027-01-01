@@ -15,6 +15,7 @@ import {
   parsePictureBytes,
   pictureByteLimit,
 } from "../src/shared/picture-bytes.ts";
+import { parseStrictJson } from "../src/shared/strict-text.ts";
 import { runChildAndWait } from "./process-runner.ts";
 import { recordStudioChecks } from "./record-studio-checks.ts";
 import { refusalDocsUrl, refusalLine, runEntry } from "./refusal-entry.ts";
@@ -72,6 +73,20 @@ function onlyOurs(list: Output): Output {
   return { ...list, stdout: `${JSON.stringify(ours ?? null, null, 2)}\n` };
 }
 
+function shapeOnly(output: Output): Output {
+  const hidden = (key: string, value: unknown): unknown => {
+    if (typeof value === "number") return 0;
+    if (typeof value !== "string" || key === "window") return value;
+    return key === "resets_at" ? value.replaceAll(/\d/g, "0") : "hidden";
+  };
+  const read = parseStrictJson(new TextEncoder().encode(output.stdout));
+  const shape: unknown =
+    read.kind === "ok"
+      ? JSON.parse(JSON.stringify(read.value), hidden)
+      : "not JSON";
+  return { ...output, stdout: `${JSON.stringify(shape, null, 2)}\n` };
+}
+
 function recordJob(
   on: Host,
   ask: ReturnType<typeof nlmOn>,
@@ -82,7 +97,7 @@ function recordJob(
     outputs.set(name, output);
     return output.stdout;
   };
-  keep("usage-before", ask("usage", "--json"));
+  keep("usage-before", shapeOnly(ask("usage", "--json")));
   const notebook = madeIn(
     keep("notebook-made", ask("notebook", "create", notebookName, "--json")),
     "notebook_id",
@@ -138,7 +153,7 @@ function recordJob(
   const status = () => ask("studio", "status", notebook, "--json");
   let latest = status();
   keep("jobs-running", latest);
-  keep("usage-after", ask("usage", "--json"));
+  keep("usage-after", shapeOnly(ask("usage", "--json")));
   if (job === undefined) return "NotebookLM started no picture";
   const stateIn = ({ stdout }: Output) =>
     jobsIn(stdout, "infographic")?.find(({ id }) => id === job)?.state;
@@ -203,7 +218,7 @@ function record(on: Host = host): number {
       name,
       {
         recorded: true,
-        source: `Recorded from nlm ${nlmVersion} by scripts/record-notebook-jobs.ts on ${today} on a made-up note, then scrubbed. The notebooks case keeps only the made-up Notebook.`,
+        source: `Recorded from nlm ${nlmVersion} by scripts/record-notebook-jobs.ts on ${today} on a made-up note, then scrubbed. The notebooks case keeps only the made-up Notebook, and the usage cases keep only their shape.`,
         ...scrubbed(output, ids),
       },
     ]),

@@ -311,9 +311,15 @@ describe("infographic make with NotebookLM", () => {
     const made = await cli.make();
     expect(made.causeCode).not.toBe("SUCCESS_COMPLETED");
     expect(made.message).toContain("cannot use");
+    expect(made.message).toContain(
+      "Next: run the same infographic make command, with the same yes, to fetch it again.",
+    );
     expect(await cli.run(["state", "report"])).toMatchObject({
       data: { artifacts: [] },
     });
+    fake.become({ download: "whole" });
+    expect((await cli.make()).causeCode).toBe("SUCCESS_COMPLETED");
+    expect(fake.jobs).toHaveLength(1);
   });
 
   test.each([

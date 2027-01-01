@@ -50,6 +50,7 @@ function paidText(paid: "yes" | "no" | "unknown"): string {
 const sameCommand = "run the same infographic make command, with the same yes";
 const newPlan =
   "Next: run infographic make plan again for a new Run, whenever you like.";
+const fetchAgain = `Next: ${sameCommand}, to fetch it again. Try again now. If the file is broken again, run infographic make plan for a new Run.`;
 
 function stopText(stop: InfographicStop, studio: string): string {
   switch (stop.kind) {
@@ -68,7 +69,7 @@ function stopText(stop: InfographicStop, studio: string): string {
     case "blocked":
       return `${studio} refused to draw it: ${messageText(stop.cause)}. Next: change what it refused, then run infographic make plan for a new Run. Try again once that is changed.`;
     case "failed":
-      return `${studio} gave no usable picture: ${messageText(stop.message)}.${stop.usage === null ? paidText(stop.paid) : costText(stop.usage)} ${newPlan}`;
+      return `${studio} gave no usable picture: ${messageText(stop.message)}.${stop.usage === null ? paidText(stop.paid) : costText(stop.usage)} ${stop.causeCode === "broken-picture" && stop.paid === "no" ? fetchAgain : newPlan}`;
     case "in-doubt":
       return `It is in doubt: ${messageText(stop.message)}.${paidText(stop.paid)} The request is never sent again. Next: look in ${studio} for the picture. Try the same command again at any time; it only looks.`;
     case "stopped":

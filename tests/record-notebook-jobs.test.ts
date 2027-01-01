@@ -42,7 +42,7 @@ function madeUpHost(script: Parameters<typeof notebookNlmProgram>[0] = {}) {
 }
 
 test("with a made-up nlm only, it records one Job from start to picture, marked recorded, and says what stays behind", () => {
-  const place = madeUpHost({ looksUntilDone: 2 });
+  const place = madeUpHost({ looksUntilDone: 2, usage: "usage-both" });
   place.fake.addNotebook("A private Notebook");
   expect(record(place.host)).toBe(0);
   const outputs = place.outputs();
@@ -67,6 +67,17 @@ test("with a made-up nlm only, it records one Job from start to picture, marked 
   ).toBe(true);
   expect(readFileSync(place.file, "utf8")).not.toContain("A private Notebook");
   expect(readFileSync(place.file, "utf8")).not.toContain("NotAReal");
+  expect(
+    JSON.parse(String(fieldOf(fieldOf(outputs, "usage-before"), "stdout"))),
+  ).toEqual({
+    windows: ["rolling", "weekly"].map((window) => ({
+      window,
+      percent_used: 0,
+      percent_remaining: 0,
+      resets_at: "0000-00-00T00:00:00+00:00",
+    })),
+    tier: "hidden",
+  });
   const stdoutOf = (name: string) =>
     String(fieldOf(fieldOf(outputs, name), "stdout"));
   const started = madeIn(stdoutOf("job-started"), "artifact_id");
