@@ -174,7 +174,11 @@ export async function keepReadableEffect(
             if (looked.kind === "refused")
               throw new Error(`${looked.cause}. ${looked.repair}`);
             if (looked.file.kind === "same")
-              return { fileName: target.fileName, link: looked.file.link };
+              return {
+                id: looked.file.id,
+                fileName: target.fileName,
+                link: looked.file.link,
+              };
             if (looked.file.kind === "taken")
               throw new Error(
                 `${target.fileName} was taken by another picture in ${looked.folderName} since the Plan. Run artifact promote plan ${key} again to get the next free name.`,
@@ -191,12 +195,13 @@ export async function keepReadableEffect(
         },
         readBack,
       ),
-    async () => {
+    async ({ id }) => {
       if (keep.lookReadable === undefined) return false;
       const looked = await keep.lookReadable({
         folder: target.folder,
         fileName: target.fileName,
         md5: target.md5,
+        id,
       });
       return looked.kind === "ready" && looked.file.kind === "same";
     },

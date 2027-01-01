@@ -367,6 +367,66 @@ describe("readable copy Settings, Plan, Promote and recovery", () => {
     }
   });
 
+  test("a search that lags behind the upload still ends in one readable copy, kept in one run", async () => {
+    const keep = new FakeKeep({
+      readableFolders: { [memesFolderId]: { name: "Memes", shared: false } },
+    });
+    keep.searchLags = true;
+    const studio = skeleton({
+      keep,
+      runKey: uuidRunSequence("2026-12-24T12:00:00Z"),
+    });
+    writeSettings(studio.stateRoot, { "memes-folder": memesFolderId });
+    const artifact = await makeMeme(studio, madeUpConcept);
+    const { yes } = await planPromoteMeme(studio, artifact);
+    const promoted = await studio.run(yes);
+    expect(promoted.causeCode, promoted.message).toBe("SUCCESS_COMPLETED");
+    expect(keep.readableFilesIn(memesFolderId).length).toBe(1);
+  });
+
+  test("an upload that cannot be found again leaves a Preview, and the same command finishes it", async () => {
+    const keep = new FakeKeep({
+      readableFolders: { [memesFolderId]: { name: "Memes", shared: false } },
+    });
+    keep.dropReadableUploadOnce = true;
+    const studio = skeleton({
+      keep,
+      runKey: uuidRunSequence("2026-12-24T12:00:00Z"),
+    });
+    writeSettings(studio.stateRoot, { "memes-folder": memesFolderId });
+    const artifact = await makeMeme(studio, madeUpConcept);
+    const { yes } = await planPromoteMeme(studio, artifact);
+    const first = await studio.run(yes);
+    expect(first.causeCode).not.toBe("SUCCESS_COMPLETED");
+    const second = await studio.run(yes);
+    expect(second.causeCode, second.message).toBe("SUCCESS_COMPLETED");
+    expect(keep.readableFilesIn(memesFolderId).length).toBe(1);
+    expect(keep.puts.length).toBe(1);
+  });
+
+  test.each([
+    "made-up' or trashed = true",
+    "made-up folder 01",
+    "a".repeat(129),
+  ])(
+    "a memes-folder that is not a Drive folder ID is refused: %s",
+    async (folder) => {
+      const studio = skeleton({
+        runKey: uuidRunSequence("2026-12-24T12:00:00Z"),
+      });
+      const artifact = await makeMeme(studio, madeUpConcept);
+      writeSettings(studio.stateRoot, { "memes-folder": folder });
+      const refused = await studio.run([
+        "artifact",
+        "promote",
+        "plan",
+        artifact,
+      ]);
+      expect(refused.causeCode).toBe("DOMAIN_KEEP_REFUSED");
+      expect(refused.message).toContain("is not a Drive folder ID");
+    },
+  );
+
   test("deleting or renaming the readable copy leaves keep check passing for the Keep copy", async () => {
     const keep = new FakeKeep({
       readableFolders: {

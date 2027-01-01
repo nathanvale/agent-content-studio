@@ -85,11 +85,12 @@ export type ReadableLookTarget = {
   readonly folder: string;
   readonly fileName: string;
   readonly md5: string;
+  readonly id?: string;
 };
 
 export type ReadableCopyState =
   | { readonly kind: "free" }
-  | { readonly kind: "same"; readonly link: string }
+  | { readonly kind: "same"; readonly id: string; readonly link: string }
   | { readonly kind: "taken" };
 
 export type ReadableLookAnswer =
@@ -113,6 +114,7 @@ export type ReadablePutTarget = {
 };
 
 export type ReadablePutAnswer = {
+  readonly id: string;
   readonly fileName: string;
   readonly link: string;
 };

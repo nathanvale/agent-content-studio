@@ -30,12 +30,16 @@ type DriveReadableTools = DriveRead & {
 
 const rerun = "the same artifact promote command";
 const folderFields =
-  "id,name,mimeType,trashed,shared,capabilities/canAddChildren";
+  "id,name,mimeType,trashed,shared,driveId,capabilities/canAddChildren";
 const fileMd5Fields = "id,name,mimeType,md5Checksum,trashed";
 const uploadedMd5Fields = "id,name,mimeType,md5Checksum";
 
 function fileLinkOf(id: string): string {
   return `https://drive.google.com/file/d/${encodeURIComponent(id)}/view`;
+}
+
+function sameFile(id: string): ReadableCopyState {
+  return { kind: "same", id, link: fileLinkOf(id) };
 }
 
 function escapeDriveQueryText(text: string): string {
@@ -46,13 +50,30 @@ function refusedWith(cause: string, repair: string): Error {
   return new Error(`${cause}. ${repair}`);
 }
 
+type Inspected =
+  | { readonly ok: true; readonly file: ReadableCopyState }
+  | { readonly ok: false; readonly cause: string; readonly repair: string };
+
+async function inspectUploadedCopy(
+  reader: DriveRead,
+  target: ReadableLookTarget,
+  id: string,
+): Promise<Inspected | undefined> {
+  const uploaded = await readDriveItem(reader, id, fileMd5Fields);
+  if (uploaded.kind === "error")
+    return { ok: false, cause: uploaded.cause, repair: uploaded.repair };
+  return uploaded.kind === "found" &&
+    uploaded.item.trashed !== true &&
+    uploaded.item.name === target.fileName &&
+    uploaded.item.md5 === target.md5
+    ? { ok: true, file: sameFile(uploaded.item.id) }
+    : undefined;
+}
+
 async function inspectExistingName(
   reader: DriveRead,
   target: ReadableLookTarget,
-): Promise<
-  | { readonly ok: true; readonly file: ReadableCopyState }
-  | { readonly ok: false; readonly cause: string; readonly repair: string }
-> {
+): Promise<Inspected> {
   const query = `name = '${escapeDriveQueryText(target.fileName)}' and '${target.folder}' in parents and trashed = false`;
   const listed = await findDriveItems(reader, query);
   if (!listed.ok)
@@ -74,7 +95,7 @@ async function inspectExistingName(
     if (!got.item.folder && got.item.md5 === target.md5)
       return {
         ok: true,
-        file: { kind: "same", link: fileLinkOf(got.item.id) },
+        file: sameFile(got.item.id),
       };
   }
   return {
@@ -100,7 +121,11 @@ export async function lookDriveReadable(
   const folder = decideReadableFolder(got.item);
   if (!folder.ok)
     return { kind: "refused", cause: folder.cause, repair: folder.repair };
-  const file = await inspectExistingName(reader, target);
+  const uploaded =
+    target.id === undefined
+      ? undefined
+      : await inspectUploadedCopy(reader, target, target.id);
+  const file = uploaded ?? (await inspectExistingName(reader, target));
   if (!file.ok)
     return { kind: "refused", cause: file.cause, repair: file.repair };
   return {
@@ -122,7 +147,11 @@ export async function putDriveReadable(
   });
   if (looked.kind === "refused") throw refusedWith(looked.cause, looked.repair);
   if (looked.file.kind === "same")
-    return { fileName: target.fileName, link: looked.file.link };
+    return {
+      id: looked.file.id,
+      fileName: target.fileName,
+      link: looked.file.link,
+    };
   if (looked.file.kind === "taken")
     throw refusedWith(
       `${target.fileName} is already taken by another item in ${looked.folderName}`,
@@ -147,8 +176,7 @@ export async function putDriveReadable(
         local,
         "--parent",
         target.folder,
-        "--name",
-        target.fileName,
+        `--name=${target.fileName}`,
       ],
       { rerun, folderSetting: "memes-folder" },
     );
@@ -162,8 +190,16 @@ export async function putDriveReadable(
     const checked =
       got.kind === "found" ? got.item : { ...uploaded, md5: undefined };
     const verdict = decideContent(target.fileName, target.md5, checked);
-    if (!verdict.ok) throw refusedWith(verdict.cause, verdict.repair);
-    return { fileName: target.fileName, link: fileLinkOf(checked.id) };
+    if (!verdict.ok)
+      throw refusedWith(
+        verdict.cause,
+        "Run artifact promote plan again to save it under the next free name, then delete the damaged file from your memes folder yourself",
+      );
+    return {
+      id: checked.id,
+      fileName: target.fileName,
+      link: fileLinkOf(checked.id),
+    };
   } finally {
     await staged.release();
   }

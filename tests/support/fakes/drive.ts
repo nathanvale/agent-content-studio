@@ -33,6 +33,7 @@ type DriveEntry = {
   sha256?: string | undefined;
   trashed?: boolean;
   shared?: boolean;
+  driveId?: string | undefined;
   canAddChildren?: boolean;
 };
 
@@ -120,8 +121,13 @@ function sha256Of(bytes: Uint8Array): string {
 }
 
 function flagAfter(args: readonly string[], flag: string): string | undefined {
+  const joined = args.find((arg) => arg.startsWith(`${flag}=`));
+  if (joined !== undefined) return joined.slice(flag.length + 1);
   const at = args.indexOf(flag);
-  return at < 0 ? undefined : args[at + 1];
+  const value = at < 0 ? undefined : args[at + 1];
+  if (value?.startsWith("-") === true)
+    throw new Error(`expected a value for ${flag} but got ${value}`);
+  return value;
 }
 
 export class RecordedDrive {
@@ -164,6 +170,7 @@ export class RecordedDrive {
     readonly name: string;
     readonly parent: string;
     readonly shared?: boolean;
+    readonly driveId?: string;
     readonly trashed?: boolean;
     readonly canAddChildren?: boolean;
   }): void {
@@ -174,6 +181,7 @@ export class RecordedDrive {
       folder: true,
       md5: undefined,
       shared: entry.shared === true,
+      driveId: entry.driveId,
       trashed: entry.trashed === true,
       canAddChildren: entry.canAddChildren ?? true,
     });
@@ -301,6 +309,8 @@ export class RecordedDrive {
         filled.sha256Checksum = entry.sha256;
       if (wanted.has("trashed")) filled.trashed = entry.trashed === true;
       if (wanted.has("shared") && entry.shared === true) filled.shared = true;
+      if (wanted.has("driveId") && entry.driveId !== undefined)
+        filled.driveId = entry.driveId;
       return filled;
     };
     const listOf = (items: unknown) =>

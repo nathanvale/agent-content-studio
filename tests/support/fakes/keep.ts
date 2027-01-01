@@ -55,6 +55,8 @@ export class FakeKeep implements KeepPort {
   failReadableLookOnceAfter: number | null = null;
   failReadableUploadOnce = false;
   loseReadableUploadReplyOnce = false;
+  dropReadableUploadOnce = false;
+  searchLags = false;
   private readonly kept = new Map<string, KeptCopy>();
   private readonly binned = new Map<string, KeptCopy>();
   private readonly copies = new Map<string, KeepCopy>();
@@ -228,7 +230,9 @@ export class FakeKeep implements KeepPort {
           "Set the memes-folder Setting to the ID of a live Drive folder this account can write, then run this command again.",
       });
     const matches = (this.readableByFolder.get(target.folder) ?? []).filter(
-      (entry) => entry.name === target.fileName,
+      (entry) =>
+        entry.name === target.fileName &&
+        (!this.searchLags || entry.id === target.id),
     );
     const same = matches.find((entry) => entry.md5 === target.md5);
     if (same !== undefined)
@@ -238,6 +242,7 @@ export class FakeKeep implements KeepPort {
         shared: folder.shared,
         file: {
           kind: "same",
+          id: same.id,
           link: `https://keep.example/readable/${same.id}`,
         },
       });
@@ -262,7 +267,11 @@ export class FakeKeep implements KeepPort {
       throw new Error(`${looked.cause}. ${looked.repair}`);
     switch (looked.file.kind) {
       case "same":
-        return { fileName: target.fileName, link: looked.file.link };
+        return {
+          id: looked.file.id,
+          fileName: target.fileName,
+          link: looked.file.link,
+        };
       case "taken":
         throw new Error(
           `${target.fileName} is already taken in ${looked.folderName}.`,
@@ -288,7 +297,12 @@ export class FakeKeep implements KeepPort {
       this.loseReadableUploadReplyOnce = false;
       throw new Error("The Keep Port lost the upload answer.");
     }
+    if (this.dropReadableUploadOnce) {
+      this.dropReadableUploadOnce = false;
+      this.deleteReadableFile(target.folder, target.fileName);
+    }
     return {
+      id: stored.id,
       fileName: target.fileName,
       link: `https://keep.example/readable/${stored.id}`,
     };

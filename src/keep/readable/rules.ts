@@ -5,6 +5,7 @@ import { sha256Of } from "../rules.ts";
 const readableNameLimit = 80;
 export const readableVersionLimit = 20;
 
+const wholeCharacters = new Intl.Segmenter("en", { granularity: "grapheme" });
 const forbiddenNameChars = /[/:\\]/;
 const uuidV7Pattern =
   /^([0-9a-f]{8})-([0-9a-f]{4})-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
@@ -40,7 +41,7 @@ export function parseConceptName(raw: unknown): Parsed<string | undefined> {
       cause: `The Concept "name" is ${String(raw.length)} characters, over the ${String(readableNameLimit)} character limit`,
       repair,
     };
-  if (hasDisallowedChar(raw))
+  if (hasDisallowedChar(raw) || !raw.isWellFormed())
     return {
       ok: false,
       cause:
@@ -58,21 +59,21 @@ export function parseConceptName(raw: unknown): Parsed<string | undefined> {
 
 function cutAtWord(text: string, limit: number): string {
   if (text.length <= limit) return text;
-  const slice = text.slice(0, limit);
-  if (text[limit] === " ") return slice;
+  let slice = "";
+  for (const { segment } of wholeCharacters.segment(text)) {
+    if (slice.length + segment.length > limit) break;
+    slice += segment;
+  }
+  if (text[slice.length] === " ") return slice;
   const lastSpace = slice.lastIndexOf(" ");
   return lastSpace > 0 ? slice.slice(0, lastSpace) : slice;
 }
 
 function readableBaseNameFromCaption(caption: string): string {
   let replaced = "";
-  for (let index = 0; index < caption.length; index += 1) {
-    const ch = caption[index] ?? "";
-    const code = caption.charCodeAt(index);
+  for (const ch of caption) {
     replaced +=
-      isDisallowedCode(code) || forbiddenNameChars.test(ch) || /\s/.test(ch)
-        ? " "
-        : ch;
+      hasDisallowedChar(ch) || !ch.isWellFormed() || /\s/.test(ch) ? " " : ch;
   }
   const collapsed = replaced.replace(/ +/g, " ").replace(/^[. ]+|[. ]+$/g, "");
   const cut = cutAtWord(collapsed, readableNameLimit).replace(

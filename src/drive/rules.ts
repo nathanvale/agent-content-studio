@@ -27,6 +27,7 @@ type DriveItem = {
   readonly sha256: string | undefined;
   readonly trashed: boolean | undefined;
   readonly shared: boolean | undefined;
+  readonly driveId: string | undefined;
   readonly writeAccess: WriteAccess;
 };
 
@@ -164,6 +165,16 @@ function decodeRan(exit: GogRan, hide: (text: string) => string): GogAnswer {
   }
 }
 
+function sharingOf(
+  raw: unknown,
+): Pick<DriveItem, "shared" | "driveId"> | undefined {
+  const shared = fieldOf(raw, "shared");
+  const driveId = fieldOf(raw, "driveId");
+  if (shared !== undefined && typeof shared !== "boolean") return undefined;
+  if (driveId !== undefined && typeof driveId !== "string") return undefined;
+  return { shared, driveId };
+}
+
 function itemOf(raw: unknown): DriveItem | undefined {
   const id = fieldOf(raw, "id");
   const name = fieldOf(raw, "name");
@@ -171,7 +182,6 @@ function itemOf(raw: unknown): DriveItem | undefined {
   const md5 = fieldOf(raw, "md5Checksum");
   const sha256 = fieldOf(raw, "sha256Checksum");
   const trashed = fieldOf(raw, "trashed");
-  const shared = fieldOf(raw, "shared");
   const capabilities = fieldOf(raw, "capabilities");
   if (typeof id !== "string" || id === "" || typeof name !== "string")
     return undefined;
@@ -187,7 +197,8 @@ function itemOf(raw: unknown): DriveItem | undefined {
     return undefined;
   if (mimeType !== undefined && typeof mimeType !== "string") return undefined;
   if (trashed !== undefined && typeof trashed !== "boolean") return undefined;
-  if (shared !== undefined && typeof shared !== "boolean") return undefined;
+  const sharing = sharingOf(raw);
+  if (sharing === undefined) return undefined;
   return {
     id,
     name,
@@ -196,7 +207,7 @@ function itemOf(raw: unknown): DriveItem | undefined {
     md5,
     sha256,
     trashed,
-    shared,
+    ...sharing,
     writeAccess: writeAccessOf(capabilities),
   };
 }
@@ -314,7 +325,10 @@ export function decideReadableFolder(
     case "writable":
       return {
         ok: true,
-        value: { name: item.name, shared: item.shared === true },
+        value: {
+          name: item.name,
+          shared: item.shared === true || item.driveId !== undefined,
+        },
       };
     case "read-only":
       return refuse(

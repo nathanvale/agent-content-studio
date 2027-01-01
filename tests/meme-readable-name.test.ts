@@ -5,6 +5,7 @@ import { uuidFrom } from "../src/commands/uuid.ts";
 import {
   readableBaseNameOf,
   readableCandidateNames,
+  readableYesSha256,
 } from "../src/keep/readable/rules.ts";
 import { madeUpConcept, planMeme, setTestSpendingCap } from "./support/meme.ts";
 import { skeleton } from "./support/skeleton.ts";
@@ -83,6 +84,55 @@ describe("readable copy naming rules", () => {
   });
 });
 
+describe("readable copy names and yes, case by case", () => {
+  test.each([
+    [
+      "a long caption is cut between words",
+      `${"beach ".repeat(13)}umbrella`,
+      "beach ".repeat(13).trim(),
+    ],
+    [
+      "an emoji is never cut in half",
+      `x${"\u{1f3d6}".repeat(60)}`,
+      `x${"\u{1f3d6}".repeat(39)}`,
+    ],
+    [
+      "a joined emoji is never cut apart",
+      `${"x".repeat(78)}\u{1f3d6}\ufe0f`,
+      "x".repeat(78),
+    ],
+    [
+      "half an emoji in the caption becomes a space",
+      "low\ud83ctide",
+      "low tide",
+    ],
+    [
+      "a dash at the start stays",
+      "-40 and still smiling",
+      "-40 and still smiling",
+    ],
+  ])("%s", (_label, caption, expected) => {
+    const base = readableBaseNameOf({ caption });
+    expect(base).toBe(expected);
+    expect(base.isWellFormed()).toBe(true);
+  });
+
+  test("the yes changes with the Keep copy, the folder or the file name", () => {
+    const shown = {
+      contentHash: "a".repeat(64),
+      folder: "made-up-memes-folder-01",
+      fileName: "Beach umbrella meme (2026-12-24).png",
+    };
+    const yes = readableYesSha256(shown);
+    const others = [
+      { ...shown, contentHash: "b".repeat(64) },
+      { ...shown, folder: "made-up-memes-folder-02" },
+      { ...shown, fileName: "Beach umbrella meme v2 (2026-12-24).png" },
+    ].map(readableYesSha256);
+    expect(new Set([yes, ...others]).size).toBe(4);
+  });
+});
+
 describe("Concept name validation and request fingerprint isolation", () => {
   test.each([
     ["empty string", ""],
@@ -97,6 +147,7 @@ describe("Concept name validation and request fingerprint isolation", () => {
     ["leading space", " Beach umbrella"],
     ["trailing space", "Beach umbrella "],
     ["over 80 characters", "a".repeat(81)],
+    ["half an emoji", "Beach \ud83c umbrella"],
   ])(
     "meme make plan refuses an unsafe Concept name: %s",
     async (_label, badName) => {
