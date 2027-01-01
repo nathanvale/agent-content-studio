@@ -5,7 +5,12 @@ import type { RunRecord } from "../src/catalogue/run-record.ts";
 import { planInfographic } from "../src/commands/infographic-request.ts";
 import { runInfographic } from "../src/commands/infographic-run.ts";
 import { FakeNoteInfographicStudio } from "./support/fakes/infographic-studio.ts";
-import { artifact, keyMessage, noteStudio } from "./support/infographic.ts";
+import {
+  artifact,
+  keepYes,
+  keyMessage,
+  noteStudio,
+} from "./support/infographic.ts";
 
 type Change = Parameters<typeof runInfographic>[0];
 
@@ -75,6 +80,27 @@ class ForgetfulCatalogue extends Catalogue {
   }
 }
 
+test("a change that starts after another command finished the picture sends nothing and leaves the final record alone", async () => {
+  const studio = noteStudio();
+  const command = await studio.yes();
+  await studio.run(command);
+  await studio.run(await keepYes(studio));
+  const work = {
+    ...workIn(studio),
+    requestSha256: command[command.indexOf("--yes") + 1] ?? "",
+  };
+  const { change, seen } = openChange();
+  expect(await runInfographic(change, work)).toMatchObject({
+    kind: "refused",
+    refusal: { preview: { stage: "final" } },
+  });
+  expect([...seen.keys()]).toEqual([]);
+  expect(work.port.drawing.sent).toEqual([]);
+  expect(await studio.run(["state", "report"])).toMatchObject({
+    data: { artifacts: [{ artifact, stage: "final" }] },
+  });
+});
+
 test("a Run record that did not reach the disk stops the change before anything is sent", async () => {
   const studio = noteStudio();
   const work = workIn(studio, new ForgetfulCatalogue(studio.catalogue.root));
@@ -103,24 +129,4 @@ test("a limit counts as answered only once its attempt is closed", async () => {
     answer: { kind: "limit" },
   });
   expect(seen.get("infographic.ask")).toBe(true);
-});
-
-test("a change that starts after another command saved the picture sends nothing and leaves its record alone", async () => {
-  const studio = noteStudio();
-  const command = await studio.yes();
-  await studio.run(command);
-  const work = {
-    ...workIn(studio),
-    requestSha256: command[command.indexOf("--yes") + 1] ?? "",
-  };
-  const { change, seen } = openChange();
-  expect(await runInfographic(change, work)).toMatchObject({
-    kind: "refused",
-    refusal: { preview: { stage: "preview" } },
-  });
-  expect([...seen.keys()]).toEqual([]);
-  expect(work.port.drawing.sent).toEqual([]);
-  expect(await studio.run(["state", "report"])).toMatchObject({
-    data: { artifacts: [{ artifact, stage: "preview" }] },
-  });
 });

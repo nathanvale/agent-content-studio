@@ -1,3 +1,4 @@
+import type { KeepCopy } from "../keep/rules.ts";
 import type { Catalogue } from "../catalogue/catalogue.ts";
 import type { ProgramsCapability, RecordedEffect } from "agent-cli-kernel";
 import type { Refusal } from "agent-cli-kernel/addons/state";
@@ -120,6 +121,7 @@ export function keepInspectFor(
 type KeepReadyTarget = {
   readonly folder: string | undefined;
   readonly contentHash: string | undefined;
+  readonly copy?: KeepCopy | undefined;
 };
 
 type KeepRefusedReadiness = Extract<
@@ -186,6 +188,16 @@ export async function keepFor<E extends string>(
         : programs.domain(effect.current).start(request),
   });
   if (!resolved.ok) return resolved;
+  const refusal =
+    target?.copy === undefined
+      ? null
+      : (resolved.port.refusalFor?.(target.copy) ?? null);
+  if (refusal !== null)
+    return {
+      ok: false,
+      causeCode: "DOMAIN_KEEP_REFUSED",
+      message: `${refusal.cause}. ${refusal.repair}.`,
+    };
   const looked = await stepResult(() => resolved.port.ready(target?.folder));
   if (!looked.ok) return looked;
   const readiness = looked.value;

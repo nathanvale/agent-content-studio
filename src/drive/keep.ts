@@ -1,4 +1,4 @@
-import { md5Of } from "../keep/rules.ts";
+import { fakeCopyRefusal, md5Of } from "../keep/rules.ts";
 import type {
   KeepBinAnswer,
   KeepBinTarget,
@@ -293,7 +293,13 @@ export class DriveKeep implements KeepPort {
     }
   }
 
+  refusalFor(copy: KeepCopy): ReturnType<typeof fakeCopyRefusal> {
+    return fakeCopyRefusal(copy);
+  }
+
   async put(copy: KeepCopy, folder = this.tools.folder): Promise<KeptCopy> {
+    const refusal = this.refusalFor(copy);
+    if (refusal !== null) throw refusedWith(refusal.cause, refusal.repair);
     if (sha256TextOf(copy.contentHash) === undefined)
       throw refusedWith(
         `The Keep copy ${copy.name} has no SHA-256 content hash`,

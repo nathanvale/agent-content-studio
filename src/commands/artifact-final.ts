@@ -34,6 +34,7 @@ type FinalBytes = {
   readonly path: string;
   readonly copy: KeepCopy;
   readonly parts: ArtifactContent;
+  readonly beforeKeep?: (() => Promise<void>) | undefined;
 };
 
 export type FinalStep = (
@@ -56,12 +57,14 @@ export type FinalPlan =
   | {
       readonly ok: true;
       readonly contentHash?: string;
+      readonly copy?: KeepCopy;
       readonly start: () => Promise<FinalStart>;
     }
   | CauseRefused<
       | "DOMAIN_STATE_UNREADABLE"
       | "DOMAIN_YES_MISMATCH"
       | "DOMAIN_YES_UNEXPECTED"
+      | "DOMAIN_DESCRIPTION_REFUSED"
     >;
 
 export type KeepPlan = {
@@ -142,7 +145,7 @@ async function lockUsedVersions(
 export async function keepAndRecord(
   transaction: FinalChange,
   plan: KeepPlan,
-  { bytes, path, copy, parts }: FinalBytes,
+  { bytes, path, copy, parts, beforeKeep }: FinalBytes,
 ): Promise<void> {
   const { catalogue, keep } = plan;
   const { key } = plan.preview;
@@ -155,6 +158,7 @@ export async function keepAndRecord(
         async (recorded) => {
           plan.keepEffect.current = recorded;
           try {
+            await beforeKeep?.();
             const existing = await keep.find(copy);
             if (existing !== undefined) return existing;
             const folder = await targetKeepFolder(

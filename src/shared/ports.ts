@@ -298,6 +298,9 @@ export interface KeepPort {
   readonly capabilities: KeepCapabilities;
   readonly keepFolder?: string;
   ready(folder?: string): Promise<KeepReadiness>;
+  refusalFor?(
+    copy: KeepCopy,
+  ): { readonly cause: string; readonly repair: string } | null;
   put(copy: KeepCopy, folder?: string): Promise<KeptCopy>;
   find(copy: KeepCopy): Promise<KeptCopy | undefined>;
   check(target: KeepCheckTarget): Promise<KeepCheckAnswer>;

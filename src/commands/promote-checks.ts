@@ -8,28 +8,43 @@ import type { KindEntry } from "../artifact/rules.ts";
 import type { ResolvedSettings } from "../settings/rules.ts";
 import type {
   AudioOverviewRecord,
+  InfographicArtifact,
   MemeImageRecord,
 } from "../catalogue/artifact-record.ts";
 import { artifactIn } from "../catalogue/catalogue.ts";
 import type { Catalogue } from "../catalogue/catalogue.ts";
 import type { Source } from "../catalogue/source.ts";
 import { sourceFromBytes } from "../catalogue/source.ts";
+import { infographicEndingText } from "./infographic-ending.ts";
 import type { CauseRefused } from "./preflight.ts";
 import { settingsFor } from "./settings.ts";
 
-type FoundPreview =
+export type FoundPreview =
   | {
       readonly ok: true;
+      readonly kind: "infographic";
+      readonly key: ArtifactKey;
+      readonly preview: InfographicArtifact;
+      readonly settings: InfographicArtifact["provenance"]["settings"];
+    }
+  | {
+      readonly ok: true;
+      readonly kind: "from-packs";
       readonly key: ArtifactKey;
       readonly preview: AudioOverviewRecord | MemeImageRecord;
       readonly settings: ResolvedSettings;
-    }
+    };
+
+type CheckedPreview =
+  | FoundPreview
   | CauseRefused<
       | "DOMAIN_ARTIFACT_UNKNOWN"
       | "DOMAIN_ARTIFACT_NOT_PREVIEW"
       | "DOMAIN_IMAGE_FINAL"
+      | "DOMAIN_INFOGRAPHIC_FINAL"
       | "DOMAIN_STATE_UNREADABLE"
       | "DOMAIN_PACK_UNREADABLE"
+      | "DOMAIN_DESCRIPTION_REFUSED"
     >;
 
 function removedArtifactRefusal(
@@ -54,15 +69,23 @@ export function findPreview(
   catalogue: Catalogue,
   packs: readonly unknown[],
   rawId: string,
-): FoundPreview {
+  description: string | undefined,
+): CheckedPreview {
   const found = artifactIn(catalogue, rawId);
   if (!found.ok) return removedArtifactRefusal(catalogue, rawId) ?? found;
   const { artifact } = found;
-  if (artifact.kind === "infographic")
+  if (artifact.kind === "infographic" && artifact.stage === "final")
     return {
       ok: false,
-      causeCode: "DOMAIN_ARTIFACT_NOT_PREVIEW",
-      message: `${artifact.key.text} is an infographic, and this version cannot approve one yet. The picture stays where it is.`,
+      causeCode: "DOMAIN_INFOGRAPHIC_FINAL",
+      message: infographicEndingText(
+        {
+          name: artifact.provenance.keyMessage,
+          picture: catalogue.imagePath(artifact.key, "final"),
+          studio: artifact.provenance.studio,
+        },
+        { kind: "kept", note: "" },
+      ),
     };
   const { becomesFinal, settings: kindSettings }: KindEntry =
     artifactKinds[artifact.kind];
@@ -79,8 +102,23 @@ export function findPreview(
       causeCode: "DOMAIN_ARTIFACT_NOT_PREVIEW",
       message: `${decided.cause}. ${decided.repair}`,
     };
+  const { key } = artifact;
+  if (artifact.kind === "infographic")
+    return {
+      ok: true,
+      kind: "infographic",
+      key,
+      preview: artifact,
+      settings: artifact.provenance.settings,
+    };
+  if (description !== undefined)
+    return {
+      ok: false,
+      causeCode: "DOMAIN_DESCRIPTION_REFUSED",
+      message: `${key.text} is not an infographic, and only an infographic takes --description. Run the command again without it.`,
+    };
   const settings =
-    becomesFinal === "as-it-is"
+    artifact.kind === "meme-image"
       ? ({ ok: true, value: artifact.provenance.settings } as const)
       : settingsFor(kindSettings, packs, null);
   if (!settings.ok)
@@ -91,7 +129,8 @@ export function findPreview(
     };
   return {
     ok: true,
-    key: artifact.key,
+    kind: "from-packs",
+    key,
     preview: artifact,
     settings: settings.value,
   };
