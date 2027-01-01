@@ -13,6 +13,7 @@ import {
 import { join } from "node:path";
 import {
   artifact,
+  keyMessage,
   noteStudio,
   noteText,
   outlineStudio,
@@ -370,4 +371,28 @@ test("a lost answer says it cost nothing on a free Studio, and keeps its estimat
   expect((await paidOne.run(["spending", "show"])).message).toContain(
     "total 7 US cents",
   );
+});
+
+test("showing an existing picture uses the recorded key message, not the one typed now or the note filename", async () => {
+  const studio = noteStudio();
+  const command = await studio.yes();
+  expect((await studio.run(command)).causeCode).toBe("SUCCESS_COMPLETED");
+
+  const retyped = command.map((item, at) =>
+    command[at - 1] === "--key-message" ? "Typed now." : item,
+  );
+  const withNewMessage = await studio.run(retyped);
+  expect(withNewMessage.causeCode).toBe("DOMAIN_RUN_USED");
+  expect(withNewMessage.message).toStartWith(
+    `Infographic ${JSON.stringify(keyMessage)}. Picture: `,
+  );
+  expect(withNewMessage.message).not.toContain("Typed now.");
+
+  rmSync(join(studio.home, "tides.md"));
+  const withoutNote = await studio.run(command);
+  expect(withoutNote.causeCode).toBe("DOMAIN_RUN_USED");
+  expect(withoutNote.message).toStartWith(
+    `Infographic ${JSON.stringify(keyMessage)}. Picture: `,
+  );
+  expect(withoutNote.message).not.toContain('Infographic "tides.md".');
 });

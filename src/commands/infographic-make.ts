@@ -95,11 +95,15 @@ function refusedText(
   refusal: Refusal | CauseRefused<MakeRefusedCause>,
 ): { readonly causeCode: MakeRefusedCause; readonly message: string } {
   if ("preview" in refusal) {
-    const { key, stage } = refusal.preview;
+    const { key, stage, provenance } = refusal.preview;
     return {
       causeCode: "DOMAIN_RUN_USED",
       message: infographicEndingText(
-        { ...about, picture: catalogue.imagePath(key, stage) },
+        {
+          name: provenance.keyMessage,
+          studio: provenance.studio,
+          picture: catalogue.imagePath(key, stage),
+        },
         stage === "final"
           ? { kind: "kept", note: "" }
           : { kind: "preview", artifact: key.text },
