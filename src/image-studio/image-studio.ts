@@ -50,6 +50,9 @@ import {
 } from "./studio-lock.ts";
 import { parseRequestAndYes } from "./yes-rules.ts";
 
+export type ProgramRunner = Partial<CredentialsPort> &
+  Pick<CredentialsPort, "runProgram">;
+
 const nextJsonByteLimit = 1024 * 1024;
 type DrawStudioCapabilities = Extract<
   ImageStudioPort["capabilities"],
@@ -67,7 +70,7 @@ type StagedRunInput = {
 
 type PictureProgramStudioSettings = {
   readonly picturesFolder: string;
-  readonly credentials: CredentialsPort;
+  readonly credentials: ProgramRunner;
   readonly program: string;
   readonly credential: string;
   readonly limits?: StudioLimits;
@@ -98,7 +101,7 @@ export class PictureProgramStudio implements ImageStudioPort {
     },
   };
   private readonly picturesFolder: string;
-  private readonly credentials: CredentialsPort;
+  private readonly credentials: ProgramRunner;
   private readonly program: string;
   private readonly credential: string;
   private readonly limits: StudioLimits;

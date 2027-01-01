@@ -192,6 +192,11 @@ const unsent = [
     "stopped before sending",
   ],
   [
+    "the picture program failed before sending",
+    ran("DOMAIN_CREDENTIALS_CHILD_FAILED"),
+    "stopped before sending",
+  ],
+  [
     "the rule's time ran out",
     ran("DOMAIN_CREDENTIALS_TIMED_OUT"),
     "stopped before sending",
@@ -204,7 +209,11 @@ const unsent = [
   ["no rule allows it", ran("DOMAIN_CREDENTIALS_UNAPPROVED"), "said"],
   [
     "the answer is not JSON",
-    { ...ran("SUCCESS_COMPLETED"), stdout: "nonsense" },
+    {
+      ...ran("SUCCESS_COMPLETED"),
+      stdout: `nonsense ${madeUpKey}`,
+      stderr: madeUpKey,
+    },
     "cannot read",
   ],
   [
@@ -225,7 +234,7 @@ const unsent = [
 ] as const;
 
 test.each(unsent)(
-  "when %s, the Run is refused with why",
+  "when %s, the Run is refused with why, and the key is in no answer",
   async (_name, answer, cause) => {
     const stateRoot = testFolder("image-unsent-");
     try {
@@ -238,11 +247,32 @@ test.each(unsent)(
       );
       expect(drawn.kind).toBe("refused");
       expect(drawn.kind === "refused" ? drawn.cause : "").toContain(cause);
+      expect(JSON.stringify(drawn)).not.toContain(madeUpKey);
     } finally {
       rmSync(stateRoot, { recursive: true, force: true });
     }
   },
 );
+
+test("the wait for credentials outlasts the picture program's own four minutes", async () => {
+  const stateRoot = testFolder("image-unsent-");
+  const waits: number[] = [];
+  try {
+    const request = pictureRequestFor("run-unsent-3");
+    await drawingPort(stateRoot, "/a/credentials").draw(
+      request,
+      yesForRequest(request),
+      never,
+      ({ timeoutMilliseconds }) => {
+        waits.push(timeoutMilliseconds);
+        return Promise.resolve(ran("SUCCESS_COMPLETED"));
+      },
+    );
+    expect(waits).toEqual([360_000]);
+  } finally {
+    rmSync(stateRoot, { recursive: true, force: true });
+  }
+});
 
 test("with no credentials program, the Run is refused with what to install", async () => {
   const stateRoot = testFolder("image-unsent-");

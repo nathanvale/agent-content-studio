@@ -4,13 +4,10 @@ import type { commonCauses } from "agent-cli-kernel";
 import { HandedInImageStudio } from "../handed-in/image-studio.ts";
 import { PictureProgramStudio } from "../image-studio/image-studio.ts";
 import { OpenAiInfographicStudio } from "../image-studio/infographic-studio.ts";
+import type { ProgramRunner } from "../image-studio/image-studio.ts";
 import { studioLimits } from "../image-studio/rules.ts";
 import { fieldOf } from "../pack/rules.ts";
-import type {
-  CredentialsPort,
-  Ports,
-  ProgramRunResult,
-} from "../shared/ports.ts";
+import type { Ports, ProgramRunResult } from "../shared/ports.ts";
 import { readBytes } from "../shared/read-bytes.ts";
 import { parseStrictJson } from "../shared/strict-text.ts";
 import { settingsLayerFrom } from "./keep-settings.ts";
@@ -52,9 +49,8 @@ function credentialsAnswer(
   }
 }
 
-function credentialsFrom(credentials: string | null): CredentialsPort {
+function credentialsFrom(credentials: string | null): ProgramRunner {
   return {
-    lease: (credential) => Promise.resolve({ kind: "missing", credential }),
     runProgram: async ({ program, credential, signal, start }) => {
       if (start === undefined || credentials === null)
         return {
