@@ -96,7 +96,10 @@ test.each([
     "no Job id came back; a picture may have started, so look in the Notebook before recording again",
   ],
   [{ sourceAdd: "failed" }, "the made-up note was not added"],
-  [{ notebookCreate: "lost-answer" }, "no Notebook was made"],
+  [
+    { notebookCreate: "lost-answer" },
+    "no Notebook id came back; a Notebook may have been made, so look in NotebookLM before recording again",
+  ],
   [{ ending: "failed" }, "the picture was not finished"],
   [{ download: "failed" }, "the picture was not downloaded"],
   [{ download: "broken" }, "does not take the picture"],

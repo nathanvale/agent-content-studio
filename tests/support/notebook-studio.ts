@@ -34,7 +34,7 @@ export function notebookAdapter(
   );
   const find = foundAt(nlm);
   return notebookInfographicStudioFor(
-    studioSignInFor(stateRoot, find),
+    studioSignInFor(stateRoot, find, undefined, environment),
     find,
     madeUpClock(),
     environment,

@@ -109,7 +109,8 @@ function recordJob(
     keep("notebook-made", ask("notebook", "create", notebookName, "--json")),
     "notebook_id",
   );
-  if (notebook === undefined) return "no Notebook was made";
+  if (notebook === undefined)
+    return "no Notebook id came back; a Notebook may have been made, so look in NotebookLM before recording again";
   keep("notebooks", onlyOurs(ask("notebook", "list", "--json")));
   const noteFile = "made-up-note.md";
   if (

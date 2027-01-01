@@ -260,6 +260,26 @@ test("nlm gets no sign-in, folder rule or colour from the environment, and never
   ).toEqual([{ PATH: "/made-up", NOTEBOOKLM_DISABLE_HEADLESS_REFRESH: "1" }]);
 });
 
+test("the account check asks about the same sign-in the note is uploaded with, whatever cookies the environment holds", async () => {
+  const { start, requests } = startsIn(new FakeNotebookNlm());
+  const port = notebookAdapter("/made-up/nlm", {
+    PATH: "/made-up",
+    NOTEBOOKLM_COOKIES: "another-made-up-account",
+  }).make(start);
+  if (port.takes !== "note") throw new Error("It takes a note.");
+  expect((await port.draw(run, plainRequest, yes, signal, start)).kind).toBe(
+    "done",
+  );
+  const ran = requests.map(({ args }) => args?.slice(0, 2).join(" "));
+  expect(ran).toContain("source add");
+  expect(ran).toContain("login --check");
+  expect(
+    requests.filter(
+      ({ environment }) => environment?.["NOTEBOOKLM_COOKIES"] !== undefined,
+    ),
+  ).toEqual([]);
+});
+
 test("a draw that was given no way to start a program changes nothing, and says so", async () => {
   const fake = new FakeNotebookNlm();
   const port = notebookAdapter("/made-up/nlm").make(startsIn(fake).start);
