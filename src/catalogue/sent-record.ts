@@ -35,8 +35,14 @@ type SentState =
 
 const sentFields = ["run", "number", "requestSha256", "studio"];
 const notSentFields = ["run", "number", "causeCode"];
+const notSentCauses = ["limit", "sign-in", "not-taken"] as const;
+type NotSentCause = (typeof notSentCauses)[number];
 const fileNamePattern =
   /^([a-z0-9][a-z0-9-]{2,63})\.([1-9][0-9]{0,8})(\.not-sent)?\.json$/;
+
+export function notSentCauseOf(value: string): NotSentCause | undefined {
+  return notSentCauses.find((cause) => cause === value);
+}
 
 function sentPath(root: string, run: RunKey, number: number): string {
   return join(root, "sent", `${run.text}.${String(number)}.json`);
@@ -75,7 +81,7 @@ function isNotSent(raw: unknown, run: RunKey, number: number): boolean {
     textOf(raw, "run") === run.text &&
     fieldOf(raw, "number") === number &&
     causeCode !== undefined &&
-    causeCode !== "" &&
+    notSentCauseOf(causeCode) !== undefined &&
     unknownFieldOf(raw, notSentFields) === undefined
   );
 }
@@ -145,7 +151,7 @@ export function createSentRecord(
 export async function recordNotSent(
   root: string,
   { run, number }: SentRecord,
-  causeCode: string,
+  causeCode: NotSentCause,
 ): Promise<void> {
   await createCatalogueBytes(
     root,

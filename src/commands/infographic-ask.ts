@@ -7,6 +7,7 @@ import {
 } from "../catalogue/sent-picture.ts";
 import {
   createSentRecord,
+  notSentCauseOf,
   recordNotSent,
   sentStateOf,
 } from "../catalogue/sent-record.ts";
@@ -223,7 +224,7 @@ async function beforeDraw(
 }
 
 export function isNotSent(answer: Pick<Asked, "kind">): boolean {
-  return ["not-taken", "limit", "sign-in"].includes(answer.kind);
+  return notSentCauseOf(answer.kind) !== undefined;
 }
 
 export async function lookAtRun(
@@ -244,7 +245,8 @@ export async function askStudio(ask: InfographicAsk): Promise<Asked> {
     ask.draw,
     `the request was sent to ${studio}, and no answer came back`,
   );
-  if (isNotSent(answer))
-    await recordNotSent(ask.catalogue.root, record, answer.kind);
+  const notSentCause = notSentCauseOf(answer.kind);
+  if (notSentCause !== undefined)
+    await recordNotSent(ask.catalogue.root, record, notSentCause);
   return answer.kind === "done" ? received(ask, record.number, answer) : answer;
 }
