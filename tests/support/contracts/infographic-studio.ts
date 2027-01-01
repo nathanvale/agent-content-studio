@@ -150,9 +150,12 @@ export function infographicStudioContract(
       const run = runKeyOf("first-run");
       const drawn = await draw(run);
       const look = await port.look(run);
-      if (runner.findsLostPictures && drawn.kind === "done")
-        expect(look).toEqual(drawn);
-      else expect(look.kind).toBe(runner.lostLook ?? "not-sent");
+      if (runner.findsLostPictures) {
+        expect(look.kind).toBe("done");
+        if (drawn.kind === "done") expect(look).toEqual(drawn);
+      } else {
+        expect(look.kind).toBe(runner.lostLook ?? "not-sent");
+      }
     });
   });
 }
