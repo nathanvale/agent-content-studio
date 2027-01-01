@@ -32,6 +32,7 @@ type AnswerResult = {
   readonly model: string | null;
   readonly outcome: ResultOutcome;
   readonly pictureBytes: Uint8Array | null;
+  readonly unusableBytes: Uint8Array | null;
 };
 
 function nonNegativeIntOf(value: unknown): number | undefined {
@@ -76,16 +77,20 @@ function pngHeaderDimensions(
   return { width: view.getUint32(0, false), height: view.getUint32(4, false) };
 }
 
-function decodeUsablePicture(
-  raw: unknown,
-  parsePicture: typeof parsePictureBytes,
-): Uint8Array | null {
+function answerFileOf(raw: unknown): Uint8Array | null {
   const data = fieldOf(raw, "data");
   if (!Array.isArray(data) || data.length === 0) return null;
   const b64 = fieldOf(data[0], "b64_json");
   if (typeof b64 !== "string" || b64.length === 0) return null;
   const decoded = new Uint8Array(Buffer.from(b64, "base64"));
-  if (decoded.length === 0 || decoded.length > pictureByteLimit) return null;
+  return decoded.length === 0 ? null : decoded;
+}
+
+function usablePictureOf(
+  decoded: Uint8Array | null,
+  parsePicture: typeof parsePictureBytes,
+): Uint8Array | null {
+  if (decoded === null || decoded.length > pictureByteLimit) return null;
   const dims = pngHeaderDimensions(decoded);
   if (
     dims === undefined ||
@@ -107,10 +112,12 @@ function classifyOkAnswer(
   readonly model: string | null;
   readonly outcome: ResultOutcome;
   readonly pictureBytes: Uint8Array | null;
+  readonly unusableBytes: Uint8Array | null;
 } {
   const model = modelNameOf(fieldOf(body, "model"));
   const tokens = parseApiUsage(body);
-  const picture = truncated ? null : decodeUsablePicture(body, parsePicture);
+  const decoded = truncated ? null : answerFileOf(body);
+  const picture = usablePictureOf(decoded, parsePicture);
   if (picture === null)
     return {
       model,
@@ -122,6 +129,7 @@ function classifyOkAnswer(
         costUsCents: tokens !== null ? costUsCentsFrom(tokens) : null,
       },
       pictureBytes: null,
+      unusableBytes: decoded,
     };
   return {
     model,
@@ -134,6 +142,7 @@ function classifyOkAnswer(
       tokens,
     },
     pictureBytes: picture,
+    unusableBytes: null,
   };
 }
 
@@ -241,6 +250,7 @@ export function resultFromAnswer(input: {
     model: null,
     outcome: classifyErrorStatus(input.status, body),
     pictureBytes: null,
+    unusableBytes: null,
   };
 }
 
