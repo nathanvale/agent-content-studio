@@ -242,6 +242,34 @@ test("a command stopped while listing Notebooks creates no Notebook and adds no 
   expect(fake.jobs).toEqual([]);
 });
 
+test("a not-ready answer after the note is in the Notebook says so", async () => {
+  const stoppedFake = new FakeNotebookNlm();
+  const controller = new AbortController();
+  const write = (args: readonly string[]) => {
+    if (args[0] === "source" && args[1] === "add") controller.abort();
+    return Promise.resolve(programExitOf(stoppedFake.answer(args)));
+  };
+  const stopped = await jobsOver(stoppedFake, {
+    writeWith: () => write,
+  }).make(request, { signal: controller.signal });
+  expect(causeIn("not-ready", stopped)).toContain(
+    `the note is already in the Notebook ${name}`,
+  );
+  expect(stoppedFake.jobs).toEqual([]);
+
+  const unreadFake = new FakeNotebookNlm({ create: "limit" });
+  await make(unreadFake);
+  const inspect = (args: readonly string[]) => {
+    if (args[0] === "source") unreadFake.become({ studioStatus: "unreadable" });
+    return Promise.resolve(programExitOf(unreadFake.answer(args)));
+  };
+  const unread = await make(unreadFake, { inspect });
+  expect(causeIn("not-ready", unread)).toContain(
+    `the note is already in the Notebook ${name}`,
+  );
+  expect(unreadFake.countOf("report", "create")).toBe(1);
+});
+
 test("a look says it cannot tell, and never that nothing was started, when NotebookLM cannot be asked", async () => {
   const fake = new FakeNotebookNlm();
   await make(fake);

@@ -176,11 +176,14 @@ export class NotebookJobs {
     if (source.isHeld) {
       const seen = await this.listedLate(source.notebook, signal);
       if (seen.kind === "listed") return this.follow(name, seen.jobs, signal);
-      if (seen.kind === "unread") return notReady(seen.cause);
+      if (seen.kind === "unread")
+        return notReady(
+          `the note is already in the Notebook ${name}, and nothing else was asked for: ${seen.cause}`,
+        );
     }
     if (signal.aborted)
       return notReady(
-        "this command was stopped",
+        `this command was stopped, and the note is already in the Notebook ${name}`,
         "check that you still want it",
       );
     return this.start(asking, source);
