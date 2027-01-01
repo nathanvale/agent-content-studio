@@ -385,6 +385,7 @@ test("the released command uses NotebookLM when no Studio is named, and OpenAI o
           XDG_CACHE_HOME: join(home, "cache"),
           XDG_DATA_HOME: join(home, "data"),
         },
+        timeout: 20_000,
       },
     ).stdout.toString();
   const settings = join(state, "settings.json");
