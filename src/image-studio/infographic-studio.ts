@@ -176,7 +176,7 @@ export class OpenAiInfographicStudio implements OutlineInfographicStudio {
           cause,
           repair: repair.replace(
             "meme make plan again and give the new yes",
-            "infographic make plan again and use the command it gives",
+            "infographic make plan again and use the command it gives. If that is refused the same way, build and install the picture program again",
           ),
         }
       : {

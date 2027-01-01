@@ -70,7 +70,8 @@ test("only the code for this Run, Studio and exact request sends it", async () =
     expect(await studio.draw(run, request, yes, never)).toEqual({
       kind: "not-taken",
       cause: "The yes does not match this image request.",
-      repair: "Run infographic make plan again and use the command it gives.",
+      repair:
+        "Run infographic make plan again and use the command it gives. If that is refused the same way, build and install the picture program again.",
     });
   expect(requests()).toBe(0);
   expect((await studio.draw(run, request, yesOf(shown), never)).kind).toBe(
