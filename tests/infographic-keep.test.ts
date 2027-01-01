@@ -267,6 +267,51 @@ describe("one Keep copy", () => {
     expect(finished.message).toContain("https://drive.google.com/file/d/");
   });
 
+  test("once a written description is saved, another description is refused before upload, while the saved one or none finishes the copy", async () => {
+    for (const withDescription of [true, false]) {
+      const drive = new RecordedDrive({ rateLimitUploads: [3] });
+      const studio = await waiting({
+        madeBy: "real",
+        keepPort: driveKeep(drive),
+      });
+      const right = await keepYes(studio);
+      const [, , , , yes = ""] = right;
+      const cutOff = await studio.run(right);
+      expect(cutOff.causeCode).not.toBe("SUCCESS_COMPLETED");
+      const writesBefore = drive.writes.length;
+      const refused = await studio.run(
+        right.map((item) => (item === description ? nextTime : item)),
+      );
+      expect(refused.causeCode).toBe("DOMAIN_DESCRIPTION_REFUSED");
+      expect(refused.message.startsWith(opening)).toBe(true);
+      expect(refused.message).toContain(
+        "An earlier try already saved a written description",
+      );
+      expect(refused.message).toContain("this command kept nothing");
+      expect(refused.message).toContain(`artifact promote plan ${artifact}`);
+      expect(drive.writes).toHaveLength(writesBefore);
+      const planned = await promotePlan(studio, nextTime);
+      expect(planned.causeCode).toBe("SUCCESS_UNCHANGED");
+      expect(planned).toMatchObject({ data: { description } });
+      expect(planned.message).toContain(
+        "An earlier try already saved a written description, so that one is used and yours is not.",
+      );
+      const finishCommand = withDescription
+        ? right
+        : ["artifact", "promote", artifact, "--yes", yes];
+      const finished = await studio.run(finishCommand);
+      expect(finished.causeCode).toBe("SUCCESS_COMPLETED");
+      const names = [...drive.entries.values()].map(({ name }) => name);
+      expect(names.filter((name) => name === "description.txt")).toHaveLength(
+        1,
+      );
+      expect(names.filter((name) => name === "image.png")).toHaveLength(1);
+      expect(names.filter((name) => /^[0-9a-f]{64}$/.test(name))).toHaveLength(
+        1,
+      );
+    }
+  });
+
   test("a save that stops part of the way gives the key message and how to go on, and the next try finishes one copy", async () => {
     const stops = [{ rateLimitPuts: 1 }, { findsBeforeError: 1 }];
     for (const script of stops) {
