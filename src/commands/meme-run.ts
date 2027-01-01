@@ -28,8 +28,8 @@ import {
   runRemoveRefusal,
 } from "./meme-remove-text.ts";
 import { reserveDrawSpending, settleDrawSpending } from "./draw-spending.ts";
-import { memeDraw } from "./meme-draw.ts";
-import type { MemeChange } from "./meme-draw.ts";
+import { askStudio, memeDraw } from "./meme-draw.ts";
+import type { MemeChange, MemePrograms } from "./meme-draw.ts";
 import { findRun, listMemeRunNames, runMatchesStudio } from "./meme-state.ts";
 import type { SpendingClock } from "../spending/rules.ts";
 import type { SpendingErrorCode } from "../spending/store.ts";
@@ -68,6 +68,7 @@ type MemePlan = {
   readonly answerPicture: AnswerPicture | null;
   readonly askedBy: string | undefined;
   readonly signal: AbortSignal;
+  readonly programs?: MemePrograms;
 };
 
 function commandNote(studio: ImageStudioPort): string {
@@ -447,7 +448,7 @@ export async function runMeme(
   const seen = { stands: false };
   const answer = await transaction.record<ImageResult>(
     "image.ask",
-    async () => studio.draw(request, plan.yes, signal),
+    (effect) => askStudio(plan, effect),
     async (given) => {
       seen.stands = await answerStands(plan, given);
       return seen.stands;
