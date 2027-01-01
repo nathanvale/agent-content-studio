@@ -104,6 +104,17 @@ test.each([
   expect(existsSync(place.file)).toBe(true);
 });
 
+test("plain text and errors that nlm prints are never recorded, as they can name a private profile", () => {
+  const place = madeUpHost({ sourceAdd: "failed" });
+  expect(record(place.host)).toBe(0);
+  expect(fieldOf(place.outputs(), "source-added")).toMatchObject({
+    exitCode: 1,
+    stdout: "not JSON\n",
+    stderr: "",
+  });
+  expect(readFileSync(place.file, "utf8")).not.toContain("Profile");
+});
+
 test("another nlm version, or none, is refused before anything is sent", () => {
   const place = madeUpHost({ version: "old-version" });
   expect(() => record(place.host)).toThrow("not version 0.20.3");

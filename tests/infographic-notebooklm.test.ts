@@ -6,6 +6,7 @@ import { Catalogue } from "../src/catalogue/catalogue.ts";
 import type { NoteRequest } from "../src/infographic/rules.ts";
 import type { InfographicAnswer } from "../src/shared/ports.ts";
 import { infographicStudioContract } from "./support/contracts/infographic-studio.ts";
+import { FakeOutlineInfographicStudio } from "./support/fakes/infographic-studio.ts";
 import {
   FakeNotebookNlm,
   madeUpInfographic,
@@ -288,7 +289,11 @@ async function planned(options: Options) {
   ]);
   const command: unknown = Reflect.get(Object(data), "yesCommand");
   if (!Array.isArray(command)) throw new Error(message);
-  return { ...cli, make: () => cli.run(command.map(String)) };
+  return {
+    ...cli,
+    make: (...more: readonly string[]) =>
+      cli.run([...command.map(String), ...more]),
+  };
 }
 
 describe("infographic make with NotebookLM", () => {
@@ -338,6 +343,24 @@ describe("infographic make with NotebookLM", () => {
       expect(fake.notebooks).toHaveLength(1);
     },
   );
+
+  test("the same yes with --studio openai names NotebookLM as the Studio that has the Run", async () => {
+    const fake = new FakeNotebookNlm({ create: "limit" });
+    const cli = await planned({
+      infographicStudio: notebookStudio(fake),
+      openAiInfographicStudio: () => ({
+        kind: "ready",
+        port: new FakeOutlineInfographicStudio(),
+      }),
+    });
+    await cli.make();
+    const other = await cli.make("--studio", "openai");
+    expect(other.causeCode).toBe("DOMAIN_YES_MISMATCH");
+    expect(other.message).toContain(
+      "already started with this yes in NotebookLM",
+    );
+    expect(other.message).toContain("leave out --studio");
+  });
 
   test("the wrong nlm is named as the cause, not the sign-in, and the same command then works", async () => {
     const fake = new FakeNotebookNlm({ version: "old-version" });

@@ -243,6 +243,22 @@ describe("the request OpenAI gets", () => {
     expect(requests()).toHaveLength(1);
   });
 
+  test("the same yes without --studio names the Studio that has the Run, and sends nothing", async () => {
+    const { run, yes, requests, vanish } = await capped();
+    vanish();
+    await run(yes);
+    const other = await run(
+      yes.filter((word) => word !== "--studio" && word !== "openai"),
+    );
+    expect(other.causeCode).toBe("DOMAIN_YES_MISMATCH");
+    expect(other.message).toContain(
+      "already started with this yes in openai, so nothing was sent to",
+    );
+    expect(other.message).toContain("add --studio openai");
+    expect(other.message).not.toContain("--outline");
+    expect(requests()).toHaveLength(1);
+  });
+
   test("another note, note name or line number changes no byte of it, and another word does", async () => {
     const bodies: string[] = [];
     const changes = [

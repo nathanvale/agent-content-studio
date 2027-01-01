@@ -31,6 +31,7 @@ import {
   infographicStudioStation,
 } from "./infographic-stations.ts";
 import { infographicYesFor } from "./infographic-yes.ts";
+import { namedInfographicStudios } from "../shared/ports.ts";
 import { coordinationCause } from "./preflight.ts";
 import type { CauseRefused } from "./preflight.ts";
 import {
@@ -118,7 +119,10 @@ function startedWith(
   run: RunKey,
   yes: string,
   studio: string,
-): Refusal | CauseRefused<MakeRefusedCause> | null {
+): {
+  readonly isElsewhere: boolean;
+  readonly refusal: Refusal | CauseRefused<MakeRefusedCause>;
+} | null {
   const found = catalogue.run(run);
   if (
     found.kind !== "found" ||
@@ -126,14 +130,24 @@ function startedWith(
     found.value.requestSha256 !== yes
   )
     return null;
+  const asked = found.value.studio;
+  const isElsewhere = asked !== studio;
   const artifact = catalogue.artifact(ArtifactKey.forRun(run));
-  return artifact.kind === "found" && artifact.value.kind === "infographic"
-    ? { ok: false, preview: artifact.value }
-    : {
-        ok: false,
-        causeCode: "DOMAIN_YES_MISMATCH",
-        message: `Run ${run.text} already started with this yes, and the note, Outline, key message, Settings or cost is different now. Put back what changed, then run the same command. If you cannot, look in ${studio} for the picture first: a new Plan sends a new request, which may cost again.`,
-      };
+  if (artifact.kind === "found" && artifact.value.kind === "infographic")
+    return { isElsewhere, refusal: { ok: false, preview: artifact.value } };
+  const sameStudio = namedInfographicStudios.some((name) => name === asked)
+    ? `add --studio ${asked}`
+    : "leave out --studio";
+  return {
+    isElsewhere,
+    refusal: {
+      ok: false,
+      causeCode: "DOMAIN_YES_MISMATCH",
+      message: isElsewhere
+        ? `Run ${run.text} already started with this yes in ${asked}, so nothing was sent to ${studio}. Run the same command again, and ${sameStudio}.`
+        : `Run ${run.text} already started with this yes, and the note, Outline, key message, Settings or cost is different now. Put back what changed, then run the same command. If you cannot, look in ${studio} for the picture first: a new Plan sends a new request, which may cost again.`,
+    },
+  };
 }
 
 async function readyToMake(
@@ -168,11 +182,16 @@ async function readyToMake(
     return { ok: false, name: note, studio: null, refusal: adapter };
   const { port } = adapter;
   const { studio } = port;
+  const run = RunKey.parse(given.run);
+  const started = run.ok
+    ? startedWith(catalogue, run.value, yes, studio)
+    : null;
   const planned = planInfographic(port, asked, wiring.workingFolder);
+  if (!planned.ok && started !== null && started.isElsewhere)
+    return { ok: false, name: note, studio, refusal: started.refusal };
   if (!planned.ok) return { ok: false, name: note, studio, refusal: planned };
   const stop = (refusal: Refusal | CauseRefused<MakeRefusedCause>) =>
     ({ ok: false, name: planned.keyMessage, studio, refusal }) as const;
-  const run = RunKey.parse(given.run);
   if (!run.ok)
     return stop({
       ok: false,
@@ -183,7 +202,7 @@ async function readyToMake(
   const requestSha256 = infographicYesFor(run.value, studio, settings, planned);
   if (yes !== requestSha256)
     return stop(
-      startedWith(catalogue, run.value, yes, studio) ?? {
+      started?.refusal ?? {
         ok: false,
         causeCode: "DOMAIN_YES_MISMATCH",
         message:

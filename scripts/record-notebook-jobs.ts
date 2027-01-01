@@ -94,8 +94,15 @@ function recordJob(
   folder: string,
 ): string {
   const keep = (name: string, output: Output) => {
-    outputs.set(name, output);
-    return output.stdout;
+    const { stdout } = output;
+    const isJson =
+      parseStrictJson(new TextEncoder().encode(stdout)).kind === "ok";
+    outputs.set(name, {
+      ...output,
+      stdout: isJson ? stdout : "not JSON\n",
+      stderr: "",
+    });
+    return stdout;
   };
   keep("usage-before", shapeOnly(ask("usage", "--json")));
   const notebook = madeIn(
