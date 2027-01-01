@@ -352,6 +352,30 @@ test("a temporary folder that cannot be written, or a program that cannot start,
   expect(fake.jobs).toEqual([]);
 });
 
+test("missing nlm asks for install and PATH, while other readiness failures keep the wait repair", async () => {
+  const fake = new FakeNotebookNlm();
+  expect(
+    await make(fake, { inspect: () => Promise.resolve({ kind: "not-found" }) }),
+  ).toEqual({
+    kind: "not-ready",
+    cause: "nlm is not on PATH",
+    repair:
+      "run mise install in the Content Studio folder and put that nlm 0.20.3 first on PATH",
+  });
+  const other = await make(fake, {
+    inspect: () =>
+      Promise.resolve({
+        kind: "exited",
+        exitCode: 1,
+        stdout: "",
+        stderr: "",
+      }),
+  });
+  expect(other.kind).toBe("not-ready");
+  if (other.kind === "not-ready")
+    expect(other.repair).toContain("wait a minute");
+});
+
 test("a limit stays a limit when its end cannot be asked for", async () => {
   const fake = new FakeNotebookNlm({ create: "limit" });
   const answer = (args: readonly string[]) =>

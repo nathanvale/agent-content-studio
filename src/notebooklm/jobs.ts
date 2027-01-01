@@ -114,6 +114,7 @@ const followMilliseconds = 300_000;
 const startLooks = 3;
 const later =
   "wait a minute, check that this Mac is online, and check the sign-in with agent-content-studio doctor";
+const installNlm = `run mise install in the Content Studio folder and put that nlm ${nlmVersion} first on PATH`;
 
 function notReady(cause: string, repair: string = later): NotReady {
   return { kind: "not-ready", cause, repair };
@@ -194,11 +195,14 @@ export class NotebookJobs {
     const args = ["--version"];
     const exit = await endOf(this.tools.inspect, args, readMilliseconds);
     if (exit.kind !== "exited" || exit.exitCode !== 0)
-      return notReady(causeOf(exit, args, readMilliseconds));
+      return notReady(
+        causeOf(exit, args, readMilliseconds),
+        exit.kind === "not-found" ? installNlm : later,
+      );
     if (!isPinned(exit.stdout, nlmVersion))
       return notReady(
         `the nlm on PATH is not version ${nlmVersion}, and another version may ask NotebookLM twice`,
-        `run mise install in the Content Studio folder and put that nlm ${nlmVersion} first on PATH`,
+        installNlm,
       );
     const signedIn = await this.tools.signedIn();
     this.isReady = signedIn.kind === "ready";
