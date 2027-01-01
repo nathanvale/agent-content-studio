@@ -4,6 +4,7 @@ import type { MemeAnswer, StoredMemeAnswer } from "./answer/rules.ts";
 import { parseJoke } from "../joke/rules.ts";
 import type { Joke } from "../joke/rules.ts";
 import { sha256Of } from "../keep/rules.ts";
+import { parseConceptName } from "../keep/readable/rules.ts";
 import { refusedValueOf } from "../lens/rules.ts";
 import {
   fieldOf,
@@ -83,6 +84,7 @@ export type Concept = {
   readonly caption: string;
   readonly scene: string;
   readonly size: ImageSize;
+  readonly name?: string;
   readonly why: string | null;
   readonly joke: Joke | null;
   readonly answers: MemeAnswer | null;
@@ -116,6 +118,7 @@ const conceptFields = [
   "caption",
   "scene",
   "size",
+  "name",
   "why",
   "joke",
   "answers",
@@ -274,17 +277,14 @@ function parseOptionalNew(raw: unknown): Parsed<true | undefined> {
     : refuse('has a "new" field that is not true (omit it or set it to true)');
 }
 
-export function parseConcept(raw: unknown): Parsed<Concept> {
-  if (typeof raw !== "object" || raw === null || Array.isArray(raw))
-    return refuse("is not one JSON object");
-  if (unknownFieldOf(raw, conceptFields) !== undefined)
-    return refuse("has a field this release does not know");
-  const caption = parseConceptText(fieldOf(raw, "caption"), "caption");
-  if (!caption.ok) return caption;
-  const scene = parseConceptText(fieldOf(raw, "scene"), "scene");
-  if (!scene.ok) return scene;
-  const size = sizeOf(fieldOf(raw, "size"));
-  if (size === undefined) return refuse("has no size this release can ask for");
+function parseConceptExtras(raw: unknown): Parsed<{
+  readonly name?: string;
+  readonly why: string | null;
+  readonly joke: Joke | null;
+  readonly answers: MemeAnswer | null;
+  readonly items: ConceptItems;
+  readonly new?: true;
+}> {
   const why = parseOptionalWhy(fieldOf(raw, "why"));
   if (!why.ok) return why;
   const joke = parseJoke(fieldOf(raw, "joke"));
@@ -303,19 +303,43 @@ export function parseConcept(raw: unknown): Parsed<Concept> {
     };
   const items = parseConceptItems(fieldOf(raw, "items"));
   if (!items.ok) return items;
+  const name = parseConceptName(fieldOf(raw, "name"));
+  if (!name.ok) return name;
   const isNew = parseOptionalNew(fieldOf(raw, "new"));
   if (!isNew.ok) return isNew;
+  return {
+    ok: true,
+    value: {
+      ...(name.value === undefined ? {} : { name: name.value }),
+      why: why.value,
+      joke: joke.value,
+      answers: answers.value,
+      items: items.value,
+      ...(isNew.value === true ? { new: true as const } : {}),
+    },
+  };
+}
+
+export function parseConcept(raw: unknown): Parsed<Concept> {
+  if (typeof raw !== "object" || raw === null || Array.isArray(raw))
+    return refuse("is not one JSON object");
+  if (unknownFieldOf(raw, conceptFields) !== undefined)
+    return refuse("has a field this release does not know");
+  const caption = parseConceptText(fieldOf(raw, "caption"), "caption");
+  if (!caption.ok) return caption;
+  const scene = parseConceptText(fieldOf(raw, "scene"), "scene");
+  if (!scene.ok) return scene;
+  const size = sizeOf(fieldOf(raw, "size"));
+  if (size === undefined) return refuse("has no size this release can ask for");
+  const extras = parseConceptExtras(raw);
+  if (!extras.ok) return extras;
   return {
     ok: true,
     value: {
       caption: caption.value,
       scene: scene.value,
       size,
-      why: why.value,
-      joke: joke.value,
-      answers: answers.value,
-      items: items.value,
-      ...(isNew.value === true ? { new: true as const } : {}),
+      ...extras.value,
     },
   };
 }

@@ -81,6 +81,44 @@ export type KeepAddressAnswer =
   | { readonly kind: "found"; readonly link: string }
   | { readonly kind: "not-found"; readonly cause: string };
 
+export type ReadableLookTarget = {
+  readonly folder: string;
+  readonly fileName: string;
+  readonly md5: string;
+  readonly id?: string;
+};
+
+export type ReadableCopyState =
+  | { readonly kind: "free" }
+  | { readonly kind: "same"; readonly id: string; readonly link: string }
+  | { readonly kind: "taken" };
+
+export type ReadableLookAnswer =
+  | {
+      readonly kind: "ready";
+      readonly folderName: string;
+      readonly shared: boolean;
+      readonly file: ReadableCopyState;
+    }
+  | {
+      readonly kind: "refused";
+      readonly cause: string;
+      readonly repair: string;
+    };
+
+export type ReadablePutTarget = {
+  readonly folder: string;
+  readonly fileName: string;
+  readonly bytes: Uint8Array;
+  readonly md5: string;
+};
+
+export type ReadablePutAnswer = {
+  readonly id: string;
+  readonly fileName: string;
+  readonly link: string;
+};
+
 export type KeepBinTarget = {
   readonly contentHash: string;
   readonly place?: string;
