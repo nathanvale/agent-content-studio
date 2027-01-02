@@ -5,12 +5,15 @@ import { hasSentRecord } from "../catalogue/sent-record.ts";
 import type { InfographicArtifact } from "../catalogue/artifact-record.ts";
 import type { Catalogue } from "../catalogue/catalogue.ts";
 import { writtenDescriptionFrom } from "../infographic/rules.ts";
+import { readableInfographicBaseNameOf } from "../keep/readable/rules.ts";
 import { keepCopyFor, sha256Of } from "../keep/rules.ts";
 import type { KeepCopy } from "../keep/rules.ts";
 import { decodeStrict } from "../shared/strict-text.ts";
 import type { FinalPlan } from "./artifact-final.ts";
 import { pictureFinal } from "./picture-final.ts";
 import type { CauseRefused } from "./preflight.ts";
+import { resolveReadableTarget } from "./readable-promote.ts";
+import type { Wiring } from "./wiring.ts";
 
 type Unreadable = CauseRefused<"DOMAIN_STATE_UNREADABLE">;
 
@@ -120,6 +123,7 @@ type InfographicKeepReady = {
   readonly bytes: Uint8Array;
   readonly imagePath: string;
   readonly finalPath: string;
+  readonly readableBaseName: string;
   readonly description: string;
   readonly descriptionFrom: "saved" | "given";
   readonly copy: KeepCopy;
@@ -170,6 +174,10 @@ export function infographicKeepPlan(
     bytes: saved.image,
     imagePath: saved.imagePath,
     finalPath: catalogue.imagePath(key, "final"),
+    readableBaseName: readableInfographicBaseNameOf({
+      noteText: saved.noteText,
+      keyMessage: provenance.keyMessage,
+    }),
     description,
     descriptionFrom: from,
     copy,
@@ -186,6 +194,7 @@ export function infographicKeepPlan(
 }
 
 export function infographicImageFinal(
+  wiring: Wiring,
   catalogue: Catalogue,
   preview: InfographicArtifact,
   given: {
@@ -215,6 +224,18 @@ export function infographicImageFinal(
             message: `An earlier try already saved a written description for ${record.key.text}, so this command kept nothing. Run artifact promote plan ${record.key.text} to see the saved written description and the command that keeps it.`,
           };
         return planned;
+      },
+      checkYes: (record, files, givenYes) => {
+        const resolved = resolveReadableTarget({
+          wiring,
+          setting: "infographics-folder",
+          artifactKey: record.key.text,
+          baseName: files.readableBaseName,
+          bytes: files.bytes,
+          contentHash: files.copy.contentHash,
+          yes: givenYes,
+        });
+        return resolved.ok ? { ok: true, readable: resolved.target } : resolved;
       },
     },
     preview,

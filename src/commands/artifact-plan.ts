@@ -15,7 +15,7 @@ import { artifactRemoveRefusal } from "./meme-remove-text.ts";
 import { memeImageFinalStation, runRecordStation } from "./meme-stations.ts";
 import { previewSource, sourceFlag } from "./make-flags.ts";
 import { findPreview, pinnedFolderFor, sourceOf } from "./promote-checks.ts";
-import { planMemeReadableCopy, readablePlanDetails } from "./readable-plan.ts";
+import { planReadableCopy, readablePlanDetails } from "./readable-plan.ts";
 import {
   adapterStation,
   artifactUnknownStation,
@@ -170,17 +170,18 @@ async function memePromotePlanOutcome(input: {
   readonly preview: MemeImageRecord;
   readonly settings: MemeImageRecord["provenance"]["settings"];
   readonly keepSettings: ReturnType<typeof keepSettingsFor>;
-  readonly inspect: Parameters<typeof planMemeReadableCopy>[0]["inspect"];
+  readonly inspect: Parameters<typeof planReadableCopy>[0]["inspect"];
 }) {
   const { wiring, catalogue, preview, settings, keepSettings, inspect } = input;
   const ready = await pictureReady(wiring, catalogue, preview);
   if (!ready.ok) return ready;
   const { meme, locks } = ready;
   const fingerprint = meme.copy.contentHash;
-  const readable = await planMemeReadableCopy({
+  const readable = await planReadableCopy({
     wiring,
-    preview,
-    concept: meme.concept,
+    setting: "memes-folder",
+    artifactKey: preview.key.text,
+    baseName: meme.readableBaseName,
     bytes: meme.bytes,
     contentHash: fingerprint,
     inspect,
@@ -259,11 +260,13 @@ export function artifactPromotePlan(wiring: Wiring, catalogue: Catalogue) {
           { message: checked.message, data: null, effects: unchangedEffects },
         );
       if (checked.kind === "infographic") {
-        const planned = infographicPromotePlan(
+        const planned = await infographicPromotePlan(
+          wiring,
           catalogue,
           checked.preview,
           input["--description"],
           keepSettingsFor(wiring.ports.keep),
+          context.programs.inspect,
         );
         return planned.ok
           ? context.result(

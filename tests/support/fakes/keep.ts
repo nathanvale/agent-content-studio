@@ -221,13 +221,13 @@ export class FakeKeep implements KeepPort {
     }
     if (this.readableLookError !== null)
       return Promise.resolve({ kind: "refused", ...this.readableLookError });
+    const setting = target.setting ?? "memes-folder";
     const folder = this.readableFolders.get(target.folder);
     if (folder === undefined)
       return Promise.resolve({
         kind: "refused",
-        cause: "Drive has no folder with the memes-folder Setting's ID",
-        repair:
-          "Set the memes-folder Setting to the ID of a live Drive folder this account can write, then run this command again.",
+        cause: `Drive has no folder with the ${setting} Setting's ID`,
+        repair: `Set the ${setting} Setting to the ID of a live Drive folder this account can write, then run this command again.`,
       });
     const matches = (this.readableByFolder.get(target.folder) ?? []).filter(
       (entry) =>

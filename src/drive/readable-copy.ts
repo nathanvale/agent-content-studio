@@ -108,17 +108,17 @@ export async function lookDriveReadable(
   reader: DriveRead,
   target: ReadableLookTarget,
 ): Promise<ReadableLookAnswer> {
+  const setting = target.setting ?? "memes-folder";
   const got = await readDriveItem(reader, target.folder, folderFields);
   if (got.kind === "missing")
     return {
       kind: "refused",
-      cause: "Drive has no folder with the memes-folder Setting's ID",
-      repair:
-        "Set the memes-folder Setting to the ID of a live Drive folder this account can write, then run this command again.",
+      cause: `Drive has no folder with the ${setting} Setting's ID`,
+      repair: `Set the ${setting} Setting to the ID of a live Drive folder this account can write, then run this command again.`,
     };
   if (got.kind === "error")
     return { kind: "refused", cause: got.cause, repair: got.repair };
-  const folder = decideReadableFolder(got.item);
+  const folder = decideReadableFolder(got.item, setting);
   if (!folder.ok)
     return { kind: "refused", cause: folder.cause, repair: folder.repair };
   const uploaded =
@@ -140,10 +140,12 @@ export async function putDriveReadable(
   tools: DriveReadableTools,
   target: ReadablePutTarget,
 ): Promise<ReadablePutAnswer> {
+  const setting = target.setting ?? "memes-folder";
   const looked = await lookDriveReadable(tools, {
     folder: target.folder,
     fileName: target.fileName,
     md5: target.md5,
+    setting,
   });
   if (looked.kind === "refused") throw refusedWith(looked.cause, looked.repair);
   if (looked.file.kind === "same")
@@ -178,7 +180,7 @@ export async function putDriveReadable(
         target.folder,
         `--name=${target.fileName}`,
       ],
-      { rerun, folderSetting: "memes-folder" },
+      { rerun, folderSetting: setting },
     );
     if (uploaded === undefined)
       throw refusedWith(
@@ -195,7 +197,7 @@ export async function putDriveReadable(
         verdict.cause,
         checked.md5 === undefined
           ? `Run ${rerun} again; it checks the uploaded file first`
-          : "Run artifact promote plan again to save it under the next free name, then delete the damaged file from your memes folder yourself",
+          : `Run artifact promote plan again to save it under the next free name, then delete the damaged file from your ${setting} Drive folder yourself`,
       );
     return {
       id: checked.id,

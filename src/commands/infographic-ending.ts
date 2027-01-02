@@ -9,7 +9,15 @@ type InfographicStop =
   | { readonly kind: "preview"; readonly artifact: string }
   | { readonly kind: "not-kept"; readonly message: string }
   | { readonly kind: "unfinished"; readonly message: string }
-  | { readonly kind: "kept"; readonly note: string };
+  | {
+      readonly kind: "kept";
+      readonly note: string;
+      readonly readable?: {
+        readonly name: string;
+        readonly link: string;
+        readonly sealed: string | null;
+      };
+    };
 
 type InfographicAbout = {
   readonly name: string;
@@ -80,8 +88,15 @@ function stopText(stop: InfographicStop, studio: string): string {
       return `${stop.message} Try again once that is done.`;
     case "unfinished":
       return `${stop.message} Try again now.`;
-    case "kept":
-      return `It is final, and your Keep folder holds its copy.${stop.note} There is nothing more to do.`;
+    case "kept": {
+      if (stop.readable === undefined)
+        return `It is final, and your Keep folder holds its copy.${stop.note} There is nothing more to do.`;
+      const sealed =
+        stop.readable.sealed !== null
+          ? ` Sealed copy: ${stop.readable.sealed}.`
+          : stop.note;
+      return `It is final, and your Keep folder holds its copy. Readable copy (${stop.readable.name}): ${stop.readable.link}.${sealed} There is nothing more to do.`;
+    }
     default: {
       const unhandled: never = stop;
       return unhandled;

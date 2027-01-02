@@ -1,4 +1,5 @@
 import type { Question } from "../doctor/rules.ts";
+import type { ReadableFolderSetting } from "../keep/rules.ts";
 import {
   fieldOf,
   packFields,
@@ -318,7 +319,6 @@ export function resolveSettings(
 }
 
 const keepFolderSetting = "keep-folder";
-const memesFolderSetting = "memes-folder";
 const driveFolderPattern = /^[A-Za-z0-9_-]{10,128}$/;
 
 export function resolveKeepSetting(
@@ -348,35 +348,39 @@ export function resolveKeepSetting(
   };
 }
 
-export function memesFolderIsKeepFolderRefusal(where: string): Refused {
+export function readableFolderIsKeepFolderRefusal(
+  setting: ReadableFolderSetting,
+  where: string,
+): Refused {
   return refuse(
-    `The ${memesFolderSetting} Setting in ${where} is the same Drive folder as the ${keepFolderSetting} Setting`,
-    `Set ${memesFolderSetting} in ${where} to a separate Drive folder ID so readable copies stay apart from sealed Keep copies, then run this command again.`,
+    `The ${setting} Setting in ${where} is the same Drive folder as the ${keepFolderSetting} Setting`,
+    `Set ${setting} in ${where} to a separate Drive folder ID so readable copies stay apart from sealed Keep copies, then run this command again.`,
   );
 }
 
-export function resolveMemesFolderSetting(
+export function resolveReadableFolderSetting<N extends ReadableFolderSetting>(
+  setting: N,
   userLayer: unknown,
   where: string,
 ): Parsed<{
-  readonly name: typeof memesFolderSetting;
+  readonly name: N;
   readonly value: string;
   readonly layer: "user";
   readonly from: string;
 } | null> {
-  const example = `{ "${memesFolderSetting}": "<the ID of a Drive folder for readable copies>" }`;
-  const value = fieldOf(userLayer, memesFolderSetting);
+  const example = `{ "${setting}": "<the ID of a Drive folder for readable copies>" }`;
+  const value = fieldOf(userLayer, setting);
   if (value === undefined) return { ok: true, value: null };
   if (typeof value !== "string" || !driveFolderPattern.test(value))
     return refuse(
-      `The ${memesFolderSetting} Setting in ${where} is not a Drive folder ID: 10 to 128 letters, digits, dashes or underscores`,
+      `The ${setting} Setting in ${where} is not a Drive folder ID: 10 to 128 letters, digits, dashes or underscores`,
       `Copy the folder ID from the folder's Drive address into ${where} as ${example}.`,
     );
   if (value === fieldOf(userLayer, keepFolderSetting))
-    return memesFolderIsKeepFolderRefusal(where);
+    return readableFolderIsKeepFolderRefusal(setting, where);
   return {
     ok: true,
-    value: { name: memesFolderSetting, value, layer: "user", from: where },
+    value: { name: setting, value, layer: "user", from: where },
   };
 }
 

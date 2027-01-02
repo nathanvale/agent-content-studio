@@ -216,6 +216,21 @@ type PromotePlan = KeepPlan & {
   readonly rerun: string;
 };
 
+function readableNotNeededReason(kind: ArtifactRecord["kind"]): string {
+  switch (kind) {
+    case "meme-image":
+      return "No memes-folder Setting is set.";
+    case "infographic":
+      return "No infographics-folder Setting is set.";
+    case "audio-overview":
+      return "Audio overviews do not have a readable copy.";
+    default: {
+      const unhandled: never = kind;
+      return unhandled;
+    }
+  }
+}
+
 export async function runPromoteTransaction(
   transaction: FinalChange,
   plan: PromotePlan,
@@ -247,10 +262,7 @@ export async function runPromoteTransaction(
   if (plan.readable === null)
     await transaction.notNeeded({
       effect: "keep.readable",
-      reason:
-        plan.preview.kind === "meme-image"
-          ? "No memes-folder Setting is set."
-          : "Only a meme image has a readable copy.",
+      reason: readableNotNeededReason(plan.preview.kind),
     });
   const { ending, made } = await plan.step(transaction, again.value);
   if (made !== null) await keepAndRecord(transaction, plan, made);
