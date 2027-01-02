@@ -5,6 +5,7 @@ import type { KeepPort } from "../shared/ports.ts";
 import { changeRunWithSpendingLock } from "../spending/change.ts";
 import { settleSpending } from "../spending/store.ts";
 import { checkDrawRefusal, type RunStudios } from "./meme-remove-checks.ts";
+import type { imageStudioAdapterOf } from "./meme-studio.ts";
 import { leftPlaces } from "./meme-remove-left.ts";
 import {
   binAllDriveCopies,
@@ -59,6 +60,7 @@ type RemoveRunPlan = {
   readonly wiring: Wiring;
   readonly catalogue: Catalogue;
   readonly studios: RunStudios;
+  readonly readStudio: () => ReturnType<typeof imageStudioAdapterOf>;
   readonly keep: KeepPort | null;
   readonly keepEffect: { current: RecordedEffect<RemoveEffect> | undefined };
   readonly targetRaw: string;
@@ -243,6 +245,7 @@ async function freshPlanFor(input: RemoveRunPlan): Promise<FreshPlan> {
     input.catalogue,
     input.targetRaw,
     input.onlyThisTry,
+    input.readStudio,
   );
   if (!inspected.ok) return { ...inspected, kind: "refused" };
   const { plan } = inspected;

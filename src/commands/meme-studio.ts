@@ -16,6 +16,16 @@ export function imageStudioAdapterOf(
   return adapterFor(adapter, "image Studio");
 }
 
+export function keepImageStudioAdapter(
+  adapter: Ports["imageStudio"],
+): () => ImageStudioAdapter {
+  let cached: ImageStudioAdapter | undefined;
+  return () => {
+    cached ??= imageStudioAdapterOf(adapter);
+    return cached;
+  };
+}
+
 function otherStudioMessage(record: ActiveRunRecord, suffix?: string): string {
   const end = suffix === undefined ? "." : `, ${suffix}.`;
   return record.imageStudio.kind === "hand-in"

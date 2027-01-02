@@ -3,7 +3,11 @@ import type { KeepPort, Ports, RecordedImageStudio } from "../shared/ports.ts";
 import type { RemoveEffect } from "./meme-remove-step.ts";
 import type { ActiveRunRecord } from "../catalogue/run-record.ts";
 import type { ActiveTryPlan } from "./meme-remove-runs.ts";
-import { imageStudioAdapterOf, studioForRecord } from "./meme-studio.ts";
+import {
+  imageStudioAdapterOf,
+  keepImageStudioAdapter,
+  studioForRecord,
+} from "./meme-studio.ts";
 import { keepFor, stepResult } from "./preflight.ts";
 import type { CauseRefused } from "./preflight.ts";
 import type { Wiring } from "./wiring.ts";
@@ -46,6 +50,9 @@ export async function studioForRuns(
   ports: Pick<Ports, "imageStudio" | "recordedImageStudios">,
   records: readonly ActiveRunRecord[],
   words = removeWords,
+  readStudio: () => ReturnType<
+    typeof imageStudioAdapterOf
+  > = keepImageStudioAdapter(ports.imageStudio),
 ): Promise<
   | { readonly ok: true; readonly studios: RunStudios }
   | CauseRefused<
@@ -57,7 +64,7 @@ export async function studioForRuns(
 > {
   const studios = new Map<string, RecordedImageStudio>();
   if (records.length === 0) return { ok: true, studios };
-  const wired = imageStudioAdapterOf(ports.imageStudio);
+  const wired = readStudio();
   const distinct = new Set<RecordedImageStudio>();
   for (const record of records) {
     const resolved = studioForRecord(

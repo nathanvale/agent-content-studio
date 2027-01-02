@@ -31,7 +31,11 @@ import {
 } from "./meme-remove-plans.ts";
 import { removeYesCommand } from "./meme-remove-text.ts";
 import { listMemeRunNames, notMemeRunText } from "./meme-state.ts";
-import { handedInFolderOf, imageStudioAdapterOf } from "./meme-studio.ts";
+import {
+  handedInFolderOf,
+  imageStudioAdapterOf,
+  keepImageStudioAdapter,
+} from "./meme-studio.ts";
 import type { CauseRefused } from "./preflight.ts";
 import type { Wiring } from "./wiring.ts";
 
@@ -403,6 +407,9 @@ export async function inspectRemoveRuns(
   catalogue: Catalogue,
   rawTarget: string,
   onlyThisTry: boolean,
+  readStudio: () => ReturnType<
+    typeof imageStudioAdapterOf
+  > = keepImageStudioAdapter(wiring.ports.imageStudio),
 ): Promise<
   | { readonly ok: true; readonly plan: RemoveRunsPlan }
   | CauseRefused<RemoveRunsCause>
@@ -443,7 +450,7 @@ export async function inspectRemoveRuns(
   const handedInFolder = () => {
     if (cachedHandedInFolder === undefined)
       cachedHandedInFolder = handedInFolderOf(
-        imageStudioAdapterOf(wiring.ports.imageStudio),
+        readStudio(),
         wiring.ports.recordedImageStudios,
       );
     return cachedHandedInFolder;
