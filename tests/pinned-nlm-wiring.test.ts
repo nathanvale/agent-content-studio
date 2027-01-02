@@ -176,6 +176,7 @@ describe("doctor check studio.program.pinned", () => {
       (c) => c.id === "studio.program.pinned",
     );
     expect(untold?.status).toBe("unknown");
+    expect(untold?.cause).toBe("mise broke.");
     expect(untold?.cause).toContain("mise broke");
 
     const badExitReport = await runWith(foundAt("/a/mise/nlm"), () =>

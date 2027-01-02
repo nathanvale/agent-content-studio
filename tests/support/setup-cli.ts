@@ -5,6 +5,7 @@ import { keepAccount } from "./fakes/keep-checks-gog.ts";
 import { fakeKeepGog } from "./fakes/keep-gog.ts";
 import { studioAccount } from "./fakes/studio-checks.ts";
 import { fakeNlm } from "./fakes/studio-nlm.ts";
+import { miseWhichFindsNone } from "./program-ready.ts";
 import { testFolder } from "./test-folder.ts";
 
 const cli = join(import.meta.dir, "../../src/cli.ts");
@@ -56,7 +57,7 @@ export function setupCli(tools: {
           "  *) exit 64 ;;",
           "esac",
         ]
-      : ["echo '{}'"],
+      : [miseWhichFindsNone, "echo '{}'"],
   );
   const programs =
     tools.fromMise === true ? [root] : [root, nlm.root, gog.root];

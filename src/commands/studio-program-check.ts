@@ -49,7 +49,8 @@ async function checkPinnedNlm(input: {
       cause: `nlm could not be found; Content Studio needs nlm ${nlmVersion}.`,
       repair: installRepair,
     };
-  if (found.kind === "could-not-tell") return unknownFind(found.cause, "nlm");
+  if (found.kind === "could-not-tell")
+    return unknownFind(`${found.cause}.`, "nlm");
   const exit = programExit(
     await inspect({
       executable: boundary.path(found.path),
