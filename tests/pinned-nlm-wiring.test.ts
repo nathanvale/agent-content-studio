@@ -106,6 +106,19 @@ describe("pinnedProgramFind asks mise first and falls back to PATH only when mis
 });
 
 describe("doctor check studio.program.pinned", () => {
+  test("waits for the tools.pinned check", () => {
+    const checks = setupChecks([
+      ...localChecks(new FakeCheckout()),
+      ...studioProgramCheckFor(foundAt("/a/mise/nlm"))(
+        () => Promise.reject(new Error("must not run")),
+        new Map(),
+      ),
+    ]);
+    expect(
+      checks.find(({ id }) => id === "studio.program.pinned")?.requires,
+    ).toEqual(["tools.pinned"]);
+  });
+
   test("passes on pinned version, fails on wrong version (bounded, accounts removed) or missing, unknown on bad exit or could-not-tell", async () => {
     const runWith = (
       found: Parameters<typeof studioProgramCheckFor>[0],

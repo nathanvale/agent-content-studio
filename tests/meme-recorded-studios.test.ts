@@ -211,16 +211,24 @@ describe("look, remove and give-up follow each Run record's own Studio", () => {
     expect(existsSync(runFolder)).toBe(false);
   });
 
-  test.each(["openai", "hand-in"] as const)(
-    "a mixed meme (one drawn try and one handed-in try) is removed whole under %s Setting",
-    async (setting) => {
+  test.each([
+    ["openai", "drawn"],
+    ["openai", "handed-in"],
+    ["hand-in", "drawn"],
+    ["hand-in", "handed-in"],
+  ] as const)(
+    "under the %s Setting, a mixed meme whose first try was %s is removed whole",
+    async (setting, first) => {
+      const second = "run-mix-1-try-2";
       const cli = realStudiosSkeleton(setting);
-      const { runFolder } = await seedDrawnTry(cli.stateRoot, "run-mix-1", {
-        folderState: "done",
-      });
+      const { runFolder } = await seedDrawnTry(
+        cli.stateRoot,
+        first === "drawn" ? "run-mix-1" : second,
+        { folderState: "done" },
+      );
       const handInPath = await seedHandedInTry(
         cli.stateRoot,
-        "run-mix-1-try-2",
+        first === "drawn" ? second : "run-mix-1",
       );
 
       const planned = await planRemove(cli, "run-mix-1");
@@ -297,11 +305,10 @@ describe("look, remove and give-up follow each Run record's own Studio", () => {
     const cat = new Catalogue(join(cli.stateRoot, "catalogue"));
     const key = RunKey.parse("run-open-spend");
     if (!key.ok) throw new Error(key.cause);
-    const left = cat.run(key.value);
-    expect(left.kind).toBe("found");
-    if (left.kind === "found" && left.value.kind === "left") {
-      expect(left.value.spending?.ending).toBe("done");
-    }
+    expect(cat.run(key.value)).toMatchObject({
+      kind: "found",
+      value: { kind: "left", spending: { ending: "done" } },
+    });
   });
 
   test("meme make --give-up works across Settings", async () => {
