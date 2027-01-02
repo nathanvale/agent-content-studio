@@ -35,6 +35,7 @@ type Options = {
   readonly studio?: FakeStudio;
   readonly imageStudio?: FakeImageStudio;
   readonly imageStudioPort?: (stateRoot: string) => ImageStudioPort;
+  readonly imageStudioAdapter?: (stateRoot: string) => Ports["imageStudio"];
   readonly infographicStudio?: InfographicStudioPort;
   readonly infographicAdapter?: Ports["infographicStudio"];
   readonly openAiInfographicStudio?: (
@@ -78,7 +79,7 @@ function buildSkeletonPorts(
   return {
     signIn: options.signInAdapter ?? { kind: "ready", port: fakes.signIn },
     studio: { kind: "ready", port: fakes.studio },
-    imageStudio: {
+    imageStudio: options.imageStudioAdapter?.(stateRoot) ?? {
       kind: "ready",
       get port(): ImageStudioPort {
         if (options.imageStudioPort !== undefined)

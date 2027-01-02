@@ -111,6 +111,7 @@ function pictureProgramFrom(
   credentials: string | null,
 ):
   | { readonly kind: "not-set"; readonly cause: string }
+  | { readonly kind: "unreadable"; readonly cause: string }
   | { readonly kind: "refused"; readonly cause: string }
   | { readonly kind: "ready"; readonly port: PictureProgramStudio } {
   const where = join(stateRoot, "settings.json");
@@ -118,15 +119,16 @@ function pictureProgramFrom(
     example: `{ "${settingName}": "<the full path of the picture program>" }`,
     rerun: "this command again",
   });
-  const chosen = layer.ok
-    ? fieldOf(layer.value.settings, settingName)
-    : undefined;
+  if (!layer.ok)
+    return {
+      kind: "unreadable",
+      cause: `${layer.cause}. ${layer.repair}`,
+    };
+  const chosen = fieldOf(layer.value.settings, settingName);
   if (chosen === undefined)
     return {
       kind: "not-set",
-      cause: layer.ok
-        ? `OpenAI cannot draw an infographic until the ${settingName} Setting in ${where} holds the full path of the picture program. Set it, then run this command again.`
-        : `${layer.cause}. ${layer.repair}`,
+      cause: `OpenAI cannot draw an infographic until the ${settingName} Setting in ${where} holds the full path of the picture program. Set it, then run this command again.`,
     };
   if (typeof chosen !== "string" || !isAbsolute(chosen))
     return {
@@ -153,6 +155,7 @@ export function imageStudioFor(
   switch (made.kind) {
     case "ready":
       return made;
+    case "unreadable":
     case "refused":
       return { kind: "missing", module: settingName, cause: made.cause };
     case "not-set":

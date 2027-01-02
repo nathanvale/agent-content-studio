@@ -118,12 +118,12 @@ export function handedInFlagsStation<const I extends string>(identity: I) {
 
 export function imageStudioStation<const I extends string>(identity: I) {
   const repair =
-    "Use a release that ships the Adapter the message names; this command sent nothing to an image Studio and spent nothing.";
+    "Do what the message names; use another release only when it says the Adapter is missing. This command sent nothing to an image Studio and spent nothing.";
   return station(causes, {
     ...words(
       identity,
       "DOMAIN_ADAPTER_MISSING",
-      "The image Studio has no Adapter in this release.",
+      "The image Studio is not available: its Setting or settings.json could not be used, or this release has no Adapter for it.",
       repair,
     ),
     commandIdentity: identity,
