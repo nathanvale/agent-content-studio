@@ -205,7 +205,7 @@ export class NotebookJobs {
       );
     if (!isPinned(exit.stdout, nlmVersion))
       return notReady(
-        `the nlm on PATH is not version ${nlmVersion}, and another version may ask NotebookLM twice`,
+        `the nlm this tool found is not version ${nlmVersion}, and another version may ask NotebookLM twice`,
         installNlm,
       );
     const signedIn = await this.tools.signedIn();

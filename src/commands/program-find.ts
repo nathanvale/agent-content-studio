@@ -14,17 +14,18 @@ function hasNone(line: string, tool: string): boolean {
   return said.startsWith(`${tool} is not a mise bin`);
 }
 
-export async function findFromMise(
+async function miseWhich(
   root: string,
   run: ProgramRun,
   misePath: string | null,
   tool: string,
+  untoldPrefix: string,
 ): Promise<ProgramFound> {
   if (misePath === null) return { kind: "not-found" };
   const command = `mise which ${tool}`;
   const untold = (cause: string): ProgramFound => ({
     kind: "could-not-tell",
-    cause: `${tool} is not on PATH, and Content Studio cannot tell whether mise has it: ${cause}`,
+    cause: `${untoldPrefix}: ${cause}`,
   });
   const exit = programExit(
     await run({
@@ -61,6 +62,21 @@ export async function findFromMise(
     : untold(`${command} printed no absolute path`);
 }
 
+export function findFromMise(
+  root: string,
+  run: ProgramRun,
+  misePath: string | null,
+  tool: string,
+): Promise<ProgramFound> {
+  return miseWhich(
+    root,
+    run,
+    misePath,
+    tool,
+    `${tool} is not on PATH, and Content Studio cannot tell whether mise has it`,
+  );
+}
+
 export function programFind(
   root: string,
   misePath: string | null,
@@ -71,6 +87,25 @@ export function programFind(
     return path === null
       ? await findFromMise(root, run, misePath, tool)
       : { kind: "found", path };
+  };
+}
+
+export function pinnedProgramFind(
+  root: string,
+  misePath: string | null,
+  tool: string,
+): ProgramFind {
+  return async (run) => {
+    const fromMise = await miseWhich(
+      root,
+      run,
+      misePath,
+      tool,
+      `Content Studio cannot tell whether mise has ${tool}`,
+    );
+    if (fromMise.kind !== "not-found") return fromMise;
+    const path = Bun.which(tool);
+    return path === null ? { kind: "not-found" } : { kind: "found", path };
   };
 }
 

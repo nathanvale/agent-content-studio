@@ -22,8 +22,13 @@ import {
 } from "./commands/image-studio-wiring.ts";
 import { readPrivateFolderSetting } from "./commands/private-folder-settings.ts";
 import { notebookInfographicStudioFor } from "./commands/infographic-studio-wiring.ts";
-import { findCredentials, programFind } from "./commands/program-find.ts";
+import {
+  findCredentials,
+  pinnedProgramFind,
+  programFind,
+} from "./commands/program-find.ts";
 import { studioCli } from "./commands/studio-cli.ts";
+import { studioProgramCheckFor } from "./commands/studio-program-check.ts";
 import {
   studioSignInChecksFor,
   studioSignInFor,
@@ -43,10 +48,12 @@ const stateRoot = join(stateHome, "agent-content-studio");
 const checkout = join(import.meta.dir, "..");
 const misePath = Bun.which("mise");
 const find = (tool: string) => programFind(checkout, misePath, tool);
+const findPinned = (tool: string) =>
+  pinnedProgramFind(checkout, misePath, tool);
 
 const missing = (module: string) => ({ kind: "missing", module }) as const;
 
-const signIn = studioSignInFor(stateRoot, find("nlm"));
+const signIn = studioSignInFor(stateRoot, findPinned("nlm"));
 
 const clock = {
   now: () => Date.now(),
@@ -67,7 +74,11 @@ const ports = {
   studio: missing("notebooklm"),
   imageStudio: imageStudioFor(stateRoot, credentialsProgram),
   recordedImageStudios: recordedImageStudiosFor(stateRoot),
-  infographicStudio: notebookInfographicStudioFor(signIn, find("nlm"), clock),
+  infographicStudio: notebookInfographicStudioFor(
+    signIn,
+    findPinned("nlm"),
+    clock,
+  ),
   namedInfographicStudios: {
     openai: openAiInfographicStudioFor(stateRoot, credentialsProgram),
   },
@@ -96,7 +107,8 @@ const { contract, setup } = studioCli({
     checkoutChecks(checkout, misePath, {
       bunPath: Bun.which("bun"),
     }),
-    studioSignInChecksFor(stateRoot, find("nlm")),
+    studioProgramCheckFor(findPinned("nlm")),
+    studioSignInChecksFor(stateRoot, findPinned("nlm")),
     credentialsChecksFor(stateRoot, credentialsProgram),
     driveKeepChecksFor(stateRoot, find(keepProgram)),
     publishChecksFor(ports.publish),

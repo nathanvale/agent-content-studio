@@ -79,7 +79,7 @@ describe("through src/cli.ts, with made-up nlm, gog, mise and bun alone on PATH"
     expect(ran.printed).toContain(
       "With --no-input Setup starts no sign-in: studio.signed-in, keep.account.signed-in.",
     );
-    expect(each.nlm.calls()).toEqual(["login --check"]);
+    expect(each.nlm.calls().toSorted()).toEqual(["--version", "login --check"]);
     expect(each.gog.callsWith("auth add")).toEqual([]);
   });
 

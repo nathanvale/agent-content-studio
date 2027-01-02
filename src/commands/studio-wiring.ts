@@ -18,7 +18,7 @@ import type { Wiring } from "./wiring.ts";
 
 const defaultMilliseconds = 10_000;
 
-function nlmEnvironmentFrom(environment: Environment) {
+export function nlmEnvironmentFrom(environment: Environment) {
   return programEnvironment(environment, {
     NOTEBOOKLM_DISABLE_HEADLESS_REFRESH: "1",
     NOTEBOOKLM_COOKIES: undefined,
