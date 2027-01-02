@@ -7,7 +7,12 @@ import { OpenAiInfographicStudio } from "../image-studio/infographic-studio.ts";
 import type { ProgramRunner } from "../image-studio/image-studio.ts";
 import { studioLimits } from "../image-studio/rules.ts";
 import { fieldOf } from "../pack/rules.ts";
-import type { DrawProblem, Ports, ProgramRunResult } from "../shared/ports.ts";
+import type {
+  DrawProblem,
+  Ports,
+  ProgramRunResult,
+  RecordedImageStudio,
+} from "../shared/ports.ts";
 import { readBytes } from "../shared/read-bytes.ts";
 import { parseStrictJson } from "../shared/strict-text.ts";
 import { settingsLayerFrom } from "./keep-settings.ts";
@@ -178,4 +183,19 @@ export function openAiInfographicStudioFor(
   return made.kind === "ready"
     ? { kind: "ready", port: new OpenAiInfographicStudio(made.port) }
     : { kind: "missing", module: settingName, cause: made.cause };
+}
+
+export function recordedImageStudiosFor(
+  stateRoot: string,
+): readonly RecordedImageStudio[] {
+  return [
+    new HandedInImageStudio(join(stateRoot, "hand-in"), readBytes),
+    new PictureProgramStudio({
+      picturesFolder: join(stateRoot, "pictures"),
+      credentials: credentialsFrom(null),
+      program: "",
+      credential: imageCredential,
+      drawProblem: missingCredentialsProblem,
+    }),
+  ];
 }

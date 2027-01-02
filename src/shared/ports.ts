@@ -175,6 +175,11 @@ export interface ImageStudioPort {
   busy(): Promise<ImageStudioHeld>;
 }
 
+export type RecordedImageStudio = Pick<
+  ImageStudioPort,
+  "capabilities" | "look" | "remove" | "hasRunFolder" | "busy"
+>;
+
 type InfographicEnding =
   | { readonly kind: "drawing" }
   | {
@@ -370,6 +375,7 @@ export type Ports = {
       };
   readonly studio: Adapter<StudioPort>;
   readonly imageStudio: Adapter<ImageStudioPort>;
+  readonly recordedImageStudios: readonly RecordedImageStudio[];
   readonly infographicStudio: InfographicStudioAdapter;
   readonly namedInfographicStudios: Readonly<
     Record<NamedInfographicStudio, InfographicStudioAdapter>

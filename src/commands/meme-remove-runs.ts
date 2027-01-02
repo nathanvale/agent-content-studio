@@ -31,6 +31,7 @@ import {
 } from "./meme-remove-plans.ts";
 import { removeYesCommand } from "./meme-remove-text.ts";
 import { listMemeRunNames, notMemeRunText } from "./meme-state.ts";
+import { handedInFolderOf, imageStudioAdapterOf } from "./meme-studio.ts";
 import type { CauseRefused } from "./preflight.ts";
 import type { Wiring } from "./wiring.ts";
 
@@ -187,21 +188,22 @@ export function stateCandidatesFor(
   ];
 }
 
-function handedInPathOf(wiring: Wiring, run: RunKey): string | null {
-  const studio = wiring.ports.imageStudio;
-  return studio.kind === "ready" && studio.port.capabilities.kind === "hand-in"
-    ? handedInPictureAt(studio.port.capabilities.folder, run)
-    : null;
+function handedInPathOf(
+  handedInFolder: () => string | null,
+  run: RunKey,
+): string | null {
+  const folder = handedInFolder();
+  return folder === null ? null : handedInPictureAt(folder, run);
 }
 
 type TryScope = {
   readonly mark: MemeRemovePlan | null;
   readonly others: readonly string[];
   readonly privateFolder: string | null;
+  readonly handedInFolder: () => string | null;
 };
 
 function inspectActiveTry(
-  wiring: Wiring,
   catalogue: Catalogue,
   run: RunKey,
   number: number,
@@ -261,7 +263,9 @@ function inspectActiveTry(
       message: artCheck.reason,
     };
   const handedInPath =
-    record.imageStudio.kind === "hand-in" ? handedInPathOf(wiring, run) : null;
+    record.imageStudio.kind === "hand-in"
+      ? handedInPathOf(scope.handedInFolder, run)
+      : null;
   return {
     ok: true,
     plan: {
@@ -316,7 +320,6 @@ function checkAudioRefusal(
 }
 
 function inspectTry(
-  wiring: Wiring,
   catalogue: Catalogue,
   run: RunKey,
   scope: TryScope,
@@ -342,9 +345,9 @@ function inspectTry(
     };
   const { number } = parseMemeRun(run);
   if (record.kind === "active")
-    return inspectActiveTry(wiring, catalogue, run, number, record, scope);
+    return inspectActiveTry(catalogue, run, number, record, scope);
   const runPath = catalogue.runPath(run);
-  const handedInPath = handedInPathOf(wiring, run);
+  const handedInPath = handedInPathOf(scope.handedInFolder, run);
   return {
     ok: true,
     plan: { kind: "left", run, number, record, runPath, handedInPath },
@@ -352,7 +355,6 @@ function inspectTry(
 }
 
 function inspectTries(
-  wiring: Wiring,
   catalogue: Catalogue,
   runs: readonly RunKey[],
   scope: TryScope,
@@ -361,7 +363,7 @@ function inspectTries(
   | CauseRefused<"DOMAIN_RUN_USED" | "DOMAIN_STATE_UNREADABLE"> {
   const tries: RemoveTryPlan[] = [];
   for (const run of runs) {
-    const inspected = inspectTry(wiring, catalogue, run, scope);
+    const inspected = inspectTry(catalogue, run, scope);
     if (!inspected.ok) return inspected;
     tries.push(inspected.plan);
   }
@@ -437,10 +439,20 @@ export async function inspectRemoveRuns(
   );
   if (!scope.ok) return scope;
   const { activeMark } = scope;
-  const inspected = inspectTries(wiring, catalogue, scope.runs, {
+  let cachedHandedInFolder: string | null | undefined;
+  const handedInFolder = () => {
+    if (cachedHandedInFolder === undefined)
+      cachedHandedInFolder = handedInFolderOf(
+        imageStudioAdapterOf(wiring.ports.imageStudio),
+        wiring.ports.recordedImageStudios,
+      );
+    return cachedHandedInFolder;
+  };
+  const inspected = inspectTries(catalogue, scope.runs, {
     mark: activeMark,
     others: otherArtifactNames(listed.artifacts, scope.runs),
     privateFolder: folder.path,
+    handedInFolder,
   });
   if (!inspected.ok) return inspected;
   const { tries } = inspected;

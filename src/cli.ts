@@ -18,6 +18,7 @@ import {
 import {
   imageStudioFor,
   openAiInfographicStudioFor,
+  recordedImageStudiosFor,
 } from "./commands/image-studio-wiring.ts";
 import { readPrivateFolderSetting } from "./commands/private-folder-settings.ts";
 import { notebookInfographicStudioFor } from "./commands/infographic-studio-wiring.ts";
@@ -65,6 +66,7 @@ const ports = {
   signIn,
   studio: missing("notebooklm"),
   imageStudio: imageStudioFor(stateRoot, credentialsProgram),
+  recordedImageStudios: recordedImageStudiosFor(stateRoot),
   infographicStudio: notebookInfographicStudioFor(signIn, find("nlm"), clock),
   namedInfographicStudios: {
     openai: openAiInfographicStudioFor(stateRoot, credentialsProgram),

@@ -215,7 +215,7 @@ export function memeRemove(
         (entry) => (entry.kind === "active" ? [entry] : []),
       );
       const studio = await studioForRuns(
-        wiring.ports.imageStudio,
+        wiring.ports,
         activeTries.map((entry) => entry.record),
       );
       if (!studio.ok) return refuse(studio.causeCode, studio.message);
@@ -247,7 +247,7 @@ export function memeRemove(
             runMemeRemove(transaction, {
               wiring,
               catalogue,
-              studio: studio.port,
+              studios: studio.studios,
               keep: keep.port,
               keepEffect,
               targetRaw: input.run,

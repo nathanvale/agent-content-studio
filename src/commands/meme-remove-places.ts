@@ -11,8 +11,9 @@ import {
   isReactionPathsMissing,
   removeReactionPaths,
 } from "../reaction/remove.ts";
-import type { ImageStudioPort, KeepPort } from "../shared/ports.ts";
+import type { KeepPort } from "../shared/ports.ts";
 import { changeRunWithSpendingLock } from "../spending/change.ts";
+import type { RunStudios } from "./meme-remove-checks.ts";
 import { keepHashForRemove } from "./meme-remove-copies.ts";
 import type { ActiveTryPlan } from "./meme-remove-runs.ts";
 import { stateCandidatesFor } from "./meme-remove-runs.ts";
@@ -194,7 +195,7 @@ export async function removeAllReactions(
 
 export async function removeAllStudioRuns(
   transaction: RemoveTransaction,
-  studio: ImageStudioPort,
+  studios: RunStudios,
   activeTries: readonly ActiveTryPlan[],
   removed: RemovePlaceItem[],
   left: LeftPlaceItem[],
@@ -206,6 +207,14 @@ export async function removeAllStudioRuns(
     run: activeTries[0]?.run.text ?? "",
     work: async () => {
       for (const entry of activeTries) {
+        const studio = studios.get(entry.run.text);
+        if (studio === undefined)
+          return {
+            place: "image-studio",
+            run: entry.run.text,
+            cause: `Run ${entry.run.text} has no matching image Studio`,
+            repair: "Run the same meme remove command again.",
+          };
         const answer = await studio.remove(entry.run);
         switch (answer.kind) {
           case "cleared":
@@ -253,8 +262,10 @@ export async function removeAllStudioRuns(
       return null;
     },
     notConfirmed: async () => {
-      if (studio.capabilities.kind !== "draw") return undefined;
       for (const { run } of clearedNoLeft) {
+        const studio = studios.get(run.text);
+        if (studio === undefined || studio.capabilities.kind !== "draw")
+          continue;
         const looked = await studio.look(run);
         if (looked.kind !== "not-sent")
           return `The image Studio still answers ${looked.kind} for ${run.text}`;

@@ -1,10 +1,10 @@
 import type { RecordedEffect } from "agent-cli-kernel";
 import type { Catalogue } from "../catalogue/catalogue.ts";
 import type { MemeRemovePlan } from "../catalogue/run-record.ts";
-import type { ImageStudioPort, KeepPort } from "../shared/ports.ts";
+import type { KeepPort } from "../shared/ports.ts";
 import { changeRunWithSpendingLock } from "../spending/change.ts";
 import { settleSpending } from "../spending/store.ts";
-import { checkDrawRefusal } from "./meme-remove-checks.ts";
+import { checkDrawRefusal, type RunStudios } from "./meme-remove-checks.ts";
 import { leftPlaces } from "./meme-remove-left.ts";
 import {
   binAllDriveCopies,
@@ -58,7 +58,7 @@ export type RemoveEnding =
 type RemoveRunPlan = {
   readonly wiring: Wiring;
   readonly catalogue: Catalogue;
-  readonly studio: ImageStudioPort;
+  readonly studios: RunStudios;
   readonly keep: KeepPort | null;
   readonly keepEffect: { current: RecordedEffect<RemoveEffect> | undefined };
   readonly targetRaw: string;
@@ -94,7 +94,7 @@ async function settleOpenTries(
     });
     return null;
   }
-  const { catalogue, studio } = input;
+  const { catalogue, studios } = input;
   return recordRemoveStep(transaction, {
     effect: "remove.1-settle",
     place: "spending",
@@ -102,6 +102,14 @@ async function settleOpenTries(
     work: async () => {
       for (const { run, record } of openTries) {
         if (record.spending === undefined) continue;
+        const studio = studios.get(run.text);
+        if (studio === undefined)
+          return {
+            place: "image-studio",
+            run: run.text,
+            cause: `Run ${run.text} has no matching image Studio`,
+            repair: "Run the same meme remove command again.",
+          };
         const looked = await studio.look(run);
         const answer =
           looked.kind === "drawing"
@@ -258,7 +266,7 @@ export async function runMemeRemove(
   const checked = await freshPlanFor(input);
   if (!("plan" in checked)) return checked;
   const fresh = checked.plan;
-  const { catalogue, studio } = input;
+  const { catalogue, studios } = input;
   const activeTries: readonly ActiveTryPlan[] = fresh.tries.flatMap((entry) =>
     entry.kind === "active" ? [entry] : [],
   );
@@ -297,7 +305,7 @@ export async function runMemeRemove(
       await transaction.notNeeded({ effect, reason });
     return { kind: "done", report: await reportWith(null) };
   }
-  const drawing = await checkDrawRefusal(activeTries, studio);
+  const drawing = await checkDrawRefusal(activeTries, studios);
   if (drawing !== null) return { ...drawing, kind: "refused" };
   const steps: readonly (() => Promise<RefusedPlace | null>)[] = [
     () => settleOpenTries(transaction, input, activeTries),
@@ -310,7 +318,7 @@ export async function runMemeRemove(
         activeTries,
         removed,
       ),
-    () => removeAllStudioRuns(transaction, studio, activeTries, removed, left),
+    () => removeAllStudioRuns(transaction, studios, activeTries, removed, left),
     () => removeAllStatePaths(transaction, catalogue, activeTries, removed),
     () =>
       removeAllArtifactRecords(transaction, catalogue, activeTries, removed),
