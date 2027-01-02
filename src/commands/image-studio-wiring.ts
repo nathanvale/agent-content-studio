@@ -7,7 +7,12 @@ import { OpenAiInfographicStudio } from "../image-studio/infographic-studio.ts";
 import type { ProgramRunner } from "../image-studio/image-studio.ts";
 import { studioLimits } from "../image-studio/rules.ts";
 import { fieldOf } from "../pack/rules.ts";
-import type { Ports, ProgramRunResult } from "../shared/ports.ts";
+import type {
+  DrawProblem,
+  Ports,
+  ProgramRunResult,
+  RecordedImageStudio,
+} from "../shared/ports.ts";
 import { readBytes } from "../shared/read-bytes.ts";
 import { parseStrictJson } from "../shared/strict-text.ts";
 import { settingsLayerFrom } from "./keep-settings.ts";
@@ -18,6 +23,13 @@ const imageCredential = "openai-image-key";
 
 const setupRepair =
   "Check the Credentials setup for the picture program, then run the same command again.";
+
+export const missingCredentialsProblem: DrawProblem = {
+  cause:
+    "The credentials program could not be found: this command looked on PATH, then in /usr/local/bin",
+  repair:
+    "Install agent-credentials, or add the folder that holds it to PATH, then run the same command again",
+};
 
 function textOf(value: unknown): string | undefined {
   return typeof value === "string" && value !== "" ? value : undefined;
@@ -52,11 +64,17 @@ function credentialsAnswer(
 function credentialsFrom(credentials: string | null): ProgramRunner {
   return {
     runProgram: async ({ program, credential, signal, start }) => {
-      if (start === undefined || credentials === null)
+      if (credentials === null)
         return {
           kind: "refused",
-          cause: "The credentials program is not installed.",
-          repair: "Install agent-credentials, then run the same command again.",
+          ...missingCredentialsProblem,
+        };
+      if (start === undefined)
+        return {
+          kind: "refused",
+          cause:
+            "This command was not given a way to start the credentials program",
+          repair: setupRepair,
         };
       if (signal.aborted) return { kind: "stopped", by: "signal" };
       const exit = programExit(
@@ -98,6 +116,7 @@ function pictureProgramFrom(
   credentials: string | null,
 ):
   | { readonly kind: "not-set"; readonly cause: string }
+  | { readonly kind: "unreadable"; readonly cause: string }
   | { readonly kind: "refused"; readonly cause: string }
   | { readonly kind: "ready"; readonly port: PictureProgramStudio } {
   const where = join(stateRoot, "settings.json");
@@ -105,15 +124,16 @@ function pictureProgramFrom(
     example: `{ "${settingName}": "<the full path of the picture program>" }`,
     rerun: "this command again",
   });
-  const chosen = layer.ok
-    ? fieldOf(layer.value.settings, settingName)
-    : undefined;
+  if (!layer.ok)
+    return {
+      kind: "unreadable",
+      cause: `${layer.cause}. ${layer.repair}`,
+    };
+  const chosen = fieldOf(layer.value.settings, settingName);
   if (chosen === undefined)
     return {
       kind: "not-set",
-      cause: layer.ok
-        ? `OpenAI cannot draw an infographic until the ${settingName} Setting in ${where} holds the full path of the picture program. Set it, then run this command again.`
-        : `${layer.cause}. ${layer.repair}`,
+      cause: `OpenAI cannot draw an infographic until the ${settingName} Setting in ${where} holds the full path of the picture program. Set it, then run this command again.`,
     };
   if (typeof chosen !== "string" || !isAbsolute(chosen))
     return {
@@ -127,6 +147,7 @@ function pictureProgramFrom(
       credentials: credentialsFrom(credentials),
       program: chosen,
       credential: imageCredential,
+      drawProblem: credentials === null ? missingCredentialsProblem : null,
     }),
   };
 }
@@ -139,6 +160,7 @@ export function imageStudioFor(
   switch (made.kind) {
     case "ready":
       return made;
+    case "unreadable":
     case "refused":
       return { kind: "missing", module: settingName, cause: made.cause };
     case "not-set":
@@ -161,4 +183,19 @@ export function openAiInfographicStudioFor(
   return made.kind === "ready"
     ? { kind: "ready", port: new OpenAiInfographicStudio(made.port) }
     : { kind: "missing", module: settingName, cause: made.cause };
+}
+
+export function recordedImageStudiosFor(
+  stateRoot: string,
+): readonly RecordedImageStudio[] {
+  return [
+    new HandedInImageStudio(join(stateRoot, "hand-in"), readBytes),
+    new PictureProgramStudio({
+      picturesFolder: join(stateRoot, "pictures"),
+      credentials: credentialsFrom(null),
+      program: "",
+      credential: imageCredential,
+      drawProblem: missingCredentialsProblem,
+    }),
+  ];
 }

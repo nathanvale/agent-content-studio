@@ -3,7 +3,9 @@ import type { ProgramRequest, ProgramResult } from "agent-cli-kernel";
 type CheckId =
   | "tools.pinned"
   | "packages.locked"
+  | "studio.program.pinned"
   | "studio.signed-in"
+  | "credentials.found"
   | "keep.client.present"
   | "keep.account.signed-in"
   | "keep.folder.ready"
@@ -16,7 +18,9 @@ type CheckPort = PortOf<CheckId>;
 export const checkPorts = {
   "tools.pinned": "tools",
   "packages.locked": "packages",
+  "studio.program.pinned": "studio",
   "studio.signed-in": "studio",
+  "credentials.found": "credentials",
   "keep.client.present": "keep",
   "keep.account.signed-in": "keep",
   "keep.folder.ready": "keep",
@@ -225,6 +229,7 @@ export function timeoutText(milliseconds: number): string {
 }
 
 const orderAcrossPorts: Partial<Record<CheckId, CheckId>> = {
+  "studio.program.pinned": "tools.pinned",
   "studio.signed-in": "tools.pinned",
   "keep.client.present": "tools.pinned",
 };

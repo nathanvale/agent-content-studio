@@ -4,7 +4,7 @@ import { ArtifactKey } from "../artifact/rules.ts";
 import { artifactIn } from "../catalogue/catalogue.ts";
 import type { Catalogue } from "../catalogue/catalogue.ts";
 import type { ActiveRunRecord } from "../catalogue/run-record.ts";
-import type { ImageStudioPort } from "../shared/ports.ts";
+import type { RecordedImageStudio } from "../shared/ports.ts";
 import { memeRunFrom } from "./meme-flags.ts";
 import { notMemeRunText } from "./meme-state.ts";
 import { studioForRuns } from "./meme-remove-checks.ts";
@@ -76,7 +76,7 @@ async function closeOldChange<Effect extends string>(
 }
 
 async function costSentence(
-  studio: ImageStudioPort,
+  studio: RecordedImageStudio,
   record: ActiveRunRecord,
 ): Promise<
   | { readonly ok: true; readonly text: string }
@@ -157,13 +157,20 @@ export async function endMakeChange<Effect extends string>(
   if (!found.ok) return found;
   const { record } = found;
   const run = record.run.text;
-  const studio = await studioForRuns(wiring.ports.imageStudio, [record], {
+  const studio = await studioForRuns(wiring.ports, [record], {
     otherStudio: "so nothing was given up",
     drawing:
       "so nothing was given up. Wait for it to finish, then run the same command again.",
   });
   if (!studio.ok) return studio;
-  const cost = await costSentence(studio.port, record);
+  const resolved = studio.studios.get(record.run.text);
+  if (resolved === undefined)
+    return {
+      ok: false,
+      causeCode: "DOMAIN_RUN_USED",
+      message: `Run ${run} has no matching image Studio, so nothing was given up.`,
+    } as const;
+  const cost = await costSentence(resolved, record);
   if (!cost.ok) return cost;
   const remove = `To remove the whole meme, run meme remove plan ${run}. To remove only this try, add --only-this-try.`;
   return closeOldChange(change, ArtifactKey.forRun(record.run), {

@@ -20,18 +20,18 @@ import {
   artifactState,
   findRun,
   listMemeRunNames,
-  runMatchesStudio,
   stateWords,
   studioState,
   notMemeRunText,
 } from "./meme-state.ts";
+import { imageStudioAdapterOf, studioForRecord } from "./meme-studio.ts";
 import {
   imageStudioStation,
   memeRunStation,
   runRecordStation,
   runUnknownStation,
 } from "./meme-stations.ts";
-import { adapterFor, stepResult } from "./preflight.ts";
+import { stepResult } from "./preflight.ts";
 import {
   stateUnreadableStation,
   stepStation,
@@ -318,17 +318,14 @@ export function memeLook(wiring: Wiring, catalogue: Catalogue) {
           saved,
         );
       }
-      const studio = adapterFor(wiring.ports.imageStudio, "image Studio");
+      const studio = studioForRecord(
+        imageStudioAdapterOf(wiring.ports.imageStudio),
+        wiring.ports.recordedImageStudios,
+        record,
+      );
       if (!studio.ok) return refuse(studio.causeCode, studio.message);
-      if (!runMatchesStudio(record, studio.port))
-        return refuse(
-          "DOMAIN_RUN_USED",
-          record.imageStudio.kind === "hand-in"
-            ? `Run ${run.text} is for a handed-in picture, not the wired image Studio.`
-            : `Run ${run.text} is for image Studio ${record.imageStudio.studio}, not the wired Adapter.`,
-        );
       const answer = await stepResult(async () => {
-        const result: ImageLook = await studio.port.look(run);
+        const result: ImageLook = await studio.studio.look(run);
         return result;
       });
       if (!answer.ok) return refuse(answer.causeCode, answer.message);

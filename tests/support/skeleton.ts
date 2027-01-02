@@ -8,6 +8,7 @@ import type {
   InfographicStudioPort,
   KeepPort,
   Ports,
+  RecordedImageStudio,
 } from "../../src/shared/ports.ts";
 import type { SignInState } from "../../src/studio/rules.ts";
 import { readPrivateFolderSetting } from "../../src/commands/private-folder-settings.ts";
@@ -35,6 +36,10 @@ type Options = {
   readonly studio?: FakeStudio;
   readonly imageStudio?: FakeImageStudio;
   readonly imageStudioPort?: (stateRoot: string) => ImageStudioPort;
+  readonly imageStudioAdapter?: (stateRoot: string) => Ports["imageStudio"];
+  readonly recordedImageStudios?: (
+    stateRoot: string,
+  ) => readonly RecordedImageStudio[];
   readonly infographicStudio?: InfographicStudioPort;
   readonly infographicAdapter?: Ports["infographicStudio"];
   readonly openAiInfographicStudio?: (
@@ -78,7 +83,7 @@ function buildSkeletonPorts(
   return {
     signIn: options.signInAdapter ?? { kind: "ready", port: fakes.signIn },
     studio: { kind: "ready", port: fakes.studio },
-    imageStudio: {
+    imageStudio: options.imageStudioAdapter?.(stateRoot) ?? {
       kind: "ready",
       get port(): ImageStudioPort {
         if (options.imageStudioPort !== undefined)
@@ -87,6 +92,7 @@ function buildSkeletonPorts(
         return fakes.imageStudio;
       },
     },
+    recordedImageStudios: options.recordedImageStudios?.(stateRoot) ?? [],
     infographicStudio: options.infographicAdapter ?? {
       kind: "ready",
       port: options.infographicStudio ?? new FakeNoteInfographicStudio(),

@@ -155,8 +155,14 @@ export type ImageStudioHeld =
   | { readonly busy: false }
   | { readonly busy: true; readonly cause: string };
 
+export type DrawProblem = {
+  readonly cause: string;
+  readonly repair: string;
+};
+
 export interface ImageStudioPort {
   readonly capabilities: ImageStudioCapabilities;
+  readonly drawProblem?: DrawProblem | null;
   look(run: RunKey): Promise<ImageLook>;
   draw(
     request: ImageRequest,
@@ -168,6 +174,11 @@ export interface ImageStudioPort {
   hasRunFolder(run: RunKey): Promise<boolean>;
   busy(): Promise<ImageStudioHeld>;
 }
+
+export type RecordedImageStudio = Pick<
+  ImageStudioPort,
+  "capabilities" | "look" | "remove" | "hasRunFolder" | "busy"
+>;
 
 type InfographicEnding =
   | { readonly kind: "drawing" }
@@ -201,6 +212,7 @@ type InfographicStudio<Takes extends string, Request> = {
   readonly studio: string;
   readonly madeBy: "real" | "fake";
   readonly styles: readonly string[];
+  readonly drawProblem?: DrawProblem | null;
   plan(request: Request): InfographicStudioPlan;
   look(run: RunKey): Promise<InfographicLook>;
   draw(
@@ -363,6 +375,7 @@ export type Ports = {
       };
   readonly studio: Adapter<StudioPort>;
   readonly imageStudio: Adapter<ImageStudioPort>;
+  readonly recordedImageStudios: readonly RecordedImageStudio[];
   readonly infographicStudio: InfographicStudioAdapter;
   readonly namedInfographicStudios: Readonly<
     Record<NamedInfographicStudio, InfographicStudioAdapter>

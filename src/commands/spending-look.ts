@@ -4,9 +4,9 @@ import type { RunRecord } from "../catalogue/run-record.ts";
 import type {
   ImageLook,
   ImageResult,
-  ImageStudioPort,
   InfographicAnswer,
   InfographicLook,
+  RecordedImageStudio,
 } from "../shared/ports.ts";
 import { centsToCost } from "../spending/cost.ts";
 import type { SpendingClock, SpendingSettleAnswer } from "../spending/rules.ts";
@@ -74,7 +74,7 @@ export function spendingAnswerOf(
 }
 
 export async function spendingAnswerWithFolder(
-  studio: ImageStudioPort,
+  studio: Pick<RecordedImageStudio, "hasRunFolder">,
   run: RunKey,
   look: ImageLook,
 ): Promise<SpendingSettleAnswer | null> {

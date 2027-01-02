@@ -9,6 +9,7 @@ import type {
   ImageResult,
   ImageStudioPort,
   ImageUsage,
+  RecordedImageStudio,
 } from "../shared/ports.ts";
 import { messageText } from "./change-ending.ts";
 
@@ -215,7 +216,7 @@ export function studioState(answer: ImageLook, words: StateWords) {
 
 export function runMatchesStudio(
   record: ActiveRunRecord,
-  studio: ImageStudioPort,
+  studio: Pick<RecordedImageStudio, "capabilities">,
 ): boolean {
   if (studio.capabilities.kind === "draw")
     return (

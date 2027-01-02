@@ -27,8 +27,8 @@ export function infographicStudioStation<const I extends string>(identity: I) {
     ...refused(
       identity,
       "DOMAIN_ADAPTER_MISSING",
-      "The infographic Studio has no Adapter in this release.",
-      "Use a release that ships the Adapter the message names.",
+      "The infographic Studio is not available: its Setting or settings.json could not be used, or this release has no Adapter for it.",
+      "Do what the message names; use another release only when it says the Adapter is missing.",
     ),
     commandIdentity: identity,
     causeCode: "DOMAIN_ADAPTER_MISSING",
