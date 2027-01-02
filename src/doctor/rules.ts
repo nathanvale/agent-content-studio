@@ -4,6 +4,7 @@ type CheckId =
   | "tools.pinned"
   | "packages.locked"
   | "studio.signed-in"
+  | "credentials.found"
   | "keep.client.present"
   | "keep.account.signed-in"
   | "keep.folder.ready"
@@ -17,6 +18,7 @@ export const checkPorts = {
   "tools.pinned": "tools",
   "packages.locked": "packages",
   "studio.signed-in": "studio",
+  "credentials.found": "credentials",
   "keep.client.present": "keep",
   "keep.account.signed-in": "keep",
   "keep.folder.ready": "keep",

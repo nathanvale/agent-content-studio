@@ -3,6 +3,7 @@ import { join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { runProcess } from "agent-cli-kernel";
 import { xdgBaseFolder } from "agent-cli-kernel/xdg-base";
+import { credentialsChecksFor } from "./commands/credentials-checks.ts";
 import {
   checkoutChecks,
   publishChecksFor,
@@ -20,7 +21,7 @@ import {
 } from "./commands/image-studio-wiring.ts";
 import { readPrivateFolderSetting } from "./commands/private-folder-settings.ts";
 import { notebookInfographicStudioFor } from "./commands/infographic-studio-wiring.ts";
-import { programFind } from "./commands/program-find.ts";
+import { findCredentials, programFind } from "./commands/program-find.ts";
 import { studioCli } from "./commands/studio-cli.ts";
 import {
   studioSignInChecksFor,
@@ -58,7 +59,7 @@ const clock = {
   timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
 };
 
-const credentialsProgram = Bun.which("credentials");
+const credentialsProgram = findCredentials(process.env.PATH);
 
 const ports = {
   signIn,
@@ -94,6 +95,7 @@ const { contract, setup } = studioCli({
       bunPath: Bun.which("bun"),
     }),
     studioSignInChecksFor(stateRoot, find("nlm")),
+    credentialsChecksFor(stateRoot, credentialsProgram),
     driveKeepChecksFor(stateRoot, find(keepProgram)),
     publishChecksFor(ports.publish),
   ),

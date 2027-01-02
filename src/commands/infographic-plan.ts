@@ -10,6 +10,7 @@ import type {
 import type { InfographicStudioPort } from "../shared/ports.ts";
 import { centsToCost } from "../spending/cost.ts";
 import { formatCostCents } from "../spending/rules.ts";
+import { drawProblemField, drawProblemNotice } from "./draw-problem.ts";
 import { spendingPlanSummary } from "./draw-spending.ts";
 import {
   infographicAskedFrom,
@@ -242,14 +243,14 @@ export function infographicMakePlan(wiring: Wiring, catalogue: Catalogue) {
           causeCode: "SUCCESS_UNCHANGED" satisfies keyof typeof commonCauses,
         },
         {
-          message: planMessage(
+          message: `${planMessage(
             port,
             planned,
             settings,
             privateDetails,
             answers,
             spending.text,
-          ),
+          )}${drawProblemNotice(port.drawProblem)}`,
           data: {
             run: run.text,
             fingerprint: yes,
@@ -280,6 +281,7 @@ export function infographicMakePlan(wiring: Wiring, catalogue: Catalogue) {
                   instructions: studioPlan.instructions ?? [],
                 }),
             ...(spending.data === null ? {} : { spending: spending.data }),
+            ...drawProblemField(port.drawProblem),
           },
           effects: unchangedEffects,
         },

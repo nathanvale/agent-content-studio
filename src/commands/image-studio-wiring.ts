@@ -7,7 +7,7 @@ import { OpenAiInfographicStudio } from "../image-studio/infographic-studio.ts";
 import type { ProgramRunner } from "../image-studio/image-studio.ts";
 import { studioLimits } from "../image-studio/rules.ts";
 import { fieldOf } from "../pack/rules.ts";
-import type { Ports, ProgramRunResult } from "../shared/ports.ts";
+import type { DrawProblem, Ports, ProgramRunResult } from "../shared/ports.ts";
 import { readBytes } from "../shared/read-bytes.ts";
 import { parseStrictJson } from "../shared/strict-text.ts";
 import { settingsLayerFrom } from "./keep-settings.ts";
@@ -18,6 +18,13 @@ const imageCredential = "openai-image-key";
 
 const setupRepair =
   "Check the Credentials setup for the picture program, then run the same command again.";
+
+export const missingCredentialsProblem: DrawProblem = {
+  cause:
+    "The credentials program could not be found: this command looked on PATH, then in /usr/local/bin",
+  repair:
+    "Install agent-credentials, or add the folder that holds it to PATH, then run the same command again",
+};
 
 function textOf(value: unknown): string | undefined {
   return typeof value === "string" && value !== "" ? value : undefined;
@@ -52,11 +59,17 @@ function credentialsAnswer(
 function credentialsFrom(credentials: string | null): ProgramRunner {
   return {
     runProgram: async ({ program, credential, signal, start }) => {
-      if (start === undefined || credentials === null)
+      if (credentials === null)
         return {
           kind: "refused",
-          cause: "The credentials program is not installed.",
-          repair: "Install agent-credentials, then run the same command again.",
+          ...missingCredentialsProblem,
+        };
+      if (start === undefined)
+        return {
+          kind: "refused",
+          cause:
+            "This command was not given a way to start the credentials program",
+          repair: setupRepair,
         };
       if (signal.aborted) return { kind: "stopped", by: "signal" };
       const exit = programExit(
@@ -127,6 +140,7 @@ function pictureProgramFrom(
       credentials: credentialsFrom(credentials),
       program: chosen,
       credential: imageCredential,
+      drawProblem: credentials === null ? missingCredentialsProblem : null,
     }),
   };
 }

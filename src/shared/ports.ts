@@ -155,8 +155,14 @@ export type ImageStudioHeld =
   | { readonly busy: false }
   | { readonly busy: true; readonly cause: string };
 
+export type DrawProblem = {
+  readonly cause: string;
+  readonly repair: string;
+};
+
 export interface ImageStudioPort {
   readonly capabilities: ImageStudioCapabilities;
+  readonly drawProblem?: DrawProblem | null;
   look(run: RunKey): Promise<ImageLook>;
   draw(
     request: ImageRequest,
@@ -201,6 +207,7 @@ type InfographicStudio<Takes extends string, Request> = {
   readonly studio: string;
   readonly madeBy: "real" | "fake";
   readonly styles: readonly string[];
+  readonly drawProblem?: DrawProblem | null;
   plan(request: Request): InfographicStudioPlan;
   look(run: RunKey): Promise<InfographicLook>;
   draw(

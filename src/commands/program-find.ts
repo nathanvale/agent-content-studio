@@ -1,4 +1,4 @@
-import { isAbsolute } from "node:path";
+import { isAbsolute, join } from "node:path";
 import { boundary } from "agent-cli-kernel";
 import { unknownCause } from "../doctor/rules.ts";
 import type { ProgramFound, ProgramRun } from "../doctor/rules.ts";
@@ -72,6 +72,22 @@ export function programFind(
       ? await findFromMise(root, run, misePath, tool)
       : { kind: "found", path };
   };
+}
+
+const defaultCredentialsFolder = join("/", "usr", "local", "bin");
+
+export function findCredentials(
+  searchPath: string | undefined,
+  otherFolder = defaultCredentialsFolder,
+): string | null {
+  const onPath =
+    searchPath === undefined || searchPath === ""
+      ? null
+      : Bun.which("credentials", { PATH: searchPath });
+  if (onPath !== null) return onPath;
+  return otherFolder === ""
+    ? null
+    : Bun.which("credentials", { PATH: otherFolder });
 }
 
 export function keepFind(find: ProgramFind): ProgramFind {

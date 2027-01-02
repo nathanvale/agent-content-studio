@@ -7,6 +7,7 @@ import type {
   OutlineRequest,
 } from "../infographic/rules.ts";
 import type {
+  DrawProblem,
   ImageYes,
   InfographicAnswer,
   InfographicLook,
@@ -20,7 +21,7 @@ import type { DrawImageLook } from "./run-look.ts";
 type WrappedStudio = Pick<
   PictureProgramStudio,
   "capabilities" | "look" | "draw"
->;
+> & { readonly drawProblem?: DrawProblem | null };
 
 const sizes = { tall: "1024x1536", wide: "1536x1024" } as const;
 
@@ -93,11 +94,13 @@ export class OpenAiInfographicStudio implements OutlineInfographicStudio {
   readonly studio: string;
   readonly madeBy = "real";
   readonly styles: readonly string[] = [];
+  readonly drawProblem: DrawProblem | null;
   private readonly images: WrappedStudio;
 
   constructor(images: WrappedStudio) {
     this.images = images;
     this.studio = images.capabilities.studio;
+    this.drawProblem = images.drawProblem ?? null;
   }
 
   plan(request: OutlineRequest): InfographicStudioPlan {
