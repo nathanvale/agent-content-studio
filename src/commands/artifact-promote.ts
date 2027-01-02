@@ -63,7 +63,6 @@ import type { Wiring } from "./wiring.ts";
 import { keepEnding, causeFrom, unknownText } from "./change-ending.ts";
 import {
   checkReadableBeforeWrite,
-  readableKeptMessage,
   readableUnfinishedMessage,
 } from "./readable-promote.ts";
 
@@ -87,7 +86,7 @@ function finalPlan(
 ): FinalPlan {
   const { yes, description, catalogue } = plan;
   if (found.kind === "infographic")
-    return infographicImageFinal(catalogue, found.preview, {
+    return infographicImageFinal(wiring, catalogue, found.preview, {
       yes,
       description,
     });
@@ -434,10 +433,7 @@ export function artifactPromote(
           causeCode: "SUCCESS_COMPLETED" satisfies keyof typeof commonCauses,
         },
         {
-          message:
-            readable !== null
-              ? readableKeptMessage(baseMessage, saved, readable)
-              : words.kept(baseMessage, saved),
+          message: words.kept(baseMessage, saved, readable),
           data: {
             artifact: key.text,
             stage: "final",

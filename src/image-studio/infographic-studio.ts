@@ -7,6 +7,7 @@ import type {
   OutlineRequest,
 } from "../infographic/rules.ts";
 import type {
+  DrawProblem,
   ImageYes,
   InfographicAnswer,
   InfographicLook,
@@ -20,7 +21,7 @@ import type { DrawImageLook } from "./run-look.ts";
 type WrappedStudio = Pick<
   PictureProgramStudio,
   "capabilities" | "look" | "draw"
->;
+> & { readonly drawProblem?: DrawProblem | null };
 
 const sizes = { tall: "1024x1536", wide: "1536x1024" } as const;
 
@@ -34,7 +35,8 @@ const detailInstructions: Readonly<
 
 const drawingInstructions = [
   "Draw one finished infographic with a clear reading direction, white space and strong contrast.",
-  "Letter each takeaway exactly as written between its double quotes, beside its own picture.",
+  'Letter each takeaway, without its label, exactly as written after "words:", beside its own picture. Draw a quote mark only where its words have one.',
+  "Draw the caption without its outer double quotes.",
   "Make the caption the largest words. Add no other words, numbers, logos or signatures.",
 ] as const;
 
@@ -43,10 +45,10 @@ function promptFor(request: OutlineRequest): string {
     ...drawingInstructions,
     detailInstructions[request.detail],
     `Layout: ${request.layout}`,
-    ...request.takeaways.map(
-      ({ words, picture }, at) =>
-        `Takeaway ${String(at + 1)}: "${words}" Its picture: ${picture}`,
-    ),
+    ...request.takeaways.flatMap(({ words, picture }, at) => [
+      `Takeaway ${String(at + 1)} words: ${words}`,
+      `Takeaway ${String(at + 1)} picture: ${picture}`,
+    ]),
   ].join("\n");
 }
 
@@ -93,11 +95,13 @@ export class OpenAiInfographicStudio implements OutlineInfographicStudio {
   readonly studio: string;
   readonly madeBy = "real";
   readonly styles: readonly string[] = [];
+  readonly drawProblem: DrawProblem | null;
   private readonly images: WrappedStudio;
 
   constructor(images: WrappedStudio) {
     this.images = images;
     this.studio = images.capabilities.studio;
+    this.drawProblem = images.drawProblem ?? null;
   }
 
   plan(request: OutlineRequest): InfographicStudioPlan {

@@ -4,12 +4,13 @@ import type { Catalogue } from "../catalogue/catalogue.ts";
 import { decodeStrict, parseStrictJson } from "../shared/strict-text.ts";
 import { parseConcept } from "../concept/rules.ts";
 import type { Concept, ReferenceRole } from "../concept/rules.ts";
+import { readableBaseNameOf } from "../keep/readable/rules.ts";
 import { keepCopyFor, sha256Of, studioMarkOf } from "../keep/rules.ts";
 import type { KeepCopy, KeepEntry } from "../keep/rules.ts";
 import type { FinalPlan } from "./artifact-final.ts";
 import { pictureFinal } from "./picture-final.ts";
 import type { CauseRefused } from "./preflight.ts";
-import { resolveMemeReadableTarget } from "./readable-promote.ts";
+import { resolveReadableTarget } from "./readable-promote.ts";
 import type { Wiring } from "./wiring.ts";
 
 function bytesWith(
@@ -57,6 +58,7 @@ type MemeKeepReady = {
   readonly imagePath: string;
   readonly finalPath: string;
   readonly concept: Concept;
+  readonly readableBaseName: string;
   readonly references: readonly SavedReferenceView[];
   readonly copy: KeepCopy;
   readonly parts: Pick<MemeImageRecord, "kind" | "imageSha256" | "provenance">;
@@ -116,6 +118,7 @@ export function memeKeepPlan(
     imagePath: catalogue.imagePath(key, preview.stage),
     finalPath: catalogue.imagePath(key, "final"),
     concept: concept.value,
+    readableBaseName: readableBaseNameOf(concept.value),
     references,
     copy,
     parts: { kind, imageSha256, provenance },
@@ -134,17 +137,11 @@ export function memeImageFinal(
       previewOf: (record) => (record.kind === "meme-image" ? record : null),
       filesOf: (meme) => memeKeepPlan(catalogue, meme),
       checkYes: (meme, files, givenYes) => {
-        const ready = memeKeepPlan(catalogue, meme);
-        if (!ready.ok)
-          return {
-            ok: false,
-            causeCode: "DOMAIN_YES_MISMATCH",
-            message: ready.message,
-          };
-        const resolved = resolveMemeReadableTarget({
+        const resolved = resolveReadableTarget({
           wiring,
-          preview: meme,
-          concept: ready.concept,
+          setting: "memes-folder",
+          artifactKey: meme.key.text,
+          baseName: files.readableBaseName,
           bytes: files.bytes,
           contentHash: files.copy.contentHash,
           yes: givenYes,

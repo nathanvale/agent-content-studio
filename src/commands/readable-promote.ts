@@ -1,23 +1,21 @@
-import type { MemeImageRecord } from "../catalogue/artifact-record.ts";
-import type { Concept } from "../concept/rules.ts";
 import { md5Of } from "../keep/rules.ts";
-import type { ReadablePutAnswer } from "../keep/rules.ts";
-import {
-  matchReadableYes,
-  readableBaseNameOf,
-  readableDayOf,
-} from "../keep/readable/rules.ts";
-import { memesFolderIsKeepFolderRefusal } from "../settings/rules.ts";
+import type {
+  ReadableFolderSetting,
+  ReadablePutAnswer,
+} from "../keep/rules.ts";
+import { matchReadableYes, readableDayOf } from "../keep/readable/rules.ts";
+import { readableFolderIsKeepFolderRefusal } from "../settings/rules.ts";
 import type { KeepPort } from "../shared/ports.ts";
 import { completedFrom } from "./change-ending.ts";
 import type { FinalChange, KeepPlan } from "./artifact-final.ts";
 import type { KeptAddress } from "./keep-address.ts";
-import { memesFolderFromState } from "./keep-settings.ts";
+import { readableFolderFromState } from "./keep-settings.ts";
 import { stepResult } from "./preflight.ts";
 import type { CauseRefused } from "./preflight.ts";
 import type { Wiring } from "./wiring.ts";
 
 export type ReadableCopyTarget = {
+  readonly setting: ReadableFolderSetting;
   readonly folder: string;
   readonly where: string;
   readonly fileName: string;
@@ -30,20 +28,28 @@ export type ReadableCopySaved = {
   readonly link: string;
 };
 
-export function resolveMemeReadableTarget(input: {
+export function resolveReadableTarget(input: {
   readonly wiring: Wiring;
-  readonly preview: MemeImageRecord;
-  readonly concept: Concept;
+  readonly setting: ReadableFolderSetting;
+  readonly artifactKey: string;
+  readonly baseName: string;
   readonly bytes: Uint8Array;
   readonly contentHash: string;
   readonly yes: string;
 }):
   | { readonly ok: true; readonly target: ReadableCopyTarget | null }
   | CauseRefused<"DOMAIN_KEEP_REFUSED" | "DOMAIN_YES_MISMATCH"> {
-  const { wiring, preview, concept, bytes, contentHash, yes } = input;
-  const key = preview.key.text;
+  const {
+    wiring,
+    setting: settingName,
+    artifactKey: key,
+    baseName,
+    bytes,
+    contentHash,
+    yes,
+  } = input;
   const nothing = `This command promoted and kept nothing for ${key}`;
-  const setting = memesFolderFromState(wiring.stateRoot);
+  const setting = readableFolderFromState(wiring.stateRoot, settingName);
   if (!setting.ok)
     return {
       ok: false,
@@ -60,7 +66,6 @@ export function resolveMemeReadableTarget(input: {
         };
   }
   const folder = setting.value.folder;
-  const baseName = readableBaseNameOf(concept);
   const day = readableDayOf(key, wiring.clock);
   const matched = matchReadableYes({
     yes,
@@ -73,11 +78,12 @@ export function resolveMemeReadableTarget(input: {
     return {
       ok: false,
       causeCode: "DOMAIN_YES_MISMATCH",
-      message: `${nothing}: --yes does not match the Keep copy, memes-folder and readable copy name. Run artifact promote plan ${key} to review it and get a fresh yes.`,
+      message: `${nothing}: --yes does not match the Keep copy, ${settingName} and readable copy name. Run artifact promote plan ${key} to review it and get a fresh yes.`,
     };
   return {
     ok: true,
     target: {
+      setting: settingName,
       folder,
       where: setting.value.where,
       fileName: matched,
@@ -96,7 +102,10 @@ export async function checkReadableBeforeWrite(
   | CauseRefused<"DOMAIN_KEEP_REFUSED" | "DOMAIN_STEP_FAILED">
 > {
   if (keep.keepFolder !== undefined && target.folder === keep.keepFolder) {
-    const refused = memesFolderIsKeepFolderRefusal(target.where);
+    const refused = readableFolderIsKeepFolderRefusal(
+      target.setting,
+      target.where,
+    );
     return {
       ok: false,
       causeCode: "DOMAIN_KEEP_REFUSED",
@@ -107,8 +116,7 @@ export async function checkReadableBeforeWrite(
     return {
       ok: false,
       causeCode: "DOMAIN_KEEP_REFUSED",
-      message:
-        "This Keep Port does not support readable copies. Remove memes-folder from settings.json or use the Drive Keep Adapter.",
+      message: `This Keep Port does not support readable copies. Remove ${target.setting} from settings.json or use the Drive Keep Adapter.`,
     };
   const looked = await stepResult(() =>
     keep.lookReadable !== undefined
@@ -116,12 +124,12 @@ export async function checkReadableBeforeWrite(
           folder: target.folder,
           fileName: target.fileName,
           md5: target.md5,
+          setting: target.setting,
         })
       : Promise.resolve({
           kind: "refused" as const,
           cause: "This Keep Port does not support readable copies",
-          repair:
-            "Remove memes-folder from settings.json or use the Drive Keep Adapter.",
+          repair: `Remove ${target.setting} from settings.json or use the Drive Keep Adapter.`,
         }),
   );
   if (!looked.ok) return looked;
@@ -170,6 +178,7 @@ export async function keepReadableEffect(
               folder: target.folder,
               fileName: target.fileName,
               md5: target.md5,
+              setting: target.setting,
             });
             if (looked.kind === "refused")
               throw new Error(`${looked.cause}. ${looked.repair}`);
@@ -188,6 +197,7 @@ export async function keepReadableEffect(
               fileName: target.fileName,
               bytes: target.bytes,
               md5: target.md5,
+              setting: target.setting,
             });
           } finally {
             plan.keepEffect.current = undefined;
@@ -202,6 +212,7 @@ export async function keepReadableEffect(
         fileName: target.fileName,
         md5: target.md5,
         id,
+        setting: target.setting,
       });
       return looked.kind === "ready" && looked.file.kind === "same";
     },

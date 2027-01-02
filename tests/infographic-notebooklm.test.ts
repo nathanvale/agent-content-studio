@@ -386,7 +386,7 @@ describe("infographic make with NotebookLM", () => {
     const fake = new FakeNotebookNlm({ version: "old-version" });
     const cli = await planned({ infographicStudio: notebookStudio(fake) });
     const { message } = await cli.make();
-    expect(message).toContain("the nlm on PATH is not version 0.20.3");
+    expect(message).toContain("the nlm this tool found is not version 0.20.3");
     expect(message).not.toContain("sign in");
     expect(fake.notebooks).toEqual([]);
     fake.become({ version: "version" });

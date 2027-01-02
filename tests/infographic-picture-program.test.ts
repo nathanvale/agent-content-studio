@@ -118,7 +118,8 @@ async function capped(step?: FakeNetworkStep) {
 
 const instructions = [
   "Draw one finished infographic with a clear reading direction, white space and strong contrast.",
-  "Letter each takeaway exactly as written between its double quotes, beside its own picture.",
+  'Letter each takeaway, without its label, exactly as written after "words:", beside its own picture. Draw a quote mark only where its words have one.',
+  "Draw the caption without its outer double quotes.",
   "Make the caption the largest words. Add no other words, numbers, logos or signatures.",
   "Give every picture a moderate amount of detail.",
   'Letter this caption in the picture, exactly as written: "Low tide is the best time to look for crabs."',
@@ -127,12 +128,15 @@ const instructions = [
 const wholeBody = {
   model: "gpt-image-2.6-sunburst",
   prompt: `Draw one finished infographic with a clear reading direction, white space and strong contrast.
-Letter each takeaway exactly as written between its double quotes, beside its own picture.
+Letter each takeaway, without its label, exactly as written after "words:", beside its own picture. Draw a quote mark only where its words have one.
+Draw the caption without its outer double quotes.
 Make the caption the largest words. Add no other words, numbers, logos or signatures.
 Give every picture a moderate amount of detail.
 Layout: one column, top to bottom
-Takeaway 1: "Look under rocks" Its picture: a crab under a rock
-Takeaway 2: "Go at low tide" Its picture: a beach with rock pools
+Takeaway 1 words: Look under rocks
+Takeaway 1 picture: a crab under a rock
+Takeaway 2 words: Go at low tide
+Takeaway 2 picture: a beach with rock pools
 Letter this caption in the picture, exactly as written: "Low tide is the best time to look for crabs."`,
   size: "1024x1536",
   quality: "medium",
@@ -188,8 +192,8 @@ describe("the Plan for OpenAI", () => {
       layout: "z".repeat(300),
       takeaways: [
         { ...long, words: words(count) },
-        { ...long, words: words(150) },
-        { ...long, words: words(150) },
+        { ...long, words: words(50) },
+        { ...long, words: words(50) },
       ],
     });
     write("outline.json", JSON.stringify(outline(1)));

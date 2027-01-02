@@ -46,6 +46,7 @@ export function fakeNlm(script: {
       "#!/bin/sh",
       `printf '%s\\n' "$*" >> "${path("calls")}"`,
       'case "$*" in',
+      `  "--version") echo "nlm version 0.20.3" ;;`,
       `  "login --check") ${answered("check", script.check)} ;;`,
       `  "config get auth.default_profile") ${answered("profile", "default-profile")} ;;`,
       `  "login profile list") ${answered("profiles", script.profiles ?? "profiles-none")} ;;`,

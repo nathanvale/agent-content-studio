@@ -12,8 +12,8 @@ type PictureFiles<Preview extends PictureRecord> = {
   readonly bytes: Uint8Array;
   readonly finalPath: string;
   readonly copy: KeepCopy;
+  readonly readableBaseName: string;
   readonly beforeKeep?: () => Promise<void>;
-  readonly readable?: ReadableCopyTarget | null;
   readonly parts: Extract<ArtifactContent, { kind: Preview["kind"] }>;
 };
 
@@ -25,7 +25,7 @@ type PictureKind<Preview extends PictureRecord> = {
   ) =>
     | PictureFiles<Preview>
     | CauseRefused<"DOMAIN_STATE_UNREADABLE" | "DOMAIN_DESCRIPTION_REFUSED">;
-  readonly checkYes?: (
+  readonly checkYes: (
     preview: Preview,
     files: PictureFiles<Preview>,
     yes: string,
@@ -47,19 +47,9 @@ export function pictureFinal<Preview extends PictureRecord>(
       causeCode: "DOMAIN_YES_MISMATCH",
       message: `${nothing}: approving ${kind.words.approving} requires --yes from artifact promote plan ${key}.`,
     };
-  const mismatch = `${nothing}: --yes does not match the Keep copy fingerprint. Run artifact promote plan ${key} to review it and get a fresh yes.`;
   const planned = kind.filesOf(preview);
   if (!planned.ok) return planned;
-  const checkedYes =
-    kind.checkYes !== undefined
-      ? kind.checkYes(preview, planned, yes)
-      : yes === planned.copy.contentHash
-        ? ({ ok: true, readable: null } as const)
-        : ({
-            ok: false,
-            causeCode: "DOMAIN_YES_MISMATCH",
-            message: mismatch,
-          } as const);
+  const checkedYes = kind.checkYes(preview, planned, yes);
   if (!checkedYes.ok) return checkedYes;
   return {
     ok: true,
@@ -72,14 +62,16 @@ export function pictureFinal<Preview extends PictureRecord>(
         scope: { resources: [{ resource: "artifact", key }] },
         step: async (transaction, record) => {
           const fresh = kind.previewOf(record);
-          const checked =
-            fresh === null
-              ? ({
-                  ok: false,
-                  causeCode: "DOMAIN_STATE_UNREADABLE",
-                  message: `The record of ${key} is no longer ${kind.words.record}.`,
-                } as const)
-              : kind.filesOf(fresh);
+          if (fresh === null)
+            return {
+              ending: {
+                kind: "refused",
+                causeCode: "DOMAIN_STATE_UNREADABLE",
+                message: `The record of ${key} is no longer ${kind.words.record}.`,
+              },
+              made: null,
+            };
+          const checked = kind.filesOf(fresh);
           if (!checked.ok)
             return {
               ending: {
@@ -89,16 +81,7 @@ export function pictureFinal<Preview extends PictureRecord>(
               },
               made: null,
             };
-          const freshYes =
-            kind.checkYes !== undefined && fresh !== null
-              ? kind.checkYes(fresh, checked, yes)
-              : yes === checked.copy.contentHash
-                ? ({ ok: true, readable: null } as const)
-                : ({
-                    ok: false,
-                    causeCode: "DOMAIN_YES_MISMATCH",
-                    message: mismatch,
-                  } as const);
+          const freshYes = kind.checkYes(fresh, checked, yes);
           if (!freshYes.ok)
             return {
               ending:

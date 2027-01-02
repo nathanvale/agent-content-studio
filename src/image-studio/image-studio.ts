@@ -5,6 +5,7 @@ import type { ImageRequest } from "../concept/rules.ts";
 import { sha256Of } from "../keep/rules.ts";
 import type {
   CredentialsPort,
+  DrawProblem,
   ImageRemoveAnswer,
   ImageStudioHeld,
   ImageStudioPort,
@@ -76,6 +77,7 @@ type PictureProgramStudioSettings = {
   readonly limits?: StudioLimits;
   readonly now?: () => number;
   readonly locks?: StudioLock;
+  readonly drawProblem?: DrawProblem | null;
 };
 
 function refused(cause: string, repair: string): DrawImageResult {
@@ -100,6 +102,7 @@ export class PictureProgramStudio implements ImageStudioPort {
       "1536x1024": studioCostUsCents,
     },
   };
+  readonly drawProblem: DrawProblem | null;
   private readonly picturesFolder: string;
   private readonly credentials: ProgramRunner;
   private readonly program: string;
@@ -116,6 +119,7 @@ export class PictureProgramStudio implements ImageStudioPort {
     this.limits = settings.limits ?? studioLimits;
     this.now = settings.now ?? Date.now;
     this.locks = settings.locks ?? studioLock;
+    this.drawProblem = settings.drawProblem ?? null;
   }
 
   look(run: RunKey): Promise<DrawImageLook> {

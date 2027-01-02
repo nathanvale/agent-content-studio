@@ -399,7 +399,7 @@ test("a temporary folder that cannot be written, or a program that cannot start,
   expect(fake.jobs).toEqual([]);
 });
 
-test("missing nlm asks for install and PATH, while other readiness failures keep the wait repair", async () => {
+test("missing nlm asks for mise install, while other readiness failures keep the wait repair", async () => {
   const fake = new FakeNotebookNlm();
   expect(
     await make(fake, { inspect: () => Promise.resolve({ kind: "not-found" }) }),
@@ -407,7 +407,7 @@ test("missing nlm asks for install and PATH, while other readiness failures keep
     kind: "not-ready",
     cause: "nlm is not on PATH",
     repair:
-      "run mise install in the Content Studio folder and put that nlm 0.20.3 first on PATH",
+      "run mise install in the Content Studio folder, which adds nlm 0.20.3",
   });
   const other = await make(fake, {
     inspect: () =>

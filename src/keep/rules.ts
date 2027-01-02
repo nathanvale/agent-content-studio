@@ -81,11 +81,14 @@ export type KeepAddressAnswer =
   | { readonly kind: "found"; readonly link: string }
   | { readonly kind: "not-found"; readonly cause: string };
 
+export type ReadableFolderSetting = "memes-folder" | "infographics-folder";
+
 export type ReadableLookTarget = {
   readonly folder: string;
   readonly fileName: string;
   readonly md5: string;
   readonly id?: string;
+  readonly setting?: ReadableFolderSetting;
 };
 
 export type ReadableCopyState =
@@ -111,6 +114,7 @@ export type ReadablePutTarget = {
   readonly fileName: string;
   readonly bytes: Uint8Array;
   readonly md5: string;
+  readonly setting?: ReadableFolderSetting;
 };
 
 export type ReadablePutAnswer = {

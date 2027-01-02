@@ -4,10 +4,11 @@ import { parseStrictJson } from "../shared/strict-text.ts";
 import { setupCommand } from "../doctor/rules.ts";
 import { fieldOf } from "../pack/rules.ts";
 import type { Parsed } from "../pack/rules.ts";
+import type { ReadableFolderSetting } from "../keep/rules.ts";
 import {
   resolveKeepAccount,
   resolveKeepSetting,
-  resolveMemesFolderSetting,
+  resolveReadableFolderSetting,
   resolveStudioAccount,
   studioAccountSetting,
 } from "../settings/rules.ts";
@@ -178,13 +179,17 @@ export function keepCheckSettings(stateRoot: string): {
   };
 }
 
-export function memesFolderFromState(stateRoot: string): Parsed<{
+export function readableFolderFromState(
+  stateRoot: string,
+  setting: ReadableFolderSetting,
+): Parsed<{
   readonly where: string;
   readonly folder: string | null;
 }> {
   const layer = settingsLayerFrom(stateRoot, keepWords);
   if (!layer.ok) return layer;
-  const resolved = resolveMemesFolderSetting(
+  const resolved = resolveReadableFolderSetting(
+    setting,
     layer.value.settings,
     layer.value.where,
   );

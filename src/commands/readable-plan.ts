@@ -1,17 +1,15 @@
 import type { ProgramsCapability } from "agent-cli-kernel";
-import type { MemeImageRecord } from "../catalogue/artifact-record.ts";
-import type { Concept } from "../concept/rules.ts";
 import { md5Of } from "../keep/rules.ts";
+import type { ReadableFolderSetting } from "../keep/rules.ts";
 import {
-  readableBaseNameOf,
   readableCandidateNames,
   readableDayOf,
   readableVersionLimit,
   readableYesSha256,
 } from "../keep/readable/rules.ts";
-import { memesFolderIsKeepFolderRefusal } from "../settings/rules.ts";
+import { readableFolderIsKeepFolderRefusal } from "../settings/rules.ts";
 import type { KeepPort } from "../shared/ports.ts";
-import { memesFolderFromState } from "./keep-settings.ts";
+import { readableFolderFromState } from "./keep-settings.ts";
 import { keepInspectFor, stepResult } from "./preflight.ts";
 import type { CauseRefused } from "./preflight.ts";
 import type { Wiring } from "./wiring.ts";
@@ -20,6 +18,7 @@ type PlannedReadableCopy =
   | {
       readonly kind: "unset";
       readonly note: string;
+      readonly messageNote: string;
     }
   | {
       readonly kind: "planned";
@@ -31,8 +30,36 @@ type PlannedReadableCopy =
     }
   | CauseRefused<"DOMAIN_ADAPTER_MISSING" | "DOMAIN_KEEP_REFUSED">;
 
+function readableSettingWords(setting: ReadableFolderSetting): {
+  readonly noun: string;
+  readonly renameHint: string;
+  readonly unsetMessage: string;
+} {
+  switch (setting) {
+    case "memes-folder":
+      return {
+        noun: "meme",
+        renameHint:
+          "Give the Concept a different name, or rename an older copy in Drive",
+        unsetMessage: "",
+      };
+    case "infographics-folder":
+      return {
+        noun: "infographic",
+        renameHint: "Rename an older copy in Drive",
+        unsetMessage:
+          " No readable copy will be made, because the infographics-folder Setting is not set.",
+      };
+    default: {
+      const unhandled: never = setting;
+      return unhandled;
+    }
+  }
+}
+
 async function findFreeReadableName(input: {
   readonly port: KeepPort;
+  readonly setting: ReadableFolderSetting;
   readonly folder: string;
   readonly baseName: string;
   readonly day: string;
@@ -40,18 +67,27 @@ async function findFreeReadableName(input: {
   readonly contentHash: string;
   readonly artifactKey: string;
 }): Promise<PlannedReadableCopy> {
-  const { port, folder, baseName, day, md5, contentHash, artifactKey } = input;
+  const {
+    port,
+    setting,
+    folder,
+    baseName,
+    day,
+    md5,
+    contentHash,
+    artifactKey,
+  } = input;
+  const words = readableSettingWords(setting);
   const candidates = readableCandidateNames(baseName, day);
   let lastFolderName = folder;
   for (const fileName of candidates) {
     const looked = await stepResult(() =>
       port.lookReadable !== undefined
-        ? port.lookReadable({ folder, fileName, md5 })
+        ? port.lookReadable({ folder, fileName, md5, setting })
         : Promise.resolve({
             kind: "refused" as const,
             cause: "This Keep Port does not support readable copies",
-            repair:
-              "Remove memes-folder from settings.json or use the Drive Keep Adapter.",
+            repair: `Remove ${setting} from settings.json or use the Drive Keep Adapter.`,
           }),
     );
     if (!looked.ok)
@@ -82,20 +118,30 @@ async function findFreeReadableName(input: {
   return {
     ok: false,
     causeCode: "DOMAIN_KEEP_REFUSED",
-    message: `All ${String(readableVersionLimit)} readable copy names from ${first} to ${last} are already taken in ${lastFolderName}. Give the Concept a different name, or rename an older copy in Drive, then run artifact promote plan ${artifactKey} again.`,
+    message: `All ${String(readableVersionLimit)} readable copy names from ${first} to ${last} are already taken in ${lastFolderName}. ${words.renameHint}, then run artifact promote plan ${artifactKey} again.`,
   };
 }
 
-export async function planMemeReadableCopy(input: {
+export async function planReadableCopy(input: {
   readonly wiring: Wiring;
-  readonly preview: MemeImageRecord;
-  readonly concept: Concept;
+  readonly setting: ReadableFolderSetting;
+  readonly artifactKey: string;
+  readonly baseName: string;
   readonly bytes: Uint8Array;
   readonly contentHash: string;
   readonly inspect: ProgramsCapability["inspect"];
 }): Promise<PlannedReadableCopy> {
-  const { wiring, preview, concept, bytes, contentHash, inspect } = input;
-  const setting = memesFolderFromState(wiring.stateRoot);
+  const {
+    wiring,
+    setting: settingName,
+    artifactKey,
+    baseName,
+    bytes,
+    contentHash,
+    inspect,
+  } = input;
+  const words = readableSettingWords(settingName);
+  const setting = readableFolderFromState(wiring.stateRoot, settingName);
   if (!setting.ok)
     return {
       ok: false,
@@ -105,13 +151,17 @@ export async function planMemeReadableCopy(input: {
   if (setting.value.folder === null)
     return {
       kind: "unset",
-      note: `To also save a readable copy of each kept meme, add "memes-folder": "<the ID of a Drive folder>" to ${setting.value.where}.`,
+      note: `To also save a readable copy of each kept ${words.noun}, add "${settingName}": "<the ID of a Drive folder>" to ${setting.value.where}.`,
+      messageNote: words.unsetMessage,
     };
   const folder = setting.value.folder;
   const keep = keepInspectFor(wiring.ports.keep, inspect);
   if (!keep.ok) return keep;
   if (keep.port.keepFolder !== undefined && folder === keep.port.keepFolder) {
-    const refused = memesFolderIsKeepFolderRefusal(setting.value.where);
+    const refused = readableFolderIsKeepFolderRefusal(
+      settingName,
+      setting.value.where,
+    );
     return {
       ok: false,
       causeCode: "DOMAIN_KEEP_REFUSED",
@@ -122,17 +172,17 @@ export async function planMemeReadableCopy(input: {
     return {
       ok: false,
       causeCode: "DOMAIN_KEEP_REFUSED",
-      message:
-        "This Keep Port does not support readable copies. Remove memes-folder from settings.json or use the Drive Keep Adapter.",
+      message: `This Keep Port does not support readable copies. Remove ${settingName} from settings.json or use the Drive Keep Adapter.`,
     };
   return findFreeReadableName({
     port: keep.port,
+    setting: settingName,
     folder,
-    baseName: readableBaseNameOf(concept),
-    day: readableDayOf(preview.key.text, wiring.clock),
+    baseName,
+    day: readableDayOf(artifactKey, wiring.clock),
     md5: md5Of(bytes),
     contentHash,
-    artifactKey: preview.key.text,
+    artifactKey,
   });
 }
 
@@ -156,7 +206,7 @@ export function readablePlanDetails(
   if (planned.kind === "unset")
     return {
       yes: fingerprint,
-      messageNote: "",
+      messageNote: planned.messageNote,
       dataFields: { readableCopyNote: planned.note },
     };
   const shared = planned.shared ? " Other people can see this folder." : "";

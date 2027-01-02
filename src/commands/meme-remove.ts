@@ -12,6 +12,7 @@ import { causes } from "./causes.ts";
 import { causeFrom, keepEnding, stateText } from "./change-ending.ts";
 import { runArgument } from "./meme-flags.ts";
 import { endChangeRepair } from "./meme-remove-change.ts";
+import { keepImageStudioAdapter } from "./meme-studio.ts";
 import { keepForRemove, studioForRuns } from "./meme-remove-checks.ts";
 import { removeEffects, type RemoveEffect } from "./meme-remove-step.ts";
 import { oneTryFlag } from "./meme-remove-plan.ts";
@@ -198,11 +199,13 @@ export function memeRemove(
           { message, data: null, effects: unchangedEffects },
         );
       const onlyThisTry = input["--only-this-try"] === true;
+      const readStudio = keepImageStudioAdapter(wiring.ports.imageStudio);
       const inspected = await inspectRemoveRuns(
         wiring,
         catalogue,
         input.run,
         onlyThisTry,
+        readStudio,
       );
       if (!inspected.ok) return refuse(inspected.causeCode, inspected.message);
       const { plan } = inspected;
@@ -215,8 +218,10 @@ export function memeRemove(
         (entry) => (entry.kind === "active" ? [entry] : []),
       );
       const studio = await studioForRuns(
-        wiring.ports.imageStudio,
+        wiring.ports,
         activeTries.map((entry) => entry.record),
+        undefined,
+        readStudio,
       );
       if (!studio.ok) return refuse(studio.causeCode, studio.message);
       const keepEffect: { current: RecordedEffect<RemoveEffect> | undefined } =
@@ -247,7 +252,8 @@ export function memeRemove(
             runMemeRemove(transaction, {
               wiring,
               catalogue,
-              studio: studio.port,
+              studios: studio.studios,
+              readStudio,
               keep: keep.port,
               keepEffect,
               targetRaw: input.run,

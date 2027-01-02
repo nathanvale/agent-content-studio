@@ -118,7 +118,7 @@ const followMilliseconds = 300_000;
 const startLooks = 3;
 const later =
   "wait a minute, check that this Mac is online, and check the sign-in with agent-content-studio doctor";
-const installNlm = `run mise install in the Content Studio folder and put that nlm ${nlmVersion} first on PATH`;
+const installNlm = `run mise install in the Content Studio folder, which adds nlm ${nlmVersion}`;
 const stopped = {
   ok: false,
   cause: "this command was stopped",
@@ -205,7 +205,7 @@ export class NotebookJobs {
       );
     if (!isPinned(exit.stdout, nlmVersion))
       return notReady(
-        `the nlm on PATH is not version ${nlmVersion}, and another version may ask NotebookLM twice`,
+        `the nlm this tool found is not version ${nlmVersion}, and another version may ask NotebookLM twice`,
         installNlm,
       );
     const signedIn = await this.tools.signedIn();

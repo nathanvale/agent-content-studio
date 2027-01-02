@@ -32,6 +32,7 @@ import {
   type TryAgainPlan,
 } from "./meme-plan-try-again.ts";
 import { memePacksOf } from "./private-packs.ts";
+import { drawProblemField, drawProblemNotice } from "./draw-problem.ts";
 import { spendingPlanSummary } from "./draw-spending.ts";
 import { memeDrawWithCost } from "./meme-draw.ts";
 import {
@@ -338,10 +339,12 @@ async function planSuccessOutput(input: {
   });
   const spendingField =
     spending.data === null ? {} : { spending: spending.data };
+  const problemNotice = drawProblemNotice(studio.drawProblem);
+  const problemField = drawProblemField(studio.drawProblem);
   if (entries.length > 1)
     return {
       ok: true as const,
-      message: `${planConceptsMessage({ entries, studio, styleNotice, lensNotice })}${spending.notice}`,
+      message: `${planConceptsMessage({ entries, studio, styleNotice, lensNotice })}${spending.notice}${problemNotice}`,
       data: {
         choices: entries.map((entry) => ({
           number: entry.number,
@@ -350,6 +353,7 @@ async function planSuccessOutput(input: {
           new: entry.isNew,
         })),
         ...spendingField,
+        ...problemField,
       },
     };
   const tryAgainData =
@@ -364,8 +368,8 @@ async function planSuccessOutput(input: {
   if (!single.ok) return single;
   return {
     ok: true as const,
-    message: `${single.message}${spending.notice}`,
-    data: { ...single.data, ...spendingField },
+    message: `${single.message}${spending.notice}${problemNotice}`,
+    data: { ...single.data, ...spendingField, ...problemField },
   };
 }
 

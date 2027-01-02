@@ -32,6 +32,7 @@ async function throughCli(
     [
       "#!/bin/sh",
       `printf '%s|refresh=%s\\n' "$*" "$NOTEBOOKLM_DISABLE_HEADLESS_REFRESH" >> "${join(root, "calls")}"`,
+      'if [ "$1" = "--version" ]; then echo "nlm version 0.20.3"; exit 0; fi',
       `cat "${said}"`,
       "",
     ].join("\n"),
@@ -100,7 +101,10 @@ test("through src/cli.ts, doctor runs studio.signed-in through a made-up nlm on 
       applicability: "none",
     },
   ]);
-  expect(calls).toBe("login --check|refresh=1\n");
+  expect(calls.trim().split("\n").toSorted()).toEqual([
+    "--version|refresh=1",
+    "login --check|refresh=1",
+  ]);
 });
 
 describe("through src/cli.ts, with nlm signed in as another account than the studio-account Setting's", () => {
@@ -121,6 +125,9 @@ describe("through src/cli.ts, with nlm signed in as another account than the stu
     const printed = `${ran.stdout}${ran.stderr}`;
     expect(printed).toContain(says);
     expect(printed).not.toContain("@");
-    expect(ran.calls).toBe("login --check|refresh=1\n");
+    expect(ran.calls.trim().split("\n").toSorted()).toEqual([
+      "--version|refresh=1",
+      "login --check|refresh=1",
+    ]);
   });
 });

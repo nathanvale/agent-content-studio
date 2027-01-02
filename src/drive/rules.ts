@@ -2,6 +2,7 @@ import { fieldOf } from "../pack/rules.ts";
 import type { Parsed, Refused } from "../pack/rules.ts";
 import { unknownCause } from "../doctor/rules.ts";
 import type { FoundProgramExit } from "../doctor/rules.ts";
+import type { ReadableFolderSetting } from "../keep/rules.ts";
 
 type GogRan = Extract<FoundProgramExit, { readonly kind: "exited" }>;
 
@@ -308,17 +309,17 @@ export function decideKeepFolder(
 
 export function decideReadableFolder(
   item: DriveItem | undefined,
+  setting: ReadableFolderSetting = "memes-folder",
 ): Parsed<{ readonly name: string; readonly shared: boolean }> {
-  const setRepair =
-    "Set the memes-folder Setting to the ID of a live Drive folder this account can write, then run this command again.";
+  const setRepair = `Set the ${setting} Setting to the ID of a live Drive folder this account can write, then run this command again.`;
   if (item?.folder !== true)
     return refuse(
-      "The memes-folder Setting names a Drive item that is not a folder",
+      `The ${setting} Setting names a Drive item that is not a folder`,
       setRepair,
     );
   if (item.trashed === true)
     return refuse(
-      "The memes-folder Setting names a Drive folder that is in Drive's bin",
+      `The ${setting} Setting names a Drive folder that is in Drive's bin`,
       `Restore that folder from Drive's bin, or ${setRepair.charAt(0).toLowerCase()}${setRepair.slice(1)}`,
     );
   switch (item.writeAccess) {
@@ -332,17 +333,17 @@ export function decideReadableFolder(
       };
     case "read-only":
       return refuse(
-        "The memes-folder Setting names a Drive folder this account can only read",
+        `The ${setting} Setting names a Drive folder this account can only read`,
         `Ask the folder's owner to give this account edit access, or ${setRepair.charAt(0).toLowerCase()}${setRepair.slice(1)}`,
       );
     case "not-asked":
       return refuse(
-        "gog answered with no capabilities for the memes-folder",
+        `gog answered with no capabilities for the ${setting}`,
         shapeRepair,
       );
     case "unreadable":
       return refuse(
-        "gog answered with a memes-folder capabilities.canAddChildren that is not true or false",
+        `gog answered with a ${setting} capabilities.canAddChildren that is not true or false`,
         shapeRepair,
       );
     default: {

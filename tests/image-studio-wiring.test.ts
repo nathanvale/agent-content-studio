@@ -286,7 +286,8 @@ test("with no credentials program, the Run is refused with what to install", asy
       ),
     ).toMatchObject({
       kind: "refused",
-      cause: "The credentials program is not installed.",
+      cause:
+        "The credentials program could not be found: this command looked on PATH, then in /usr/local/bin",
     });
   } finally {
     rmSync(stateRoot, { recursive: true, force: true });

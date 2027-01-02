@@ -314,7 +314,7 @@ Reaction means not known. It never joins a Keep copy.
 _Avoid_: rating, score (for a reaction)
 
 **Readable copy**:
-A kept meme's picture, named for its owner to find.
+A kept meme or infographic, named for its owner to find.
 
 **Reference role**:
 The part an image passed to an image Studio plays: style, layout, frame,
