@@ -151,7 +151,7 @@ function headingTextOf(line: string): string | undefined {
 
 function firstMarkdownHeading(noteText: string): string | undefined {
   let fence: Fence | null = null;
-  for (const line of noteText.split(/\r\n|\r|\n/)) {
+  for (const line of noteText.replace(/^\uFEFF/, "").split(/\r\n|\r|\n/)) {
     if (fence !== null) {
       if (closesFence(line, fence)) fence = null;
       continue;
