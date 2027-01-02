@@ -34,7 +34,8 @@ const detailInstructions: Readonly<
 
 const drawingInstructions = [
   "Draw one finished infographic with a clear reading direction, white space and strong contrast.",
-  "Letter each takeaway exactly as written between its double quotes, beside its own picture.",
+  'Letter each takeaway\'s words exactly as written after "words:", beside its own picture, without quote marks around them; draw a quote mark only where the words themselves have one, and leave the labels out of the picture.',
+  "The double quotes around the caption only show where it starts and ends; leave them out of the picture.",
   "Make the caption the largest words. Add no other words, numbers, logos or signatures.",
 ] as const;
 
@@ -43,10 +44,10 @@ function promptFor(request: OutlineRequest): string {
     ...drawingInstructions,
     detailInstructions[request.detail],
     `Layout: ${request.layout}`,
-    ...request.takeaways.map(
-      ({ words, picture }, at) =>
-        `Takeaway ${String(at + 1)}: "${words}" Its picture: ${picture}`,
-    ),
+    ...request.takeaways.flatMap(({ words, picture }, at) => [
+      `Takeaway ${String(at + 1)} words: ${words}`,
+      `Takeaway ${String(at + 1)} picture: ${picture}`,
+    ]),
   ].join("\n");
 }
 
