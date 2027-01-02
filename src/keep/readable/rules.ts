@@ -137,10 +137,12 @@ function closesFence(line: string, fence: Fence): boolean {
   );
 }
 
+const headingReadLimit = 1_000;
+
 function headingTextOf(line: string): string | undefined {
   if (!line.startsWith("# ")) return undefined;
   const stripped = line
-    .slice(2)
+    .slice(2, headingReadLimit)
     .replace(/(?:^|[ \t])#+[ \t]*$/, "")
     .trim();
   const plain = stripInlineMarkdown(stripped).trim();
@@ -162,16 +164,18 @@ function firstMarkdownHeading(noteText: string): string | undefined {
   return undefined;
 }
 
+function withoutInfographicEnding(title: string): string {
+  return title
+    .replace(/[.?! ]+$/, "")
+    .replace(/(?:^|\s)infographic$/i, "")
+    .replace(/[.?! ]+$/, "");
+}
+
 function infographicTitleFrom(raw: string): string | undefined {
   const cleaned = cleanReadableText(raw).replace(/^[. ]+|[.?! ]+$/g, "");
   if (cleaned === "") return undefined;
-  const withoutSuffix = cleaned
-    .replace(/(?:^|\s)infographic$/i, "")
-    .replace(/^[. ]+|[.?! ]+$/g, "");
-  if (withoutSuffix === "") return "Infographic";
-  const cut = cutAtWord(withoutSuffix, infographicPrefixLimit).replace(
-    /^[. ]+|[.?! ]+$/g,
-    "",
+  const cut = withoutInfographicEnding(
+    cutAtWord(withoutInfographicEnding(cleaned), infographicPrefixLimit),
   );
   return cut === "" ? "Infographic" : `${cut}${infographicSuffix}`;
 }

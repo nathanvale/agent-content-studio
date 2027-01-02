@@ -34,8 +34,8 @@ const detailInstructions: Readonly<
 
 const drawingInstructions = [
   "Draw one finished infographic with a clear reading direction, white space and strong contrast.",
-  'Letter each takeaway\'s words exactly as written after "words:", beside its own picture, without quote marks around them; draw a quote mark only where the words themselves have one, and leave the labels out of the picture.',
-  "The double quotes around the caption only show where it starts and ends; leave them out of the picture.",
+  'Letter each takeaway, without its label, exactly as written after "words:", beside its own picture. Draw a quote mark only where its words have one.',
+  "Draw the caption without its outer double quotes.",
   "Make the caption the largest words. Add no other words, numbers, logos or signatures.",
 ] as const;
 

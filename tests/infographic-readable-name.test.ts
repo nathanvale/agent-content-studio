@@ -109,6 +109,18 @@ describe("infographic readable copy naming rules", () => {
     }
   });
 
+  test.each(["[", "?!", "#", "`", "*a"])(
+    "a heading of 200,000 %p marks is named at once",
+    (mark) => {
+      const started = performance.now();
+      readableInfographicBaseNameOf({
+        noteText: `# ${mark.repeat(200_000)}\n`,
+        keyMessage: "Low tide is best.",
+      });
+      expect(performance.now() - started).toBeLessThan(1_000);
+    },
+  );
+
   test.each([
     [
       "uses the first level 1 Markdown heading",
@@ -169,6 +181,24 @@ describe("infographic readable copy naming rules", () => {
       "# /: \\\n",
       "...",
       "Infographic",
+    ],
+    [
+      "reads a heading after a byte order mark",
+      "\uFEFF# Tides\n",
+      "Low tide is best.",
+      "Tides infographic",
+    ],
+    [
+      "does not double infographic when a long title is cut just after it",
+      `# ${"crab ".repeat(10)}infographic ${"seaweed ".repeat(5)}\n`,
+      "Low tide is best.",
+      `${"crab ".repeat(10)}infographic`,
+    ],
+    [
+      "keeps underscores inside a word",
+      "# rock_pool_map\n",
+      "Low tide is best.",
+      "rock_pool_map infographic",
     ],
     [
       "a bare Infographic heading becomes Infographic without doubling",

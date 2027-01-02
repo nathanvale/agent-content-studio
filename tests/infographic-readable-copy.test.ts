@@ -260,7 +260,19 @@ describe.each(["note", "outline"] as const)(
       ]);
 
       studio.setNow(Date.parse("2026-12-28T05:00:00Z"));
+      const settingsNamed: (string | undefined)[] = [];
+      const look = keep.lookReadable.bind(keep);
+      const put = keep.putReadable.bind(keep);
+      keep.lookReadable = (target) => {
+        settingsNamed.push(target.setting);
+        return look(target);
+      };
+      keep.putReadable = (target) => {
+        settingsNamed.push(target.setting);
+        return put(target);
+      };
       const promoted = await studio.run(yes);
+      expect([...new Set(settingsNamed)]).toEqual(["infographics-folder"]);
       expect(promoted.causeCode, promoted.message).toBe("SUCCESS_COMPLETED");
       const readableLink = textIn(promoted.data, "readableCopy", "link");
       const sealedLink = textIn(promoted.data, "link");

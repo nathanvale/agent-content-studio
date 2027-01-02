@@ -197,7 +197,7 @@ export async function putDriveReadable(
         verdict.cause,
         checked.md5 === undefined
           ? `Run ${rerun} again; it checks the uploaded file first`
-          : `Run artifact promote plan again to save it under the next free name, then delete the damaged file from your ${setting} Drive folder yourself`,
+          : `Run artifact promote plan again to save it under the next free name, then delete the damaged file from your ${setting.replace("-", " ")} yourself`,
       );
     return {
       id: checked.id,

@@ -129,7 +129,9 @@ describe("DriveKeep readable copy refusals name the configured folder Setting", 
           ...withSetting,
         })
         .catch((error: unknown) => String(error));
-      expect(damaged).toContain(expected);
+      expect(damaged).toContain(
+        `damaged file from your ${expected.replace("-", " ")} yourself`,
+      );
       expect(damaged).not.toContain(forbidden);
     },
   );
